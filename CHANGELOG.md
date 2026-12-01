@@ -1,5 +1,7 @@
 ## 1.1.8
 
+**Smart Routing Update**
+
 ### General
 
 * Update the pinned Android, iOS, macOS and Windows runtimes to **Xray-core 26.11.9**.

@@ -1,7 +1,7 @@
 ## 1.1.8
 
 * Add `getCoreCapabilities()` and standalone `validateProfile()` with typed `VlessCoreCapabilities` and `VlessProfileValidation` results. Older backends report conservative capabilities and return `unsupported` for validation.
-* Add opt-in VPN balancer selection diagnostics with capability discovery and typed, session-local results.
+* Enable VPN balancer selection diagnostics through `DiagnosticsOptions.recordBalancerSelections` and read typed, session-local results with `getBalancerSelections()` when the backend reports support.
 
 ## 1.1.7
 

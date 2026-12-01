@@ -3,6 +3,9 @@
 * Integrate with the managed Xray-core `26.11.9-r1` companion.
 * Inspect Core capabilities and validate a profile without starting or replacing the VPN.
 * Expose opt-in, session-local balancer selection diagnostics with a compatible Core.
+* Start VPN sessions faster by preparing runtime files concurrently and overlapping Wintun setup with Xray startup. Preserve DNS, IPv4 and IPv6 packet-path checks, and Windows Filtering Platform protection.
+* Support proxy and VPN project setup through `flutter_vless:setup` and readiness checks through `flutter_vless:doctor`. On x64, administrators can optionally stage the signed Wintun driver with `setup --stage-wintun` ahead of the first connection.
+* Deliver status and operation results after Flutter attaches its host window. Fix initialization and Stop replies, and recognize a replaced Wintun adapter during reconnect.
 
 ## 1.1.7+1
 

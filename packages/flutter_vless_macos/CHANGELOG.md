@@ -4,6 +4,7 @@
 * Inspect Core capabilities and validate a profile without starting or replacing the VPN.
 * Speed up DNS preparation for profiles with many nodes and give connected delay probes their full bounded reply window.
 * Expose opt-in, session-local balancer selection diagnostics with a compatible Core.
+* Support SwiftPM proxy and Packet Tunnel project setup and readiness checks through the main package's `setup` and `doctor` commands.
 
 ## 1.1.7+1
 

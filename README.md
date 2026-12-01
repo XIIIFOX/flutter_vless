@@ -31,6 +31,11 @@ Have a question for 13FOX Studio, need help integrating `flutter_vless`, or want
 to discuss a custom Flutter app? Reach us on [Telegram](https://t.me/fast_mano)
 or at [13fox.comp@gmail.com](mailto:13fox.comp@gmail.com).
 
+Got your first connection working with `flutter_vless`? Give it a
+[like on pub.dev](https://pub.dev/packages/flutter_vless) or a
+[star on GitHub](https://github.com/XIIIFOX/flutter_vless) to help other Flutter
+developers discover the package.
+
 ## At A Glance
 
 | Platform | VPN tunnel | Proxy only | Key setup requirements |

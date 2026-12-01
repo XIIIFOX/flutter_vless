@@ -12,16 +12,27 @@
 * Compose split DNS and combine IPv4/IPv6 CIDR, port and TCP/UDP conditions in typed routing rules.
 * Refresh a subscription while retaining a uniquely matched selection and local edits. Review removed profiles and conflicting changes.
 * Configure Freedom final rules and GeoDAT schedules in Dart. Update the XDRIVE templates for the TCP Mux behavior in Core 26.11.9.
-* Inspect recent outbound choices in VPN Diagnostics when `VlessCapabilities.balancerSelections` reports support. The opt-in history uses session-local numeric aliases.
+* Inspect recent outbound choices in VPN Diagnostics. The opt-in history uses session-local numeric aliases and requires a Core build that reports `VlessCapabilities.balancerSelections`.
+* Add `setup` and `doctor` commands for proxy and VPN projects on Android, iOS, macOS and Windows. Preview changes with `setup --dry-run` and check project readiness with `doctor`.
 
 ### iOS and macOS
 
 * Speed up DNS preparation for profiles with many nodes by resolving more endpoints concurrently.
 * Fix premature `getConnectedServerDelay()` timeouts during an active tunnel. The provider gets time to finish its bounded probe and return the result.
 
+### iOS
+
+* Use the reusable SwiftPM Packet Tunnel provider in projects configured with `setup --platform ios --vpn`. When upgrading an existing integration, update its `PacketTunnelProvider.swift` to subclass `FlutterVlessPacketTunnelProvider`.
+
 ### Android
 
 * Keep standalone profile validation independent of abandoned VPN session file cleanup.
+
+### Windows
+
+* Start VPN sessions faster by overlapping tunnel setup with Xray startup while retaining DNS, leak protection and packet-path checks.
+* Allow administrators to stage the signed Wintun driver on x64 with `setup --stage-wintun` ahead of the first VPN connection.
+* Fix initialization and Stop in standard Flutter runners, and recognize a replaced Wintun adapter during reconnect.
 
 ## 1.1.7
 

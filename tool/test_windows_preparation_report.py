@@ -107,8 +107,11 @@ bool WritePrivateConfig(const std::string& config, fs::path& path) {
   native_state.written = config; path = "private-checked-file"; return true;
 }
 void RemovePrivateConfig(fs::path& path) { if (native_state.remove) path.clear(); }
+struct RuntimeSnapshotTiming {};
 struct ProtectedRuntime {
-  bool Create(const fs::path&, bool) const { ++native_state.runtime_creations; return true; }
+  bool Create(const fs::path&, bool, RuntimeSnapshotTiming*) const {
+    ++native_state.runtime_creations; return true;
+  }
   bool WriteConfig(const std::string& config, fs::path& path) const { return WritePrivateConfig(config, path); }
   fs::path Executable() const { return "private-owned-image"; }
 };
@@ -292,7 +295,13 @@ void FlutterVlessPlugin::Submit(const std::string& config, bool proxy_only, Repo
 ''' + submission + "\n}\n" + r'''
 bool CheckVpnAuthoredThenEffective(const std::string& config, const std::string& effective, Outcome* outcome) {
   using namespace flutter_vless;
-  struct StartupTiming { void Mark(const char*) const {} } timing;
+  struct StartupTiming {
+    using Clock = std::chrono::steady_clock;
+    void Mark(const char*) const {}
+    void Record(const char*, Clock::time_point, Clock::time_point) const {}
+    void RecordSnapshot(const native::RuntimeSnapshotTiming&) const {}
+  } timing;
+  const auto prepare_started = StartupTiming::Clock::now();
   const auto xray = std::optional<fs::path>{"bundled-xray"};
   const Root assets;
   const auto Event = [](const char*) {};

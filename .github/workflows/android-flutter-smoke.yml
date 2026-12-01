@@ -38,6 +38,8 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
+          # Emulator 37.2.13 passed this smoke. 37.3.10 lost ADB at DDS startup.
+          emulator-build: '16740729'
           profile: pixel_6
           disable-linux-hw-accel: false
           script: |

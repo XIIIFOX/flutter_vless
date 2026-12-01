@@ -552,6 +552,8 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
+          # Match the emulator build used by the standalone Flutter smoke.
+          emulator-build: '16740729'
           profile: pixel_6
           disable-linux-hw-accel: false
           script: |

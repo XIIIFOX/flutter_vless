@@ -236,8 +236,6 @@ class SmokeRetryTest(unittest.TestCase):
                 ownership=lambda *args, **kwargs: True, collect=collect, cleanup_app=cleanup, pause=lambda _: None)
             summary = json.loads((Path(directory) / 'summary.json').read_text())
             self.assertEqual(expected, result); self.assertEqual(attempts, len(calls))
-            for command in calls:
-                self.assertIn('--no-dds', command)
             self.assertEqual(expected, summary['exit_code'])
             self.assertNotIn('PRIVATE_SENTINEL', console.getvalue())
             self.assertTrue(all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in Path(directory).glob('*')))

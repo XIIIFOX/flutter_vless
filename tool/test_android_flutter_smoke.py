@@ -423,10 +423,8 @@ def run_smoke(serial, output, *, runner=stream_attempt, pause=time.sleep,
         summary.update(stage='preflight_cancelled', exit_code=128 + state.signum)
         save(); progress(summary)
         return summary['exit_code']
-    # Connect to the forwarded VM service directly. The optional DDS relay has
-    # failed after successful ADB forwarding on the hosted Android emulator.
     command = ['flutter', 'test', 'integration_test/android_xray_runtime_smoke_test.dart',
-               '--no-dds', '--verbose', '--reporter', 'expanded', '-d', serial]
+               '--verbose', '--reporter', 'expanded', '-d', serial]
     for attempt in range(1, 3):
         failure_report = {}
         startup_observation = {}

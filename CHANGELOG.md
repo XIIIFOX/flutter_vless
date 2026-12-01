@@ -1,3 +1,7 @@
+## 1.1.8+1
+
+* Support XML 6.5.0 through 7.x in the Apple setup commands, including the latest XML 7.1.0, without raising the minimum Dart SDK version.
+
 ## 1.1.8
 
 **Smart Routing Update**

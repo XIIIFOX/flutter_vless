@@ -303,7 +303,7 @@ class _Plist {
       if (document.rootElement.name.local == 'plist' && dictionary != null) {
         return _Plist(path, document, content, dictionary);
       }
-    } on XmlParserException {
+    } on XmlException {
       // Report the path without dumping signing or app configuration.
     }
     throw SetupException('Expected an XML dictionary property list at $path.');
@@ -348,7 +348,7 @@ class _Plist {
   void _add(String key, XmlElement value) {
     _dictionary.children.addAll([
       XmlText('\t'),
-      XmlElement(XmlName('key'), [], [XmlText(key)]),
+      XmlElement.tag('key', children: [XmlText(key)]),
       XmlText('\n\t'),
       value,
       XmlText('\n'),
@@ -369,7 +369,7 @@ class _Plist {
     if (entry != null) {
       _invalid(key);
     }
-    _add(key, XmlElement(XmlName('string'), [], [XmlText(content)]));
+    _add(key, XmlElement.tag('string', children: [XmlText(content)]));
   }
 
   List<String> strings(String key) {
@@ -384,13 +384,13 @@ class _Plist {
 
   void addString(String key, String content) {
     if (strings(key).contains(content)) return;
-    final entry = XmlElement(XmlName('string'), [], [XmlText(content)]);
+    final entry = XmlElement.tag('string', children: [XmlText(content)]);
     final old = _value(key);
     if (old == null) {
       _add(
           key,
-          XmlElement(XmlName('array'), [],
-              [XmlText('\n\t\t'), entry, XmlText('\n\t')]));
+          XmlElement.tag('array',
+              children: [XmlText('\n\t\t'), entry, XmlText('\n\t')]));
     } else {
       old.children.addAll([XmlText('\t'), entry, XmlText('\n\t')]);
       _changed = true;
@@ -400,10 +400,10 @@ class _Plist {
   void enable(String key) {
     final old = _value(key);
     if (old == null) {
-      _add(key, XmlElement(XmlName('true'), [], [], true));
+      _add(key, XmlElement.tag('true'));
     } else if (old.name.local != 'true') {
       if (old.name.local != 'false') _invalid(key);
-      old.replace(XmlElement(XmlName('true'), [], [], true));
+      old.replace(XmlElement.tag('true'));
       _changed = true;
     }
   }

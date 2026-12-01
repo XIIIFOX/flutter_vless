@@ -28,7 +28,11 @@ flutter run -t lib/balancer_example.dart \
 ```
 
 Use `leastLoad` in the same command for Burst Observatory. These two strategies
-block grouped connections while no node is eligible. To test split routing,
+block grouped connections while no node is eligible. The generated profile sends
+Cloudflare DNS-over-HTTPS queries through the same group, so DNS can use the
+healthy nodes too. The resolver's bootstrap address is configured in the
+profile, and DNS queries stay in the group when you add a domain bypass.
+To test split routing,
 add a domain in the existing routing editor. Its traffic uses the direct
 outbound ahead of the final group rule. The platform's DNS policy continues to
 apply. A standalone full Xray JSON retains its routing and DNS. Use the share

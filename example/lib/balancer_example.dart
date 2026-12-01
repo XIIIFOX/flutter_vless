@@ -6,6 +6,7 @@ import 'package:flutter_vless/url/xray_json.dart';
 
 import 'main.dart' show runExample;
 import 'profile_import.dart';
+import 'routing_config.dart' show exampleBalancedDnsTag;
 
 Future<void> main() {
   const name = String.fromEnvironment(
@@ -133,6 +134,24 @@ ImportedProfile _balanceProfiles(
       fallback: measured ? const GroupFallback.block() : null,
     );
     if (measured) {
+      final resolver = Uri.parse('https://cloudflare-dns.com/dns-query');
+      draft.setDnsOptions(
+        const XrayDnsOptions(queryStrategy: XrayDnsQueryStrategy.useIp),
+      );
+      draft.setRaw(CorePath.root.key('dns').key('hosts'), {
+        resolver.host: '1.1.1.1',
+      });
+      draft.addDnsServer(
+        XrayDnsServer.doh(resolver, tag: exampleBalancedDnsTag),
+      );
+      draft.addRule(
+        RouteRule.match(
+          inboundTags: [exampleBalancedDnsTag],
+          destinationPorts: [XrayPortRange.single(443)],
+          networks: {XrayRouteNetwork.tcp},
+          to: RouteTarget.group(group),
+        ),
+      );
       draft.setHealthProbe(
         strategy == ExampleBalanceStrategy.leastLoad
             ? HealthProbe.burst(

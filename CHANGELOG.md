@@ -7,6 +7,7 @@
 * Add typed node and group references, domain routing, and the `random`, `roundRobin`, `leastPing` and `leastLoad` balancing strategies.
 * Edit Core fields by exact JSON path with `CorePath` and declare a minimum Xray version with `requireCoreAtLeast()`.
 * Fetch profiles from an HTTPS URL with `FlutterVless.fetchSubscription()`. The Example builds a balancer from a subscription or multiple share links.
+* Send DNS-over-HTTPS through the selected group in Example profiles generated with `leastPing` or `leastLoad`, so DNS can keep working when a subscription node is unavailable.
 * Inspect the installed Core with `getCoreCapabilities()`. Check a typed profile or raw JSON with `validateProfile()` or `validateProfileJson()` without connecting on Android, iOS, macOS and Windows.
 * Compose split DNS and combine IPv4/IPv6 CIDR, port and TCP/UDP conditions in typed routing rules.
 * Refresh a subscription while retaining a uniquely matched selection and local edits. Review removed profiles and conflicting changes.

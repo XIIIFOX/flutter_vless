@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_vless/url/xray_json.dart';
 
 const exampleBypassRuleTag = 'flutter-vless-example-domain-bypass';
+const exampleBalancedDnsTag = 'flutter-vless-example-balanced-dns';
 
 /// Replaces only rules owned by this editor. Imported routing stays intact.
 String routingConfig({
@@ -34,7 +35,15 @@ String routingConfig({
     }
     // An IP can serve unrelated domains. DNS resolution must never turn a
     // selected domain into an address-wide exception to the VPN.
-    rules.insert(0, {
+    final first = rules.firstOrNull;
+    final protectedDns =
+        first is Map &&
+        first['balancerTag'] is String &&
+        first['inboundTag'] is List &&
+        (first['inboundTag'] as List).length == 1 &&
+        (first['inboundTag'] as List).single == exampleBalancedDnsTag;
+    // Keep the generated resolver's dedicated rule ahead of domain bypasses.
+    rules.insert(protectedDns ? 1 : 0, {
       'type': 'field',
       'ruleTag': exampleBypassRuleTag,
       'domain': domains,

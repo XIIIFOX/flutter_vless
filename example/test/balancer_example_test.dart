@@ -41,16 +41,40 @@ void main() {
           )['protocol'],
           'blackhole',
         );
+        expect(config['dns'], {
+          'queryStrategy': 'UseIP',
+          'hosts': {'cloudflare-dns.com': '1.1.1.1'},
+          'servers': [
+            {
+              'address': 'https://cloudflare-dns.com/dns-query',
+              'tag': exampleBalancedDnsTag,
+            },
+          ],
+        });
+        expect(config['routing']['rules'].first, {
+          'type': 'field',
+          'inboundTag': [exampleBalancedDnsTag],
+          'port': '443',
+          'network': 'tcp',
+          'balancerTag': group['tag'],
+        });
       } else {
         expect(group, isNot(contains('fallbackTag')));
         expect(config, isNot(contains('observatory')));
         expect(config, isNot(contains('burstObservatory')));
+        expect(config, isNot(contains('dns')));
       }
 
       final routed = jsonDecode(
         routingConfig(config: imported.config, selectedSites: ['example.org']),
       );
-      expect(routed['routing']['rules'].first['outboundTag'], 'direct');
+      final rules = routed['routing']['rules'] as List;
+      expect(
+        rules.singleWhere(
+          (rule) => rule['ruleTag'] == exampleBypassRuleTag,
+        )['outboundTag'],
+        'direct',
+      );
       expect(routed['routing']['rules'].last['balancerTag'], group['tag']);
     });
   }
@@ -59,9 +83,42 @@ void main() {
     for (final input in [
       'socks://127.0.0.1:12081',
       '{\n // comment\n "outbounds":[{"protocol":"freedom"}],"future":null\n}',
+      '{"outbounds":[{"protocol":"freedom"}],'
+          '"dns":{"servers":["https://resolver.example/dns-query"]}}',
     ]) {
-      expect(importBalancerProfile(input), importProfile(input));
+      expect(
+        importBalancerProfile(
+          input,
+          strategy: ExampleBalanceStrategy.leastPing,
+        ),
+        importProfile(input),
+      );
     }
+  });
+
+  test('a domain bypass cannot redirect the measured group’s DNS', () {
+    final profile = importBalancerProfile(
+      _links,
+      strategy: ExampleBalanceStrategy.leastPing,
+      probeUrl: Uri.parse('https://example.org/204'),
+    );
+    final routed = routingConfig(
+      config: profile.config,
+      selectedSites: ['cloudflare-dns.com', 'tfox.dev'],
+    );
+    final edited = jsonDecode(routed);
+    final rules = edited['routing']['rules'] as List;
+    expect(rules[0]['inboundTag'], [exampleBalancedDnsTag]);
+    expect(rules[0]['balancerTag'], rules.last['balancerTag']);
+    expect(rules[1]['domain'], [
+      'domain:cloudflare-dns.com',
+      'domain:tfox.dev',
+    ]);
+    expect(rules[1]['outboundTag'], 'direct');
+    final reset = jsonDecode(routingConfig(config: routed));
+    final original = jsonDecode(profile.config);
+    expect(reset['routing'], original['routing']);
+    expect(reset['dns'], original['dns']);
   });
 
   test('a base64 subscription balances all supported share links', () {
@@ -117,9 +174,8 @@ void main() {
         throwsFormatException,
       );
       expect(
-        () => importBalancerProfile(
-          'socks://127.0.0.1:12081\nvmess://!private',
-        ),
+        () =>
+            importBalancerProfile('socks://127.0.0.1:12081\nvmess://!private'),
         throwsA(
           isA<FormatException>().having(
             (error) => error.toString(),

@@ -67,15 +67,18 @@ struct PacketBridgeProbe {
         #if os(macOS)
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
-            guard (2...3).contains(arguments.count), arguments[0] == "--sustained-seconds",
+            guard (2...4).contains(arguments.count), arguments[0] == "--sustained-seconds",
                   let seconds = Int(arguments[1]), (60...600).contains(seconds), seconds.isMultiple(of: 10) else {
                 throw POSIXError(.EINVAL)
             }
             do {
-                guard let policy = SoakPolicy(rawValue: arguments.count == 3 ? arguments[2] : "hev") else {
+                guard let policy = SoakPolicy(rawValue: arguments.count >= 3 ? arguments[2] : "hev") else {
                     throw POSIXError(.EINVAL)
                 }
-                try runSustained(seconds: seconds, policy: policy)
+                let defaultRate = policy == .bridge ? 5 : 2
+                guard let rate = arguments.count == 4 ? Int(arguments[3]) : defaultRate,
+                      (2...5).contains(rate) else { throw POSIXError(.EINVAL) }
+                try runSustained(seconds: seconds, policy: policy, mibPerSecond: rate)
             } catch {
                 fputs("FAIL sustained macOS HEV: \(error)\n", stderr)
                 exit(1)
@@ -514,7 +517,7 @@ private extension PacketBridgeProbe {
         return (listener, UInt16(bigEndian: address.sin_port))
     }
 
-    static func runSustained(seconds: Int, policy: SoakPolicy) throws {
+    static func runSustained(seconds: Int, policy: SoakPolicy, mibPerSecond: Int) throws {
         let listener = try openLoopbackListener()
         defer { close(listener.fd) }
         let flow = ProbeFlow()
@@ -525,20 +528,20 @@ private extension PacketBridgeProbe {
         print("MACOS_HEV_SOAK_POLICY=\(policy.rawValue)")
         let started = try ProcessSample()
         try measureDownload(seconds: seconds, phase: "steady", listener: listener, flow: flow,
-                            bridge: bridge, policy: policy, started: started)
+                            bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond)
         let beforeIdle = try ProcessSample()
         Thread.sleep(forTimeInterval: 15)
         let afterIdle = try ProcessSample()
         try afterIdle.report(after: beforeIdle, phase: "idle_after_stop", verifiedBytes: 0,
                              elapsed: afterIdle.uptime - started.uptime, bridge: bridge)
         try measureDownload(seconds: 10, phase: "restarted", listener: listener, flow: flow,
-                            bridge: bridge, policy: policy, started: started)
+                            bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond)
         print("PASS sustained macOS HEV traffic, idle and restart")
     }
 
     static func measureDownload(seconds: Int, phase: String, listener: (fd: Int32, port: UInt16),
                                 flow: ProbeFlow, bridge: TunnelPacketBridge, policy: SoakPolicy,
-                                started: ProcessSample) throws {
+                                started: ProcessSample, mibPerSecond: Int) throws {
         let usesCore = policy != .bridge
         let port = usesCore ? try startEmbeddedCore(originPort: listener.port, policy: policy) : listener.port
         defer {
@@ -565,9 +568,7 @@ private extension PacketBridgeProbe {
         """
         let workerDone = DispatchSemaphore(value: 0)
         let serverDone = DispatchSemaphore(value: 0)
-        // Keep both GC policies below the observed Intel runner's capacity so
-        // the A/B comparison measures equal delivered throughput.
-        let chunksPerSecond = usesCore ? 32 : 80
+        let chunksPerSecond = mibPerSecond * 1024 * 1024 / sustainedBlock.count
         let chunks = seconds * chunksPerSecond
         let nonce = Data("sustained-\(phase)".utf8)
         DispatchQueue.global().async {

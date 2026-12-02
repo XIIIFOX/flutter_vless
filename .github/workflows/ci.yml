@@ -162,7 +162,7 @@ jobs:
             mib_per_second=2
             policies=(xray-default xray-limited)
           elif [[ "$PERF_SCOPE" == macos-sustained-core-high ]]; then
-            duration=120
+            duration=300
             mib_per_second=5
             policies=(xray-limited)
           else

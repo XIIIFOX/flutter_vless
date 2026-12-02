@@ -1,10 +1,37 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vless/flutter_vless.dart';
 
+import 'support/proxy_routing_soak.dart';
+
 void main() {
+  final soakSeconds =
+      int.tryParse(Platform.environment['XRAY_PROXY_SOAK_SECONDS'] ?? '');
+  final newCore = Platform.environment['XRAY_PROFILE_TEST_NEW_CORE'];
+  test('sustained proxy routing strategies', () async {
+    final directory = Directory('build/proxy-routing-results');
+    await directory.create(recursive: true);
+    final log = File('${directory.path}/results.jsonl');
+    await log.writeAsString('');
+    await runProxyRoutingSoak(
+      start: (profile, port) => _openSoakProxy(newCore!, port, profile),
+      duration: Duration(seconds: soakSeconds!),
+      report: (row) => log.writeAsStringSync(
+        '${jsonEncode(row)}\n',
+        mode: FileMode.append,
+        flush: true,
+      ),
+    );
+  },
+      timeout: const Timeout(Duration(minutes: 9)),
+      skip: newCore == null ||
+          soakSeconds == null ||
+          soakSeconds < 10 ||
+          soakSeconds > 60);
+
   // Supply trusted, unpacked Core executables explicitly for real-wire tests.
   for (final (version, variable) in [
     ('26.10.31', 'XRAY_PROFILE_TEST_OLD_CORE'),
@@ -368,11 +395,13 @@ Future<int> _unusedPort() async {
 }
 
 Future<void> _withCore(String binary, int port, XrayProfile profile,
-    Future<void> Function(HttpClient client) test) async {
+    Future<void> Function(HttpClient client) test,
+    {void Function(int pid)? onPid}) async {
   final temp = await Directory.systemTemp.createTemp('xray-profile-test-');
   final config = await File('${temp.path}/config.json')
       .writeAsString(profile.toCoreJson());
   final process = await Process.start(binary, ['run', '-config', config.path]);
+  onPid?.call(process.pid);
   final stdout = process.stdout.drain<void>();
   final stderr = process.stderr.drain<void>();
   final client = HttpClient()
@@ -403,6 +432,59 @@ Future<void> _withCore(String binary, int port, XrayProfile profile,
     await Future.wait([stdout, stderr]);
     await temp.delete(recursive: true);
   }
+}
+
+Future<ProxySession> _openSoakProxy(
+    String binary, int port, XrayProfile profile) {
+  final ready = Completer<ProxySession>();
+  final stop = Completer<void>();
+  late int pid;
+  late final Future<void> runtime;
+  runtime = _withCore(binary, port, profile, (_) async {
+    ready.complete((
+      stop: () async {
+        stop.complete();
+        await runtime;
+      },
+      samples: () => _processMetrics(pid),
+    ));
+    await stop.future;
+  }, onPid: (value) => pid = value);
+  unawaited(
+      runtime.then<void>((_) {}, onError: (Object error, StackTrace trace) {
+    if (!ready.isCompleted) ready.completeError(error, trace);
+  }));
+  return ready.future;
+}
+
+Future<({double cpuSeconds, int memoryBytes})?> _processMetrics(int pid) async {
+  if (Platform.isWindows) {
+    final result = await Process.run('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '\$p = Get-Process -Id $pid -ErrorAction Stop; '
+          '\$p.TotalProcessorTime.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture); '
+          '\$p.WorkingSet64',
+    ]).timeout(const Duration(seconds: 5));
+    if (result.exitCode != 0) return null;
+    final numbers = (result.stdout as String).trim().split(RegExp(r'\s+'));
+    if (numbers.length != 2) return null;
+    return (
+      cpuSeconds: double.parse(numbers.first),
+      memoryBytes: int.parse(numbers.last)
+    );
+  }
+  final result =
+      await Process.run('ps', ['-o', 'time=', '-o', 'rss=', '-p', '$pid'])
+          .timeout(const Duration(seconds: 3));
+  if (result.exitCode != 0) return null;
+  final columns = (result.stdout as String).trim().split(RegExp(r'\s+'));
+  if (columns.length != 2) return null;
+  final cpu = columns.first
+      .split(':')
+      .fold<double>(0, (value, part) => value * 60 + double.parse(part));
+  return (cpuSeconds: cpu, memoryBytes: int.parse(columns.last) * 1024);
 }
 
 Future<String?> _query(HttpClient client, Uri uri) async {

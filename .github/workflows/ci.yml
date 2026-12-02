@@ -22,6 +22,7 @@ on:
           - native-config
           - native-listeners
           - balancer-smoke
+          - proxy-routing-soak
           - preparation-report
           - apple-windows
           - apple-android
@@ -161,10 +162,10 @@ jobs:
             build/published_apple_runtime/macos/result.json
 
   balancer-smoke:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke'
-    name: 34-node balancer smoke (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && ((github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke') || inputs.validation == 'proxy-routing-soak')
+    name: ${{ inputs.validation == 'proxy-routing-soak' && 'Sustained proxy routing' || '34-node balancer smoke' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: ${{ inputs.validation == 'proxy-routing-soak' && 18 || 12 }}
     permissions:
       contents: read
     strategy:
@@ -241,6 +242,19 @@ jobs:
           test/xray_geodata_update_test.dart
       - name: Test typed DNS, Freedom, GeoDAT and balancer routes with Core
         run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name '26.11.9'
+      - name: Exercise all four proxy strategies for 60 seconds each
+        if: inputs.validation == 'proxy-routing-soak'
+        env:
+          XRAY_PROXY_SOAK_SECONDS: '60'
+        run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name 'sustained proxy routing'
+      - name: Preserve proxy routing, transfer and process measurements
+        if: always() && inputs.validation == 'proxy-routing-soak'
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxy-routing-soak-${{ matrix.runner }}
+          path: build/proxy-routing-results/results.jsonl
+          if-no-files-found: warn
+          retention-days: 7
       - name: Test local protocol traffic and timings with the pinned Core
         shell: bash
         run: python tool/test_protocol_runtime_matrix.py --core "$XRAY_PROFILE_TEST_NEW_CORE" --repetitions 3

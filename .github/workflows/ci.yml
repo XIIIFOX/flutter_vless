@@ -246,10 +246,12 @@ jobs:
             mib_per_second=5
             policies=(hev)
           fi
+          fixture_mss=0
+          if [[ "$PERF_SCOPE" == macos-sustained-core-high ]]; then fixture_mss=1460; fi
           result=0
           for policy in "${policies[@]}"; do
             env -u GOGC -u GOMEMLIMIT GODEBUG=gctrace=1 python3 tool/run_apple_runtime_probe.py --timeout "$((duration + 55))" \
-              -- "$DIRECTORY/probe" --sustained-seconds "$duration" "$policy" "$mib_per_second" 2>&1 | tee "$DIRECTORY/sustained-$policy.log" || result=1
+              -- "$DIRECTORY/probe" --sustained-seconds "$duration" "$policy" "$mib_per_second" "$fixture_mss" 2>&1 | tee "$DIRECTORY/sustained-$policy.log" || result=1
           done
           [[ "$result" == 0 ]]
           python3 - "$DIRECTORY" "$duration" "$mib_per_second" "${policies[@]}" <<'PY'

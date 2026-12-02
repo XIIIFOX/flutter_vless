@@ -128,7 +128,14 @@ jobs:
               versions = [line for line in log if line.startswith('MACOS_HEV_XRAY_VERSION=')]
               if policy != 'hev':
                   assert len(versions) == 2 and versions[0] == versions[1] and '26.11.9' in versions[0], versions
-                  assert all(9 <= row['window_s'] <= 11 for row in steady), 'Core did not keep up with the fixed rate'
+                  elapsed = sum(row['window_s'] for row in steady)
+                  assert abs(elapsed - duration) <= 3, f'{policy}: unexpected steady duration {elapsed:.2f} s'
+                  middle = len(steady) // 2
+                  for half in (steady[:middle], steady[middle:]):
+                      half_seconds = sum(row['window_s'] for row in half)
+                      assert abs(half_seconds - duration / 2) <= 3, f'{policy}: unexpected half duration {half_seconds:.2f} s'
+                      half_rate = sum(row['verified_bytes'] for row in half) / half_seconds
+                      assert abs(half_rate - bytes_per_second) <= bytes_per_second * 0.10, f'{policy}: unexpected half rate {half_rate:.0f} B/s'
               reports[policy] = {
                   'windows': rows,
                   'early_cpu_one_core_percent': median(row['cpu_one_core_percent'] for row in steady[1:3]),

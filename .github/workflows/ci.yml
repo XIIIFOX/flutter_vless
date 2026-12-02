@@ -12,6 +12,7 @@ on:
           - android-emulator
           - apple-runtime
           - macos-native-runtime
+          - macos-sustained-traffic
           - apple-host-policy
           - apple-fakedns
           - macos-published-compatibility
@@ -46,6 +47,62 @@ on:
       - master
 
 jobs:
+  macos-sustained-traffic:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-sustained-traffic'
+    name: macOS sustained HEV traffic
+    runs-on: ${{ inputs.apple_runner || 'macos-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Build the packet bridge probe with the published HEV
+        run: |
+          PACKAGE=packages/flutter_vless_macos/macos/flutter_vless_macos
+          swift package --package-path "$PACKAGE" resolve
+          HEV="$PACKAGE/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework"
+          bash tool/test_macos_packet_bridge.sh "$HEV/macos-arm64_x86_64" --compile-only
+      - name: Measure 120 seconds of fixed-rate TCP download, then idle and restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIRECTORY=build/macos_packet_bridge_probe
+          python3 tool/run_apple_runtime_probe.py --timeout 175 -- "$DIRECTORY/probe" --sustained-seconds 120 \
+            2>&1 | tee "$DIRECTORY/sustained.log"
+          python3 - "$DIRECTORY" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          directory = Path(sys.argv[1])
+          log = (directory / 'sustained.log').read_text()
+          rows = [json.loads(line.removeprefix('MACOS_HEV_PERF=')) for line in log.splitlines() if line.startswith('MACOS_HEV_PERF=')]
+          (directory / 'sustained.json').write_text(json.dumps(rows, indent=2) + '\n')
+          steady = [row for row in rows if row['phase'] == 'steady']
+          assert len(steady) == 12 and sum(row['verified_bytes'] for row in steady) == 120 * 5 * 1024 * 1024
+          assert [row['phase'] for row in rows] == ['steady'] * 12 + ['idle_after_stop', 'restarted']
+          assert rows[-1]['verified_bytes'] == 10 * 5 * 1024 * 1024
+          assert 'PASS sustained macOS HEV traffic, idle and restart' in log
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('### macOS loopback HEV and packet bridge\n\n')
+              summary.write('CPU and RSS include the probe and fixture. The workload bypasses Network Extension and Xray.\n\n')
+              summary.write('| Phase | Elapsed s | Verified Mbit/s | CPU % of one core | RSS MiB |\n|---|---:|---:|---:|---:|\n')
+              for entry in rows:
+                  summary.write(f"| {entry['phase']} | {entry['elapsed_s']:.1f} | {entry['mbit_s']:.1f} | {entry['cpu_one_core_percent']:.1f} | {entry['rss_bytes'] / 2**20:.1f} |\n")
+          PY
+      - name: Preserve per-window measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-sustained-traffic
+          retention-days: 7
+          path: |
+            build/macos_packet_bridge_probe/sustained.log
+            build/macos_packet_bridge_probe/sustained.json
+
   balancer-smoke:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke'
     name: 34-node balancer smoke (${{ matrix.runner }})

@@ -148,6 +148,21 @@ void main() {
     expect(find.text('VPN Diagnostics'), findsOneWidget);
   });
 
+  testWidgets('status progress animates only during transitions', (tester) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    final progress = find.byType(LinearProgressIndicator);
+
+    await emit(tester, {'state': 'CONNECTING'});
+    expect(progress, findsOneWidget);
+    await emit(tester, {'state': 'CONNECTED'});
+    expect(progress, findsNothing);
+    await emit(tester, {'state': 'DISCONNECTING'});
+    expect(progress, findsOneWidget);
+    await emit(tester, {'state': 'DISCONNECTED'});
+    expect(progress, findsNothing);
+  });
+
   testWidgets('first connected status adds the pub.dev button and logs once', (
     tester,
   ) async {

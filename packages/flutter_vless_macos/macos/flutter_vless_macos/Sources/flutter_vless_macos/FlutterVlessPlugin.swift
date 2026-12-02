@@ -786,7 +786,7 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     private var previousTrafficDownload: Int?
     private var trafficClock: () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
     private var lastTrafficLogDate: Date = .distantPast
-    private var lastProviderDebugLogDate: Date = .distantPast
+    private var didRequestProviderStartupSnapshot = false
     private var lastNetworkSnapshotLogDate: Date = .distantPast
     private var lastAppNetworkProbeDate: Date = .distantPast
     private var didScheduleConnectedDiagnostics = false
@@ -859,9 +859,8 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     /// - proxy-only uses Xray stats from the app-process core;
     /// - VPN mode asks the provider for HEV byte counters via `xray_traffic`.
     ///
-    /// The timer also periodically asks for `xray_debug`, which is why final
-    /// user logs contain both app-side route snapshots and provider-side golden
-    /// health checks.
+    /// The first traffic sample requests a provider snapshot for the app log.
+    /// Callers can request later snapshots explicitly.
     private func startTimer(reason: String = "unspecified", initialState: String? = nil) {
         guard Thread.isMainThread else {
             pluginDebug("startTimer requested off main thread reason=\(reason); dispatching to main")
@@ -963,8 +962,8 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
                             if Date().timeIntervalSince(self.lastTrafficLogDate) >= 5 {
                                 self.lastTrafficLogDate = Date()
                                 pluginDebug("Traffic stats up=\(up) down=\(down) upSpeed=\(self.uploadSpeed) downSpeed=\(self.downloadSpeed) vpnStatus=\(self.packetTunnelManager?.status?.rawValue ?? -1)")
-                                self.logProviderDebugSnapshot()
                             }
+                            self.logProviderDebugSnapshot()
                         } else {
                             pluginDebug("Traffic response parse failed raw=\(traffic)")
                         }
@@ -989,9 +988,7 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
 
     /// Stops status polling and resets counters.
     ///
-    /// Resetting `lastProviderDebugLogDate` and `lastNetworkSnapshotLogDate`
-    /// matters for repeated manual test runs: after a stop/start cycle we want
-    /// the first new run to emit fresh diagnostics immediately.
+    /// Reset the startup diagnostics so a new session can emit fresh evidence.
     private func stopTimer(reason: String = "unspecified") {
         guard Thread.isMainThread else {
             pluginDebug("stopTimer requested off main thread reason=\(reason); dispatching to main")
@@ -1017,7 +1014,7 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         self.previousTrafficSampleTime = nil
         self.previousTrafficUpload = nil
         self.previousTrafficDownload = nil
-        self.lastProviderDebugLogDate = .distantPast
+        self.didRequestProviderStartupSnapshot = false
         self.lastNetworkSnapshotLogDate = .distantPast
         self.lastAppNetworkProbeDate = .distantPast
         self.didScheduleConnectedDiagnostics = false
@@ -1144,36 +1141,21 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
 
 
 
-    /// Requests provider-side debug evidence.
-    ///
-    /// Primary path is `sendProviderMessage("xray_debug")`. The shared App
-    /// Group file is the fallback because NetworkExtension sessions can return
-    /// nil during startup/shutdown even when the provider already wrote useful
-    /// data.
+    /// Copies the provider's startup diagnostics to the app console once.
     private func logProviderDebugSnapshot() {
-        guard Date().timeIntervalSince(lastProviderDebugLogDate) >= 5 else {
-            return
-        }
-        lastProviderDebugLogDate = Date()
-        Task {
-            do {
-                guard let response = try await self.packetTunnelManager?.sendProviderMessage(data: Data(NativeLogPrivacy.snapshotCommand.utf8)) else {
-                    if let snapshot = self.packetTunnelManager?.readSharedDebugLog(), !snapshot.isEmpty {
-                        pluginLog.info("Provider shared debug snapshot:\n\(snapshot, privacy: .public)")
-                    } else {
-                        pluginLog.warning("Provider debug snapshot unavailable")
-                    }
-                    return
-                }
-                let snapshot = String(decoding: response, as: UTF8.self)
-                if !snapshot.isEmpty {
-                    pluginLog.info("Provider debug snapshot:\n\(snapshot, privacy: .public)")
-                }
-            } catch {
-                pluginLog.error("Provider debug snapshot failed: \(error.localizedDescription, privacy: .public)")
-                if let snapshot = self.packetTunnelManager?.readSharedDebugLog(), !snapshot.isEmpty {
-                    pluginLog.info("Provider shared debug snapshot:\n\(snapshot, privacy: .public)")
-                }
+        guard nativeOptions.diagnosticsEnabled, !didRequestProviderStartupSnapshot,
+              let manager = packetTunnelManager else { return }
+        didRequestProviderStartupSnapshot = true
+        let generation = trafficPollingGeneration
+        let connectedDate = manager.connectedDate
+        Task { @MainActor in
+            let response = try? await manager.sendProviderMessage(data: Data(NativeLogPrivacy.snapshotCommand.utf8))
+            guard self.isCurrentTrafficPoll(manager, connectedDate: connectedDate, generation: generation),
+                  self.nativeOptions.diagnosticsEnabled else { return }
+            let snapshot = response.map { String(decoding: $0, as: UTF8.self) }
+                ?? manager.readSharedDebugLog() ?? ""
+            if !snapshot.isEmpty {
+                pluginLog.info("Provider debug snapshot:\n\(snapshot, privacy: .public)")
             }
         }
     }

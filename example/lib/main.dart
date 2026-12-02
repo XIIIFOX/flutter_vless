@@ -771,8 +771,9 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                if ((vlessStatus.value.state).toUpperCase() == 'CONNECTED')
-                  LinearProgressIndicator(value: null),
+                if (st.connectionState == VlessConnectionState.connecting ||
+                    st.connectionState == VlessConnectionState.disconnecting)
+                  const LinearProgressIndicator(),
                 const SizedBox(height: 8),
                 Text('Core: ${coreVersion ?? '-'}',
                     style: const TextStyle(fontSize: 12)),

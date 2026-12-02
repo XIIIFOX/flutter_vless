@@ -77,8 +77,9 @@ def measure(binary, mode, seconds, log, index):
                             "cpu_percent": 100 * (cpu - previous_cpu) / (now - previous_time),
                             "rss_bytes": memory})
             previous_time, previous_cpu = now, cpu
-        counters = [line.partition("=")[2].split(",") for line in log.read_text().splitlines()
-                    if line.startswith("FV_MAC_UI_FRAMES=")]
+        frame_marker = "FV_MAC_UI_FRAMES="
+        counters = [line.partition(frame_marker)[2].strip().split(",")
+                    for line in log.read_text().splitlines() if frame_marker in line]
         if len(counters) < 3 or any(counter[2] != "resumed" for counter in counters):
             raise RuntimeError(f"Example was not in the foreground during {mode}. See {log.name}")
         first, last = counters[0], counters[-1]

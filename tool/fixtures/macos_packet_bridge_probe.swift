@@ -1,6 +1,9 @@
 import Foundation
 import Darwin
 import HevSocks5Tunnel
+#if MACOS_HEV_XRAY
+import CXRay
+#endif
 
 // Synthetic TCP packets pass through the production bridge and shipped HEV.
 // Bulk traffic stays on loopback; no VPN, remote server or OS route changes.
@@ -64,12 +67,15 @@ struct PacketBridgeProbe {
         #if os(macOS)
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
-            guard arguments.count == 2, arguments[0] == "--sustained-seconds",
+            guard (2...3).contains(arguments.count), arguments[0] == "--sustained-seconds",
                   let seconds = Int(arguments[1]), (60...600).contains(seconds), seconds.isMultiple(of: 10) else {
                 throw POSIXError(.EINVAL)
             }
             do {
-                try runSustained(seconds: seconds)
+                guard let policy = SoakPolicy(rawValue: arguments.count == 3 ? arguments[2] : "hev") else {
+                    throw POSIXError(.EINVAL)
+                }
+                try runSustained(seconds: seconds, policy: policy)
             } catch {
                 fputs("FAIL sustained macOS HEV: \(error)\n", stderr)
                 exit(1)
@@ -435,6 +441,12 @@ struct PacketBridgeProbe {
 
 #if os(macOS)
 private extension PacketBridgeProbe {
+    enum SoakPolicy: String {
+        case bridge = "hev"
+        case coreDefault = "xray-default"
+        case coreLimited = "xray-limited"
+    }
+
     struct ProcessSample {
         let uptime = ProcessInfo.processInfo.systemUptime
         let cpuSeconds: Double
@@ -481,10 +493,9 @@ private extension PacketBridgeProbe {
     static let sustainedBlock = Data(repeating: 0x7b, count: 64 * 1024)
     static let sustainedChunksPerSecond = 80
 
-    static func runSustained(seconds: Int) throws {
+    static func openLoopbackListener() throws -> (fd: Int32, port: UInt16) {
         let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard listener >= 0 else { throw POSIXError(.EIO) }
-        defer { close(listener) }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -492,17 +503,51 @@ private extension PacketBridgeProbe {
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
-        guard bound == 0, listen(listener, 1) == 0 else { throw POSIXError(.EIO) }
+        guard bound == 0, listen(listener, 1) == 0 else {
+            close(listener)
+            throw POSIXError(.EIO)
+        }
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         let localAddress = withUnsafeMutablePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listener, $0, &length) }
         }
-        guard localAddress == 0 else { throw POSIXError(.EIO) }
-        let port = UInt16(bigEndian: address.sin_port)
+        guard localAddress == 0 else { close(listener); throw POSIXError(.EIO) }
+        return (listener, UInt16(bigEndian: address.sin_port))
+    }
+
+    static func runSustained(seconds: Int, policy: SoakPolicy) throws {
+        let listener = try openLoopbackListener()
+        defer { close(listener.fd) }
         let flow = ProbeFlow()
         let bridge = try TunnelPacketBridge(flow: flow, mtu: 1500) {
             fputs("FAIL sustained packet bridge\n", stderr); exit(1)
         }
+        defer { bridge.shutdown() }
+        print("MACOS_HEV_SOAK_POLICY=\(policy.rawValue)")
+        let started = try ProcessSample()
+        try measureDownload(seconds: seconds, phase: "steady", listener: listener, flow: flow,
+                            bridge: bridge, policy: policy, started: started)
+        let beforeIdle = try ProcessSample()
+        Thread.sleep(forTimeInterval: 15)
+        let afterIdle = try ProcessSample()
+        try afterIdle.report(after: beforeIdle, phase: "idle_after_stop", verifiedBytes: 0,
+                             elapsed: afterIdle.uptime - started.uptime, bridge: bridge)
+        try measureDownload(seconds: 10, phase: "restarted", listener: listener, flow: flow,
+                            bridge: bridge, policy: policy, started: started)
+        print("PASS sustained macOS HEV traffic, idle and restart")
+    }
+
+    static func measureDownload(seconds: Int, phase: String, listener: (fd: Int32, port: UInt16),
+                                flow: ProbeFlow, bridge: TunnelPacketBridge, policy: SoakPolicy,
+                                started: ProcessSample) throws {
+        let usesCore = policy != .bridge
+        let port = usesCore ? try startEmbeddedCore(originPort: listener.port, policy: policy) : listener.port
+        defer {
+            #if MACOS_HEV_XRAY
+            if usesCore { XRayStop() }
+            #endif
+        }
+        let authentication = usesCore ? "username: soak-user\n  password: soak-password" : ""
         let config = """
         tunnel:
           mtu: 1500
@@ -511,37 +556,32 @@ private extension PacketBridgeProbe {
           address: 127.0.0.1
           port: \(port)
           udp: udp
+          pipeline: false
+          \(authentication)
         misc:
           task-stack-size: 86016
           tcp-buffer-size: 65536
           max-session-count: 512
           log-level: error
         """
-        defer { bridge.shutdown() }
-        let started = try ProcessSample()
-        try measureDownload(seconds: seconds, phase: "steady", listener: listener, flow: flow, bridge: bridge, config: config, started: started)
-        let beforeIdle = try ProcessSample()
-        Thread.sleep(forTimeInterval: 15)
-        let afterIdle = try ProcessSample()
-        try afterIdle.report(after: beforeIdle, phase: "idle_after_stop", verifiedBytes: 0,
-                             elapsed: afterIdle.uptime - started.uptime, bridge: bridge)
-        try measureDownload(seconds: 10, phase: "restarted", listener: listener, flow: flow, bridge: bridge, config: config, started: started)
-        print("PASS sustained macOS HEV traffic, idle and restart")
-    }
-
-    static func measureDownload(seconds: Int, phase: String, listener: Int32, flow: ProbeFlow,
-                                bridge: TunnelPacketBridge, config: String, started: ProcessSample) throws {
         let workerDone = DispatchSemaphore(value: 0)
         let serverDone = DispatchSemaphore(value: 0)
         let chunks = seconds * sustainedChunksPerSecond
         let nonce = Data("sustained-\(phase)".utf8)
         DispatchQueue.global().async {
-            let client = accept(listener, nil, nil)
+            let client = accept(listener.fd, nil, nil)
             guard client >= 0 else { return }
             defer { close(client) }
-            guard configure(client), handshake(client, command: 1, target: [192, 0, 2, 1], port: 80),
-                  write(client, Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0])), read(client, nonce.count) == nonce else {
-                fputs("FAIL sustained SOCKS handshake or stream nonce phase=\(phase)\n", stderr)
+            guard configure(client) else { return }
+            if !usesCore {
+                guard handshake(client, command: 1, target: [192, 0, 2, 1], port: 80),
+                      write(client, Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0])) else {
+                    fputs("FAIL sustained SOCKS handshake phase=\(phase)\n", stderr)
+                    return
+                }
+            }
+            guard read(client, nonce.count) == nonce else {
+                fputs("FAIL sustained origin stream nonce phase=\(phase)\n", stderr)
                 return
             }
             let start = ProcessInfo.processInfo.systemUptime
@@ -614,6 +654,35 @@ private extension PacketBridgeProbe {
             }
         }
         guard serverDone.wait(timeout: .now() + 5) == .success else { throw POSIXError(.ETIMEDOUT) }
+    }
+
+    static func startEmbeddedCore(originPort: UInt16, policy: SoakPolicy) throws -> UInt16 {
+        #if MACOS_HEV_XRAY
+        let reservation = try openLoopbackListener()
+        close(reservation.fd)
+        if policy == .coreLimited { XRaySetMemoryLimit() }
+
+        var error: NSError?
+        let assetDirectory = URL(fileURLWithPath: "example/macos/Runner/xray", isDirectory: true).standardizedFileURL
+        guard XRaySetAssetLocation(assetDirectory.path, &error) else { throw error ?? POSIXError(.EIO) as NSError }
+        let config: [String: Any] = [
+            "log": ["loglevel": "none"],
+            "inbounds": [["listen": "127.0.0.1", "port": Int(reservation.port), "protocol": "socks",
+                          "settings": ["auth": "password", "accounts": [["user": "soak-user", "pass": "soak-password"]]]]],
+            "outbounds": [["protocol": "blackhole", "tag": "reject"],
+                          ["protocol": "freedom", "tag": "origin", "settings": ["redirect": "127.0.0.1:\(originPort)"]]],
+            "routing": ["rules": [
+                ["type": "field", "domain": ["geosite:geolocation-!cn"], "outboundTag": "reject"],
+                ["type": "field", "ip": ["192.0.2.1/32"], "port": "80", "outboundTag": "origin"]
+            ]]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: config)
+        guard XRayStartPrivate(data, nil, &error) else { throw error ?? POSIXError(.EIO) as NSError }
+        print("MACOS_HEV_XRAY_VERSION=\(XRayGetVersion())")
+        return reservation.port
+        #else
+        throw POSIXError(.ENOTSUP)
+        #endif
     }
 }
 #endif

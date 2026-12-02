@@ -3,11 +3,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HEV_DIR="${1:?Pass the macos-arm64_x86_64 directory of the shipped HevSocks5Tunnel.xcframework}"
 MODE="${2:-}"
+XRAY_SLICE="${3:-}"
 case "$MODE" in ''|--compile-only) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
+XRAY_FLAGS=()
+if [[ -n "$XRAY_SLICE" ]]; then
+  [[ "$MODE" == --compile-only ]] || { echo 'Embedded Xray is only used by the sustained probe' >&2; exit 2; }
+  XRAY_FLAGS=(-D MACOS_HEV_XRAY -I "$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/CXRay/include"
+              -lresolv "$XRAY_SLICE/libXRay.a")
+fi
 OUT="$ROOT/build/macos_packet_bridge_probe"
 mkdir -p "$OUT"
 xcrun swiftc -O -parse-as-library \
   -I "$HEV_DIR/Headers" -L "$HEV_DIR" -lhev-socks5-tunnel \
+  ${XRAY_FLAGS[@]+"${XRAY_FLAGS[@]}"} \
   "$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift" \
   "$ROOT/tool/fixtures/macos_packet_bridge_probe.swift" -o "$OUT/probe"
 if [[ "$MODE" == --compile-only ]]; then exit 0; fi

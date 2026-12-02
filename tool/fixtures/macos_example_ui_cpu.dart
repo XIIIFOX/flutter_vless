@@ -34,6 +34,7 @@ class _ConnectedBackend extends VlessPlatform {
 }
 
 Future<void> main() async {
+  print('FV_MAC_UI_MAIN=$macCpuAnimationMode');
   final binding = WidgetsFlutterBinding.ensureInitialized();
   final backend = _ConnectedBackend();
   VlessPlatform.instance = backend;

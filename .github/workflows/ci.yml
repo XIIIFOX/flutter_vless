@@ -96,6 +96,7 @@ jobs:
           flutter build macos --release --config-only --target lib/macos_example_ui_cpu.dart
           xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Release \
             -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO \
+            FLUTTER_TARGET=lib/macos_example_ui_cpu.dart \
             CONFIGURATION_BUILD_DIR="$evidence/build" build 2>&1 | tee "$evidence/xcode.log"
       - name: Measure old and new animations in the foreground
         run: |

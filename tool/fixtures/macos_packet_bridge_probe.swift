@@ -68,7 +68,12 @@ struct PacketBridgeProbe {
                   let seconds = Int(arguments[1]), (60...600).contains(seconds), seconds.isMultiple(of: 10) else {
                 throw POSIXError(.EINVAL)
             }
-            try runSustained(seconds: seconds)
+            do {
+                try runSustained(seconds: seconds)
+            } catch {
+                fputs("FAIL sustained macOS HEV: \(error)\n", stderr)
+                exit(1)
+            }
             return
         }
         #endif
@@ -325,7 +330,9 @@ struct PacketBridgeProbe {
               write(fd, Data([5, 0])), let request = read(fd, 4),
               request[0] == 5, request[1] == command, request[2] == 0 else { return false }
         if let target {
-            return request[3] == 4 && read(fd, 18) == Data(target + [UInt8(port >> 8), UInt8(port & 255)])
+            let addressType: UInt8 = target.count == 4 ? 1 : 4
+            return (target.count == 4 || target.count == 16) && request[3] == addressType &&
+                read(fd, target.count + 2) == Data(target + [UInt8(port >> 8), UInt8(port & 255)])
         }
         // HEV UDP ASSOCIATE uses an unspecified IPv4 or IPv6 client tuple.
         let count = request[3] == 1 ? 6 : request[3] == 4 ? 18 : 0
@@ -533,12 +540,18 @@ private extension PacketBridgeProbe {
             guard client >= 0 else { return }
             defer { close(client) }
             guard configure(client), handshake(client, command: 1, target: [192, 0, 2, 1], port: 80),
-                  write(client, Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0])), read(client, nonce.count) == nonce else { return }
+                  write(client, Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0])), read(client, nonce.count) == nonce else {
+                fputs("FAIL sustained SOCKS handshake or stream nonce phase=\(phase)\n", stderr)
+                return
+            }
             let start = ProcessInfo.processInfo.systemUptime
             for index in 0..<chunks {
                 let delay = start + Double(index) / Double(sustainedChunksPerSecond) - ProcessInfo.processInfo.systemUptime
                 if delay > 0 { Thread.sleep(forTimeInterval: delay) }
-                guard write(client, sustainedBlock) else { return }
+                guard write(client, sustainedBlock) else {
+                    fputs("FAIL sustained SOCKS write phase=\(phase) chunk=\(index)\n", stderr)
+                    return
+                }
             }
             serverDone.signal()
         }
@@ -577,7 +590,13 @@ private extension PacketBridgeProbe {
         var previousBytes = 0
         var receivedBytes = 0
         while receivedBytes < totalBytes {
-            let packet = try flow.receive { tcpPayload($0) != nil }
+            let packet: Data
+            do {
+                packet = try flow.receive { tcpPayload($0) != nil }
+            } catch {
+                fputs("FAIL sustained TCP read phase=\(phase) verifiedBytes=\(receivedBytes)\n", stderr)
+                throw error
+            }
             guard let (sequence, content) = tcpPayload(packet) else { throw POSIXError(.EBADMSG) }
             if sequence == ack {
                 guard receivedBytes + content.count <= totalBytes,

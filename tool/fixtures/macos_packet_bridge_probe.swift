@@ -67,7 +67,7 @@ struct PacketBridgeProbe {
         #if os(macOS)
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
-            guard (2...4).contains(arguments.count), arguments[0] == "--sustained-seconds",
+            guard (2...5).contains(arguments.count), arguments[0] == "--sustained-seconds",
                   let seconds = Int(arguments[1]), (60...600).contains(seconds), seconds.isMultiple(of: 10) else {
                 throw POSIXError(.EINVAL)
             }
@@ -76,9 +76,12 @@ struct PacketBridgeProbe {
                     throw POSIXError(.EINVAL)
                 }
                 let defaultRate = policy == .bridge ? 5 : 2
-                guard let rate = arguments.count == 4 ? Int(arguments[3]) : defaultRate,
+                guard let rate = arguments.count >= 4 ? Int(arguments[3]) : defaultRate,
                       (2...5).contains(rate) else { throw POSIXError(.EINVAL) }
-                try runSustained(seconds: seconds, policy: policy, mibPerSecond: rate)
+                guard let mss = arguments.count == 5 ? UInt16(arguments[4]) : 0,
+                      mss == 0 || (536...1460).contains(mss) else { throw POSIXError(.EINVAL) }
+                try runSustained(seconds: seconds, policy: policy, mibPerSecond: rate,
+                                 advertisedMSS: mss == 0 ? nil : mss)
             } catch {
                 fputs("FAIL sustained macOS HEV: \(error)\n", stderr)
                 exit(1)
@@ -396,11 +399,15 @@ struct PacketBridgeProbe {
         return (sequence, Data(packet.dropFirst(payloadOffset)))
     }
 
-    private static func tcp(sequence: UInt32, ack: UInt32, flags: UInt8, payload: Data = Data()) -> Data {
+    private static func tcp(sequence: UInt32, ack: UInt32, flags: UInt8, payload: Data = Data(),
+                            advertisedMSS: UInt16? = nil) -> Data {
         let source = ipv4Source
         let target: [UInt8] = [192, 0, 2, 1]
         func bytes(_ value: UInt32) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } }
-        var tcp: [UInt8] = [0xc0, 0, 0, 80] + bytes(sequence) + bytes(ack) + [0x50, flags, 0xff, 0xff, 0, 0, 0, 0] + payload
+        let options: [UInt8] = advertisedMSS.map { [2, 4, UInt8($0 >> 8), UInt8(truncatingIfNeeded: $0)] } ?? []
+        let headerSize = UInt8(5 + options.count / 4) << 4
+        var tcp: [UInt8] = [0xc0, 0, 0, 80] + bytes(sequence) + bytes(ack)
+        tcp += [headerSize, flags, 0xff, 0xff, 0, 0, 0, 0] + options + payload
         let tcpLength = tcp.count
         let pseudo = source + target + [0, 6, UInt8(tcpLength >> 8), UInt8(tcpLength & 255)]
         let tcpChecksum = checksum(pseudo + tcp)
@@ -579,7 +586,8 @@ private extension PacketBridgeProbe {
         return (listener, UInt16(bigEndian: address.sin_port))
     }
 
-    static func runSustained(seconds: Int, policy: SoakPolicy, mibPerSecond: Int) throws {
+    static func runSustained(seconds: Int, policy: SoakPolicy, mibPerSecond: Int,
+                             advertisedMSS: UInt16?) throws {
         let listener = try openLoopbackListener()
         defer { close(listener.fd) }
         let flow = ProbeFlow()
@@ -588,22 +596,25 @@ private extension PacketBridgeProbe {
         }
         defer { bridge.shutdown() }
         print("MACOS_HEV_SOAK_POLICY=\(policy.rawValue)")
+        print("MACOS_HEV_FIXTURE_MSS=\(advertisedMSS ?? 0)")
         let started = try ProcessSample()
         try measureDownload(seconds: seconds, phase: "steady", listener: listener, flow: flow,
-                            bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond)
+                            bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,
+                            advertisedMSS: advertisedMSS)
         let beforeIdle = try ProcessSample()
         Thread.sleep(forTimeInterval: 15)
         let afterIdle = try ProcessSample()
         try afterIdle.report(after: beforeIdle, phase: "idle_after_stop", verifiedBytes: 0,
                              elapsed: afterIdle.uptime - started.uptime, bridge: bridge)
         try measureDownload(seconds: 10, phase: "restarted", listener: listener, flow: flow,
-                            bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond)
+                            bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,
+                            advertisedMSS: advertisedMSS)
         print("PASS sustained macOS HEV traffic, idle and restart")
     }
 
     static func measureDownload(seconds: Int, phase: String, listener: (fd: Int32, port: UInt16),
                                 flow: ProbeFlow, bridge: TunnelPacketBridge, policy: SoakPolicy,
-                                started: ProcessSample, mibPerSecond: Int) throws {
+                                started: ProcessSample, mibPerSecond: Int, advertisedMSS: UInt16?) throws {
         let usesCore = policy != .bridge
         let port = usesCore ? try startEmbeddedCore(originPort: listener.port, policy: policy) : listener.port
         defer {
@@ -684,7 +695,7 @@ private extension PacketBridgeProbe {
             }
         }
         let beginning = try ProcessSample(origin: originCPU)
-        try flow.send(tcp(sequence: 1000, ack: 0, flags: 2))
+        try flow.send(tcp(sequence: 1000, ack: 0, flags: 2, advertisedMSS: advertisedMSS))
         let synack = try flow.receive { $0.count >= 40 && $0[9] == 6 && $0[33] & 0x12 == 0x12 }
         let firstPacketMs = (ProcessInfo.processInfo.systemUptime - beginning.uptime) * 1000
         print("MACOS_HEV_FIRST_PACKET phase=\(phase) ms=\(Int(firstPacketMs.rounded()))")

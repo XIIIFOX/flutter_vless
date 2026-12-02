@@ -25,13 +25,7 @@ final class TunnelPacketBridge: @unchecked Sendable {
     private var closed = false
     private var readPending = false
     private var generation = 0
-    private struct PendingPacket {
-        let data: Data
-        let family: Int32
-        var framedSize: Int { data.count + MemoryLayout<UInt32>.size }
-    }
-
-    private var pendingFrames: [PendingPacket] = []
+    private var pendingFrames: [Data] = []
     private var pendingIndex = 0
     private var pendingBytes = 0
     private var retry: DispatchWorkItem?
@@ -147,12 +141,10 @@ final class TunnelPacketBridge: @unchecked Sendable {
                     guard packets.count == protocols.count,
                           packets.count <= Self.maxPendingPackets else { self.fail(); return }
                     for (packet, proto) in zip(packets, protocols) {
-                        let family = proto.int32Value
-                        guard Self.valid(packet, family: family, mtu: self.mtu) else { continue }
-                        let frame = PendingPacket(data: packet, family: family)
-                        guard self.pendingBytes + frame.framedSize <= Self.maxPendingBytes else { self.fail(); return }
+                        guard let frame = Self.encode(packet, family: proto.int32Value, mtu: self.mtu) else { continue }
+                        guard self.pendingBytes + frame.count <= Self.maxPendingBytes else { self.fail(); return }
                         self.pendingFrames.append(frame)
-                        self.pendingBytes += frame.framedSize
+                        self.pendingBytes += frame.count
                     }
                     self.peakPendingBytes = max(self.peakPendingBytes, self.pendingBytes)
                 }
@@ -171,7 +163,7 @@ final class TunnelPacketBridge: @unchecked Sendable {
                 return
             }
             let frame = pendingFrames[pendingIndex]
-            let written = sendToWorker(frame)
+            let written = frame.withUnsafeBytes { send(bridgeDescriptor, $0.baseAddress, $0.count, 0) }
             if written < 0 {
                 if errno == EINTR { continue }
                 guard errno == EAGAIN || errno == ENOBUFS else { fail(); return }
@@ -181,26 +173,12 @@ final class TunnelPacketBridge: @unchecked Sendable {
                 scheduleFlush(after: .milliseconds(1))
                 return
             }
-            guard written == frame.framedSize else { fail(); return }
+            guard written == frame.count else { fail(); return }
             pendingIndex += 1
-            pendingBytes -= frame.framedSize
+            pendingBytes -= frame.count
             forwardedToWorker += 1
         }
         scheduleFlush(after: .nanoseconds(0))
-    }
-
-    private func sendToWorker(_ packet: PendingPacket) -> Int {
-        var family = UInt32(packet.family).bigEndian
-        return withUnsafeBytes(of: &family) { header in
-            packet.data.withUnsafeBytes { payload in
-                withUnsafeTemporaryAllocation(of: iovec.self, capacity: 2) { vectors in
-                    vectors[0] = iovec(iov_base: UnsafeMutableRawPointer(mutating: header.baseAddress), iov_len: header.count)
-                    vectors[1] = iovec(iov_base: UnsafeMutableRawPointer(mutating: payload.baseAddress), iov_len: payload.count)
-                    // A connected datagram socket sends both vectors as one packet.
-                    return writev(bridgeDescriptor, vectors.baseAddress, 2)
-                }
-            }
-        }
     }
 
     private func scheduleFlush(after delay: DispatchTimeInterval) {

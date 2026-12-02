@@ -491,7 +491,6 @@ private extension PacketBridgeProbe {
     }
 
     static let sustainedBlock = Data(repeating: 0x7b, count: 64 * 1024)
-    static let sustainedChunksPerSecond = 80
 
     static func openLoopbackListener() throws -> (fd: Int32, port: UInt16) {
         let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
@@ -566,7 +565,10 @@ private extension PacketBridgeProbe {
         """
         let workerDone = DispatchSemaphore(value: 0)
         let serverDone = DispatchSemaphore(value: 0)
-        let chunks = seconds * sustainedChunksPerSecond
+        // Keep both GC policies below the observed Intel runner's capacity so
+        // the A/B comparison measures equal delivered throughput.
+        let chunksPerSecond = usesCore ? 32 : 80
+        let chunks = seconds * chunksPerSecond
         let nonce = Data("sustained-\(phase)".utf8)
         DispatchQueue.global().async {
             let client = accept(listener.fd, nil, nil)
@@ -586,7 +588,7 @@ private extension PacketBridgeProbe {
             }
             let start = ProcessInfo.processInfo.systemUptime
             for index in 0..<chunks {
-                let delay = start + Double(index) / Double(sustainedChunksPerSecond) - ProcessInfo.processInfo.systemUptime
+                let delay = start + Double(index) / Double(chunksPerSecond) - ProcessInfo.processInfo.systemUptime
                 if delay > 0 { Thread.sleep(forTimeInterval: delay) }
                 guard write(client, sustainedBlock) else {
                     fputs("FAIL sustained SOCKS write phase=\(phase) chunk=\(index)\n", stderr)
@@ -624,7 +626,7 @@ private extension PacketBridgeProbe {
         try flow.send(tcp(sequence: 1001, ack: ack, flags: 16))
         try flow.send(tcp(sequence: 1001, ack: ack, flags: 24, payload: nonce))
         let nextSequence = UInt32(1001 + nonce.count)
-        let windowBytes = sustainedBlock.count * sustainedChunksPerSecond * 10
+        let windowBytes = sustainedBlock.count * chunksPerSecond * 10
         let totalBytes = sustainedBlock.count * chunks
         var previous = beginning
         var previousBytes = 0

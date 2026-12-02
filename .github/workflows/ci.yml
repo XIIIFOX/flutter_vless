@@ -93,9 +93,11 @@ jobs:
           DIRECTORY=build/macos_packet_bridge_probe
           if [[ "$PERF_SCOPE" == macos-sustained-core-gc ]]; then
             duration=60
+            mib_per_second=2
             policies=(xray-default xray-limited)
           else
             duration=120
+            mib_per_second=5
             policies=(hev)
           fi
           result=0
@@ -104,26 +106,28 @@ jobs:
               -- "$DIRECTORY/probe" --sustained-seconds "$duration" "$policy" 2>&1 | tee "$DIRECTORY/sustained-$policy.log" || result=1
           done
           [[ "$result" == 0 ]]
-          python3 - "$DIRECTORY" "$duration" "${policies[@]}" <<'PY'
+          python3 - "$DIRECTORY" "$duration" "$mib_per_second" "${policies[@]}" <<'PY'
           import json, os, sys
           from pathlib import Path
           from statistics import median
           directory = Path(sys.argv[1])
           duration = int(sys.argv[2])
-          policies = sys.argv[3:]
+          bytes_per_second = int(sys.argv[3]) * 1024 * 1024
+          policies = sys.argv[4:]
           reports = {}
           for policy in policies:
               log = (directory / f'sustained-{policy}.log').read_text().splitlines()
               rows = [json.loads(line.removeprefix('MACOS_HEV_PERF=')) for line in log if line.startswith('MACOS_HEV_PERF=')]
               steady = [row for row in rows if row['phase'] == 'steady']
               assert [row['phase'] for row in rows] == ['steady'] * (duration // 10) + ['idle_after_stop', 'restarted']
-              assert sum(row['verified_bytes'] for row in steady) == duration * 5 * 1024 * 1024
-              assert rows[-1]['verified_bytes'] == 10 * 5 * 1024 * 1024
+              assert sum(row['verified_bytes'] for row in steady) == duration * bytes_per_second
+              assert rows[-1]['verified_bytes'] == 10 * bytes_per_second
               assert f'MACOS_HEV_SOAK_POLICY={policy}' in log
               assert 'PASS sustained macOS HEV traffic, idle and restart' in log
               versions = [line for line in log if line.startswith('MACOS_HEV_XRAY_VERSION=')]
               if policy != 'hev':
                   assert len(versions) == 2 and versions[0] == versions[1] and '26.11.9' in versions[0], versions
+                  assert all(9 <= row['window_s'] <= 11 for row in steady), 'Core did not keep up with the fixed rate'
               reports[policy] = {
                   'windows': rows,
                   'early_cpu_one_core_percent': median(row['cpu_one_core_percent'] for row in steady[1:3]),

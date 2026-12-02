@@ -14,6 +14,7 @@ on:
           - macos-native-runtime
           - macos-sustained-traffic
           - macos-sustained-core-gc
+          - macos-example-ui
           - apple-host-policy
           - apple-fakedns
           - macos-published-compatibility
@@ -50,6 +51,67 @@ on:
       - master
 
 jobs:
+  macos-example-ui:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-example-ui'
+    name: macOS Example foreground CPU
+    runs-on: ${{ inputs.apple_runner || 'macos-latest' }}
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+      - name: Check out the published SDK producer
+        uses: actions/checkout@v4
+        with:
+          ref: a56429a73d0229ffd5ac5223bfabdcd6a7c19724
+          path: build/apple-published-producer
+          persist-credentials: false
+      - name: Install the pinned macOS Core
+        run: python3 tool/install_published_apple_runtime.py --platform macos
+      - name: Build Example and check the connected indicator
+        shell: bash
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
+        run: |
+          set -euo pipefail
+          evidence="$GITHUB_WORKSPACE/build/macos-example-ui"
+          mkdir -p "$evidence"
+          sw_vers | tee "$evidence/hardware.txt"
+          sysctl hw.model hw.ncpu hw.memsize | tee -a "$evidence/hardware.txt"
+          flutter --version | tee -a "$evidence/hardware.txt"
+          cd example
+          flutter pub get
+          flutter test test/status_controls_regression_test.dart --reporter expanded | tee "$evidence/widget-tests.log"
+          python3 ../tool/measure_macos_example_ui.py --stage
+          flutter build macos --release --config-only --target lib/macos_example_ui_cpu.dart
+          xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$evidence/build" build 2>&1 | tee "$evidence/xcode.log"
+      - name: Measure old and new animations in the foreground
+        run: |
+          python3 tool/measure_macos_example_ui.py \
+            --binary build/macos-example-ui/build/flutter_vless_example.app/Contents/MacOS/flutter_vless_example
+      - name: Preserve raw CPU and memory measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-example-ui-cpu
+          retention-days: 7
+          path: |
+            build/macos-example-ui/*.json
+            build/macos-example-ui/*.log
+            build/macos-example-ui/hardware.txt
+
   macos-sustained-traffic:
     if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-sustained-traffic' || inputs.validation == 'macos-sustained-core-gc')
     name: ${{ inputs.validation == 'macos-sustained-core-gc' && 'macOS embedded Xray GC comparison' || 'macOS sustained HEV traffic' }}

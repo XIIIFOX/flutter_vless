@@ -1,0 +1,56 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_vless/flutter_vless.dart';
+
+import 'main.dart' as example;
+
+final macCpuStatusCard = GlobalKey();
+final macCpuAnimationMode = Platform.environment['FV_CPU_ANIMATION']!;
+
+class _ConnectedBackend extends VlessPlatform {
+  late final void Function(VlessStatus) _onStatus;
+
+  @override
+  Future<void> initializeVless({
+    required void Function(VlessStatus status) onStatusChanged,
+    required String notificationIconResourceType,
+    required String notificationIconResourceName,
+    required String providerBundleIdentifier,
+    required String groupIdentifier,
+    String? keychainAccessGroup,
+    VlessOptions? options,
+  }) async {
+    _onStatus = onStatusChanged;
+  }
+
+  @override
+  Future<String> getCoreVersion() async => '26.11.9';
+
+  void reportConnected(int seconds) {
+    _onStatus(VlessStatus(state: 'CONNECTED', duration: seconds));
+  }
+}
+
+Future<void> main() async {
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final backend = _ConnectedBackend();
+  VlessPlatform.instance = backend;
+  var frames = 0;
+  binding.addTimingsCallback((batch) => frames += batch.length);
+  await example.runExample();
+  await binding.endOfFrame;
+  backend.reportConnected(0);
+  await binding.endOfFrame;
+  final cardContext = macCpuStatusCard.currentContext!;
+  await Scrollable.ensureVisible(cardContext, alignment: 0.65);
+  await binding.endOfFrame;
+  print('FV_MAC_UI_READY=$macCpuAnimationMode');
+  Timer.periodic(const Duration(seconds: 1), (timer) {
+    backend.reportConnected(timer.tick);
+    if (timer.tick % 5 == 0) {
+      print('FV_MAC_UI_FRAMES=${timer.tick},$frames,${binding.lifecycleState?.name}');
+    }
+  });
+}

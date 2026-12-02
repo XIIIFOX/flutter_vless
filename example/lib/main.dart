@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_vless/flutter_vless.dart';
 import 'package:flutter_vless_example/routing.dart';
@@ -608,6 +611,7 @@ class _HomePageState extends State<HomePage> {
             if (_canStop(vlessStatus.value)) {
               await _disconnect();
             } else {
+              FocusScope.of(context).unfocus();
               await _connect();
             }
           } on PlatformException catch (error) {
@@ -773,7 +777,9 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 12),
                 if (st.connectionState == VlessConnectionState.connecting ||
                     st.connectionState == VlessConnectionState.disconnecting)
-                  const LinearProgressIndicator(),
+                  const LinearProgressIndicator()
+                else if (st.connectionState == VlessConnectionState.connected)
+                  _ConnectedProgressIndicator(),
                 const SizedBox(height: 8),
                 Text('Core: ${coreVersion ?? '-'}',
                     style: const TextStyle(fontSize: 12)),
@@ -851,4 +857,144 @@ class _HomePageState extends State<HomePage> {
       ],
     );
   }
+}
+
+class _ConnectedProgressIndicator extends StatefulWidget {
+  @override
+  State<_ConnectedProgressIndicator> createState() =>
+      _ConnectedProgressIndicatorState();
+}
+
+class _ConnectedProgressIndicatorState extends State<_ConnectedProgressIndicator>
+    with WidgetsBindingObserver {
+  // Paint at most about 16 times a second, independent of display refresh rate.
+  static const _frameInterval = Duration(milliseconds: 64);
+  static const _framesPerSweep = 32;
+  final _phase = ValueNotifier<double>(0);
+  ScrollPosition? _scrollPosition;
+  Timer? _timer;
+  bool _motionAllowed = false;
+  bool _checkScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final position = Scrollable.maybeOf(context)?.position;
+    if (_scrollPosition != position) {
+      _scrollPosition?.removeListener(_checkAfterLayout);
+      _scrollPosition = position;
+      position?.addListener(_checkAfterLayout);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _updateTimer();
+
+  @override
+  void didChangeMetrics() => _checkAfterLayout();
+
+  void _checkAfterLayout() {
+    if (_checkScheduled) return;
+    _checkScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkScheduled = false;
+      if (mounted) _updateTimer();
+    });
+  }
+
+  bool get _inViewport {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport == null) return true;
+    final bounds = MatrixUtils.transformRect(
+      box.getTransformTo(viewport),
+      box.paintBounds,
+    );
+    return viewport.paintBounds.overlaps(bounds);
+  }
+
+  void _updateTimer() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!_motionAllowed ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
+        !_inViewport) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    final start = _phase.value;
+    _timer ??= Timer.periodic(_frameInterval, (timer) {
+      _phase.value = (start + timer.tick / _framesPerSweep) % 1;
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scrollPosition?.removeListener(_checkAfterLayout);
+    _timer?.cancel();
+    _phase.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _motionAllowed = TickerMode.valuesOf(context).enabled && !reduceMotion;
+    _checkAfterLayout();
+    final colors = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        key: const ValueKey('connected-progress'),
+        child: reduceMotion
+            ? const LinearProgressIndicator(value: 1)
+            : SizedBox(
+                width: double.infinity,
+                height: 4,
+                child: CustomPaint(
+                  painter: _ConnectedProgressPainter(_phase, colors.primary),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _ConnectedProgressPainter extends CustomPainter {
+  _ConnectedProgressPainter(this.phase, Color color)
+      : _highlight = (Paint()..color = color),
+        _track = (Paint()..color = color.withValues(alpha: 0.22)),
+        super(repaint: phase);
+
+  final ValueListenable<double> phase;
+  final Paint _highlight;
+  final Paint _track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = Radius.circular(size.height / 2);
+    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, radius), _track);
+    final width = size.width * 0.28;
+    final left = (size.width + width) * phase.value - width;
+    final start = left.clamp(0.0, size.width);
+    final end = (left + width).clamp(0.0, size.width);
+    if (end > start) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(start, 0, end, size.height, radius),
+        _highlight,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ConnectedProgressPainter oldDelegate) =>
+      oldDelegate.phase != phase ||
+      oldDelegate._highlight.color != _highlight.color;
 }

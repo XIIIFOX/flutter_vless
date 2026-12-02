@@ -1,0 +1,264 @@
+#if os(macOS) && MACOS_HEV_EMBEDDED_UDP_PROBE
+import Foundation
+import Darwin
+import HevSocks5Tunnel
+import CXRay
+
+// Exercise the real Xray SOCKS relay and packet bridge on owned loopback
+// sockets, with exact payload and reverse tuple checks in both directions.
+private struct ProbeError: Error, CustomStringConvertible {
+    let description: String
+    init(_ message: String) { description = message }
+}
+
+private func bytes16(_ number: Int) -> [UInt8] {
+    [UInt8(truncatingIfNeeded: number >> 8), UInt8(truncatingIfNeeded: number)]
+}
+
+private func checksum(_ bytes: [UInt8]) -> UInt16 {
+    var sum: UInt32 = 0
+    for index in stride(from: 0, to: bytes.count, by: 2) {
+        sum += UInt32(bytes[index]) << 8
+        if index + 1 < bytes.count { sum += UInt32(bytes[index + 1]) }
+    }
+    while sum > 0xffff { sum = (sum & 0xffff) + (sum >> 16) }
+    return ~UInt16(sum)
+}
+
+private struct UDPEndpoint {
+    let address: [UInt8]
+    let port: Int
+    var v6: Bool { address.count == 16 }
+    var family: Int32 { v6 ? AF_INET6 : AF_INET }
+}
+
+private func pseudoHeader(from source: UDPEndpoint, to destination: UDPEndpoint, udpBytes: Int) -> [UInt8] {
+    source.address + destination.address + (source.v6 ? [0, 0] + bytes16(udpBytes) + [0, 0, 0, 17] : [0, 17] + bytes16(udpBytes))
+}
+
+private func udpPacket(from source: UDPEndpoint, to destination: UDPEndpoint, payload: [UInt8]) -> Data {
+    let size = payload.count + 8
+    var udp = bytes16(source.port) + bytes16(destination.port) + bytes16(size) + [0, 0] + payload
+    let sum = checksum(pseudoHeader(from: source, to: destination, udpBytes: size) + udp)
+    udp.replaceSubrange(6..<8, with: bytes16(sum == 0 ? 65535 : Int(sum)))
+    if source.v6 {
+        return Data([0x60, 0, 0, 0] + bytes16(size) + [17, 64] + source.address + destination.address + udp)
+    }
+    var header = [UInt8(0x45), 0] + bytes16(20 + size) + [0, 1, 0x40, 0, 64, 17, 0, 0] + source.address + destination.address
+    header.replaceSubrange(10..<12, with: bytes16(Int(checksum(header))))
+    return Data(header + udp)
+}
+
+private func parseUDP(_ data: Data, from source: UDPEndpoint, to destination: UDPEndpoint) -> [UInt8]? {
+    let ipSize = source.v6 ? 40 : 20
+    guard data.count >= ipSize + 8 else { return nil }
+    let packet = [UInt8](data)
+    if source.v6 {
+        guard packet[0] >> 4 == 6, packet[6] == 17, packet[4..<6].elementsEqual(bytes16(packet.count - 40)),
+              packet[8..<24].elementsEqual(source.address), packet[24..<40].elementsEqual(destination.address) else { return nil }
+    } else {
+        guard packet[0] == 0x45, packet[9] == 17, packet[2..<4].elementsEqual(bytes16(packet.count)),
+              packet[6] & 0x3f == 0, packet[7] == 0, checksum(Array(packet.prefix(20))) == 0,
+              packet[12..<16].elementsEqual(source.address), packet[16..<20].elementsEqual(destination.address) else { return nil }
+    }
+    let udp = Array(packet.dropFirst(ipSize))
+    guard udp[0..<2].elementsEqual(bytes16(source.port)), udp[2..<4].elementsEqual(bytes16(destination.port)),
+          udp[4..<6].elementsEqual(bytes16(udp.count)), (udp[6] != 0 || udp[7] != 0),
+          checksum(pseudoHeader(from: source, to: destination, udpBytes: udp.count) + udp) == 0 else { return nil }
+    return Array(udp.dropFirst(8))
+}
+
+private func checkedSocketAddress<T>(_ address: inout T, _ use: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
+    let size = socklen_t(MemoryLayout<T>.size)
+    return withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { use($0, size) } }
+}
+
+private func makeLoopbackSocket(family: Int32, type: Int32) throws -> (fd: Int32, port: Int) {
+    let fd = socket(family, type, 0)
+    guard fd >= 0 else { throw ProbeError("socket errno=\(errno)") }
+    do {
+        var bound: Int32
+        if family == AF_INET6 {
+            var address = sockaddr_in6()
+            address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            address.sin6_family = sa_family_t(AF_INET6)
+            _ = inet_pton(AF_INET6, "::1", &address.sin6_addr)
+            bound = checkedSocketAddress(&address) { bind(fd, $0, $1) }
+        } else {
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            bound = checkedSocketAddress(&address) { bind(fd, $0, $1) }
+        }
+        guard bound == 0 else { throw ProbeError("bind errno=\(errno)") }
+        var address = sockaddr_storage()
+        var length = socklen_t(MemoryLayout<sockaddr_storage>.size)
+        let named = withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) } }
+        guard named == 0 else { throw ProbeError("getsockname errno=\(errno)") }
+        let port = withUnsafePointer(to: &address) {
+            if family == AF_INET6 { return $0.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_port } }
+            return $0.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_port }
+        }
+        var timeout = timeval(tv_sec: 4, tv_usec: 0)
+        guard setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0 else {
+            throw ProbeError("setsockopt errno=\(errno)")
+        }
+        return (fd, Int(UInt16(bigEndian: port)))
+    } catch { close(fd); throw error }
+}
+
+private func originExchange(fd: Int32, expected: [UInt8], reply: [UInt8]) throws {
+    var sender = sockaddr_storage()
+    var senderLength = socklen_t(MemoryLayout<sockaddr_storage>.size)
+    var buffer = [UInt8](repeating: 0, count: 8192)
+    let count = buffer.withUnsafeMutableBytes { bytes in
+        withUnsafeMutablePointer(to: &sender) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            recvfrom(fd, bytes.baseAddress, bytes.count, 0, $0, &senderLength)
+        } }
+    }
+    guard count >= 0 else { throw ProbeError("origin receive errno=\(errno)") }
+    print("ORIGIN family=\(sender.ss_family) expected=\(expected.count) received=\(count)")
+    guard count == expected.count, buffer.prefix(count).elementsEqual(expected) else { throw ProbeError("origin datagram changed") }
+    let sent = reply.withUnsafeBytes { bytes in
+        withUnsafePointer(to: &sender) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            sendto(fd, bytes.baseAddress, bytes.count, 0, $0, senderLength)
+        } }
+    }
+    guard sent == reply.count else { throw ProbeError("origin send errno=\(errno)") }
+    print("ORIGIN reply=\(sent)")
+}
+
+@main
+private struct EmbeddedUDPProbe {
+    static let source4 = [UInt8(10), 0, 85, 2]
+    static let source6 = [UInt8(0xfd), 0, 1, 0x98, 0, 0x18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+    static let target4 = [UInt8(192), 0, 2, 42]
+    static let target6 = [UInt8(0x20), 1, 0x0d, 0xb8, 0, 0x41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x42]
+    static let dnsServer = UDPEndpoint(address: [10, 0, 85, 53], port: 53)
+    static let fakeDNSName = "embedded-udp-proof.invalid"
+    static let servicePort = 45678
+
+    static func main() {
+        setbuf(stdout, nil)
+        do { try run() }
+        catch { fputs("FAIL \(error)\n", stderr); exit(1) }
+    }
+
+    static func run() throws {
+        let args = Array(CommandLine.arguments.dropFirst())
+        guard args.count == 3, ["ipv4", "ipv6", "fakedns", "fakedns6"].contains(args[0]),
+              let requestBytes = Int(args[1]), let replyBytes = Int(args[2]) else { throw ProbeError("usage: ipv4|ipv6|fakedns|fakedns6 REQUEST REPLY") }
+        let mode = args[0]
+        let family = mode == "ipv6" || mode == "fakedns6" ? AF_INET6 : AF_INET
+        let limit = family == AF_INET6 ? 3952 : 3972
+        let dnsType = family == AF_INET6 ? 28 : 1
+        let dnsAddressLength = family == AF_INET6 ? 16 : 4
+        let fakePrefix: [UInt8] = family == AF_INET6 ? [0xfc, 0] : [198, 19]
+        guard (1...limit).contains(requestBytes), (1...limit).contains(replyBytes) else { throw ProbeError("payload exceeds MTU 4000") }
+        let origin = try makeLoopbackSocket(family: family, type: SOCK_DGRAM)
+        defer { close(origin.fd) }
+        let reservation = try makeLoopbackSocket(family: AF_INET, type: SOCK_STREAM)
+        close(reservation.fd)
+        let version = XRayGetVersion()
+        guard version == "26.11.9" else { throw ProbeError("unexpected Xray version \(version)") }
+        print("CORE=\(version) MODE=\(mode) MTU=4000 REQUEST=\(requestBytes) REPLY=\(replyBytes)")
+        let outbound = family == AF_INET6 ? "[::1]:\(origin.port)" : "127.0.0.1:\(origin.port)"
+        let match: [String: Any]
+        switch mode {
+        case "ipv6": match = ["ip": ["2001:db8:41::42/128"]]
+        case "ipv4": match = ["ip": ["192.0.2.42/32"]]
+        default: match = ["domain": ["full:" + fakeDNSName]]
+        }
+        let allowed = ["type": "field", "network": "udp", "port": String(servicePort), "outboundTag": "loopback"].merging(match) { _, rhs in rhs }
+        let document: [String: Any] = [
+            "log": ["loglevel": "none"],
+            "dns": ["queryStrategy": family == AF_INET6 ? "UseIPv6" : "UseIPv4", "servers": ["fakedns"]],
+            "fakeDns": ["ipPool": family == AF_INET6 ? "fc00::/18" : "198.19.0.0/16", "poolSize": 1024],
+            "inbounds": [["tag": "hev", "protocol": "socks", "listen": "127.0.0.1", "port": reservation.port,
+                          "settings": ["auth": "password", "accounts": [["user": "owned-udp", "pass": "owned-udp-password"]], "ip": "127.0.0.1", "udp": true],
+                          "sniffing": ["enabled": true, "routeOnly": true, "destOverride": ["fakedns"]]]],
+            "outbounds": [["tag": "block", "protocol": "blackhole"],
+                          ["tag": "loopback", "protocol": "freedom", "settings": ["redirect": outbound]],
+                          ["tag": "dns", "protocol": "dns", "settings": ["rules": [["action": "hijack", "qType": String(dnsType)], ["action": "return", "rCode": 5]]]]],
+            "routing": ["rules": [["type": "field", "inboundTag": ["hev"], "ip": ["10.0.85.53/32"], "port": "53", "network": "udp", "outboundTag": "dns"], allowed]],
+        ]
+        var nativeError: NSError?
+        XRaySetMemoryLimit()
+        guard XRayStartPrivate(try JSONSerialization.data(withJSONObject: document), nil, &nativeError) else {
+            throw ProbeError("Xray start \(String(describing: nativeError))")
+        }
+        defer { XRayStop() }
+        let flow = ProbeFlow()
+        let bridge = try TunnelPacketBridge(flow: flow, mtu: 4000) { fputs("bridge failure\n", stderr); exit(1) }
+        let configuration = """
+        tunnel:
+          mtu: 4000
+          ipv4: 10.0.85.2
+          ipv6: 'fd00:198:18::2'
+        socks5:
+          address: 127.0.0.1
+          port: \(reservation.port)
+          udp: udp
+          pipeline: false
+          username: owned-udp
+          password: owned-udp-password
+        misc:
+          task-stack-size: 86016
+          log-level: error
+        """
+        let stopped = DispatchSemaphore(value: 0)
+        bridge.start()
+        DispatchQueue.global().async {
+            let code = configuration.withCString { config in
+                config.withMemoryRebound(to: UInt8.self, capacity: configuration.utf8.count) {
+                    hev_socks5_tunnel_main_from_str($0, UInt32(configuration.utf8.count), bridge.workerDescriptor)
+                }
+            }
+            if code != 0 { fputs("FAIL HEV exit code=\(code)\n", stderr); exit(1) }
+            stopped.signal()
+        }
+        defer {
+            bridge.pause()
+            DispatchQueue.global().async { hev_socks5_tunnel_quit() }
+            guard stopped.wait(timeout: .now() + 5) == .success else { fputs("FAIL HEV stop\n", stderr); exit(1) }
+            bridge.shutdown()
+        }
+        let source = UDPEndpoint(address: family == AF_INET6 ? source6 : source4, port: 49154)
+        var target = UDPEndpoint(address: family == AF_INET6 ? target6 : target4, port: servicePort)
+        if mode.hasPrefix("fakedns") {
+            let dnsSource = UDPEndpoint(address: source4, port: 49153)
+            let dnsId = bytes16(0xb715)
+            let labels = fakeDNSName.split(separator: ".").flatMap { label in [UInt8(label.utf8.count)] + label.utf8 }
+            let query = dnsId + [1, 0, 0, 1, 0, 0, 0, 0, 0, 0] + labels + [0] + bytes16(dnsType) + [0, 1]
+            try flow.send(udpPacket(from: dnsSource, to: dnsServer, payload: query), family: AF_INET)
+            let response = try flow.receive { parseUDP($0, from: dnsServer, to: dnsSource) != nil }
+            guard let answer = parseUDP(response, from: dnsServer, to: dnsSource), answer.count >= query.count + 12 + dnsAddressLength,
+                  answer.prefix(2).elementsEqual(dnsId), (answer[2] & 0x80) != 0, (answer[3] & 15) == 0,
+                  answer[6..<8].elementsEqual([0, 1]), answer.suffix(dnsAddressLength).prefix(2).elementsEqual(fakePrefix) else {
+                throw ProbeError("invalid FakeDNS response")
+            }
+            let addressStart = answer.count - dnsAddressLength
+            guard answer[(addressStart - 10)..<(addressStart - 6)].elementsEqual(bytes16(dnsType) + [0, 1]),
+                  answer[(addressStart - 2)..<addressStart].elementsEqual(bytes16(dnsAddressLength)) else {
+                throw ProbeError("invalid FakeDNS RR type or size")
+            }
+            let fake = Array(answer.suffix(dnsAddressLength))
+            target = UDPEndpoint(address: fake, port: servicePort)
+            let identity = family == AF_INET6 ? stride(from: 0, to: fake.count, by: 2).map {
+                String(UInt16(fake[$0]) << 8 | UInt16(fake[$0 + 1]), radix: 16)
+            }.joined(separator: ":") : fake.map(String.init).joined(separator: ".")
+            print("FAKEDNS \(fakeDNSName)->\(identity)")
+        }
+        let request = (0..<requestBytes).map { UInt8(($0 + 29) % 251) }
+        let reply = (0..<replyBytes).map { UInt8(($0 + 79) % 251) }
+        try flow.send(udpPacket(from: source, to: target, payload: request), family: family)
+        try originExchange(fd: origin.fd, expected: request, reply: reply)
+        let response = try flow.receive { parseUDP($0, from: target, to: source) != nil }
+        guard let received = parseUDP(response, from: target, to: source) else { throw ProbeError("invalid reverse datagram") }
+        print("RETURN expected=\(reply.count) received=\(received.count)")
+        guard received == reply else { throw ProbeError("return datagram changed") }
+        print("PASS embedded UDP mode=\(mode) exact request=\(requestBytes) exact reply=\(replyBytes) transport checksums and reverse tuple")
+    }
+}
+#endif

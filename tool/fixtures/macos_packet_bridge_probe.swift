@@ -7,7 +7,7 @@ import CXRay
 
 // Synthetic TCP packets pass through the production bridge and shipped HEV.
 // Bulk traffic stays on loopback; no VPN, remote server or OS route changes.
-private final class ProbeFlow: TunnelPacketFlow {
+final class ProbeFlow: TunnelPacketFlow {
     private let condition = NSCondition()
     private var callback: (@Sendable ([Data], [NSNumber]) -> Void)?
     private var packets: [Data] = []
@@ -38,11 +38,16 @@ private final class ProbeFlow: TunnelPacketFlow {
         callback?(batch, Array(repeating: NSNumber(value: family), count: batch.count))
     }
     func receive(where matches: (Data) -> Bool) throws -> Data {
+        guard let packet = receive(until: Date().addingTimeInterval(5), where: matches) else {
+            throw POSIXError(.ETIMEDOUT)
+        }
+        return packet
+    }
+    func receive(until deadline: Date, where matches: (Data) -> Bool) -> Data? {
         condition.lock(); defer { condition.unlock() }
-        let deadline = Date().addingTimeInterval(5)
         while true {
             if let index = packets.firstIndex(where: matches) { return packets.remove(at: index) }
-            guard condition.wait(until: deadline) else { throw POSIXError(.ETIMEDOUT) }
+            guard condition.wait(until: deadline) else { return nil }
         }
     }
 
@@ -56,7 +61,7 @@ private final class ProbeFlow: TunnelPacketFlow {
     }
 }
 
-#if !PACKET_BRIDGE_IOS_APPLICATION
+#if !PACKET_BRIDGE_IOS_APPLICATION && !MACOS_HEV_EMBEDDED_UDP_PROBE
 @main
 #endif
 struct PacketBridgeProbe {
@@ -67,7 +72,7 @@ struct PacketBridgeProbe {
         #if os(macOS)
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
-            guard (2...5).contains(arguments.count), arguments[0] == "--sustained-seconds",
+            guard (2...7).contains(arguments.count), arguments[0] == "--sustained-seconds",
                   let seconds = Int(arguments[1]), (60...600).contains(seconds), seconds.isMultiple(of: 10) else {
                 throw POSIXError(.EINVAL)
             }
@@ -77,11 +82,15 @@ struct PacketBridgeProbe {
                 }
                 let defaultRate = policy == .bridge ? 5 : 2
                 guard let rate = arguments.count >= 4 ? Int(arguments[3]) : defaultRate,
-                      (2...5).contains(rate) else { throw POSIXError(.EINVAL) }
-                guard let mss = arguments.count == 5 ? UInt16(arguments[4]) : 0,
-                      mss == 0 || (536...1460).contains(mss) else { throw POSIXError(.EINVAL) }
+                      (2...20).contains(rate) else { throw POSIXError(.EINVAL) }
+                guard let mtu = arguments.count == 7 ? UInt16(arguments[6]) : 1500,
+                      mtu == 1500 || mtu == 4000 else { throw POSIXError(.EINVAL) }
+                guard let mss = arguments.count >= 5 ? UInt16(arguments[4]) : 0,
+                      mss == 0 || (536...(mtu - 40)).contains(mss) else { throw POSIXError(.EINVAL) }
+                guard let segmentsPerAck = arguments.count >= 6 ? Int(arguments[5]) : 1,
+                      (1...2).contains(segmentsPerAck) else { throw POSIXError(.EINVAL) }
                 try runSustained(seconds: seconds, policy: policy, mibPerSecond: rate,
-                                 advertisedMSS: mss == 0 ? nil : mss)
+                                 mtu: Int(mtu), advertisedMSS: mss == 0 ? nil : mss, segmentsPerAck: segmentsPerAck)
             } catch {
                 fputs("FAIL sustained macOS HEV: \(error)\n", stderr)
                 exit(1)
@@ -471,7 +480,52 @@ private extension PacketBridgeProbe {
             Double(info.user_time.microseconds + info.system_time.microseconds) / 1_000_000
     }
 
-    final class OriginCPU: @unchecked Sendable {
+    private static let calibratesCPU = ProcessInfo.processInfo.environment["FLVLESS_CPU_CALIBRATION"] == "1"
+
+    private static func processHardwareCounters() -> rusage_info_v4? {
+        guard calibratesCPU else { return nil }
+        var usage = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &usage) { value in
+            value.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
+            }
+        }
+        return result == 0 && usage.ri_instructions > 0 && usage.ri_cycles > 0 ? usage : nil
+    }
+
+    private static func cpuCalibration() throws -> [String: Any] {
+        // Fixed dependent integer work on the fixture thread, outside the
+        // measured packet path. Wall time also captures scheduling delays.
+        let wallStart = DispatchTime.now().uptimeNanoseconds
+        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        var digest = wallStart
+        for _ in 0..<400_000 {
+            digest = (digest ^ (digest >> 17)) &* 0x2545_f491_4f6c_dd1d
+        }
+        let cpuEnd = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let wallEnd = DispatchTime.now().uptimeNanoseconds
+        var descriptors: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_DGRAM, 0, &descriptors) == 0 else { throw POSIXError(.EIO) }
+        defer { descriptors.forEach { close($0) } }
+        var datagram = [UInt8](repeating: 0x7b, count: 64)
+        let socketWallStart = DispatchTime.now().uptimeNanoseconds
+        let socketCPUStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        try datagram.withUnsafeMutableBytes { bytes in
+            for _ in 0..<128 {
+                guard send(descriptors[0], bytes.baseAddress, bytes.count, MSG_DONTWAIT) == bytes.count,
+                      recv(descriptors[1], bytes.baseAddress, bytes.count, MSG_DONTWAIT) == bytes.count else {
+                    throw POSIXError(.EIO)
+                }
+            }
+        }
+        let socketCPUEnd = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let socketWallEnd = DispatchTime.now().uptimeNanoseconds
+        return ["thread_ns": cpuEnd - cpuStart, "wall_ns": wallEnd - wallStart,
+                "socket_thread_ns": socketCPUEnd - socketCPUStart, "socket_wall_ns": socketWallEnd - socketWallStart,
+                "digest": String(digest, radix: 16), "thermal_state": ProcessInfo.processInfo.thermalState.rawValue]
+    }
+
+    final class ThreadCPU: @unchecked Sendable {
         private let lock = NSLock()
         private var thread: thread_act_t?
         private var initial = 0.0
@@ -511,18 +565,27 @@ private extension PacketBridgeProbe {
     struct ProcessSample {
         let uptime = ProcessInfo.processInfo.systemUptime
         let cpuSeconds: Double
+        let systemCPUSeconds: Double
         let rssBytes: UInt64
         let clientCPU: Double
         let originCPU: Double
+        let hevCPU: Double
+        let voluntaryContextSwitches: Int
+        let involuntaryContextSwitches: Int
+        let hardwareCounters = PacketBridgeProbe.processHardwareCounters()
 
-        init(origin: OriginCPU? = nil) throws {
+        init(origin: ThreadCPU? = nil, hev: ThreadCPU? = nil) throws {
             var usage = rusage()
             guard getrusage(RUSAGE_SELF, &usage) == 0 else { throw POSIXError(.EIO) }
-            cpuSeconds = Self.seconds(usage.ru_utime) + Self.seconds(usage.ru_stime)
+            systemCPUSeconds = Self.seconds(usage.ru_stime)
+            cpuSeconds = Self.seconds(usage.ru_utime) + systemCPUSeconds
+            voluntaryContextSwitches = usage.ru_nvcsw
+            involuntaryContextSwitches = usage.ru_nivcsw
             let thread = mach_thread_self()
             defer { mach_port_deallocate(mach_task_self_, thread) }
             clientCPU = try PacketBridgeProbe.threadCPU(thread)
             originCPU = try origin?.seconds() ?? 0
+            hevCPU = try hev?.seconds() ?? 0
 
             var info = mach_task_basic_info()
             let capacity = MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size
@@ -545,18 +608,32 @@ private extension PacketBridgeProbe {
             let duration = uptime - previous.uptime
             guard duration > 0 else { throw POSIXError(.EIO) }
             let stats = bridge.statistics()
-            let row: [String: Any] = [
+            var row: [String: Any] = [
                 "phase": phase, "elapsed_s": elapsed, "window_s": duration,
                 "verified_bytes": verifiedBytes, "mbit_s": Double(verifiedBytes) * 8 / duration / 1_000_000,
                 "cpu_one_core_percent": (cpuSeconds - previous.cpuSeconds) / duration * 100,
+                "system_cpu_one_core_percent": (systemCPUSeconds - previous.systemCPUSeconds) / duration * 100,
                 "client_cpu_one_core_percent": (clientCPU - previous.clientCPU) / duration * 100,
                 "origin_cpu_one_core_percent": (originCPU - previous.originCPU) / duration * 100,
+                "hev_cpu_one_core_percent": (hevCPU - previous.hevCPU) / duration * 100,
                 "remaining_cpu_one_core_percent": (cpuSeconds - previous.cpuSeconds -
                     (clientCPU - previous.clientCPU) - (originCPU - previous.originCPU)) / duration * 100,
+                "voluntary_context_switches": voluntaryContextSwitches - previous.voluntaryContextSwitches,
+                "involuntary_context_switches": involuntaryContextSwitches - previous.involuntaryContextSwitches,
                 "up_packets": stats.upPackets, "down_packets": stats.downPackets,
                 "rss_bytes": rssBytes, "bridge_queued_bytes": stats.queuedBytes,
                 "bridge_peak_queued_bytes": stats.peakQueuedBytes, "bridge_backpressure_waits_total": stats.backpressureWaits
             ]
+            if phase == "steady" && PacketBridgeProbe.calibratesCPU {
+                row["cpu_calibration"] = try PacketBridgeProbe.cpuCalibration()
+                if let current = hardwareCounters, let before = previous.hardwareCounters,
+                   current.ri_instructions >= before.ri_instructions, current.ri_cycles >= before.ri_cycles {
+                    row["process_hardware_counters"] = [
+                        "instructions": current.ri_instructions - before.ri_instructions,
+                        "cycles": current.ri_cycles - before.ri_cycles
+                    ]
+                }
+            }
             let json = try JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])
             print("MACOS_HEV_PERF=\(String(decoding: json, as: UTF8.self))")
         }
@@ -586,21 +663,24 @@ private extension PacketBridgeProbe {
         return (listener, UInt16(bigEndian: address.sin_port))
     }
 
-    static func runSustained(seconds: Int, policy: SoakPolicy, mibPerSecond: Int,
-                             advertisedMSS: UInt16?) throws {
+    static func runSustained(seconds: Int, policy: SoakPolicy, mibPerSecond: Int, mtu: Int,
+                             advertisedMSS: UInt16?, segmentsPerAck: Int) throws {
         let listener = try openLoopbackListener()
         defer { close(listener.fd) }
         let flow = ProbeFlow()
-        let bridge = try TunnelPacketBridge(flow: flow, mtu: 1500) {
+        let bridge = try TunnelPacketBridge(flow: flow, mtu: mtu) {
             fputs("FAIL sustained packet bridge\n", stderr); exit(1)
         }
         defer { bridge.shutdown() }
         print("MACOS_HEV_SOAK_POLICY=\(policy.rawValue)")
+        print("MACOS_HEV_FIXTURE_MTU=\(mtu)")
         print("MACOS_HEV_FIXTURE_MSS=\(advertisedMSS ?? 0)")
+        print("MACOS_HEV_FIXTURE_SEGMENTS_PER_ACK=\(segmentsPerAck)")
+        print("MACOS_HEV_FIXTURE_RATE_MIB=\(mibPerSecond)")
         let started = try ProcessSample()
         try measureDownload(seconds: seconds, phase: "steady", listener: listener, flow: flow,
                             bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,
-                            advertisedMSS: advertisedMSS)
+                            mtu: mtu, advertisedMSS: advertisedMSS, segmentsPerAck: segmentsPerAck)
         let beforeIdle = try ProcessSample()
         Thread.sleep(forTimeInterval: 15)
         let afterIdle = try ProcessSample()
@@ -608,13 +688,14 @@ private extension PacketBridgeProbe {
                              elapsed: afterIdle.uptime - started.uptime, bridge: bridge)
         try measureDownload(seconds: 10, phase: "restarted", listener: listener, flow: flow,
                             bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,
-                            advertisedMSS: advertisedMSS)
+                            mtu: mtu, advertisedMSS: advertisedMSS, segmentsPerAck: segmentsPerAck)
         print("PASS sustained macOS HEV traffic, idle and restart")
     }
 
     static func measureDownload(seconds: Int, phase: String, listener: (fd: Int32, port: UInt16),
                                 flow: ProbeFlow, bridge: TunnelPacketBridge, policy: SoakPolicy,
-                                started: ProcessSample, mibPerSecond: Int, advertisedMSS: UInt16?) throws {
+                                started: ProcessSample, mibPerSecond: Int, mtu: Int, advertisedMSS: UInt16?,
+                                segmentsPerAck: Int) throws {
         let usesCore = policy != .bridge
         let port = usesCore ? try startEmbeddedCore(originPort: listener.port, policy: policy) : listener.port
         defer {
@@ -625,7 +706,7 @@ private extension PacketBridgeProbe {
         let authentication = usesCore ? "username: soak-user\n  password: soak-password" : ""
         let config = """
         tunnel:
-          mtu: 1500
+          mtu: \(mtu)
           ipv4: \(ipv4Source.map(String.init).joined(separator: "."))
         socks5:
           address: 127.0.0.1
@@ -644,7 +725,8 @@ private extension PacketBridgeProbe {
         let chunksPerSecond = mibPerSecond * 1024 * 1024 / sustainedBlock.count
         let chunks = seconds * chunksPerSecond
         let nonce = Data("sustained-\(phase)".utf8)
-        let originCPU = OriginCPU()
+        let originCPU = ThreadCPU()
+        let hevCPU = ThreadCPU()
         DispatchQueue.global().async {
             originCPU.start()
             defer { originCPU.stop() }
@@ -679,13 +761,17 @@ private extension PacketBridgeProbe {
         flow.resetWhileBridgeIsPaused()
         bridge.start()
         DispatchQueue.global().async {
+            hevCPU.start()
+            defer {
+                hevCPU.stop()
+                workerDone.signal()
+            }
             let code = config.withCString { pointer in
                 pointer.withMemoryRebound(to: UInt8.self, capacity: config.utf8.count) {
                     hev_socks5_tunnel_main_from_str($0, UInt32(config.utf8.count), bridge.workerDescriptor)
                 }
             }
             guard code == 0 else { fputs("FAIL sustained HEV exit code=\(code)\n", stderr); exit(1) }
-            workerDone.signal()
         }
         defer {
             bridge.pause()
@@ -694,7 +780,7 @@ private extension PacketBridgeProbe {
                 fputs("FAIL sustained HEV shutdown\n", stderr); exit(1)
             }
         }
-        let beginning = try ProcessSample(origin: originCPU)
+        let beginning = try ProcessSample(origin: originCPU, hev: hevCPU)
         try flow.send(tcp(sequence: 1000, ack: 0, flags: 2, advertisedMSS: advertisedMSS))
         let synack = try flow.receive { $0.count >= 40 && $0[9] == 6 && $0[33] & 0x12 == 0x12 }
         let firstPacketMs = (ProcessInfo.processInfo.systemUptime - beginning.uptime) * 1000
@@ -708,24 +794,44 @@ private extension PacketBridgeProbe {
         var previous = beginning
         var previousBytes = 0
         var receivedBytes = 0
+        var unacknowledgedSegments = 0
+        // ACK every other segment while data arrives in a burst. Flush before
+        // waiting for an isolated segment, the final segment or a retransmit.
+        let ackDelay: TimeInterval = 0.002
         while receivedBytes < totalBytes {
             let packet: Data
             do {
-                packet = try flow.receive { tcpPayload($0) != nil }
+                if unacknowledgedSegments > 0 {
+                    let deadline = Date().addingTimeInterval(ackDelay)
+                    if let nextPacket = flow.receive(until: deadline, where: { tcpPayload($0) != nil }) {
+                        packet = nextPacket
+                    } else {
+                        try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
+                        unacknowledgedSegments = 0
+                        continue
+                    }
+                } else {
+                    packet = try flow.receive { tcpPayload($0) != nil }
+                }
             } catch {
                 fputs("FAIL sustained TCP read phase=\(phase) verifiedBytes=\(receivedBytes)\n", stderr)
                 throw error
             }
             guard let (sequence, content) = tcpPayload(packet) else { throw POSIXError(.EBADMSG) }
-            if sequence == ack {
+            let inOrder = sequence == ack
+            if inOrder {
                 guard receivedBytes + content.count <= totalBytes,
                       content == sustainedBlock.prefix(content.count) else { throw POSIXError(.EBADMSG) }
                 receivedBytes += content.count
                 ack &+= UInt32(content.count)
+                unacknowledgedSegments += 1
             }
-            try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
+            if !inOrder || unacknowledgedSegments == segmentsPerAck || receivedBytes == totalBytes {
+                try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
+                unacknowledgedSegments = 0
+            }
             if receivedBytes - previousBytes >= windowBytes || receivedBytes == totalBytes {
-                let sample = try ProcessSample(origin: originCPU)
+                let sample = try ProcessSample(origin: originCPU, hev: hevCPU)
                 try sample.report(after: previous, phase: phase, verifiedBytes: receivedBytes - previousBytes,
                                   elapsed: sample.uptime - started.uptime, bridge: bridge)
                 previous = sample

@@ -23,6 +23,7 @@ on:
           - native-listeners
           - balancer-smoke
           - proxy-routing-soak
+          - proxy-observatory-comparison
           - preparation-report
           - apple-windows
           - apple-android
@@ -169,10 +170,10 @@ jobs:
             build/published_apple_runtime/macos/result.json
 
   balancer-smoke:
-    if: github.event_name == 'workflow_dispatch' && ((github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke') || inputs.validation == 'proxy-routing-soak')
-    name: ${{ inputs.validation == 'proxy-routing-soak' && 'Sustained proxy routing' || '34-node balancer smoke' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && ((github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke') || inputs.validation == 'proxy-routing-soak' || inputs.validation == 'proxy-observatory-comparison')
+    name: ${{ inputs.validation == 'proxy-observatory-comparison' && 'Proxy Observatory comparison' || inputs.validation == 'proxy-routing-soak' && 'Sustained proxy routing' || '34-node balancer smoke' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ inputs.validation == 'proxy-routing-soak' && 18 || 12 }}
+    timeout-minutes: ${{ inputs.validation == 'proxy-observatory-comparison' && 24 || inputs.validation == 'proxy-routing-soak' && 18 || 12 }}
     permissions:
       contents: read
     strategy:
@@ -262,7 +263,48 @@ jobs:
           path: build/proxy-routing-results/results.jsonl
           if-no-files-found: warn
           retention-days: 7
+      - name: Record published Core leastPing baseline
+        if: inputs.validation == 'proxy-observatory-comparison'
+        shell: bash
+        env:
+          XRAY_PROXY_SOAK_SECONDS: '60'
+          XRAY_PROXY_SOAK_STRATEGY: leastPing
+        run: |
+          set -euo pipefail
+          flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name 'sustained proxy routing'
+          mv build/proxy-routing-results/results.jsonl build/proxy-routing-results/reference.jsonl
+      - uses: actions/setup-go@v6
+        if: inputs.validation == 'proxy-observatory-comparison'
+        with:
+          go-version-file: third_party/xray-mobile/go.mod
+          cache-dependency-path: third_party/xray-mobile/go.sum
+      - name: Build unpublished Core and replay the identical proxy load
+        if: inputs.validation == 'proxy-observatory-comparison'
+        shell: bash
+        env:
+          XRAY_PROXY_SOAK_SECONDS: '60'
+          XRAY_PROXY_SOAK_STRATEGY: leastPing
+        run: |
+          set -euo pipefail
+          python tool/build_native_routing_cli.py --output build/proxy-observatory-candidate
+          candidate="$PWD/build/proxy-observatory-candidate/xray"
+          if [[ "$RUNNER_OS" == Windows ]]; then candidate="$candidate.exe"; fi
+          XRAY_PROFILE_TEST_NEW_CORE="$candidate" flutter test --no-pub --reporter expanded \
+            test/xray_profile_core_integration_test.dart --plain-name 'sustained proxy routing'
+          mv build/proxy-routing-results/results.jsonl build/proxy-routing-results/candidate.jsonl
+          python tool/test_protocol_runtime_matrix.py --core "$candidate" --repetitions 3
+      - name: Preserve paired Observatory measurements
+        if: always() && inputs.validation == 'proxy-observatory-comparison'
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxy-observatory-${{ matrix.runner }}
+          path: |
+            build/proxy-routing-results/*.jsonl
+            build/proxy-observatory-candidate/result.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Test local protocol traffic and timings with the pinned Core
+        if: inputs.validation != 'proxy-observatory-comparison'
         shell: bash
         run: python tool/test_protocol_runtime_matrix.py --core "$XRAY_PROFILE_TEST_NEW_CORE" --repetitions 3
       - name: Test macOS endpoint discovery and DNS lifecycle

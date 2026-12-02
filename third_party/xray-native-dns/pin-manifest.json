@@ -10,6 +10,7 @@
     "app/dns/nameserver.go": "ed7a8438714e9e3a2f84e164aa5719e6ab948afe01a49ce71e8767b71ed2ee68",
     "app/dns/dns.go": "51675585d892f1dceeb0d2520303ac73ef0084e58af4414e52f86bf9b2bd5fef",
     "app/dns/nameserver_tcp.go": "0c6cd445ace96944fe04fcddfdd4e64b9553eb3802c6003504ac7880dcbf7765",
+    "app/observatory/observer.go": "13695e0edc373d198afe7b423b83ae7f19b9cad666856be4d3cf647040a2f434",
     "core/xray.go": "66edf1a9ed6b9683b4f668612e6c6e876830cffb07521517f03a21e630f7ef15",
     "app/proxyman/outbound/outbound.go": "dea17216b8c93544f8136047c11a77ceb7c684ecf0837117131c50eb956f0eea",
     "app/proxyman/inbound/inbound.go": "cb45028105b608207cc2f6d94dfacb36065c28f015ba82568fb529cf01b177a0",

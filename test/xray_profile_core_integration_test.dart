@@ -19,6 +19,7 @@ void main() {
     await runProxyRoutingSoak(
       start: (profile, port) => _openSoakProxy(newCore!, port, profile),
       duration: Duration(seconds: soakSeconds!),
+      strategyFilter: Platform.environment['XRAY_PROXY_SOAK_STRATEGY'],
       report: (row) => log.writeAsStringSync(
         '${jsonEncode(row)}\n',
         mode: FileMode.append,

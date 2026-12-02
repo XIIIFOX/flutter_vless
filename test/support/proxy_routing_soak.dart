@@ -16,6 +16,7 @@ Future<void> runProxyRoutingSoak({
   required StartFixtureProxy start,
   required Duration duration,
   required void Function(Map<String, Object?>) report,
+  String? strategyFilter,
 }) async {
   final fast = await _Peer.start('fast', const Duration(milliseconds: 5));
   final slow = await _Peer.start('slow', const Duration(milliseconds: 160));
@@ -47,7 +48,13 @@ Future<void> runProxyRoutingSoak({
     ),
   ];
   try {
+    if (strategyFilter != null &&
+        !policies.any((policy) => policy.$1 == strategyFilter)) {
+      throw ArgumentError.value(
+          strategyFilter, 'strategyFilter', 'Unknown strategy');
+    }
     for (final (name, policy, probe) in policies) {
+      if (strategyFilter != null && name != strategyFilter) continue;
       fast.available = slow.available = true;
       final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final port = socket.port;

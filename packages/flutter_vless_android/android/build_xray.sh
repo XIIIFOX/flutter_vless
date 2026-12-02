@@ -106,6 +106,7 @@ if with_balancer:
 classic = root/'third_party/xray-native-dns'
 paths += [classic/name for name in ('classic_lifetime_patch.py','h3_lifetime_patch.py','darwin_interface_bind_patch.py','xdrive_lifetime_patch.py','geodata_lifetime_patch.py','xhttp_listener_lifetime_patch.py','ws_tls_lifetime_patch.py','tcp_dns_lifetime_patch.py','overlay/transport/internet/websocket/native_ws_lifetime_test.go','overlay/app/dns/native_tcp_lifetime_test.go','pin-manifest.json','overlay/main/native_services_cli.go','overlay/transport/internet/xdrive/native_lifetime.go', 'overlay/transport/internet/native_service_lifetime.go','overlay/app/dns/native_classic_lifetime.go','overlay/app/dns/native_classic_lifetime_test.go')]
 paths += sorted((classic/'overlay/transport/internet/xdrive').glob('*_test.go')) + sorted((classic/'overlay/app/geodata').glob('native_*.go')) + sorted((classic/'overlay/core').glob('native_managed_lifetime_test.go'))
+paths += [classic/'observatory_lifetime_patch.py', classic/'overlay/app/observatory/native_probe_lifetime_test.go']
 if mobile.is_symlink() or any(p.is_symlink() for p in paths): raise ValueError('Build input symlinks are unsupported')
 tree(mobile/'nativecli')
 before, cache_before = {str(p.relative_to(root)):digest(p) for p in paths}, tree(source)
@@ -199,6 +200,7 @@ if with_balancer:
 classic=root/'third_party/xray-native-dns'
 paths += [classic/name for name in ('classic_lifetime_patch.py','h3_lifetime_patch.py','darwin_interface_bind_patch.py','xdrive_lifetime_patch.py','geodata_lifetime_patch.py','xhttp_listener_lifetime_patch.py','ws_tls_lifetime_patch.py','tcp_dns_lifetime_patch.py','overlay/transport/internet/websocket/native_ws_lifetime_test.go','overlay/app/dns/native_tcp_lifetime_test.go','pin-manifest.json','overlay/main/native_services_cli.go','overlay/transport/internet/xdrive/native_lifetime.go', 'overlay/transport/internet/native_service_lifetime.go','overlay/app/dns/native_classic_lifetime.go','overlay/app/dns/native_classic_lifetime_test.go')]
 paths += sorted((classic/'overlay/transport/internet/xdrive').glob('*_test.go')) + sorted((classic/'overlay/app/geodata').glob('native_*.go')) + sorted((classic/'overlay/core').glob('native_managed_lifetime_test.go'))
+paths += [classic/'observatory_lifetime_patch.py', classic/'overlay/app/observatory/native_probe_lifetime_test.go']
 if any(p.is_symlink() for p in paths): raise ValueError('Classic input symlink')
 before,cache_before={str(p.relative_to(root)):digest(p) for p in paths},tree(source)
 spec=importlib.util.spec_from_file_location('ordinary_classic_applier',capability/'apply.py')
@@ -337,6 +339,7 @@ if state['balancer_diagnostics_capability_expected']:
 classic = root/'third_party/xray-native-dns'
 paths += [classic/name for name in ('classic_lifetime_patch.py','h3_lifetime_patch.py','darwin_interface_bind_patch.py','xdrive_lifetime_patch.py','geodata_lifetime_patch.py','xhttp_listener_lifetime_patch.py','ws_tls_lifetime_patch.py','tcp_dns_lifetime_patch.py','overlay/transport/internet/websocket/native_ws_lifetime_test.go','overlay/app/dns/native_tcp_lifetime_test.go','pin-manifest.json','overlay/main/native_services_cli.go','overlay/transport/internet/xdrive/native_lifetime.go', 'overlay/transport/internet/native_service_lifetime.go','overlay/app/dns/native_classic_lifetime.go','overlay/app/dns/native_classic_lifetime_test.go')]
 paths += sorted((classic/'overlay/transport/internet/xdrive').glob('*_test.go')) + sorted((classic/'overlay/app/geodata').glob('native_*.go')) + sorted((classic/'overlay/core').glob('native_managed_lifetime_test.go'))
+paths += [classic/'observatory_lifetime_patch.py', classic/'overlay/app/observatory/native_probe_lifetime_test.go']
 if mobile.is_symlink() or any(p.is_symlink() for p in paths) or {str(p.relative_to(root)):digest(p) for p in paths} != state['source_sha256']:
     raise SystemExit('Routing build input changed')
 if tree(Path(state['core_source'])) != state['module_cache_before_sha256']:

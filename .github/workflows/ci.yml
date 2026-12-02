@@ -43,6 +43,7 @@ on:
         default: macos-latest
         options:
           - macos-latest
+          - macos-26
           - macos-15
           - macos-15-intel
           - macos-26-intel

@@ -1,3 +1,10 @@
+## 1.1.8+2
+
+* Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
+* On macOS, collect the provider diagnostic snapshot automatically at startup and keep full snapshots available on request.
+* Close each one-shot HTTP probe connection in the managed Xray build for leastPing balancing.
+* Add sustained proxy and tunnel tests that record throughput, CPU and memory.
+
 ## 1.1.8+1
 
 * Support XML 6.5.0 through 7.x in the Apple setup commands, including the latest XML 7.1.0, without raising the minimum Dart SDK version.

@@ -34,7 +34,8 @@ xcrun libtool -static -o "$SLICE/libhev-socks5-tunnel.a" \
   "$SOURCE/third-part/lwip/bin/liblwip.a" \
   "$SOURCE/third-part/yaml/bin/libyaml.a" \
   "$SOURCE/third-part/hev-task-system/bin/libhev-task-system.a"
-xcrun lipo -verify_arch "$ARCH" "$SLICE/libhev-socks5-tunnel.a"
+ARCHIVE_ARCH="$(xcrun lipo -archs "$SLICE/libhev-socks5-tunnel.a")"
+[[ "$ARCHIVE_ARCH" == "$ARCH" ]] || { echo "Expected $ARCH HEV archive, found $ARCHIVE_ARCH" >&2; exit 1; }
 cp "$SOURCE/src/hev-main.h" "$SLICE/Headers/hev-socks5-tunnel.h"
 cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
 
@@ -42,6 +43,6 @@ cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
   printf 'HEV %s\n' "$HEV_REVISION"
   git -C "$SOURCE" submodule status --recursive
   xcrun --sdk macosx clang --version
-  xcrun lipo -archs "$SLICE/libhev-socks5-tunnel.a"
+  printf '%s\n' "$ARCHIVE_ARCH"
   shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$SLICE/libhev-socks5-tunnel.a"
 } > "$OUTPUT/build-info.txt"

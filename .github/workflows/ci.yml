@@ -16,6 +16,7 @@ on:
           - macos-sustained-core-gc
           - macos-sustained-core-high
           - macos-example-ui
+          - macos-tunnel-cpu
           - apple-host-policy
           - apple-fakedns
           - macos-published-compatibility
@@ -31,6 +32,11 @@ on:
           - apple-android
           - platform-unit
           - acceptance-tools
+      macos_tunnel_probe_seconds:
+        description: Seconds per build in the matched macOS tunnel comparison
+        type: choice
+        default: '300'
+        options: ['60', '300']
       apple_runner:
         description: Apple runner for manual validation
         type: choice
@@ -113,6 +119,76 @@ jobs:
             build/macos-example-ui/*.json
             build/macos-example-ui/*.log
             build/macos-example-ui/hardware.txt
+
+  macos-tunnel-cpu:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-tunnel-cpu'
+    name: macOS tunnel CPU and throughput comparison
+    runs-on: ${{ inputs.apple_runner || 'macos-15' }}
+    timeout-minutes: 22
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Check out the published SDK producer
+        uses: actions/checkout@v4
+        with:
+          ref: a56429a73d0229ffd5ac5223bfabdcd6a7c19724
+          path: build/apple-published-producer
+          persist-credentials: false
+      - name: Install pinned Xray and build both bridges
+        shell: bash
+        env:
+          BRIDGE_REFERENCE: a17f989d80f5f4de28de17e53d1fdc900a9bc718
+        run: |
+          set -euo pipefail
+          OUTPUT=build/macos-tunnel-cpu
+          mkdir -p "$OUTPUT"
+          sw_vers | tee "$OUTPUT/environment.log"
+          sysctl hw.model hw.ncpu hw.memsize | tee -a "$OUTPUT/environment.log"
+          git rev-parse HEAD | tee -a "$OUTPUT/environment.log"
+          python3 tool/install_published_apple_runtime.py --platform macos
+          PACKAGE=packages/flutter_vless_macos/macos/flutter_vless_macos
+          swift package --package-path "$PACKAGE" resolve
+          HEV="$PACKAGE/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework/macos-arm64_x86_64"
+          XRAY=packages/flutter_vless_macos/macos/XRay.xcframework/macos-arm64_x86_64
+          BRIDGE="$PACKAGE/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift"
+          bash tool/test_macos_packet_bridge.sh "$HEV"
+          cp build/macos_packet_bridge_probe/runtime.log "$OUTPUT/packet-bridge-functional.log"
+          bash tool/test_macos_packet_bridge.sh "$HEV" --compile-only "$XRAY"
+          cp build/macos_packet_bridge_probe/probe "$OUTPUT/candidate"
+          git fetch --depth=1 origin "$BRIDGE_REFERENCE"
+          cp "$BRIDGE" "$OUTPUT/bridge-candidate.swift"
+          trap 'cp "$OUTPUT/bridge-candidate.swift" "$BRIDGE"' EXIT
+          git show "$BRIDGE_REFERENCE:$BRIDGE" > "$BRIDGE"
+          bash tool/test_macos_packet_bridge.sh "$HEV" --compile-only "$XRAY"
+          cp build/macos_packet_bridge_probe/probe "$OUTPUT/baseline"
+      - name: Measure matched traffic and account for fixture CPU
+        shell: bash
+        env:
+          PROBE_SECONDS: ${{ inputs.macos_tunnel_probe_seconds }}
+        run: |
+          set -euo pipefail
+          OUTPUT=build/macos-tunnel-cpu
+          profile=()
+          if [[ "$PROBE_SECONDS" == 60 ]]; then profile=(--profile); fi
+          python3 tool/measure_macos_packet_bridge_cpu.py --seconds "$PROBE_SECONDS" \
+            --baseline "$OUTPUT/baseline" --candidate "$OUTPUT/candidate" --output "$OUTPUT" \
+            ${profile[@]+"${profile[@]}"}
+      - name: Preserve CPU samples, profiles and integrity proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-tunnel-cpu
+          retention-days: 7
+          path: |
+            build/macos-tunnel-cpu/*.json
+            build/macos-tunnel-cpu/*.log
+            build/macos-tunnel-cpu/*.txt
 
   macos-sustained-traffic:
     if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-sustained-traffic' || startsWith(inputs.validation, 'macos-sustained-core-'))

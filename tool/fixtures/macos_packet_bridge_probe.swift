@@ -450,15 +450,72 @@ private extension PacketBridgeProbe {
         case coreLimited = "xray-limited"
     }
 
+    private static func threadCPU(_ thread: thread_act_t) throws -> Double {
+        var info = thread_basic_info_data_t()
+        let capacity = MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size
+        var count = mach_msg_type_number_t(capacity)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                thread_info(thread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { throw POSIXError(.EIO) }
+        return Double(info.user_time.seconds) + Double(info.system_time.seconds) +
+            Double(info.user_time.microseconds + info.system_time.microseconds) / 1_000_000
+    }
+
+    final class OriginCPU: @unchecked Sendable {
+        private let lock = NSLock()
+        private var thread: thread_act_t?
+        private var initial = 0.0
+        private var finished: Result<Double, Error> = .success(0)
+
+        func start() {
+            lock.lock()
+            defer { lock.unlock() }
+            let port = mach_thread_self()
+            do {
+                initial = try PacketBridgeProbe.threadCPU(port)
+                thread = port
+            } catch {
+                mach_port_deallocate(mach_task_self_, port)
+                finished = .failure(error)
+            }
+        }
+
+        func stop() {
+            lock.lock()
+            defer { lock.unlock() }
+            if let thread {
+                finished = Result { try PacketBridgeProbe.threadCPU(thread) - initial }
+                mach_port_deallocate(mach_task_self_, thread)
+                self.thread = nil
+            }
+        }
+
+        func seconds() throws -> Double {
+            lock.lock()
+            defer { lock.unlock() }
+            if let thread { return try PacketBridgeProbe.threadCPU(thread) - initial }
+            return try finished.get()
+        }
+    }
+
     struct ProcessSample {
         let uptime = ProcessInfo.processInfo.systemUptime
         let cpuSeconds: Double
         let rssBytes: UInt64
+        let clientCPU: Double
+        let originCPU: Double
 
-        init() throws {
+        init(origin: OriginCPU? = nil) throws {
             var usage = rusage()
             guard getrusage(RUSAGE_SELF, &usage) == 0 else { throw POSIXError(.EIO) }
             cpuSeconds = Self.seconds(usage.ru_utime) + Self.seconds(usage.ru_stime)
+            let thread = mach_thread_self()
+            defer { mach_port_deallocate(mach_task_self_, thread) }
+            clientCPU = try PacketBridgeProbe.threadCPU(thread)
+            originCPU = try origin?.seconds() ?? 0
 
             var info = mach_task_basic_info()
             let capacity = MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size
@@ -485,6 +542,11 @@ private extension PacketBridgeProbe {
                 "phase": phase, "elapsed_s": elapsed, "window_s": duration,
                 "verified_bytes": verifiedBytes, "mbit_s": Double(verifiedBytes) * 8 / duration / 1_000_000,
                 "cpu_one_core_percent": (cpuSeconds - previous.cpuSeconds) / duration * 100,
+                "client_cpu_one_core_percent": (clientCPU - previous.clientCPU) / duration * 100,
+                "origin_cpu_one_core_percent": (originCPU - previous.originCPU) / duration * 100,
+                "remaining_cpu_one_core_percent": (cpuSeconds - previous.cpuSeconds -
+                    (clientCPU - previous.clientCPU) - (originCPU - previous.originCPU)) / duration * 100,
+                "up_packets": stats.upPackets, "down_packets": stats.downPackets,
                 "rss_bytes": rssBytes, "bridge_queued_bytes": stats.queuedBytes,
                 "bridge_peak_queued_bytes": stats.peakQueuedBytes, "bridge_backpressure_waits_total": stats.backpressureWaits
             ]
@@ -571,7 +633,10 @@ private extension PacketBridgeProbe {
         let chunksPerSecond = mibPerSecond * 1024 * 1024 / sustainedBlock.count
         let chunks = seconds * chunksPerSecond
         let nonce = Data("sustained-\(phase)".utf8)
+        let originCPU = OriginCPU()
         DispatchQueue.global().async {
+            originCPU.start()
+            defer { originCPU.stop() }
             let client = accept(listener.fd, nil, nil)
             guard client >= 0 else { return }
             defer { close(client) }
@@ -618,7 +683,7 @@ private extension PacketBridgeProbe {
                 fputs("FAIL sustained HEV shutdown\n", stderr); exit(1)
             }
         }
-        let beginning = try ProcessSample()
+        let beginning = try ProcessSample(origin: originCPU)
         try flow.send(tcp(sequence: 1000, ack: 0, flags: 2))
         let synack = try flow.receive { $0.count >= 40 && $0[9] == 6 && $0[33] & 0x12 == 0x12 }
         let firstPacketMs = (ProcessInfo.processInfo.systemUptime - beginning.uptime) * 1000
@@ -649,7 +714,7 @@ private extension PacketBridgeProbe {
             }
             try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
             if receivedBytes - previousBytes >= windowBytes || receivedBytes == totalBytes {
-                let sample = try ProcessSample()
+                let sample = try ProcessSample(origin: originCPU)
                 try sample.report(after: previous, phase: phase, verifiedBytes: receivedBytes - previousBytes,
                                   elapsed: sample.uptime - started.uptime, bridge: bridge)
                 previous = sample

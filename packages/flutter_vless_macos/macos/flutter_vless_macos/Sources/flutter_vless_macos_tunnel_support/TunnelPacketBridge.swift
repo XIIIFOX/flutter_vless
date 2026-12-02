@@ -18,13 +18,20 @@ final class TunnelPacketBridge: @unchecked Sendable {
     private let flow: TunnelPacketFlow
     private let mtu: Int
     private let failure: () -> Void
+    private var receiveBuffer: [UInt8]
     private let queue = DispatchQueue(label: "dev.tfox.flutter-vless.packet-bridge", qos: .userInitiated)
     private var source: DispatchSourceRead?
     private var active = false
     private var closed = false
     private var readPending = false
     private var generation = 0
-    private var pendingFrames: [Data] = []
+    private struct PendingPacket {
+        let data: Data
+        let family: Int32
+        var framedSize: Int { data.count + MemoryLayout<UInt32>.size }
+    }
+
+    private var pendingFrames: [PendingPacket] = []
     private var pendingIndex = 0
     private var pendingBytes = 0
     private var retry: DispatchWorkItem?
@@ -34,11 +41,14 @@ final class TunnelPacketBridge: @unchecked Sendable {
     private var peakPendingBytes = 0
     private static let maxPendingBytes = 4 * 1024 * 1024
     private static let maxPendingPackets = 4096
+    private static let ipv4Protocol = NSNumber(value: AF_INET)
+    private static let ipv6Protocol = NSNumber(value: AF_INET6)
 
     init(flow: TunnelPacketFlow, mtu: Int, failure: @escaping () -> Void) throws {
         self.flow = flow
         self.mtu = mtu
         self.failure = failure
+        self.receiveBuffer = [UInt8](repeating: 0, count: mtu + 5)
         var descriptors: [Int32] = [-1, -1]
         guard socketpair(AF_UNIX, SOCK_DGRAM, 0, &descriptors) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
@@ -137,10 +147,12 @@ final class TunnelPacketBridge: @unchecked Sendable {
                     guard packets.count == protocols.count,
                           packets.count <= Self.maxPendingPackets else { self.fail(); return }
                     for (packet, proto) in zip(packets, protocols) {
-                        guard let frame = Self.encode(packet, family: proto.int32Value, mtu: self.mtu) else { continue }
-                        guard self.pendingBytes + frame.count <= Self.maxPendingBytes else { self.fail(); return }
+                        let family = proto.int32Value
+                        guard Self.valid(packet, family: family, mtu: self.mtu) else { continue }
+                        let frame = PendingPacket(data: packet, family: family)
+                        guard self.pendingBytes + frame.framedSize <= Self.maxPendingBytes else { self.fail(); return }
                         self.pendingFrames.append(frame)
-                        self.pendingBytes += frame.count
+                        self.pendingBytes += frame.framedSize
                     }
                     self.peakPendingBytes = max(self.peakPendingBytes, self.pendingBytes)
                 }
@@ -159,7 +171,7 @@ final class TunnelPacketBridge: @unchecked Sendable {
                 return
             }
             let frame = pendingFrames[pendingIndex]
-            let written = frame.withUnsafeBytes { send(bridgeDescriptor, $0.baseAddress, $0.count, 0) }
+            let written = sendToWorker(frame)
             if written < 0 {
                 if errno == EINTR { continue }
                 guard errno == EAGAIN || errno == ENOBUFS else { fail(); return }
@@ -169,12 +181,26 @@ final class TunnelPacketBridge: @unchecked Sendable {
                 scheduleFlush(after: .milliseconds(1))
                 return
             }
-            guard written == frame.count else { fail(); return }
+            guard written == frame.framedSize else { fail(); return }
             pendingIndex += 1
-            pendingBytes -= frame.count
+            pendingBytes -= frame.framedSize
             forwardedToWorker += 1
         }
         scheduleFlush(after: .nanoseconds(0))
+    }
+
+    private func sendToWorker(_ packet: PendingPacket) -> Int {
+        var family = UInt32(packet.family).bigEndian
+        return withUnsafeBytes(of: &family) { header in
+            packet.data.withUnsafeBytes { payload in
+                withUnsafeTemporaryAllocation(of: iovec.self, capacity: 2) { vectors in
+                    vectors[0] = iovec(iov_base: UnsafeMutableRawPointer(mutating: header.baseAddress), iov_len: header.count)
+                    vectors[1] = iovec(iov_base: UnsafeMutableRawPointer(mutating: payload.baseAddress), iov_len: payload.count)
+                    // A connected datagram socket sends both vectors as one packet.
+                    return writev(bridgeDescriptor, vectors.baseAddress, 2)
+                }
+            }
+        }
     }
 
     private func scheduleFlush(after delay: DispatchTimeInterval) {
@@ -219,18 +245,23 @@ final class TunnelPacketBridge: @unchecked Sendable {
 
     private func receiveFromWorker() {
         guard !closed else { return }
-        var buffer = [UInt8](repeating: 0, count: mtu + 5)
         var packets: [Data] = []
         var protocols: [NSNumber] = []
         for _ in 0..<256 {
-            let count = recv(bridgeDescriptor, &buffer, buffer.count, 0)
+            let (count, packet) = receiveBuffer.withUnsafeMutableBytes { buffer in
+                let count = recv(bridgeDescriptor, buffer.baseAddress, buffer.count, 0)
+                let packet = active && count >= 0
+                    ? Self.decode(UnsafeRawBufferPointer(start: buffer.baseAddress, count: count), mtu: mtu)
+                    : nil
+                return (count, packet)
+            }
             if count < 0 {
                 if errno != EAGAIN && errno != EINTR { fail() }
                 break
             }
-            guard active, let packet = Self.decode(Data(buffer.prefix(count)), mtu: mtu) else { continue }
+            guard let packet else { continue }
             packets.append(packet.data)
-            protocols.append(NSNumber(value: packet.family))
+            protocols.append(packet.family == AF_INET ? Self.ipv4Protocol : Self.ipv6Protocol)
         }
         if active && !packets.isEmpty {
             if flow.writePackets(packets, withProtocols: protocols) {
@@ -261,12 +292,18 @@ final class TunnelPacketBridge: @unchecked Sendable {
     }
 
     static func decode(_ frame: Data, mtu: Int) -> (data: Data, family: Int32)? {
-        guard frame.count >= 4, frame.count <= mtu + 4 else { return nil }
-        let family = frame.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-        guard family == UInt32(AF_INET) || family == UInt32(AF_INET6) else { return nil }
-        let packet = Data(frame.dropFirst(4))
-        guard valid(packet, family: Int32(family), mtu: mtu) else { return nil }
-        return (packet, Int32(family))
+        frame.withUnsafeBytes { decode($0, mtu: mtu) }
+    }
+
+    private static func decode(_ frame: UnsafeRawBufferPointer, mtu: Int) -> (data: Data, family: Int32)? {
+        guard frame.count >= 5, frame.count <= mtu + 4 else { return nil }
+        let family = UInt32(bigEndian: frame.loadUnaligned(as: UInt32.self))
+        let packetSize = frame.count - 4
+        guard (family == UInt32(AF_INET) && packetSize >= 20 && frame[4] >> 4 == 4) ||
+            (family == UInt32(AF_INET6) && packetSize >= 40 && frame[4] >> 4 == 6) else { return nil }
+        // NetworkExtension may retain its batch beyond this read. Copy the
+        // payload once and keep the reusable datagram buffer private.
+        return (Data(bytes: frame.baseAddress!.advanced(by: 4), count: packetSize), Int32(family))
     }
 
     private static func valid(_ packet: Data, family: Int32, mtu: Int) -> Bool {

@@ -46,6 +46,26 @@ burst used 44.56% CPU. The full-session tunnel RSS was 89.17 MiB at the start,
 89.53 MiB at the end and 108.77 MiB at peak. These are passive observations
 with varying download demand.
 
+## Late CPU recurrence on the same Apple Silicon process
+
+The user reported a CPU spike after the initial observation. Roughly 42 minutes
+after provider launch, the same 131 process transferred traffic with a peak of
+430.6% of one logical core. In 24 two-second windows outside stack sampling
+with CPU at least 300%, the mean was 389.1% and the mean download rate was
+54.4 Mbit/s. The window at peak CPU received 59.9 Mbit/s with roughly 165 MiB
+RSS. Both directions continued transferring data. Retained provider and
+system logs around the incident contained no matching HEV exit, provider crash
+or OS thermal warning.
+
+Repeated samples during the broader episode showed Go GC work in
+`runtime.gcDrain`, `runtime.scanObjectsSmall` and
+`runtime.tryDeferToSpanScan`. The process RSS and stack traces cannot identify
+the retained Go objects or distinguish retained heap growth from allocation
+churn. In an independent VLESS/WS/TLS loopback at 41.94 Mbit/s, when the live
+Go heap was roughly 132 MiB, the 96 MiB policy still recorded 316 GC cycles in
+16 seconds. This is a soft Go runtime budget. A low-pressure benchmark and
+the packet read gate each address only part of the observed behavior.
+
 ## Intel verification
 
 The [native x86_64 Actions run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47206703256)

@@ -40,6 +40,14 @@ on:
         type: choice
         default: '300'
         options: ['60', '300']
+      macos_apple_development_signing:
+        description: Use App Store Connect team credentials for the macOS signed VPN check
+        type: boolean
+        default: false
+      macos_register_runner:
+        description: Permit Apple to register this runner if provisioning requires it
+        type: boolean
+        default: false
       apple_runner:
         description: Apple runner for manual validation
         type: choice
@@ -63,14 +71,16 @@ on:
 
 jobs:
   macos-live-vpn-preflight:
-    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-live-vpn-preflight'
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-live-vpn-preflight' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
     name: macOS signed VPN preflight (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    environment: macos-vpn-development
     timeout-minutes: 18
     permissions:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - runner: macos-26-intel
@@ -78,6 +88,19 @@ jobs:
           - runner: macos-26
             arch: arm64
     steps:
+      - name: Require CI provisioning credentials
+        if: inputs.macos_apple_development_signing
+        env:
+          ASC_TEAM_KEY_BASE64: ${{ secrets.ASC_TEAM_KEY_BASE64 }}
+          ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+          ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+        run: |
+          [[ -n "$ASC_TEAM_KEY_BASE64" && -n "$ASC_TEAM_KEY_ID" && -n "$ASC_TEAM_ISSUER_ID" ]] || {
+            mkdir -p build/macos-live-vpn-preflight
+            echo 'Signing blocked: App Store Connect team key is unavailable.' > build/macos-live-vpn-preflight/provisioning-result.txt
+            echo '::error::Apple Development provisioning needs an App Store Connect team key in macos-vpn-development.'
+            exit 1
+          }
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -112,6 +135,7 @@ jobs:
       - name: Install the pinned macOS Core
         run: python3 tool/install_published_apple_runtime.py --platform macos
       - name: Require a signed Example and embedded XrayTunnel
+        if: '!inputs.macos_apple_development_signing'
         shell: bash
         working-directory: example
         env:
@@ -128,6 +152,22 @@ jobs:
           app="$output/app/flutter_vless_example.app"
           codesign --verify --deep --strict "$app"
           codesign --verify --strict "$app/Contents/PlugIns/XrayTunnel.appex"
+      - name: Prepare Example for Apple Development signing
+        if: inputs.macos_apple_development_signing
+        working-directory: example
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
+        run: |
+          flutter pub get
+          flutter build macos --release --config-only
+      - name: Provision, sign and verify Example with Apple Development
+        if: inputs.macos_apple_development_signing
+        env:
+          ASC_TEAM_KEY_BASE64: ${{ secrets.ASC_TEAM_KEY_BASE64 }}
+          ASC_TEAM_KEY_ID: ${{ secrets.ASC_TEAM_KEY_ID }}
+          ASC_TEAM_ISSUER_ID: ${{ secrets.ASC_TEAM_ISSUER_ID }}
+          REGISTER_RUNNER: ${{ inputs.macos_register_runner }}
+        run: bash tool/sign_macos_example_in_actions.sh
       - name: Preserve signing preflight evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -137,6 +177,7 @@ jobs:
           path: |
             build/macos-live-vpn-preflight/runner.txt
             build/macos-live-vpn-preflight/signed-build.log
+            build/macos-live-vpn-preflight/provisioning-result.txt
 
   macos-example-ui:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-example-ui'

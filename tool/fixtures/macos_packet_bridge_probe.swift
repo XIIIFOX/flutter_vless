@@ -73,7 +73,7 @@ struct PacketBridgeProbe {
         let arguments = Array(CommandLine.arguments.dropFirst())
         if !arguments.isEmpty {
             guard (2...7).contains(arguments.count), arguments[0] == "--sustained-seconds",
-                  let seconds = Int(arguments[1]), (60...600).contains(seconds), seconds.isMultiple(of: 10) else {
+                  let seconds = Int(arguments[1]), (60...1200).contains(seconds), seconds.isMultiple(of: 10) else {
                 throw POSIXError(.EINVAL)
             }
             do {
@@ -464,6 +464,7 @@ private extension PacketBridgeProbe {
         case bridge = "hev"
         case coreDefault = "xray-default"
         case coreLimited = "xray-limited"
+        case coreDesktop = "xray-desktop"
     }
 
     private static func threadCPU(_ thread: thread_act_t) throws -> Double {
@@ -845,7 +846,18 @@ private extension PacketBridgeProbe {
         #if MACOS_HEV_XRAY
         let reservation = try openLoopbackListener()
         close(reservation.fd)
-        if policy == .coreLimited { XRaySetMemoryLimit() }
+        switch policy {
+        case .coreLimited:
+            XRaySetMemoryLimit()
+        case .coreDesktop:
+            #if MACOS_HEV_DESKTOP_MEMORY
+            XRaySetDesktopVPNMemoryLimit()
+            #else
+            throw POSIXError(.ENOTSUP)
+            #endif
+        default:
+            break
+        }
 
         var error: NSError?
         let assetDirectory = URL(fileURLWithPath: "example/macos/Runner/xray", isDirectory: true).standardizedFileURL
@@ -863,6 +875,14 @@ private extension PacketBridgeProbe {
         ]
         let data = try JSONSerialization.data(withJSONObject: config)
         guard XRayStartPrivate(data, nil, &error) else { throw error ?? POSIXError(.EIO) as NSError }
+        #if MACOS_HEV_DESKTOP_MEMORY
+        if policy == .coreLimited || policy == .coreDesktop {
+            let expected = policy == .coreDesktop ? "gogc=100 gomemlimit_bytes=100663296" : "gogc=10 gomemlimit_bytes=31457280"
+            let effective = XRayGetRuntimeMemoryPolicy()
+            guard effective == expected else { throw POSIXError(.ERANGE) }
+            print("MACOS_HEV_XRAY_MEMORY_POLICY=\(effective)")
+        }
+        #endif
         print("MACOS_HEV_XRAY_VERSION=\(XRayGetVersion())")
         return reservation.port
         #else

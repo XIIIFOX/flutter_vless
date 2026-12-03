@@ -10,6 +10,9 @@ if [[ -n "$XRAY_SLICE" ]]; then
   [[ -n "$MODE" ]] || { echo 'Pass a compile mode for an embedded Xray probe' >&2; exit 2; }
   XRAY_FLAGS=(-D MACOS_HEV_XRAY -I "$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/CXRay/include"
               -lresolv "$XRAY_SLICE/libXRay.a")
+  if grep -Fq XRaySetDesktopVPNMemoryLimit "$XRAY_SLICE/Headers/XRay.objc.h"; then
+    XRAY_FLAGS+=(-D MACOS_HEV_DESKTOP_MEMORY)
+  fi
 fi
 SOURCES=("$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift"
          "$ROOT/tool/fixtures/macos_packet_bridge_probe.swift")

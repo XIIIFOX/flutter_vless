@@ -9,9 +9,53 @@ protocol TunnelPacketFlow: AnyObject {
 
 extension NEPacketTunnelFlow: TunnelPacketFlow {}
 
+/// Keep one outstanding NetworkExtension read across replacement bridges.
+/// The prior bridge owns its in-flight batch; the latest waiting bridge
+/// receives the next batch without reviving an intermediate generation.
+final class TunnelPacketFlowReadGate: TunnelPacketFlow, @unchecked Sendable {
+    private typealias Reader = @Sendable ([Data], [NSNumber]) -> Void
+    private let flow: TunnelPacketFlow
+    private let lock = NSLock()
+    private var reading = false
+    private var waiting: Reader?
+
+    init(flow: TunnelPacketFlow) {
+        self.flow = flow
+    }
+
+    func readPackets(completionHandler: @escaping @Sendable ([Data], [NSNumber]) -> Void) {
+        lock.lock()
+        if reading {
+            waiting = completionHandler
+            lock.unlock()
+            return
+        }
+        reading = true
+        lock.unlock()
+        startRead(completionHandler)
+    }
+
+    private func startRead(_ completion: @escaping Reader) {
+        flow.readPackets { [weak self] packets, protocols in
+            guard let self else { return }
+            self.lock.lock()
+            let next = self.waiting
+            self.waiting = nil
+            self.reading = next != nil
+            self.lock.unlock()
+            completion(packets, protocols)
+            if let next { self.startRead(next) }
+        }
+    }
+
+    func writePackets(_ packets: [Data], withProtocols protocols: [NSNumber]) -> Bool {
+        flow.writePackets(packets, withProtocols: protocols)
+    }
+}
+
 /// Adapt Apple's public packet API to HEV's Darwin datagram framing. Both
 /// socketpair descriptors belong to this bridge; no private KVC or fd scanning.
-/// Keep one bridge across worker recovery so only one packetFlow read is pending.
+/// Replacement bridges share the provider’s packet-flow read gate.
 final class TunnelPacketBridge: @unchecked Sendable {
     let workerDescriptor: Int32
     private let bridgeDescriptor: Int32

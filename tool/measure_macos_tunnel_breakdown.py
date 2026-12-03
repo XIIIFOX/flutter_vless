@@ -21,7 +21,9 @@ DEFAULT_MTU = 1500
 FIXTURE_MTUS = (DEFAULT_MTU, 4000)
 CPU_TARGET_PERCENT = 50
 MIN_RATE_RATIO = 0.99
-POLICIES = ('hev', 'xray-default', 'xray-limited')
+POLICIES = ('hev', 'xray-default', 'xray-limited', 'xray-desktop')
+GO_MEMORY_POLICIES = {'xray-limited': 'gogc=10 gomemlimit_bytes=31457280',
+                      'xray-desktop': 'gogc=100 gomemlimit_bytes=100663296'}
 CPU_FIELDS = {
     'process': 'cpu_one_core_percent',
     'client': 'client_cpu_one_core_percent',
@@ -49,9 +51,13 @@ def require(qualified, message):
         raise ValueError(message)
 
 
-def fixture_mss(mtu):
+def fixture_mss(mtu, advertised_mss=None):
     require(mtu in FIXTURE_MTUS, 'Fixture MTU must be 1500 or 4000')
-    return mtu - 40  # IPv4 and TCP headers without options.
+    maximum = mtu - 40  # IPv4 and TCP headers without options.
+    if advertised_mss is None:
+        return maximum
+    require(536 <= advertised_mss <= maximum, 'Fixture MSS exceeds the permitted IPv4 TCP payload range')
+    return advertised_mss
 
 
 def numeric(row, name):
@@ -60,9 +66,10 @@ def numeric(row, name):
     return value
 
 
-def read_windows(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False):
+def read_windows(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False,
+                 advertised_mss=None, verify_memory_policy=False):
     lines = log_path.read_text(encoding='utf-8').splitlines()
-    for name, value in (('SOAK_POLICY', policy), ('FIXTURE_MSS', fixture_mss(mtu)), ('FIXTURE_SEGMENTS_PER_ACK', segments)):
+    for name, value in (('SOAK_POLICY', policy), ('FIXTURE_MSS', fixture_mss(mtu, advertised_mss)), ('FIXTURE_SEGMENTS_PER_ACK', segments)):
         prefix = f'MACOS_HEV_{name}='
         require([line for line in lines if line.startswith(prefix)] == [f'{prefix}{value}'], f'Unexpected {name} marker')
     mtu_markers = [line for line in lines if line.startswith('MACOS_HEV_FIXTURE_MTU=')]
@@ -77,6 +84,12 @@ def read_windows(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_m
         require(not versions, 'HEV control unexpectedly ran Xray')
     else:
         require(versions == ['MACOS_HEV_XRAY_VERSION=26.11.9'] * 2, 'Unexpected embedded Xray version or missing restart')
+    memory_prefix = 'MACOS_HEV_XRAY_MEMORY_POLICY='
+    memory_markers = [line[len(memory_prefix):] for line in lines if line.startswith(memory_prefix)]
+    if policy == 'xray-desktop' or verify_memory_policy or memory_markers:
+        expected = GO_MEMORY_POLICIES.get(policy)
+        require(expected is not None and memory_markers == [expected] * 2,
+                'Unexpected effective Go memory policy or missing restart attestation')
     first_packets = [re.fullmatch(r'MACOS_HEV_FIRST_PACKET phase=(steady|restarted) ms=([0-9]+)', line)
                      for line in lines if line.startswith('MACOS_HEV_FIRST_PACKET')]
     require(len(first_packets) == 2 and all(first_packets), 'Missing initial or restarted packet receipt')
@@ -105,6 +118,7 @@ def read_windows(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_m
         for field in ('verified_bytes', 'rss_bytes', *counters):
             require(type(row.get(field)) is int and row[field] >= 0, f'Invalid counter: {field}')
         require(row['rss_bytes'] > 0, 'Missing resident memory sample')
+        require(row['phase'] == 'idle_after_stop' or row['verified_bytes'] > 0, 'No verified progress during a download window')
         rate = row['verified_bytes'] * 8 / duration / 1_000_000
         require(math.isclose(numeric(row, 'mbit_s'), rate, rel_tol=0.001), 'Reported throughput differs from captured bytes and time')
         cpu = {role: numeric(row, field) for role, field in CPU_FIELDS.items()}
@@ -124,7 +138,7 @@ def read_windows(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_m
         cpu['residual_without_hev'] = cpu['process'] - cpu['client'] - cpu['origin'] - cpu['hev']
         require(cpu['residual_without_hev'] >= -1, 'Thread measurements exceed process CPU by more than one percentage point')
         row['cpu_breakdown_one_core_percent'] = cpu
-    return rows, {match[1]: int(match[2]) for match in first_packets}
+    return rows, {match[1]: int(match[2]) for match in first_packets}, memory_markers
 
 
 def aggregate(rows):
@@ -169,9 +183,11 @@ def aggregate(rows):
     return result
 
 
-def summarize(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False):
-    rows, first_packets = read_windows(log_path, policy, segments, seconds, mtu=mtu, rate_mib=rate_mib, calibrate=calibrate)
-    mss = fixture_mss(mtu)
+def summarize(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False,
+              advertised_mss=None, verify_memory_policy=False):
+    rows, first_packets, memory_markers = read_windows(log_path, policy, segments, seconds, mtu=mtu,
+        rate_mib=rate_mib, calibrate=calibrate, advertised_mss=advertised_mss, verify_memory_policy=verify_memory_policy)
+    mss = fixture_mss(mtu, advertised_mss)
     steady_rows = rows[:-2]
     # Use one minute on each end of a long run, with a shorter warm-up and
     # non-overlapping windows for the 60-second smoke and other short runs.
@@ -187,21 +203,28 @@ def summarize(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=
     for phase, expected_bytes in (('steady', seconds * rate_mib * MIB), ('restart', 10 * rate_mib * MIB)):
         require(groups[phase]['verified_bytes'] == expected_bytes, f'{phase} did not verify the required {expected_bytes} bytes')
         require(groups[phase]['down_packets'] * mss >= expected_bytes, f'{phase} packet counter cannot account for the verified bytes')
+        groups[phase]['expected_bytes'] = expected_bytes
+        groups[phase]['unverified_bytes'] = expected_bytes - groups[phase]['verified_bytes']
     require(groups['idle']['verified_bytes'] == 0 and 14 <= groups['idle']['seconds'] <= 18, 'Missing 15-second idle interval after stopping')
     target_mbit = rate_mib * MIB * 8 / 1_000_000
     for phase in ('steady', 'early', 'late', 'restart'):
         rate = groups[phase]['mbit_s']
         require(abs(rate - target_mbit) <= target_mbit * 0.05, f'{phase} throughput {rate:.2f} Mbit/s outside the 5% target band')
-    return {'mtu': mtu, 'fixture_mss': mss, **groups, 'first_packet_ms': first_packets, 'windows': rows}
+    result = {'mtu': mtu, 'fixture_mss': mss, **groups, 'first_packet_ms': first_packets, 'windows': rows}
+    if memory_markers:
+        result['effective_go_memory_policy'] = dict(zip(('startup', 'restart'), memory_markers))
+        result['go_gc_trace_events_total'] = sum(line.startswith('gc ') for line in log_path.read_text().splitlines())
+    return result
 
 
-def run_probe(binary, log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False):
+def run_probe(binary, log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False,
+              advertised_mss=None):
     environment = dict(os.environ, GODEBUG='gctrace=1')
     for key in ('GOGC', 'GOMEMLIMIT'):
         environment.pop(key, None)
     environment['FLVLESS_CPU_CALIBRATION'] = '1' if calibrate else '0'
     command = [str(binary), '--sustained-seconds', str(seconds), policy, str(rate_mib),
-               str(fixture_mss(mtu)), str(segments), str(mtu)]
+               str(fixture_mss(mtu, advertised_mss)), str(segments), str(mtu)]
     with log_path.open('x') as log:
         child = subprocess.Popen(command, env=environment, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -240,8 +263,9 @@ def markdown(report):
     lines = [
         '### macOS tunnel CPU breakdown', '',
         'Percentages are shares of one core. Residual CPU covers all threads other than the client, origin and main HEV worker.', '',
-        '| Case | MTU | Window | Mbit/s | Process CPU % | Client CPU % | HEV worker CPU % | Residual CPU % | Process ms/MiB | Residual ms/MiB |' + system_title,
-        '|---|---:|---|---:|---:|---:|---:|---:|---:|---:|' + system_column,
+        'This loopback probe runs the HEV bridge and embedded Xray in one test process with local fixtures.', '',
+        '| Case | MTU | Window | Mbit/s | Process CPU % | Client CPU % | HEV worker CPU % | Residual CPU % | Process ms/MiB | Residual ms/MiB | Peak RSS MiB |' + system_title,
+        '|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|' + system_column,
     ]
     for run in successful:
         for name in ('steady', 'early', 'late', 'idle', 'restart'):
@@ -251,7 +275,15 @@ def markdown(report):
             work = '— | —' if normalized is None else f'{normalized["process"]:.2f} | {normalized["residual_without_hev"]:.2f}'
             system = f' {cpu["system"]:.2f} |' if system_cpu_available else ''
             lines.append(f'| {run["index"]} {run["policy"]}:{run["segments_per_ack"]} | {run["mtu"]} | {name} | {window["mbit_s"]:.2f} | '
-                         f'{cpu["process"]:.2f} | {cpu["client"]:.2f} | {cpu["hev"]:.2f} | {cpu["residual_without_hev"]:.2f} | {work} |{system}')
+                         f'{cpu["process"]:.2f} | {cpu["client"]:.2f} | {cpu["hev"]:.2f} | {cpu["residual_without_hev"]:.2f} | {work} | '
+                         f'{window["rss_peak_bytes"] / MIB:.2f} |{system}')
+    if report.get('memory_policy_comparison'):
+        lines += ['', f'TCP fixture advertises MSS {report["fixture_mss"]} bytes.']
+        for run in successful:
+            if policy := run.get('effective_go_memory_policy'):
+                lines.append(f'- Case {run["index"]} verified {run["steady"]["verified_bytes"]:,} bytes at load '
+                             f'and {run["restart"]["verified_bytes"]:,} bytes after restart. '
+                             f'Go reported `{policy["startup"]}` at both starts.')
     for run in successful:
         if 'median_calibration_ns' not in run['steady']:
             continue
@@ -291,15 +323,30 @@ def main(argv=None):
     parser.add_argument('--candidate-binary', type=Path, help='Use this executable for MTU 4000 in a matched 1500/4000/1500 comparison')
     parser.add_argument('--output', type=Path, required=True, help='New or empty report directory')
     parser.add_argument('--seconds', type=int, default=300)
+    parser.add_argument('--memory-policy-controls-seconds', type=int,
+                        help='Measure the middle xray-desktop case for --seconds and run shorter matched xray-limited controls')
+    parser.add_argument('--fixture-mss', type=int, help='Use this TCP MSS with each case MTU')
     parser.add_argument('--rate-mib-per-second', type=int, default=RATE_MIB, help='Offered download rate from 2 to 20 MiB/s')
     parser.add_argument('--calibrate-cpu', action='store_true', help='Record fixed-work CPU and wall time in each steady sample')
     parser.add_argument('--cases', type=read_cases, default='xray-limited:1,hev:1,xray-limited:2',
                         help='Comma-separated policy:ack[:mtu] cases (default MTU: 1500)')
     args = parser.parse_args(argv)
-    if not 60 <= args.seconds <= 600 or args.seconds % 10:
-        parser.error('--seconds must be a multiple of 10 between 60 and 600')
+    if not 60 <= args.seconds <= 1200 or args.seconds % 10:
+        parser.error('--seconds must be a multiple of 10 between 60 and 1200')
+    controls = args.memory_policy_controls_seconds
+    if controls is not None:
+        if not 60 <= controls <= args.seconds or controls % 10:
+            parser.error('--memory-policy-controls-seconds must be a multiple of 10 from 60 through --seconds')
+        expected_cases = [(policy, 1, 4000) for policy in ('xray-limited', 'xray-desktop', 'xray-limited')]
+        if args.candidate_binary or args.cases != expected_cases:
+            parser.error('A memory policy comparison requires xray-limited:1:4000,xray-desktop:1:4000,xray-limited:1:4000 and one binary')
     if not 2 <= args.rate_mib_per_second <= 20:
         parser.error('--rate-mib-per-second must be between 2 and 20')
+    try:
+        for _, _, mtu in args.cases:
+            fixture_mss(mtu, args.fixture_mss)
+    except ValueError as error:
+        parser.error(str(error))
     binary = args.binary.resolve()
     if not binary.is_file() or not os.access(binary, os.X_OK):
         parser.error('--binary must name an executable file')
@@ -316,27 +363,33 @@ def main(argv=None):
 
     mtus = sorted({mtu for _, _, mtu in args.cases})
     rate_mib = args.rate_mib_per_second
-    report = {'steady_seconds_per_case': args.seconds, 'target_mib_per_second': rate_mib, 'fixture_mtus': mtus,
+    report = {'steady_seconds_per_case': args.seconds if controls is None else None,
+              'target_mib_per_second': rate_mib, 'fixture_mtus': mtus,
               'cpu_calibration_enabled': args.calibrate_cpu,
-              'fixture_mss': fixture_mss(mtus[0]) if len(mtus) == 1 else None, 'runs': []}
+              'fixture_mss': fixture_mss(mtus[0], args.fixture_mss) if len(mtus) == 1 or args.fixture_mss else None,
+              'runs': []}
+    if controls is not None:
+        report['memory_policy_comparison'] = {'control_steady_seconds': controls, 'candidate_steady_seconds': args.seconds}
     previous_handler = signal.signal(signal.SIGTERM, interrupted)
     try:
         for index, (policy, segments, mtu) in enumerate(args.cases, 1):
             log_path = args.output / f'{index:02d}-{policy}-ack{segments}-mtu{mtu}.log'
-            candidate_case = candidate_binary is not None and mtu == 4000
+            candidate_case = (candidate_binary is not None and mtu == 4000) or (controls is not None and index == 2)
+            seconds = controls if controls is not None and not candidate_case else args.seconds
             run = {'index': index, 'policy': policy, 'segments_per_ack': segments, 'mtu': mtu,
-                   'fixture_mss': fixture_mss(mtu), 'raw_log': log_path.name, 'status': 'failed',
+                   'fixture_mss': fixture_mss(mtu, args.fixture_mss), 'raw_log': log_path.name, 'status': 'failed',
+                   'requested_steady_seconds': seconds,
                    'binary_role': 'candidate' if candidate_case else 'reference'}
             report['runs'].append(run)
-            print(f'Running case {index}/{len(args.cases)} {policy}:{segments}:{mtu} for {args.seconds}s', flush=True)
+            print(f'Running case {index}/{len(args.cases)} {policy}:{segments}:{mtu} for {seconds}s', flush=True)
             try:
-                settings = dict(mtu=mtu, rate_mib=rate_mib, calibrate=args.calibrate_cpu)
-                run_probe(candidate_binary if candidate_case else binary, log_path, policy, segments, args.seconds, **settings)
-                run.update(summarize(log_path, policy, segments, args.seconds, **settings), status='success')
+                settings = dict(mtu=mtu, rate_mib=rate_mib, calibrate=args.calibrate_cpu, advertised_mss=args.fixture_mss)
+                run_probe(candidate_binary if candidate_binary and candidate_case else binary, log_path, policy, segments, seconds, **settings)
+                run.update(summarize(log_path, policy, segments, seconds, verify_memory_policy=controls is not None, **settings), status='success')
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 run['error'] = str(error)
                 print(f'Case {index} failed. {error}', file=sys.stderr, flush=True)
-        if candidate_binary and all(run['status'] == 'success' for run in report['runs']):
+        if (candidate_binary or controls is not None) and all(run['status'] == 'success' for run in report['runs']):
             report['candidate_comparison'] = compare_candidate(report['runs'])
     except KeyboardInterrupt:
         return 130

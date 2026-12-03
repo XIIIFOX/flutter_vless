@@ -1,16 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HEV_DIR="${1:?Pass the macos-arm64_x86_64 directory of the shipped HevSocks5Tunnel.xcframework}"
+HEV_DIR="${1:?Pass the directory containing the HEV static library and Headers}"
 MODE="${2:-}"
-case "$MODE" in ''|--compile-only) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
-OUT="$ROOT/build/macos_packet_bridge_probe"
+XRAY_SLICE="${3:-}"
+case "$MODE" in ''|--compile-only|--compile-embedded-udp) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
+XRAY_FLAGS=()
+if [[ -n "$XRAY_SLICE" ]]; then
+  [[ -n "$MODE" ]] || { echo 'Pass a compile mode for an embedded Xray probe' >&2; exit 2; }
+  XRAY_FLAGS=(-D MACOS_HEV_XRAY -I "$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/CXRay/include"
+              -lresolv "$XRAY_SLICE/libXRay.a")
+fi
+SOURCES=("$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift"
+         "$ROOT/tool/fixtures/macos_packet_bridge_probe.swift")
+if [[ "$MODE" == --compile-embedded-udp ]]; then
+  [[ -n "$XRAY_SLICE" ]] || { echo 'The embedded UDP probe requires an Xray slice' >&2; exit 2; }
+  XRAY_FLAGS+=(-D MACOS_HEV_EMBEDDED_UDP_PROBE)
+  SOURCES+=("$ROOT/tool/fixtures/macos_embedded_udp_probe.swift")
+fi
+OUT="${4:-$ROOT/build/macos_packet_bridge_probe}"
 mkdir -p "$OUT"
 xcrun swiftc -O -parse-as-library \
   -I "$HEV_DIR/Headers" -L "$HEV_DIR" -lhev-socks5-tunnel \
-  "$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift" \
-  "$ROOT/tool/fixtures/macos_packet_bridge_probe.swift" -o "$OUT/probe"
-if [[ "$MODE" == --compile-only ]]; then exit 0; fi
+  ${XRAY_FLAGS[@]+"${XRAY_FLAGS[@]}"} \
+  "${SOURCES[@]}" -o "$OUT/probe"
+if [[ -n "$MODE" ]]; then exit 0; fi
 [[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]] || {
   echo 'Actual HEV packet proof requires CI=true and GITHUB_ACTIONS=true' >&2; exit 1;
 }

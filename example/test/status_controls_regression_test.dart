@@ -139,13 +139,92 @@ void main() {
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, _profile);
+    final editor = tester.widget<EditableText>(find.byType(EditableText).first);
+    expect(editor.focusNode.hasFocus, isTrue);
     await tap(tester, 'Connect');
+    expect(editor.focusNode.hasFocus, isFalse);
     expect(calls.where((call) => call.method == 'startVless'), hasLength(1));
     expect(find.text('Configuration check'), findsNothing);
     expect(find.byKey(const Key('preparation-report')), findsNothing);
     expect(find.text('VPN Mode'), findsOneWidget);
     expect(find.text('Profile delay'), findsOneWidget);
     expect(find.text('VPN Diagnostics'), findsOneWidget);
+  });
+
+  testWidgets('connected progress keeps sweeping and pauses while hidden', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 926);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    final transition = find.byType(LinearProgressIndicator);
+    final connected = find.byKey(const ValueKey('connected-progress'));
+    PaintPattern highlightAt(Matcher position) => paints
+      ..something((method, arguments) {
+        return method == #drawRRect &&
+            (arguments[1] as Paint).color.toARGB32() ==
+                Colors.orangeAccent.toARGB32() &&
+            position.matches((arguments[0] as RRect).left, {});
+      });
+
+    expect(connected, findsNothing);
+    await emit(tester, {'state': 'CONNECTING'});
+    expect(transition, findsOneWidget);
+    await emit(tester, {'state': 'CONNECTED'});
+    expect(transition, findsNothing);
+
+    final width = tester.getSize(connected).width;
+    await tester.pump(const Duration(milliseconds: 512));
+    expect(connected, highlightAt(closeTo(width * 0.04, 0.01)));
+    await emit(tester, {'state': 'CONNECTED', 'duration': 1, 'upload': 64});
+    expect(connected, highlightAt(closeTo(width * 0.04, 0.01)));
+    await tester.pump(const Duration(milliseconds: 1024));
+    expect(connected, highlightAt(closeTo(width * 0.68, 0.01)));
+    await tester.pump(const Duration(milliseconds: 1024));
+    expect(connected, highlightAt(closeTo(width * 0.04, 0.01)));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump(const Duration(seconds: 1));
+    expect(connected, highlightAt(closeTo(width * 0.04, 0.01)));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 512));
+    expect(connected, highlightAt(closeTo(width * 0.36, 0.01)));
+
+    tester.view.physicalSize = const Size(428, 400);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(connected, highlightAt(closeTo(width * 0.36, 0.01)));
+    tester.view.physicalSize = const Size(428, 926);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 512));
+    expect(connected, highlightAt(closeTo(width * 0.68, 0.01)));
+
+    await emit(tester, {'state': 'DISCONNECTING'});
+    expect(connected, findsNothing);
+    expect(transition, findsOneWidget);
+    await emit(tester, {'state': 'DISCONNECTED'});
+    expect(transition, findsNothing);
+  });
+
+  testWidgets('connected progress respects reduced motion', (tester) async {
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await emit(tester, {'state': 'CONNECTED'});
+
+    final progress = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(progress.value, 1);
+    expect(tester.binding.transientCallbackCount, 0);
   });
 
   testWidgets('first connected status adds the pub.dev button and logs once', (

@@ -1,10 +1,13 @@
 import Foundation
 import Darwin
 import HevSocks5Tunnel
+#if MACOS_HEV_XRAY
+import CXRay
+#endif
 
 // Synthetic TCP packets pass through the production bridge and shipped HEV.
 // Bulk traffic stays on loopback; no VPN, remote server or OS route changes.
-private final class ProbeFlow: TunnelPacketFlow {
+final class ProbeFlow: TunnelPacketFlow {
     private let condition = NSCondition()
     private var callback: (@Sendable ([Data], [NSNumber]) -> Void)?
     private var packets: [Data] = []
@@ -35,16 +38,30 @@ private final class ProbeFlow: TunnelPacketFlow {
         callback?(batch, Array(repeating: NSNumber(value: family), count: batch.count))
     }
     func receive(where matches: (Data) -> Bool) throws -> Data {
+        guard let packet = receive(until: Date().addingTimeInterval(5), where: matches) else {
+            throw POSIXError(.ETIMEDOUT)
+        }
+        return packet
+    }
+    func receive(until deadline: Date, where matches: (Data) -> Bool) -> Data? {
         condition.lock(); defer { condition.unlock() }
-        let deadline = Date().addingTimeInterval(5)
         while true {
             if let index = packets.firstIndex(where: matches) { return packets.remove(at: index) }
-            guard condition.wait(until: deadline) else { throw POSIXError(.ETIMEDOUT) }
+            guard condition.wait(until: deadline) else { return nil }
         }
+    }
+
+    func resetWhileBridgeIsPaused() {
+        condition.lock()
+        packets.removeAll()
+        let callback = self.callback
+        self.callback = nil
+        condition.unlock()
+        callback?([], [])
     }
 }
 
-#if !PACKET_BRIDGE_IOS_APPLICATION
+#if !PACKET_BRIDGE_IOS_APPLICATION && !MACOS_HEV_EMBEDDED_UDP_PROBE
 @main
 #endif
 struct PacketBridgeProbe {
@@ -52,6 +69,35 @@ struct PacketBridgeProbe {
 
     static func main() throws {
         setbuf(stdout, nil)
+        #if os(macOS)
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if !arguments.isEmpty {
+            guard (2...7).contains(arguments.count), arguments[0] == "--sustained-seconds",
+                  let seconds = Int(arguments[1]), (60...600).contains(seconds), seconds.isMultiple(of: 10) else {
+                throw POSIXError(.EINVAL)
+            }
+            do {
+                guard let policy = SoakPolicy(rawValue: arguments.count >= 3 ? arguments[2] : "hev") else {
+                    throw POSIXError(.EINVAL)
+                }
+                let defaultRate = policy == .bridge ? 5 : 2
+                guard let rate = arguments.count >= 4 ? Int(arguments[3]) : defaultRate,
+                      (2...20).contains(rate) else { throw POSIXError(.EINVAL) }
+                guard let mtu = arguments.count == 7 ? UInt16(arguments[6]) : 1500,
+                      mtu == 1500 || mtu == 4000 else { throw POSIXError(.EINVAL) }
+                guard let mss = arguments.count >= 5 ? UInt16(arguments[4]) : 0,
+                      mss == 0 || (536...(mtu - 40)).contains(mss) else { throw POSIXError(.EINVAL) }
+                guard let segmentsPerAck = arguments.count >= 6 ? Int(arguments[5]) : 1,
+                      (1...2).contains(segmentsPerAck) else { throw POSIXError(.EINVAL) }
+                try runSustained(seconds: seconds, policy: policy, mibPerSecond: rate,
+                                 mtu: Int(mtu), advertisedMSS: mss == 0 ? nil : mss, segmentsPerAck: segmentsPerAck)
+            } catch {
+                fputs("FAIL sustained macOS HEV: \(error)\n", stderr)
+                exit(1)
+            }
+            return
+        }
+        #endif
         let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard listener >= 0 else { throw POSIXError(.EIO) }
         defer { close(listener) }
@@ -305,7 +351,9 @@ struct PacketBridgeProbe {
               write(fd, Data([5, 0])), let request = read(fd, 4),
               request[0] == 5, request[1] == command, request[2] == 0 else { return false }
         if let target {
-            return request[3] == 4 && read(fd, 18) == Data(target + [UInt8(port >> 8), UInt8(port & 255)])
+            let addressType: UInt8 = target.count == 4 ? 1 : 4
+            return (target.count == 4 || target.count == 16) && request[3] == addressType &&
+                read(fd, target.count + 2) == Data(target + [UInt8(port >> 8), UInt8(port & 255)])
         }
         // HEV UDP ASSOCIATE uses an unspecified IPv4 or IPv6 client tuple.
         let count = request[3] == 1 ? 6 : request[3] == 4 ? 18 : 0
@@ -360,11 +408,15 @@ struct PacketBridgeProbe {
         return (sequence, Data(packet.dropFirst(payloadOffset)))
     }
 
-    private static func tcp(sequence: UInt32, ack: UInt32, flags: UInt8, payload: Data = Data()) -> Data {
+    private static func tcp(sequence: UInt32, ack: UInt32, flags: UInt8, payload: Data = Data(),
+                            advertisedMSS: UInt16? = nil) -> Data {
         let source = ipv4Source
         let target: [UInt8] = [192, 0, 2, 1]
         func bytes(_ value: UInt32) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } }
-        var tcp: [UInt8] = [0xc0, 0, 0, 80] + bytes(sequence) + bytes(ack) + [0x50, flags, 0xff, 0xff, 0, 0, 0, 0] + payload
+        let options: [UInt8] = advertisedMSS.map { [2, 4, UInt8($0 >> 8), UInt8(truncatingIfNeeded: $0)] } ?? []
+        let headerSize = UInt8(5 + options.count / 4) << 4
+        var tcp: [UInt8] = [0xc0, 0, 0, 80] + bytes(sequence) + bytes(ack)
+        tcp += [headerSize, flags, 0xff, 0xff, 0, 0, 0, 0] + options + payload
         let tcpLength = tcp.count
         let pseudo = source + target + [0, 6, UInt8(tcpLength >> 8), UInt8(tcpLength & 255)]
         let tcpChecksum = checksum(pseudo + tcp)
@@ -405,3 +457,417 @@ struct PacketBridgeProbe {
         return true
     }
 }
+
+#if os(macOS)
+private extension PacketBridgeProbe {
+    enum SoakPolicy: String {
+        case bridge = "hev"
+        case coreDefault = "xray-default"
+        case coreLimited = "xray-limited"
+    }
+
+    private static func threadCPU(_ thread: thread_act_t) throws -> Double {
+        var info = thread_basic_info_data_t()
+        let capacity = MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size
+        var count = mach_msg_type_number_t(capacity)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                thread_info(thread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { throw POSIXError(.EIO) }
+        return Double(info.user_time.seconds) + Double(info.system_time.seconds) +
+            Double(info.user_time.microseconds + info.system_time.microseconds) / 1_000_000
+    }
+
+    private static let calibratesCPU = ProcessInfo.processInfo.environment["FLVLESS_CPU_CALIBRATION"] == "1"
+
+    private static func processHardwareCounters() -> rusage_info_v4? {
+        guard calibratesCPU else { return nil }
+        var usage = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &usage) { value in
+            value.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
+            }
+        }
+        return result == 0 && usage.ri_instructions > 0 && usage.ri_cycles > 0 ? usage : nil
+    }
+
+    private static func cpuCalibration() throws -> [String: Any] {
+        // Fixed dependent integer work on the fixture thread, outside the
+        // measured packet path. Wall time also captures scheduling delays.
+        let wallStart = DispatchTime.now().uptimeNanoseconds
+        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        var digest = wallStart
+        for _ in 0..<400_000 {
+            digest = (digest ^ (digest >> 17)) &* 0x2545_f491_4f6c_dd1d
+        }
+        let cpuEnd = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let wallEnd = DispatchTime.now().uptimeNanoseconds
+        var descriptors: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_DGRAM, 0, &descriptors) == 0 else { throw POSIXError(.EIO) }
+        defer { descriptors.forEach { close($0) } }
+        var datagram = [UInt8](repeating: 0x7b, count: 64)
+        let socketWallStart = DispatchTime.now().uptimeNanoseconds
+        let socketCPUStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        try datagram.withUnsafeMutableBytes { bytes in
+            for _ in 0..<128 {
+                guard send(descriptors[0], bytes.baseAddress, bytes.count, MSG_DONTWAIT) == bytes.count,
+                      recv(descriptors[1], bytes.baseAddress, bytes.count, MSG_DONTWAIT) == bytes.count else {
+                    throw POSIXError(.EIO)
+                }
+            }
+        }
+        let socketCPUEnd = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let socketWallEnd = DispatchTime.now().uptimeNanoseconds
+        return ["thread_ns": cpuEnd - cpuStart, "wall_ns": wallEnd - wallStart,
+                "socket_thread_ns": socketCPUEnd - socketCPUStart, "socket_wall_ns": socketWallEnd - socketWallStart,
+                "digest": String(digest, radix: 16), "thermal_state": ProcessInfo.processInfo.thermalState.rawValue]
+    }
+
+    final class ThreadCPU: @unchecked Sendable {
+        private let lock = NSLock()
+        private var thread: thread_act_t?
+        private var initial = 0.0
+        private var finished: Result<Double, Error> = .success(0)
+
+        func start() {
+            lock.lock()
+            defer { lock.unlock() }
+            let port = mach_thread_self()
+            do {
+                initial = try PacketBridgeProbe.threadCPU(port)
+                thread = port
+            } catch {
+                mach_port_deallocate(mach_task_self_, port)
+                finished = .failure(error)
+            }
+        }
+
+        func stop() {
+            lock.lock()
+            defer { lock.unlock() }
+            if let thread {
+                finished = Result { try PacketBridgeProbe.threadCPU(thread) - initial }
+                mach_port_deallocate(mach_task_self_, thread)
+                self.thread = nil
+            }
+        }
+
+        func seconds() throws -> Double {
+            lock.lock()
+            defer { lock.unlock() }
+            if let thread { return try PacketBridgeProbe.threadCPU(thread) - initial }
+            return try finished.get()
+        }
+    }
+
+    struct ProcessSample {
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let cpuSeconds: Double
+        let systemCPUSeconds: Double
+        let rssBytes: UInt64
+        let clientCPU: Double
+        let originCPU: Double
+        let hevCPU: Double
+        let voluntaryContextSwitches: Int
+        let involuntaryContextSwitches: Int
+        let hardwareCounters = PacketBridgeProbe.processHardwareCounters()
+
+        init(origin: ThreadCPU? = nil, hev: ThreadCPU? = nil) throws {
+            var usage = rusage()
+            guard getrusage(RUSAGE_SELF, &usage) == 0 else { throw POSIXError(.EIO) }
+            systemCPUSeconds = Self.seconds(usage.ru_stime)
+            cpuSeconds = Self.seconds(usage.ru_utime) + systemCPUSeconds
+            voluntaryContextSwitches = usage.ru_nvcsw
+            involuntaryContextSwitches = usage.ru_nivcsw
+            let thread = mach_thread_self()
+            defer { mach_port_deallocate(mach_task_self_, thread) }
+            clientCPU = try PacketBridgeProbe.threadCPU(thread)
+            originCPU = try origin?.seconds() ?? 0
+            hevCPU = try hev?.seconds() ?? 0
+
+            var info = mach_task_basic_info()
+            let capacity = MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size
+            var count = mach_msg_type_number_t(capacity)
+            let status = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                    task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+                }
+            }
+            guard status == KERN_SUCCESS else { throw POSIXError(.EIO) }
+            rssBytes = info.resident_size
+        }
+
+        private static func seconds(_ value: timeval) -> Double {
+            Double(value.tv_sec) + Double(value.tv_usec) / 1_000_000
+        }
+
+        func report(after previous: Self, phase: String, verifiedBytes: Int, elapsed: Double,
+                    bridge: TunnelPacketBridge) throws {
+            let duration = uptime - previous.uptime
+            guard duration > 0 else { throw POSIXError(.EIO) }
+            let stats = bridge.statistics()
+            var row: [String: Any] = [
+                "phase": phase, "elapsed_s": elapsed, "window_s": duration,
+                "verified_bytes": verifiedBytes, "mbit_s": Double(verifiedBytes) * 8 / duration / 1_000_000,
+                "cpu_one_core_percent": (cpuSeconds - previous.cpuSeconds) / duration * 100,
+                "system_cpu_one_core_percent": (systemCPUSeconds - previous.systemCPUSeconds) / duration * 100,
+                "client_cpu_one_core_percent": (clientCPU - previous.clientCPU) / duration * 100,
+                "origin_cpu_one_core_percent": (originCPU - previous.originCPU) / duration * 100,
+                "hev_cpu_one_core_percent": (hevCPU - previous.hevCPU) / duration * 100,
+                "remaining_cpu_one_core_percent": (cpuSeconds - previous.cpuSeconds -
+                    (clientCPU - previous.clientCPU) - (originCPU - previous.originCPU)) / duration * 100,
+                "voluntary_context_switches": voluntaryContextSwitches - previous.voluntaryContextSwitches,
+                "involuntary_context_switches": involuntaryContextSwitches - previous.involuntaryContextSwitches,
+                "up_packets": stats.upPackets, "down_packets": stats.downPackets,
+                "rss_bytes": rssBytes, "bridge_queued_bytes": stats.queuedBytes,
+                "bridge_peak_queued_bytes": stats.peakQueuedBytes, "bridge_backpressure_waits_total": stats.backpressureWaits
+            ]
+            if phase == "steady" && PacketBridgeProbe.calibratesCPU {
+                row["cpu_calibration"] = try PacketBridgeProbe.cpuCalibration()
+                if let current = hardwareCounters, let before = previous.hardwareCounters,
+                   current.ri_instructions >= before.ri_instructions, current.ri_cycles >= before.ri_cycles {
+                    row["process_hardware_counters"] = [
+                        "instructions": current.ri_instructions - before.ri_instructions,
+                        "cycles": current.ri_cycles - before.ri_cycles
+                    ]
+                }
+            }
+            let json = try JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])
+            print("MACOS_HEV_PERF=\(String(decoding: json, as: UTF8.self))")
+        }
+    }
+
+    static let sustainedBlock = Data(repeating: 0x7b, count: 64 * 1024)
+
+    static func openLoopbackListener() throws -> (fd: Int32, port: UInt16) {
+        let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        guard listener >= 0 else { throw POSIXError(.EIO) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard bound == 0, listen(listener, 1) == 0 else {
+            close(listener)
+            throw POSIXError(.EIO)
+        }
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let localAddress = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listener, $0, &length) }
+        }
+        guard localAddress == 0 else { close(listener); throw POSIXError(.EIO) }
+        return (listener, UInt16(bigEndian: address.sin_port))
+    }
+
+    static func runSustained(seconds: Int, policy: SoakPolicy, mibPerSecond: Int, mtu: Int,
+                             advertisedMSS: UInt16?, segmentsPerAck: Int) throws {
+        let listener = try openLoopbackListener()
+        defer { close(listener.fd) }
+        let flow = ProbeFlow()
+        let bridge = try TunnelPacketBridge(flow: flow, mtu: mtu) {
+            fputs("FAIL sustained packet bridge\n", stderr); exit(1)
+        }
+        defer { bridge.shutdown() }
+        print("MACOS_HEV_SOAK_POLICY=\(policy.rawValue)")
+        print("MACOS_HEV_FIXTURE_MTU=\(mtu)")
+        print("MACOS_HEV_FIXTURE_MSS=\(advertisedMSS ?? 0)")
+        print("MACOS_HEV_FIXTURE_SEGMENTS_PER_ACK=\(segmentsPerAck)")
+        print("MACOS_HEV_FIXTURE_RATE_MIB=\(mibPerSecond)")
+        let started = try ProcessSample()
+        try measureDownload(seconds: seconds, phase: "steady", listener: listener, flow: flow,
+                            bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,
+                            mtu: mtu, advertisedMSS: advertisedMSS, segmentsPerAck: segmentsPerAck)
+        let beforeIdle = try ProcessSample()
+        Thread.sleep(forTimeInterval: 15)
+        let afterIdle = try ProcessSample()
+        try afterIdle.report(after: beforeIdle, phase: "idle_after_stop", verifiedBytes: 0,
+                             elapsed: afterIdle.uptime - started.uptime, bridge: bridge)
+        try measureDownload(seconds: 10, phase: "restarted", listener: listener, flow: flow,
+                            bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,
+                            mtu: mtu, advertisedMSS: advertisedMSS, segmentsPerAck: segmentsPerAck)
+        print("PASS sustained macOS HEV traffic, idle and restart")
+    }
+
+    static func measureDownload(seconds: Int, phase: String, listener: (fd: Int32, port: UInt16),
+                                flow: ProbeFlow, bridge: TunnelPacketBridge, policy: SoakPolicy,
+                                started: ProcessSample, mibPerSecond: Int, mtu: Int, advertisedMSS: UInt16?,
+                                segmentsPerAck: Int) throws {
+        let usesCore = policy != .bridge
+        let port = usesCore ? try startEmbeddedCore(originPort: listener.port, policy: policy) : listener.port
+        defer {
+            #if MACOS_HEV_XRAY
+            if usesCore { XRayStop() }
+            #endif
+        }
+        let authentication = usesCore ? "username: soak-user\n  password: soak-password" : ""
+        let config = """
+        tunnel:
+          mtu: \(mtu)
+          ipv4: \(ipv4Source.map(String.init).joined(separator: "."))
+        socks5:
+          address: 127.0.0.1
+          port: \(port)
+          udp: udp
+          pipeline: false
+          \(authentication)
+        misc:
+          task-stack-size: 86016
+          tcp-buffer-size: 65536
+          max-session-count: 512
+          log-level: error
+        """
+        let workerDone = DispatchSemaphore(value: 0)
+        let serverDone = DispatchSemaphore(value: 0)
+        let chunksPerSecond = mibPerSecond * 1024 * 1024 / sustainedBlock.count
+        let chunks = seconds * chunksPerSecond
+        let nonce = Data("sustained-\(phase)".utf8)
+        let originCPU = ThreadCPU()
+        let hevCPU = ThreadCPU()
+        DispatchQueue.global().async {
+            originCPU.start()
+            defer { originCPU.stop() }
+            let client = accept(listener.fd, nil, nil)
+            guard client >= 0 else { return }
+            defer { close(client) }
+            guard configure(client) else { return }
+            if !usesCore {
+                guard handshake(client, command: 1, target: [192, 0, 2, 1], port: 80),
+                      write(client, Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0])) else {
+                    fputs("FAIL sustained SOCKS handshake phase=\(phase)\n", stderr)
+                    return
+                }
+            }
+            guard read(client, nonce.count) == nonce else {
+                fputs("FAIL sustained origin stream nonce phase=\(phase)\n", stderr)
+                return
+            }
+            let start = ProcessInfo.processInfo.systemUptime
+            for index in 0..<chunks {
+                let delay = start + Double(index) / Double(chunksPerSecond) - ProcessInfo.processInfo.systemUptime
+                if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+                guard write(client, sustainedBlock) else {
+                    fputs("FAIL sustained SOCKS write phase=\(phase) chunk=\(index)\n", stderr)
+                    return
+                }
+            }
+            serverDone.signal()
+        }
+        // Complete any read from the previous generation before the bridge
+        // rearms. The first SYN after restart must reach the new worker.
+        flow.resetWhileBridgeIsPaused()
+        bridge.start()
+        DispatchQueue.global().async {
+            hevCPU.start()
+            defer {
+                hevCPU.stop()
+                workerDone.signal()
+            }
+            let code = config.withCString { pointer in
+                pointer.withMemoryRebound(to: UInt8.self, capacity: config.utf8.count) {
+                    hev_socks5_tunnel_main_from_str($0, UInt32(config.utf8.count), bridge.workerDescriptor)
+                }
+            }
+            guard code == 0 else { fputs("FAIL sustained HEV exit code=\(code)\n", stderr); exit(1) }
+        }
+        defer {
+            bridge.pause()
+            DispatchQueue.global().async { hev_socks5_tunnel_quit() }
+            guard workerDone.wait(timeout: .now() + 5) == .success else {
+                fputs("FAIL sustained HEV shutdown\n", stderr); exit(1)
+            }
+        }
+        let beginning = try ProcessSample(origin: originCPU, hev: hevCPU)
+        try flow.send(tcp(sequence: 1000, ack: 0, flags: 2, advertisedMSS: advertisedMSS))
+        let synack = try flow.receive { $0.count >= 40 && $0[9] == 6 && $0[33] & 0x12 == 0x12 }
+        let firstPacketMs = (ProcessInfo.processInfo.systemUptime - beginning.uptime) * 1000
+        print("MACOS_HEV_FIRST_PACKET phase=\(phase) ms=\(Int(firstPacketMs.rounded()))")
+        var ack = synack[24..<28].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) } &+ 1
+        try flow.send(tcp(sequence: 1001, ack: ack, flags: 16))
+        try flow.send(tcp(sequence: 1001, ack: ack, flags: 24, payload: nonce))
+        let nextSequence = UInt32(1001 + nonce.count)
+        let windowBytes = sustainedBlock.count * chunksPerSecond * 10
+        let totalBytes = sustainedBlock.count * chunks
+        var previous = beginning
+        var previousBytes = 0
+        var receivedBytes = 0
+        var unacknowledgedSegments = 0
+        // ACK every other segment while data arrives in a burst. Flush before
+        // waiting for an isolated segment, the final segment or a retransmit.
+        let ackDelay: TimeInterval = 0.002
+        while receivedBytes < totalBytes {
+            let packet: Data
+            do {
+                if unacknowledgedSegments > 0 {
+                    let deadline = Date().addingTimeInterval(ackDelay)
+                    if let nextPacket = flow.receive(until: deadline, where: { tcpPayload($0) != nil }) {
+                        packet = nextPacket
+                    } else {
+                        try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
+                        unacknowledgedSegments = 0
+                        continue
+                    }
+                } else {
+                    packet = try flow.receive { tcpPayload($0) != nil }
+                }
+            } catch {
+                fputs("FAIL sustained TCP read phase=\(phase) verifiedBytes=\(receivedBytes)\n", stderr)
+                throw error
+            }
+            guard let (sequence, content) = tcpPayload(packet) else { throw POSIXError(.EBADMSG) }
+            let inOrder = sequence == ack
+            if inOrder {
+                guard receivedBytes + content.count <= totalBytes,
+                      content == sustainedBlock.prefix(content.count) else { throw POSIXError(.EBADMSG) }
+                receivedBytes += content.count
+                ack &+= UInt32(content.count)
+                unacknowledgedSegments += 1
+            }
+            if !inOrder || unacknowledgedSegments == segmentsPerAck || receivedBytes == totalBytes {
+                try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
+                unacknowledgedSegments = 0
+            }
+            if receivedBytes - previousBytes >= windowBytes || receivedBytes == totalBytes {
+                let sample = try ProcessSample(origin: originCPU, hev: hevCPU)
+                try sample.report(after: previous, phase: phase, verifiedBytes: receivedBytes - previousBytes,
+                                  elapsed: sample.uptime - started.uptime, bridge: bridge)
+                previous = sample
+                previousBytes = receivedBytes
+            }
+        }
+        guard serverDone.wait(timeout: .now() + 5) == .success else { throw POSIXError(.ETIMEDOUT) }
+    }
+
+    static func startEmbeddedCore(originPort: UInt16, policy: SoakPolicy) throws -> UInt16 {
+        #if MACOS_HEV_XRAY
+        let reservation = try openLoopbackListener()
+        close(reservation.fd)
+        if policy == .coreLimited { XRaySetMemoryLimit() }
+
+        var error: NSError?
+        let assetDirectory = URL(fileURLWithPath: "example/macos/Runner/xray", isDirectory: true).standardizedFileURL
+        guard XRaySetAssetLocation(assetDirectory.path, &error) else { throw error ?? POSIXError(.EIO) as NSError }
+        let config: [String: Any] = [
+            "log": ["loglevel": "none"],
+            "inbounds": [["listen": "127.0.0.1", "port": Int(reservation.port), "protocol": "socks",
+                          "settings": ["auth": "password", "accounts": [["user": "soak-user", "pass": "soak-password"]]]]],
+            "outbounds": [["protocol": "blackhole", "tag": "reject"],
+                          ["protocol": "freedom", "tag": "origin", "settings": ["redirect": "127.0.0.1:\(originPort)"]]],
+            "routing": ["rules": [
+                ["type": "field", "domain": ["geosite:geolocation-!cn"], "outboundTag": "reject"],
+                ["type": "field", "ip": ["192.0.2.1/32"], "port": "80", "outboundTag": "origin"]
+            ]]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: config)
+        guard XRayStartPrivate(data, nil, &error) else { throw error ?? POSIXError(.EIO) as NSError }
+        print("MACOS_HEV_XRAY_VERSION=\(XRayGetVersion())")
+        return reservation.port
+        #else
+        throw POSIXError(.ENOTSUP)
+        #endif
+    }
+}
+#endif

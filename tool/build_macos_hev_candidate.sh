@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUTPUT="${1:?Pass a new build directory}"
+HEADERS="${2:?Pass the published HEV Headers directory}"
+[[ -f "$HEADERS/module.modulemap" ]] || { echo 'Missing HEV module map' >&2; exit 2; }
+mkdir "$OUTPUT"
+OUTPUT="$(cd "$OUTPUT" && pwd)"
+SOURCE="$OUTPUT/source"
+SLICE="$OUTPUT/slice"
+PATCHES="$ROOT/third_party/hev-macos-candidate"
+HEV_REVISION=00c7eb9ad7ca381b0f1fee880abc1077fe9b93be
+CORE_REVISION=ee0f24505d344f14b14624fa2249e6ccfaed138b
+ARCH="$(uname -m)"
+case "$ARCH" in arm64|x86_64) ;; *) echo "Unsupported architecture: $ARCH" >&2; exit 2 ;; esac
+
+git init -q "$SOURCE"
+git -C "$SOURCE" fetch -q --depth=1 https://github.com/heiher/hev-socks5-tunnel.git "$HEV_REVISION"
+git -C "$SOURCE" checkout -q --detach FETCH_HEAD
+[[ "$(git -C "$SOURCE" rev-parse HEAD)" == "$HEV_REVISION" ]]
+git -C "$SOURCE" submodule update --init --recursive
+[[ "$(git -C "$SOURCE/src/core" rev-parse HEAD)" == "$CORE_REVISION" ]]
+git -C "$SOURCE" apply --check "$PATCHES/hev-tunnel.patch"
+git -C "$SOURCE/src/core" apply --check "$PATCHES/hev-socks5-core.patch"
+git -C "$SOURCE" apply "$PATCHES/hev-tunnel.patch"
+git -C "$SOURCE/src/core" apply "$PATCHES/hev-socks5-core.patch"
+
+mkdir -p "$SLICE/Headers"
+make -C "$SOURCE" -j4 PP='xcrun --sdk macosx clang' CC='xcrun --sdk macosx clang' \
+  CFLAGS="-arch $ARCH -mmacosx-version-min=12.0" static 2>&1 | tee "$OUTPUT/build.log"
+xcrun libtool -static -o "$SLICE/libhev-socks5-tunnel.a" \
+  "$SOURCE/bin/libhev-socks5-tunnel.a" \
+  "$SOURCE/third-part/lwip/bin/liblwip.a" \
+  "$SOURCE/third-part/yaml/bin/libyaml.a" \
+  "$SOURCE/third-part/hev-task-system/bin/libhev-task-system.a"
+xcrun lipo -verify_arch "$ARCH" "$SLICE/libhev-socks5-tunnel.a"
+cp "$SOURCE/src/hev-main.h" "$SLICE/Headers/hev-socks5-tunnel.h"
+cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
+
+{
+  printf 'HEV %s\n' "$HEV_REVISION"
+  git -C "$SOURCE" submodule status --recursive
+  xcrun --sdk macosx clang --version
+  xcrun lipo -archs "$SLICE/libhev-socks5-tunnel.a"
+  shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$SLICE/libhev-socks5-tunnel.a"
+} > "$OUTPUT/build-info.txt"

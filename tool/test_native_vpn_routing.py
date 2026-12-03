@@ -62,8 +62,10 @@ def source_snapshot():
     paths.extend(classic / name for name in (
         'ws_tls_lifetime_patch.py',
         'tcp_dns_lifetime_patch.py',
+        'observatory_lifetime_patch.py',
         'overlay/transport/internet/websocket/native_ws_lifetime_test.go',
         'overlay/app/dns/native_tcp_lifetime_test.go',
+        'overlay/app/observatory/native_probe_lifetime_test.go',
     ))
     paths.extend(sorted((CAPABILITY / 'overlay').rglob('*.go')))
     return {str(path.relative_to(ROOT)).replace(os.sep, '/'): digest(path) for path in paths}
@@ -234,6 +236,7 @@ def main(argv=None):
             for name, package, test in (
                 ('websocket-lifetime', './transport/internet/websocket', 'TestNativeWebSocketHandshakeLifetime'),
                 ('tcp-dns-lifetime', './app/dns', 'TestNativeRoutedTCPDNSLifetime'),
+                ('observatory-lifetime', './app/observatory', 'TestNativeObservatoryProbeClosesConnectionAfterResponse'),
             ):
                 checked(name, [str(go), 'test', '-mod=readonly', '-count=1', '-v',
                                '-timeout=20s', '-run', test_pattern([test]), package],

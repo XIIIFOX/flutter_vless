@@ -12,6 +12,11 @@ on:
           - android-emulator
           - apple-runtime
           - macos-native-runtime
+          - macos-sustained-traffic
+          - macos-sustained-core-gc
+          - macos-sustained-core-high
+          - macos-sustained-core-breakdown
+          - macos-sustained-core-candidate
           - apple-host-policy
           - apple-fakedns
           - macos-published-compatibility
@@ -20,6 +25,8 @@ on:
           - native-config
           - native-listeners
           - balancer-smoke
+          - proxy-routing-soak
+          - proxy-observatory-comparison
           - preparation-report
           - apple-windows
           - apple-android
@@ -31,6 +38,7 @@ on:
         default: macos-latest
         options:
           - macos-latest
+          - macos-26
           - macos-15
           - macos-15-intel
           - macos-26-intel
@@ -46,11 +54,220 @@ on:
       - master
 
 jobs:
+  macos-sustained-traffic:
+    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-sustained-traffic' || startsWith(inputs.validation, 'macos-sustained-core-'))
+    name: ${{ inputs.validation == 'macos-sustained-core-candidate' && 'macOS Intel tunnel candidate' || inputs.validation == 'macos-sustained-core-breakdown' && 'macOS sustained tunnel CPU breakdown' || inputs.validation == 'macos-sustained-core-high' && 'macOS sustained Xray and HEV high-load' || inputs.validation == 'macos-sustained-core-gc' && 'macOS embedded Xray GC comparison' || 'macOS sustained HEV traffic' }}
+    runs-on: ${{ inputs.validation == 'macos-sustained-core-candidate' && 'macos-26-intel' || inputs.apple_runner || 'macos-latest' }}
+    timeout-minutes: ${{ inputs.validation == 'macos-sustained-core-breakdown' && 35 || inputs.validation == 'macos-sustained-core-candidate' && 28 || 10 }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Check out the published SDK producer
+        if: startsWith(inputs.validation, 'macos-sustained-core-')
+        uses: actions/checkout@v4
+        with:
+          ref: a56429a73d0229ffd5ac5223bfabdcd6a7c19724
+          path: build/apple-published-producer
+          persist-credentials: false
+      - name: Install the exact published macOS Xray SDK
+        if: startsWith(inputs.validation, 'macos-sustained-core-')
+        run: python3 tool/install_published_apple_runtime.py --platform macos
+      - name: Build the packet bridge probe with the published HEV
+        env:
+          PERF_SCOPE: ${{ inputs.validation }}
+        run: |
+          PACKAGE=packages/flutter_vless_macos/macos/flutter_vless_macos
+          swift package --package-path "$PACKAGE" resolve
+          HEV="$PACKAGE/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework"
+          XRAY=""
+          if [[ "$PERF_SCOPE" == macos-sustained-core-* ]]; then
+            XRAY=packages/flutter_vless_macos/macos/XRay.xcframework/macos-arm64_x86_64
+          fi
+          bash tool/test_macos_packet_bridge.sh "$HEV/macos-arm64_x86_64" --compile-only "$XRAY"
+      - name: Measure fixed-rate TCP download, then idle and restart
+        if: inputs.validation != 'macos-sustained-core-breakdown' && inputs.validation != 'macos-sustained-core-candidate'
+        shell: bash
+        env:
+          PERF_SCOPE: ${{ inputs.validation }}
+        run: |
+          set -euo pipefail
+          DIRECTORY=build/macos_packet_bridge_probe
+          fixture_mss=0
+          if [[ "$PERF_SCOPE" == macos-sustained-core-gc ]]; then
+            duration=60
+            mib_per_second=2
+            policies=(xray-default xray-limited)
+          elif [[ "$PERF_SCOPE" == macos-sustained-core-high ]]; then
+            duration=300
+            mib_per_second=5
+            fixture_mss=1460
+            policies=(xray-limited)
+          else
+            duration=120
+            mib_per_second=5
+            policies=(hev)
+          fi
+          result=0
+          for policy in "${policies[@]}"; do
+            env -u GOGC -u GOMEMLIMIT GODEBUG=gctrace=1 python3 tool/run_apple_runtime_probe.py --timeout "$((duration + 55))" \
+              -- "$DIRECTORY/probe" --sustained-seconds "$duration" "$policy" "$mib_per_second" "$fixture_mss" 2>&1 | tee "$DIRECTORY/sustained-$policy.log" || result=1
+          done
+          [[ "$result" == 0 ]]
+          python3 - "$DIRECTORY" "$duration" "$mib_per_second" "$fixture_mss" "${policies[@]}" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          from statistics import median
+          directory = Path(sys.argv[1])
+          duration = int(sys.argv[2])
+          bytes_per_second = int(sys.argv[3]) * 1024 * 1024
+          fixture_mss = int(sys.argv[4])
+          policies = sys.argv[5:]
+          reports = {}
+          for policy in policies:
+              log = (directory / f'sustained-{policy}.log').read_text().splitlines()
+              rows = [json.loads(line.removeprefix('MACOS_HEV_PERF=')) for line in log if line.startswith('MACOS_HEV_PERF=')]
+              steady = [row for row in rows if row['phase'] == 'steady']
+              assert [row['phase'] for row in rows] == ['steady'] * (duration // 10) + ['idle_after_stop', 'restarted']
+              assert sum(row['verified_bytes'] for row in steady) == duration * bytes_per_second
+              assert rows[-1]['verified_bytes'] == 10 * bytes_per_second
+              assert f'MACOS_HEV_SOAK_POLICY={policy}' in log
+              assert f'MACOS_HEV_FIXTURE_MSS={fixture_mss}' in log
+              assert 'PASS sustained macOS HEV traffic, idle and restart' in log
+              versions = [line for line in log if line.startswith('MACOS_HEV_XRAY_VERSION=')]
+              if policy != 'hev':
+                  assert len(versions) == 2 and versions[0] == versions[1] and '26.11.9' in versions[0], versions
+                  elapsed = sum(row['window_s'] for row in steady)
+                  assert abs(elapsed - duration) <= 3, f'{policy}: unexpected steady duration {elapsed:.2f} s'
+                  middle = len(steady) // 2
+                  for half in (steady[:middle], steady[middle:]):
+                      half_seconds = sum(row['window_s'] for row in half)
+                      assert abs(half_seconds - duration / 2) <= 3, f'{policy}: unexpected half duration {half_seconds:.2f} s'
+                      half_rate = sum(row['verified_bytes'] for row in half) / half_seconds
+                      assert abs(half_rate - bytes_per_second) <= bytes_per_second * 0.10, f'{policy}: unexpected half rate {half_rate:.0f} B/s'
+              reports[policy] = {
+                  'windows': rows,
+                  'early_cpu_one_core_percent': median(row['cpu_one_core_percent'] for row in steady[1:3]),
+                  'late_cpu_one_core_percent': median(row['cpu_one_core_percent'] for row in steady[-2:]),
+                  'early_rss_bytes': median(row['rss_bytes'] for row in steady[1:3]),
+                  'late_rss_bytes': median(row['rss_bytes'] for row in steady[-2:]),
+                  'go_gc_trace_events_total': sum(line.startswith('gc ') for line in log),
+              }
+          (directory / 'sustained.json').write_text(json.dumps(reports, indent=2) + '\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('### macOS sustained loopback download\n\n')
+              summary.write('Process CPU and RSS include the packet bridge, HEV and the local fixture. No Network Extension is installed.\n\n')
+              if fixture_mss:
+                  summary.write(f'The synthetic TCP client advertises MSS {fixture_mss} on the 1500-byte bridge.\n\n')
+              if policies != ['hev']:
+                  summary.write('Both processes link the pinned Xray SDK and load the Example GeoDAT routing set. `xray-limited` applies the app’s `XRaySetMemoryLimit()` policy. Raw logs include Go GC traces when emitted by the SDK.\n\n')
+              for policy, report in reports.items():
+                  summary.write(f'#### {policy}\n\n')
+                  summary.write('| Phase | Elapsed s | Verified Mbit/s | Process CPU % | Fixture client CPU % | Fixture origin CPU % | Remaining CPU % | RSS MiB |\n|---|---:|---:|---:|---:|---:|---:|---:|\n')
+                  for entry in report['windows']:
+                      summary.write(f"| {entry['phase']} | {entry['elapsed_s']:.1f} | {entry['mbit_s']:.1f} | "
+                                    f"{entry['cpu_one_core_percent']:.1f} | {entry['client_cpu_one_core_percent']:.1f} | "
+                                    f"{entry['origin_cpu_one_core_percent']:.1f} | {entry['remaining_cpu_one_core_percent']:.1f} | "
+                                    f"{entry['rss_bytes'] / 2**20:.1f} |\n")
+                  summary.write('\n')
+          PY
+      - name: Preserve per-window measurements
+        if: always() && inputs.validation != 'macos-sustained-core-breakdown' && inputs.validation != 'macos-sustained-core-candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.validation }}
+          retention-days: 7
+          path: |
+            build/macos_packet_bridge_probe/sustained-*.log
+            build/macos_packet_bridge_probe/sustained.json
+            build/published_apple_runtime/macos/result.json
+
+      - name: Measure HEV and Xray on the same runner at 42 Mbit/s
+        if: inputs.validation == 'macos-sustained-core-breakdown'
+        run: |
+          output=build/macos_tunnel_breakdown
+          mkdir -p "$output"
+          { uname -m; sw_vers; sysctl hw.model hw.ncpu; git rev-parse HEAD; } > "$output/runner.txt"
+          python3 tool/measure_macos_tunnel_breakdown.py \
+            --binary build/macos_packet_bridge_probe/probe --output "$output/measurement" --seconds 300 \
+            --cases xray-limited:1,hev:1,xray-limited:2,xray-limited:1:4000,xray-limited:1 --calibrate-cpu
+          cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve tunnel CPU breakdown and raw logs
+        if: always() && inputs.validation == 'macos-sustained-core-breakdown'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-sustained-core-breakdown
+          retention-days: 7
+          path: |
+            build/macos_tunnel_breakdown/
+            build/published_apple_runtime/macos/result.json
+
+      - name: Build the HEV candidate with UDP truncation checks
+        if: inputs.validation == 'macos-sustained-core-candidate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(uname -m)" == x86_64 ]]
+          output=build/macos_tunnel_candidate
+          mkdir -p "$output"
+          { uname -m; sw_vers; sysctl hw.model hw.ncpu; git rev-parse HEAD; } > "$output/runner.txt"
+          package=packages/flutter_vless_macos/macos/flutter_vless_macos
+          hev="$package/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework/macos-arm64_x86_64"
+          xray=packages/flutter_vless_macos/macos/XRay.xcframework/macos-arm64_x86_64
+          bash tool/build_macos_hev_candidate.sh "$output/hev" "$hev/Headers"
+          bash tool/test_macos_packet_bridge.sh "$output/hev/slice" --compile-only "$xray" "$output/probe"
+          bash tool/test_macos_packet_bridge.sh "$output/hev/slice" --compile-embedded-udp "$xray" "$output/udp-probe"
+          shasum -a 256 "$hev/libhev-socks5-tunnel.a" "$xray/libXRay.a" \
+            build/macos_packet_bridge_probe/probe "$output/probe/probe" "$output/udp-probe/probe" > "$output/input-checksums.txt"
+      - name: Verify IPv4, IPv6 and FakeDNS UDP with the candidate
+        if: inputs.validation == 'macos-sustained-core-candidate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=build/macos_tunnel_candidate
+          for mode in ipv4 ipv6 fakedns fakedns6; do
+            size=3972
+            if [[ "$mode" == ipv6 || "$mode" == fakedns6 ]]; then size=3952; fi
+            log="$output/udp-$mode.log"
+            python3 tool/run_apple_runtime_probe.py --timeout 30 -- "$output/udp-probe/probe" "$mode" "$size" "$size" 2>&1 | tee "$log"
+            grep -F "PASS embedded UDP mode=$mode exact request=$size exact reply=$size" "$log"
+          done
+      - name: Compare stock and candidate packet paths for five minutes each
+        if: inputs.validation == 'macos-sustained-core-candidate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=build/macos_tunnel_candidate
+          python3 tool/measure_macos_tunnel_breakdown.py --binary build/macos_packet_bridge_probe/probe \
+            --candidate-binary "$output/probe/probe" --seconds 300 --output "$output/measurement" \
+            --cases xray-limited:1,xray-limited:1:4000,xray-limited:1
+          cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          jq -e '.candidate_comparison | .matched_rate and .below_sustained_cpu_target' "$output/measurement/report.json"
+      - name: Preserve candidate build and Intel comparison evidence
+        if: always() && inputs.validation == 'macos-sustained-core-candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-sustained-core-candidate
+          retention-days: 7
+          path: |
+            build/macos_tunnel_candidate/runner.txt
+            build/macos_tunnel_candidate/input-checksums.txt
+            build/macos_tunnel_candidate/hev/build-info.txt
+            build/macos_tunnel_candidate/hev/build.log
+            build/macos_tunnel_candidate/udp-*.log
+            build/macos_tunnel_candidate/measurement/
+            build/published_apple_runtime/macos/result.json
+
   balancer-smoke:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke'
-    name: 34-node balancer smoke (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && ((github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke') || inputs.validation == 'proxy-routing-soak' || inputs.validation == 'proxy-observatory-comparison')
+    name: ${{ inputs.validation == 'proxy-observatory-comparison' && 'Proxy Observatory comparison' || inputs.validation == 'proxy-routing-soak' && 'Sustained proxy routing' || '34-node balancer smoke' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: ${{ inputs.validation == 'proxy-observatory-comparison' && 24 || inputs.validation == 'proxy-routing-soak' && 18 || 12 }}
     permissions:
       contents: read
     strategy:
@@ -127,7 +344,61 @@ jobs:
           test/xray_geodata_update_test.dart
       - name: Test typed DNS, Freedom, GeoDAT and balancer routes with Core
         run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name '26.11.9'
+      - name: Exercise all four proxy strategies for 60 seconds each
+        if: inputs.validation == 'proxy-routing-soak'
+        env:
+          XRAY_PROXY_SOAK_SECONDS: '60'
+        run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name 'sustained proxy routing'
+      - name: Preserve proxy routing, transfer and process measurements
+        if: always() && inputs.validation == 'proxy-routing-soak'
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxy-routing-soak-${{ matrix.runner }}
+          path: build/proxy-routing-results/results.jsonl
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Record published Core leastPing baseline
+        if: inputs.validation == 'proxy-observatory-comparison'
+        shell: bash
+        env:
+          XRAY_PROXY_SOAK_SECONDS: '60'
+          XRAY_PROXY_SOAK_STRATEGY: leastPing
+        run: |
+          set -euo pipefail
+          flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name 'sustained proxy routing'
+          mv build/proxy-routing-results/results.jsonl build/proxy-routing-results/reference.jsonl
+      - uses: actions/setup-go@v6
+        if: inputs.validation == 'proxy-observatory-comparison'
+        with:
+          go-version-file: third_party/xray-mobile/go.mod
+          cache-dependency-path: third_party/xray-mobile/go.sum
+      - name: Build unpublished Core and replay the identical proxy load
+        if: inputs.validation == 'proxy-observatory-comparison'
+        shell: bash
+        env:
+          XRAY_PROXY_SOAK_SECONDS: '60'
+          XRAY_PROXY_SOAK_STRATEGY: leastPing
+        run: |
+          set -euo pipefail
+          python tool/build_native_routing_cli.py --output build/proxy-observatory-candidate
+          candidate="$PWD/build/proxy-observatory-candidate/xray"
+          if [[ "$RUNNER_OS" == Windows ]]; then candidate="$candidate.exe"; fi
+          XRAY_PROFILE_TEST_NEW_CORE="$candidate" flutter test --no-pub --reporter expanded \
+            test/xray_profile_core_integration_test.dart --plain-name 'sustained proxy routing'
+          mv build/proxy-routing-results/results.jsonl build/proxy-routing-results/candidate.jsonl
+          python tool/test_protocol_runtime_matrix.py --core "$candidate" --repetitions 3
+      - name: Preserve paired Observatory measurements
+        if: always() && inputs.validation == 'proxy-observatory-comparison'
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxy-observatory-${{ matrix.runner }}
+          path: |
+            build/proxy-routing-results/*.jsonl
+            build/proxy-observatory-candidate/result.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Test local protocol traffic and timings with the pinned Core
+        if: inputs.validation != 'proxy-observatory-comparison'
         shell: bash
         run: python tool/test_protocol_runtime_matrix.py --core "$XRAY_PROFILE_TEST_NEW_CORE" --repetitions 3
       - name: Test macOS endpoint discovery and DNS lifecycle

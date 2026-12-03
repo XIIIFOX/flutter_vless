@@ -55,7 +55,8 @@ private final class Host {
     var previousTrafficSampleTime:UInt64?;var previousTrafficUpload:Int?;var previousTrafficDownload:Int?
     var time:UInt64=1_000_000_000
     lazy var trafficClock:()->UInt64={[unowned self]in self.time}
-    var lastTrafficLogDate=Date.distantPast,lastProviderDebugLogDate=Date.distantPast
+    var lastTrafficLogDate=Date.distantPast
+    var didRequestProviderStartupSnapshot=false
     var lastNetworkSnapshotLogDate=Date.distantPast,lastAppNetworkProbeDate=Date.distantPast
     var didScheduleConnectedDiagnostics=false;var events:[String]=[]
     init(_ manager:PacketTunnelManager){packetTunnelManager=manager}

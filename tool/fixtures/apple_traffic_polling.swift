@@ -81,7 +81,7 @@ private final class PollingHost {
     var fixtureTime: UInt64 = 1_000_000_000
     lazy var trafficClock: () -> UInt64 = { [unowned self] in self.fixtureTime }
     var lastTrafficLogDate = Date.distantPast
-    var lastProviderDebugLogDate = Date.distantPast
+    var didRequestProviderStartupSnapshot = false
     var lastNetworkSnapshotLogDate = Date.distantPast
     var lastAppNetworkProbeDate = Date.distantPast
     var didScheduleConnectedDiagnostics = false

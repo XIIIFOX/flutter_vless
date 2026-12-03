@@ -539,17 +539,18 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 def socks_datagram_pair(address, handler):
-    # Windows reserves independent port ranges for TCP and UDP. Hold both
-    # sockets before publishing a single endpoint to the pinned SOCKS fixture.
-    for _ in range(8):
+    # Windows reservations for TCP and UDP can exclude an entire range that
+    # one protocol assigns automatically. Let TCP choose first, then try
+    # explicit candidates below the default Windows dynamic port range.
+    for port in [0] * 8 + list(range(24000, 24016)):
         with ExitStack() as candidate:
-            relay = candidate.enter_context(DatagramServer((address, 0), handler))
-            proxy = candidate.enter_context(Server(relay.server_address, Socks, bind_and_activate=False))
+            proxy = candidate.enter_context(Server((address, port), Socks, bind_and_activate=False))
             proxy.allow_reuse_address = False
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 proxy.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             try:
                 proxy.server_bind()
+                relay = candidate.enter_context(DatagramServer(proxy.server_address, handler))
                 proxy.server_activate()
             except OSError as error:
                 if error.errno != errno.EADDRINUSE and getattr(error, "winerror", None) not in (10013, 10048):

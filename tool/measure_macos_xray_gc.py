@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Measure Xray GC against verified VLESS traffic on a closed loopback fixture."""
+import argparse
+from collections import Counter
+import concurrent.futures
+from contextlib import contextmanager, ExitStack
+import hashlib
+from http.client import HTTPConnection, HTTPSConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import ssl
+from statistics import median
+import subprocess
+import threading
+import time
+from typing import NamedTuple
+
+import test_protocol_runtime_matrix as fixture
+
+SOURCE = Path(__file__).resolve().parents[1]
+FLOWS = 8
+SLOTS_PER_SECOND = 2
+BLOCK_BYTES = 5 * 1024**2 // (FLOWS * SLOTS_PER_SECOND)
+MIB = 1024**2
+TRANSPORTS = ('vless-raw-reality-vision', 'vless-websocket-tls', 'vless-xhttp-h2-tls')
+ENDPOINT_HEADER = 'X-Fixture-Endpoint'
+
+
+class Endpoint(NamedTuple):
+    tag: str
+    port: int
+
+
+def wait_until(target):
+    time.sleep(max(0, target - time.monotonic()))
+
+
+def body_for(path, endpoint):
+    return hashlib.shake_256(f'{endpoint}:{path}'.encode()).digest(BLOCK_BYTES)
+
+
+class Origin(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if not re.fullmatch(r'/fixture/[0-9]+/[0-9]+', self.path):
+            self.send_error(404)
+            return
+        endpoint = self.server.fixture_endpoint
+        payload = body_for(self.path, endpoint)
+        self.send_response(200)
+        self.send_header(ENDPOINT_HEADER, endpoint)
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *_):
+        pass
+
+
+@contextmanager
+def serve_origin(tag, tls_context):
+    with ThreadingHTTPServer((fixture.LOOPBACK, 0), Origin) as server:
+        server.fixture_endpoint = tag
+        if tls_context:
+            server.socket = tls_context.wrap_socket(server.socket, server_side=True)
+        worker = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05})
+        worker.start()
+        try:
+            yield Endpoint(tag, server.server_port)
+        finally:
+            server.shutdown()
+            worker.join(timeout=3)
+            if worker.is_alive():
+                raise RuntimeError('Fixture origin did not stop')
+
+
+@contextmanager
+def running_core(core, out, role, config, environment):
+    config_path = out / (role + '.json')
+    config_path.write_text(json.dumps(config))
+    log_path = out / (role + '.log')
+    with log_path.open('xb') as log:
+        proc = subprocess.Popen([str(core), 'run', '-config', str(config_path)], env=environment,
+                                stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        try:
+            deadline = time.monotonic() + 20
+            while 'Xray 26.11.9 started' not in log_path.read_text(errors='replace'):
+                if proc.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError(f'{role} did not start. See {log_path}')
+                time.sleep(0.025)
+            yield proc, log_path
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            try:
+                proc.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=4)
+
+
+def process_sample(pid):
+    cpu, rss = subprocess.check_output(['/bin/ps', '-p', str(pid), '-o', 'time=,rss='], text=True).split()
+    return sum(float(part) * 60**i for i, part in enumerate(reversed(cpu.split(':')))), int(rss) / 1024
+
+
+def summarize_minutes(windows, first_rss):
+    minutes = []
+    for offset in range(0, len(windows), 12):
+        frames = windows[offset:offset + 12]
+        seconds = sum(frame['window_s'] for frame in frames)
+        verified = sum(frame['verified_bytes'] for frame in frames)
+        start_rss = windows[offset - 1]['rss_mib'] if offset else first_rss
+        minutes.append({'minute': len(minutes) + 1, 'elapsed_s': frames[-1]['elapsed_s'], 'seconds': seconds,
+                        'verified_bytes': verified, 'download_mbit_s': verified * 8 / 1e6 / seconds,
+                        'cpu_mean_percent_one_core': sum(frame['cpu_percent_one_core'] * frame['window_s']
+                                                        for frame in frames) / seconds,
+                        'cpu_peak_percent_one_core': max(frame['cpu_percent_one_core'] for frame in frames),
+                        'rss_start_mib': start_rss, 'rss_end_mib': frames[-1]['rss_mib'],
+                        'rss_peak_mib': max(start_rss, max(frame['rss_mib'] for frame in frames)),
+                        'zero_payload_windows': sum(frame['verified_bytes'] == 0 for frame in frames)})
+    return minutes
+
+
+def drive_flow(index, port, start, duration, origin_tls, endpoint_tags, abort):
+    receipts = []
+    for slot in range(duration * SLOTS_PER_SECOND):
+        target = start + slot / SLOTS_PER_SECOND + index / 32
+        if abort.wait(max(0, target - time.monotonic())):
+            break
+        path = f'/fixture/{index}/{slot}'
+        if origin_tls:
+            connection = HTTPSConnection(fixture.LOOPBACK, port, timeout=4, context=origin_tls)
+            connection.set_tunnel(fixture.SNI, 18080)
+            request_target = path
+        else:
+            connection = HTTPConnection(fixture.LOOPBACK, port, timeout=4)
+            request_target = f'http://{fixture.DESTINATION}:18080{path}'
+        try:
+            connection.request('GET', request_target, headers={'Connection': 'close'})
+            reply = connection.getresponse()
+            data = reply.read(BLOCK_BYTES + 1)
+            endpoint = reply.getheader(ENDPOINT_HEADER)
+            if reply.status != 200 or endpoint not in endpoint_tags or data != body_for(path, endpoint):
+                raise RuntimeError(f'Unexpected HTTP transfer for local session {index}/{slot}')
+            receipts.append((time.monotonic(), len(data), endpoint))
+        finally:
+            connection.close()
+    return receipts
+
+
+def run(core, out, label, gc, limit, seconds, endpoints, cert, pin, heap_domains, processors,
+        transport_name, origin_tls, client_core):
+    out.mkdir()
+    ports = {endpoint.port for endpoint in endpoints}
+    client_port = fixture.unused_port(socket.SOCK_STREAM, ports)
+    transport = next(c for c in fixture.CASES if c.name == transport_name)
+    reality_port = None
+    target = None
+    destination = {'ip': [f'{fixture.DESTINATION}/32']}
+    if transport_name == 'vless-raw-reality-vision':
+        reality_port = fixture.unused_port(socket.SOCK_STREAM, ports)
+        target = {'log': {'loglevel': 'warning'}, 'inbounds': [{
+            'listen': fixture.LOOPBACK, 'port': reality_port, 'protocol': 'http',
+            'streamSettings': fixture.transport('raw', {}, {'certificates': [cert]}, ['h2'])}],
+            'outbounds': [{'protocol': 'blackhole'}]}
+        destination = {'domain': [f'full:{fixture.SNI}']}
+    servers = []
+    outbounds = [{'protocol': 'blackhole', 'tag': 'deny'}]
+    for endpoint in endpoints:
+        server_port = fixture.unused_port(socket.SOCK_STREAM, ports)
+        server, client = fixture.peers(core, transport, server_port, client_port,
+                                       endpoint.port, cert, pin, reality_port)
+        servers.append((endpoint.tag, server))
+        outbound = client['outbounds'][0]
+        outbound['tag'] = endpoint.tag
+        outbounds.append(outbound)
+    client['outbounds'] = outbounds
+    balanced = len(endpoints) > 1
+    forwarding = {'balancerTag': 'fixture-round-robin'} if balanced else {'outboundTag': endpoints[0].tag}
+    client['routing'] = {'rules': [
+        {'type': 'field', **destination, 'port': '18080', **forwarding},
+        {'type': 'field', 'domain': ['geosite:cn', 'geosite:geolocation-!cn', 'geosite:youtube', 'geosite:google'], 'outboundTag': 'deny'},
+        {'type': 'field', 'ip': ['geoip:cn', 'geoip:private'], 'outboundTag': 'deny'},
+    ]}
+    if balanced:
+        client['routing']['balancers'] = [{'tag': 'fixture-round-robin', 'selector': ['fixture-peer-'],
+                                           'strategy': {'type': 'roundRobin'}}]
+    if heap_domains:
+        client['routing']['rules'].append({
+            'type': 'field', 'outboundTag': 'deny',
+            'domain': [f'full:entry-{i:06d}.gc-workload.fixture.invalid' for i in range(heap_domains)],
+        })
+    env = fixture.child_env()
+    assets = str(SOURCE / 'example/macos/Runner/xray')
+    common = dict(env, XRAY_LOCATION_ASSET=assets)
+    settings = dict(common, GODEBUG='gctrace=1', GOGC=str(gc), GOMEMLIMIT=limit)
+    if processors:
+        settings['GOMAXPROCS'] = str(processors)
+    with ExitStack() as stack:
+        if target:
+            stack.enter_context(running_core(core, out, 'reality-target', target, common))
+        for tag, server in servers:
+            stack.enter_context(running_core(core, out, tag, server, common))
+        process, trace = stack.enter_context(running_core(client_core, out, 'client', client, settings))
+        pool = stack.enter_context(concurrent.futures.ThreadPoolExecutor(max_workers=FLOWS))
+        abort = threading.Event()
+        stack.callback(abort.set)
+        before_gc = sum(line.startswith('gc ') for line in trace.read_text().splitlines())
+        initial_cpu, initial_rss = process_sample(process.pid)
+        start = time.monotonic()
+        endpoint_tags = {endpoint.tag for endpoint in endpoints}
+        jobs = [pool.submit(drive_flow, index, client_port, start, seconds, origin_tls, endpoint_tags, abort)
+                for index in range(FLOWS)]
+        resource_samples = [(start, initial_cpu, initial_rss)]
+        peak_rss = initial_rss
+        for offset in range(5, seconds, 5):
+            wait_until(start + offset)
+            for job in jobs:
+                if job.done():
+                    job.result()
+            sampled_at = time.monotonic()
+            cpu, rss = process_sample(process.pid)
+            resource_samples.append((sampled_at, cpu, rss))
+            peak_rss = max(peak_rss, rss)
+        receipts = sorted(receipt for job in jobs for receipt in job.result(timeout=seconds + 4))
+        checked = sum(n for _, n, _ in receipts)
+        endpoint_counts = Counter(tag for _, _, tag in receipts)
+        wait_until(start + seconds)
+        ended = time.monotonic()
+        elapsed = ended - start
+        final_cpu, final_rss = process_sample(process.pid)
+        resource_samples.append((ended, final_cpu, final_rss))
+        gc_records = [line for line in trace.read_text().splitlines() if line.startswith('gc ')][before_gc:]
+        if checked != FLOWS * SLOTS_PER_SECOND * seconds * BLOCK_BYTES or process.poll() is not None:
+            raise RuntimeError('Incomplete bounded run')
+        if set(endpoint_counts) != endpoint_tags or max(endpoint_counts.values()) - min(endpoint_counts.values()) > 1:
+            raise RuntimeError(f'Unexpected verified endpoint distribution: {dict(endpoint_counts)}')
+        result = {'policy': label, 'gogc': gc, 'memory_limit': limit, 'seconds': elapsed,
+                'transport': transport_name, 'https_inside_tunnel': origin_tls is not None,
+                'balancer': 'roundRobin' if balanced else None,
+                'endpoints': {tag: {'connections': count, 'verified_bytes': count * BLOCK_BYTES}
+                              for tag, count in sorted(endpoint_counts.items())},
+                'xray_client_executable': str(client_core), 'xray_server_executable': str(core),
+                'synthetic_heap_domains': heap_domains, 'gomaxprocs': processors,
+                'new_connections': FLOWS * SLOTS_PER_SECOND * seconds,
+                'verified_bytes': checked, 'mbit_s': checked * 8 / 1e6 / elapsed,
+                'client_cpu_percent_one_core': (final_cpu - initial_cpu) * 100 / elapsed,
+                'client_rss_peak_mib': max(peak_rss, final_rss), 'client_gc_events_during_run': len(gc_records),
+                'last_gc_trace': gc_records[-1] if gc_records else None}
+        after_gc_mib = [int(match[1]) for record in gc_records
+                        if (match := re.search(r'\b\d+->\d+->(\d+) MB,', record))]
+        result['median_heap_after_gc_mib'] = median(after_gc_mib) if after_gc_mib else None
+        windows = []
+        for before, after in zip(resource_samples, resource_samples[1:]):
+            width = after[0] - before[0]
+            verified = sum(n for at, n, _ in receipts if before[0] < at <= after[0])
+            windows.append({'elapsed_s': after[0] - start, 'window_s': width, 'verified_bytes': verified,
+                            'download_mbit_s': verified * 8 / 1e6 / width,
+                            'cpu_percent_one_core': (after[1] - before[1]) * 100 / width,
+                            'rss_mib': after[2]})
+        result['windows'] = windows
+        result['minutes'] = summarize_minutes(windows, initial_rss)
+        if sum(window['verified_bytes'] for window in windows) != checked or any(
+                window['verified_bytes'] == 0 for window in windows):
+            raise RuntimeError('A scheduled download window was empty or a confirmed payload fell outside the measured interval')
+        return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--seconds', default=25, type=int, help='Duration for each run, 5 through 600 seconds')
+    parser.add_argument('--heap-domains', default=0, type=int)
+    parser.add_argument('--gomaxprocs', type=int)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--xray', type=Path, required=True, help='Pinned server/decoy executable, and default client')
+    parser.add_argument('--client-xray', type=Path, help='Use this executable only for the client')
+    parser.add_argument('--transport', choices=TRANSPORTS, default='vless-websocket-tls')
+    parser.add_argument('--balancer', action='store_true', help='Require equal verified traffic through two roundRobin peers')
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument('--compare-desktop-limit-mib', type=int,
+                            help='Compare 96 MiB against this experimental soft limit, both at GOGC 100')
+    comparison.add_argument('--compare-xray-client', type=Path,
+                            help='Compare this client binary against --xray at GOGC 100 / 96 MiB; keep the server fixed')
+    comparison.add_argument('--only-limit', type=int, metavar='MIB', help='Run one GOGC 100 trial with this soft limit in MiB')
+    args = parser.parse_args()
+    if not 0 <= args.heap_domains <= 500_000 or (args.gomaxprocs is not None and not 1 <= args.gomaxprocs <= 10):
+        parser.error('Heap and processor fixture settings are outside the supported bounds')
+    if not 5 <= args.seconds <= 600:
+        parser.error('Duration must be between 5 and 600 seconds')
+    if args.compare_desktop_limit_mib is not None and not 97 <= args.compare_desktop_limit_mib <= 256:
+        parser.error('Experimental desktop soft limit must be between 97 and 256 MiB')
+    if args.only_limit is not None and not 1 <= args.only_limit <= 256:
+        parser.error('Desktop soft limit must be between 1 and 256 MiB')
+    if args.client_xray is not None and args.compare_xray_client is not None:
+        parser.error('Use --client-xray or --compare-xray-client, not both')
+    if args.transport == 'vless-raw-reality-vision' and not ssl.HAS_TLSv1_3:
+        parser.error('The REALITY/Vision fixture needs a Python interpreter with TLS 1.3 support')
+    core = args.xray.resolve()
+    client_core = args.client_xray.resolve() if args.client_xray else core
+    experimental_client = args.compare_xray_client.resolve() if args.compare_xray_client else None
+    binaries = {}
+    for binary in dict.fromkeys(path for path in (core, client_core, experimental_client) if path):
+        version = fixture.command(binary, 'version').splitlines()[0]
+        if not version.startswith(f'Xray {fixture.VERSION} '):
+            parser.error(f'{binary} must report Xray {fixture.VERSION}')
+        binaries[binary] = {'version': version, 'sha256': hashlib.sha256(binary.read_bytes()).hexdigest()}
+    args.output.mkdir(mode=0o700)
+    cert, pin = fixture.certificate(core)
+    server_tls = None
+    origin_tls = None
+    if args.transport == 'vless-raw-reality-vision':
+        cert_pem = '\n'.join(cert['certificate']) + '\n'
+        certificate_path = args.output / 'fixture-cert.pem'
+        certificate_path.write_text(cert_pem)
+        key_path = args.output / 'fixture-key.pem'
+        with open(key_path, 'x', opener=lambda path, flags: os.open(path, flags, 0o600)) as key_file:
+            # The pinned `xray tls cert` labels this PKCS#8 fixture key as RSA.
+            key_file.write('\n'.join(cert['key']).replace('RSA PRIVATE KEY', 'PRIVATE KEY') + '\n')
+        server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        server_tls.minimum_version = ssl.TLSVersion.TLSv1_3
+        server_tls.load_cert_chain(certificate_path, key_path)
+        origin_tls = ssl.create_default_context(cadata=cert_pem)
+        origin_tls.minimum_version = ssl.TLSVersion.TLSv1_3
+    cases = [('mobile-before', 10, '30MiB', client_core), ('desktop', 100, '96MiB', client_core),
+             ('mobile-repeat', 10, '30MiB', client_core)]
+    if args.compare_desktop_limit_mib is not None:
+        trial_limit = f'{args.compare_desktop_limit_mib}MiB'
+        cases = [('desktop-96-before', 100, '96MiB', client_core), ('desktop-experimental', 100, trial_limit, client_core),
+                 ('desktop-96-repeat', 100, '96MiB', client_core)]
+    if experimental_client:
+        cases = [('stock-client-before', 100, '96MiB', core),
+                 ('experimental-client', 100, '96MiB', experimental_client),
+                 ('stock-client-repeat', 100, '96MiB', core)]
+    if args.only_limit is not None:
+        cases = [('desktop-single', 100, f'{args.only_limit}MiB', client_core)]
+    results = []
+    try:
+        with ExitStack() as stack:
+            endpoints = [stack.enter_context(serve_origin(f'fixture-peer-{i + 1}', server_tls))
+                         for i in range(2 if args.balancer else 1)]
+            for name, gc, limit, trial_core in cases:
+                trial = run(core, args.output / name, name, gc, limit, args.seconds, endpoints,
+                            cert, pin, args.heap_domains, args.gomaxprocs, args.transport, origin_tls,
+                            trial_core)
+                trial['xray_client_binary'] = binaries[trial_core]
+                trial['xray_server_binary'] = binaries[core]
+                results.append(trial)
+                print(json.dumps({key: value for key, value in trial.items() if key not in ('windows', 'minutes')}), flush=True)
+    finally:
+        (args.output/'report.json').write_text(json.dumps(results, indent=2)+'\n')
+    if min(result['mbit_s'] for result in results) < 40.5:
+        raise RuntimeError('A verified trial fell below 40.5 Mbit/s')
+    if args.compare_desktop_limit_mib is not None or experimental_client:
+        rates = [trial['mbit_s'] for trial in results]
+        if min(rates) / max(rates) < 0.99:
+            raise RuntimeError(f'Throughputs were not comparable: {rates}')
+
+
+if __name__ == '__main__':
+    main()

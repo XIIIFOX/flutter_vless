@@ -1,0 +1,330 @@
+diff --git a/proxy/proxy.go b/proxy/proxy.go
+--- a/proxy/proxy.go
++++ b/proxy/proxy.go
+@@ -410,56 +410,36 @@
+ 
+ // IsCompleteRecord Is complete tls data record
+ func IsCompleteRecord(buffer buf.MultiBuffer) bool {
+-	b := make([]byte, buffer.Len())
+-	if buffer.Copy(b) != int(buffer.Len()) {
+-		panic("impossible bytes allocation")
+-	}
+-	var headerLen int = 5
+-	var recordLen int
+-
+-	totalLen := len(b)
+-	i := 0
+-	for i < totalLen {
+-		// record header: 0x17 0x3 0x3 + 2 bytes length
+-		if headerLen > 0 {
+-			data := b[i]
+-			i++
+-			switch headerLen {
+-			case 5:
+-				if data != 0x17 {
+-					return false
+-				}
+-			case 4:
+-				if data != 0x03 {
+-					return false
+-				}
+-			case 3:
+-				if data != 0x03 {
+-					return false
+-				}
+-			case 2:
+-				recordLen = int(data) << 8
+-			case 1:
+-				recordLen = recordLen | int(data)
+-			}
+-			headerLen--
+-		} else if recordLen > 0 {
+-			remaining := totalLen - i
+-			if remaining < recordLen {
++	var header [5]byte
++	headerBytes := 0
++	payloadBytes := 0
++	for _, chunk := range buffer {
++		data := chunk.Bytes()
++		for len(data) != 0 {
++			if payloadBytes != 0 {
++				skip := min(payloadBytes, len(data))
++				data = data[skip:]
++				payloadBytes -= skip
++				continue
++			}
++
++			n := copy(header[headerBytes:], data)
++			data = data[n:]
++			headerBytes += n
++			if headerBytes < len(header) {
++				continue
++			}
++			if header[0] != 0x17 || header[1] != 0x03 || header[2] != 0x03 {
+ 				return false
+-			} else {
+-				i += recordLen
+-				recordLen = 0
+-				headerLen = 5
+-			}
+-		} else {
+-			return false
+-		}
+-	}
+-	if headerLen == 5 && recordLen == 0 {
+-		return true
+-	}
+-	return false
++			}
++			payloadBytes = int(header[3])<<8 | int(header[4])
++			if payloadBytes == 0 {
++				return false
++			}
++			headerBytes = 0
++		}
++	}
++	return headerBytes == 0 && payloadBytes == 0
+ }
+ 
+ // ReshapeMultiBuffer prepare multi buffer for padding structure (max 21 bytes)
+diff --git a/proxy/vision_record_test.go b/proxy/vision_record_test.go
+new file mode 100644
+--- /dev/null
++++ b/proxy/vision_record_test.go
+@@ -0,0 +1,236 @@
++package proxy
++
++import (
++	"bytes"
++	"encoding/binary"
++	"math/rand"
++	"testing"
++
++	"github.com/xtls/xray-core/common/buf"
++)
++
++func applicationRecordForTest(payload []byte) []byte {
++	record := make([]byte, 5, 5+len(payload))
++	copy(record, []byte{0x17, 0x03, 0x03})
++	binary.BigEndian.PutUint16(record[3:], uint16(len(payload)))
++	return append(record, payload...)
++}
++
++func recordBuffersForTest(parts ...[]byte) buf.MultiBuffer {
++	mb := make(buf.MultiBuffer, 0, len(parts))
++	for _, part := range parts {
++		chunk := buf.NewWithSize(int32(max(1, len(part))))
++		_, _ = chunk.Write(part)
++		mb = append(mb, chunk)
++	}
++	return mb
++}
++
++func verifyRecordParity(t *testing.T, want *bool, parts ...[]byte) {
++	t.Helper()
++	mb := recordBuffersForTest(parts...)
++	defer buf.ReleaseMulti(mb)
++	legacy := legacyIsCompleteRecord(mb)
++	got := IsCompleteRecord(mb)
++	if got != legacy || want != nil && got != *want {
++		t.Fatalf("record check got %t, legacy %t, byte length %d, chunks %d", got, legacy, mb.Len(), len(parts))
++	}
++	for i, chunk := range mb {
++		if !bytes.Equal(chunk.Bytes(), parts[i]) {
++			t.Fatalf("input buffer %d was modified", i)
++		}
++	}
++}
++
++func TestIsCompleteRecordAcrossBufferBoundaries(t *testing.T) {
++	first := applicationRecordForTest([]byte{0, 0x17, 0x03, 0x03, 0, 1, 0xFF})
++	second := applicationRecordForTest([]byte{2, 4, 6})
++	wrongType := bytes.Clone(first)
++	wrongType[0] = 0x16
++	wrongMajor := bytes.Clone(first)
++	wrongMajor[1] = 0x02
++	wrongMinor := bytes.Clone(first)
++	wrongMinor[2] = 0x01
++	zero := applicationRecordForTest(nil)
++	maxSize := applicationRecordForTest(bytes.Repeat([]byte{0x5C}, 65535))
++	cases := []struct {
++		name string
++		data []byte
++		want bool
++	}{
++		{"empty", nil, true},
++		{"one", first, true},
++		{"two", append(bytes.Clone(first), second...), true},
++		{"zero-length", zero, false},
++		{"valid-then-zero", append(bytes.Clone(first), zero...), false},
++		{"zero-then-valid", append(bytes.Clone(zero), second...), false},
++		{"wrong-content-type", wrongType, false},
++		{"wrong-major-version", wrongMajor, false},
++		{"wrong-minor-version", wrongMinor, false},
++		{"truncated-header", first[:4], false},
++		{"truncated-payload", first[:len(first)-1], false},
++		{"trailing-header", append(bytes.Clone(first), second[:4]...), false},
++	}
++	verifyRecordParity(t, nil)
++	for _, test := range cases {
++		t.Run(test.name, func(t *testing.T) {
++			for split := 0; split <= len(test.data); split++ {
++				verifyRecordParity(t, &test.want, test.data[:split], nil, test.data[split:])
++			}
++			parts := make([][]byte, len(test.data))
++			for i := range test.data {
++				parts[i] = test.data[i : i+1]
++			}
++			verifyRecordParity(t, &test.want, parts...)
++		})
++	}
++	valid := true
++	verifyRecordParity(t, &valid, maxSize[:1], maxSize[1:4], nil, maxSize[4:8197], maxSize[8197:])
++}
++
++func TestIsCompleteRecordRandomizedLegacyParity(t *testing.T) {
++	random := rand.New(rand.NewSource(370131))
++	for iteration := 0; iteration < 3000; iteration++ {
++		var data []byte
++		if iteration%5 == 0 {
++			data = make([]byte, random.Intn(384))
++			_, _ = random.Read(data)
++		} else {
++			for records := 1 + random.Intn(4); records > 0; records-- {
++				payload := make([]byte, 1+random.Intn(256))
++				_, _ = random.Read(payload)
++				data = append(data, applicationRecordForTest(payload)...)
++			}
++			switch iteration % 5 {
++			case 2:
++				data = data[:random.Intn(len(data))]
++			case 3:
++				data[random.Intn(len(data))] ^= 0xFF
++			case 4:
++				data = append(data, byte(random.Int()))
++			}
++		}
++
++		var parts [][]byte
++		for len(data) > 0 {
++			if random.Intn(3) == 0 {
++				parts = append(parts, nil)
++			}
++			split := 1 + random.Intn(min(32, len(data)))
++			parts = append(parts, data[:split])
++			data = data[split:]
++		}
++		verifyRecordParity(t, nil, parts...)
++	}
++}
++
++func TestIsCompleteRecordDoesNotAllocate(t *testing.T) {
++	raw := applicationRecordForTest(make([]byte, 16*1024))
++	mb := recordBuffersForTest(raw[:3], raw[3:501], raw[501:])
++	defer buf.ReleaseMulti(mb)
++	if allocs := testing.AllocsPerRun(100, func() {
++		if !IsCompleteRecord(mb) {
++			t.Fatal("valid fragmented record rejected")
++		}
++	}); allocs != 0 {
++		t.Fatalf("unexpected allocations per record check: %v", allocs)
++	}
++}
++
++var benchmarkRecordResult bool
++
++func BenchmarkIsCompleteRecord(b *testing.B) {
++	small := applicationRecordForTest(make([]byte, 256))
++	large := applicationRecordForTest(make([]byte, 16*1024))
++	burst := bytes.Repeat(large, 4)
++	cases := []struct {
++		name  string
++		data  []byte
++		chunk int
++	}{
++		{"256B-single", small, len(small)},
++		{"16KiB-8KiB-chunks", large, 8192},
++		{"16KiB-512B-chunks", large, 512},
++		{"4x16KiB-8KiB-chunks", burst, 8192},
++	}
++	checks := []struct {
++		name string
++		run  func(buf.MultiBuffer) bool
++	}{
++		{"legacy", legacyIsCompleteRecord},
++		{"cursor", IsCompleteRecord},
++	}
++	for _, test := range cases {
++		var parts [][]byte
++		for i := 0; i < len(test.data); i += test.chunk {
++			parts = append(parts, test.data[i:min(i+test.chunk, len(test.data))])
++		}
++		mb := recordBuffersForTest(parts...)
++		for _, check := range checks {
++			b.Run(test.name+"/"+check.name, func(b *testing.B) {
++				b.ReportAllocs()
++				for b.Loop() {
++					benchmarkRecordResult = check.run(mb)
++				}
++				if !benchmarkRecordResult {
++					b.Fatal("valid test record rejected")
++				}
++			})
++		}
++		buf.ReleaseMulti(mb)
++	}
++}
++
++// The pinned implementation, retained as the behavior oracle.
++func legacyIsCompleteRecord(buffer buf.MultiBuffer) bool {
++	b := make([]byte, buffer.Len())
++	if buffer.Copy(b) != int(buffer.Len()) {
++		panic("impossible bytes allocation")
++	}
++	var headerLen int = 5
++	var recordLen int
++
++	totalLen := len(b)
++	i := 0
++	for i < totalLen {
++		// record header: 0x17 0x3 0x3 + 2 bytes length
++		if headerLen > 0 {
++			data := b[i]
++			i++
++			switch headerLen {
++			case 5:
++				if data != 0x17 {
++					return false
++				}
++			case 4:
++				if data != 0x03 {
++					return false
++				}
++			case 3:
++				if data != 0x03 {
++					return false
++				}
++			case 2:
++				recordLen = int(data) << 8
++			case 1:
++				recordLen = recordLen | int(data)
++			}
++			headerLen--
++		} else if recordLen > 0 {
++			remaining := totalLen - i
++			if remaining < recordLen {
++				return false
++			} else {
++				i += recordLen
++				recordLen = 0
++				headerLen = 5
++			}
++		} else {
++			return false
++		}
++	}
++	if headerLen == 5 && recordLen == 0 {
++		return true
++	}
++	return false
++}

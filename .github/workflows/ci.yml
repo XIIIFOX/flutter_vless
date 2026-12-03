@@ -19,6 +19,7 @@ on:
           - macos-sustained-core-breakdown
           - macos-sustained-core-candidate
           - macos-intel-desktop-vpn-soak
+          - macos-xray-gc-matrix
           - macos-example-ui
           - macos-tunnel-cpu
           - apple-host-policy
@@ -71,6 +72,65 @@ on:
       - master
 
 jobs:
+  macos-xray-gc-matrix:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-xray-gc-matrix' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: macOS Intel GC pressure across transport and routing profiles
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a56429a73d0229ffd5ac5223bfabdcd6a7c19724
+          path: build/apple-published-producer
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          architecture: x64
+          cache-dependency-path: build/apple-published-producer/third_party/xray-mobile/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Build the pinned Core and validate the Vision parser
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          output="$PWD/build/macos-xray-gc-matrix"
+          mkdir -p "$output"
+          { uname -m; sw_vers; git rev-parse HEAD; go version; python3 --version; } > "$output/runner.txt"
+          bash tool/build_macos_desktop_gc_sdk.sh build/apple-published-producer "$output/xray" \
+            2>&1 | tee "$output/build-xray.log"
+          bash tool/build_macos_vision_fixture_pair.sh "$output/xray/sdk/routing/Core" "$output/fixture" \
+            2>&1 | tee "$output/build-fixture.log"
+      - name: Verify pressure and transfer across four synthetic profiles
+        run: |
+          set -euo pipefail
+          output=build/macos-xray-gc-matrix
+          python3 tool/test_macos_xray_gc_matrix.py --core "$output/fixture/xray-legacy" \
+            --candidate-core "$output/fixture/xray-cursor" --seconds 15 --output "$output/matrix" \
+            2>&1 | tee "$output/matrix.log"
+          cat "$output/matrix/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve regression results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-xray-gc-matrix
+          retention-days: 30
+          path: |
+            build/macos-xray-gc-matrix/*.txt
+            build/macos-xray-gc-matrix/*.log
+            build/macos-xray-gc-matrix/xray/sdk-provenance.txt
+            build/macos-xray-gc-matrix/fixture/*.txt
+            build/macos-xray-gc-matrix/fixture/record-tests.log
+            build/macos-xray-gc-matrix/matrix/**/*.log
+            build/macos-xray-gc-matrix/matrix/**/report.json
+            build/macos-xray-gc-matrix/matrix/summary.md
+
   macos-intel-desktop-vpn-soak:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-intel-desktop-vpn-soak' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
     name: macOS Intel Desktop Go policy at 41.94 Mbit/s

@@ -6,7 +6,7 @@ on:
       validation:
         description: Validation scope
         type: choice
-        options: [all, numeric-ipv6, typed-profile]
+        options: [all, numeric-ipv6, typed-profile, soak]
         default: all
       runtime_source:
         description: Build a candidate or test the fixed public native release
@@ -208,7 +208,7 @@ jobs:
 
   example-build:
     needs: build-and-proxy
-    if: ${{ inputs.validation != 'numeric-ipv6' }}
+    if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'soak' }}
     strategy:
       fail-fast: false
       matrix:
@@ -313,8 +313,16 @@ jobs:
           # Language-independent audit subcategory: Filtering Platform Connection.
           auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /failure:enable
           if ($LASTEXITCODE) { throw 'Cannot enable native WFP block evidence' }
+      - name: Measure sustained protected traffic through Wintun
+        if: ${{ inputs.validation == 'soak' }}
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'Could not install the process sampler' }
+          python tool/windows/runtime_soak.py --directory build/windows-runtime
+          if ($LASTEXITCODE) { throw 'Sustained Windows VPN test failed' }
       - name: Exercise typed profile routing and DNS failover through Wintun
-        if: ${{ inputs.validation != 'numeric-ipv6' }}
+        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'soak' }}
         shell: pwsh
         run: |
           python tool/windows/runtime_smoke.py --directory build/windows-runtime --vpn --typed-profile-only 2>&1 | Tee-Object -FilePath build/windows-runtime/typed-profile-runtime.log
@@ -322,7 +330,7 @@ jobs:
           $log = Get-Content build/windows-runtime/typed-profile-runtime.log -Raw
           if ([regex]::Matches($log, '(?m)^WINDOWS_TYPED_PROFILE_RUNTIME_PASS=3\r?$').Count -ne 1) { throw 'Typed profile routing, DNS failover or cleanup acceptance is incomplete' }
       - name: Exercise private balancer diagnostics, recovery and timed Stop through Wintun
-        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.runtime_source != 'published' }}
+        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'soak' && inputs.runtime_source != 'published' }}
         shell: pwsh
         run: |
           python tool/windows/runtime_smoke.py --directory build/windows-runtime --vpn --balancer-diagnostics-only 2>&1 | Tee-Object -FilePath build/windows-runtime/balancer-diagnostics-runtime.log
@@ -334,13 +342,13 @@ jobs:
           $recovery = $proof | Where-Object { $_.PSObject.Properties.Name -contains 'recovery_ms' }
           "Windows Wintun start $($lifecycle.start_ms) ms, stop $($lifecycle.stop_ms) ms, recovery $($recovery.recovery_ms) ms." | Add-Content $env:GITHUB_STEP_SUMMARY
       - name: Exercise native WFP, Wintun, routing, DNS and recovery
-        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'typed-profile' }}
+        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'typed-profile' && inputs.validation != 'soak' }}
         shell: pwsh
         run: |
           python tool/windows/runtime_smoke.py --directory build/windows-runtime --vpn --native-routing 2>&1 | Tee-Object -FilePath build/windows-runtime/native-routing-runtime.log
           if ($LASTEXITCODE) { throw 'Native VPN runtime acceptance failed' }
       - name: Require native routing traffic and recovery
-        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'typed-profile' }}
+        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'typed-profile' && inputs.validation != 'soak' }}
         shell: pwsh
         run: |
           $log = Get-Content build/windows-runtime/native-routing-runtime.log -Raw
@@ -367,13 +375,13 @@ jobs:
           python tool/windows/runtime_smoke.py --directory build/windows-runtime --vpn --numeric-ipv6-only --numeric-ipv6-variant routing 2>&1 | Tee-Object -FilePath build/windows-runtime/native-routing-runtime.log
           if ($LASTEXITCODE) { throw 'Numeric IPv6 routing-runtime acceptance failed' }
       - name: Qualify numeric IPv6 routing runtime evidence
-        if: ${{ inputs.validation != 'typed-profile' }}
+        if: ${{ inputs.validation != 'typed-profile' && inputs.validation != 'soak' }}
         shell: pwsh
         run: |
           python tool/windows/verify_numeric_ipv6_qualification.py --directory build/windows-runtime --variant routing
           if ($LASTEXITCODE) { throw 'Numeric IPv6 routing-runtime proof is incomplete' }
       - name: Exercise numeric IPv6 with the verified official runtime
-        if: ${{ inputs.validation != 'typed-profile' }}
+        if: ${{ inputs.validation != 'typed-profile' && inputs.validation != 'soak' }}
         shell: pwsh
         run: |
           $ordinary = 'build/windows-runtime/numeric-ipv6-official'

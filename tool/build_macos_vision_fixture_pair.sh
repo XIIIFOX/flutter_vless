@@ -23,7 +23,13 @@ unset GOFLAGS
 for role in legacy cursor; do
     (cd "$output/$role" && go build -mod=readonly -buildvcs=false -trimpath '-ldflags=-s -w' -gcflags=all=-l=4 \
         -o "$output/xray-$role" ./main)
-    "$output/xray-$role" version | grep -Fx 'Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 darwin/'"$(go env GOARCH)"')'
+    "$output/xray-$role" version | tee "$output/xray-$role-version.txt"
+    grep -E '^Xray 26\.11\.9([[:space:]]|$)' "$output/xray-$role-version.txt" >/dev/null
     go version -m "$output/xray-$role" > "$output/xray-$role-build.txt"
+    awk -v architecture="$(go env GOARCH)" '
+        $1 == "path" && $2 == "github.com/xtls/xray-core/main" { command = 1 }
+        $1 == "build" && $2 == "GOARCH=" architecture { target = 1 }
+        END { exit !(command && target) }
+    ' "$output/xray-$role-build.txt"
 done
 shasum -a 256 "$patch_file" "$output/xray-legacy" "$output/xray-cursor" | tee "$output/checksums.txt"

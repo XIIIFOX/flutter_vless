@@ -21,9 +21,9 @@ git -C "$SOURCE" checkout -q --detach FETCH_HEAD
 [[ "$(git -C "$SOURCE" rev-parse HEAD)" == "$HEV_REVISION" ]]
 git -C "$SOURCE" submodule update --init --recursive
 [[ "$(git -C "$SOURCE/src/core" rev-parse HEAD)" == "$CORE_REVISION" ]]
-git -C "$SOURCE" apply --check "$PATCHES/hev-tunnel.patch"
+git -C "$SOURCE" apply --check "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch"
 git -C "$SOURCE/src/core" apply --check "$PATCHES/hev-socks5-core.patch"
-git -C "$SOURCE" apply "$PATCHES/hev-tunnel.patch"
+git -C "$SOURCE" apply "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch"
 git -C "$SOURCE/src/core" apply "$PATCHES/hev-socks5-core.patch"
 
 mkdir -p "$SLICE/Headers"
@@ -36,6 +36,7 @@ xcrun libtool -static -o "$SLICE/libhev-socks5-tunnel.a" \
   "$SOURCE/third-part/hev-task-system/bin/libhev-task-system.a"
 ARCHIVE_ARCH="$(xcrun lipo -archs "$SLICE/libhev-socks5-tunnel.a")"
 [[ "$ARCHIVE_ARCH" == "$ARCH" ]] || { echo "Expected $ARCH HEV archive, found $ARCHIVE_ARCH" >&2; exit 1; }
+xcrun nm -gjU "$SLICE/libhev-socks5-tunnel.a" | grep -Fx '_hev_socks5_tunnel_flutter_vless_max_mtu' >/dev/null
 cp "$SOURCE/src/hev-main.h" "$SLICE/Headers/hev-socks5-tunnel.h"
 cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
 
@@ -44,5 +45,5 @@ cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
   git -C "$SOURCE" submodule status --recursive
   xcrun --sdk macosx clang --version
   printf '%s\n' "$ARCHIVE_ARCH"
-  shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$SLICE/libhev-socks5-tunnel.a"
+  shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$PATCHES/hev-mtu4000-capability.patch" "$SLICE/libhev-socks5-tunnel.a"
 } > "$OUTPUT/build-info.txt"

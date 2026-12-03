@@ -191,6 +191,11 @@ def main():
         'host_arch': platform.machine(), 'requested_seconds': args.seconds,
         'stock_sha256': stock_sha, 'candidate_sha256': candidate_sha,
         'heap_domains': HEAP_DOMAINS, 'gomaxprocs': PROCESSORS,
+        'gates': {
+            'minimum_matched_rate_ratio': MINIMUM_MATCHED_RATE,
+            'minimum_96_mib_gc_cycles_per_second': MINIMUM_PRESSURE_CYCLES_PER_SECOND,
+            'maximum_192_mib_to_96_mib_gc_rate_ratio': MAXIMUM_PRESSURE_FRACTION,
+        },
         'scenarios': [],
     }
     selected = (args.case,) if args.case else SCENARIOS

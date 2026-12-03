@@ -82,6 +82,24 @@ handoff independently of the loopback download. The
 [previous Intel baseline](https://github.com/XIIIFOX/flutter_vless/actions/runs/46982276076)
 compared stock and hardened HEV under the old Go policy.
 
+The Intel candidate transferred exactly 6,291,456,000 bytes in 1,200.06
+seconds at 41.9408 Mbit/s, plus 52,428,800 exact bytes after restart. All 120
+load windows made progress. The two original-policy controls measured 61.95%
+and 77.20% tunnel CPU. The candidate reached 68.36% mean, 71.07% in the final
+minute and 114.83% in the highest 10-second window. These estimates subtract
+the local client and origin fixture threads. Process CPU including them was
+92.55% mean. RSS was 25.04–27.67 MiB during the candidate, with 27.90 MiB on
+restart. The workflow failed its below-50% CPU gate. Data integrity, restart,
+the 11 bridge regressions and four UDP checks passed.
+
+The older Intel result at the same bit rate used an MSS of 3,960 bytes. This
+one used 1,460 bytes and processed about 3,601 downstream packets per second
+versus about 1,368 in the older run. CPU per packet was also higher, so these
+runs cannot isolate the cause of the numerical difference. In the new
+20-minute candidate, Go reported a small heap and only 49 GC trace records
+across startup, load, idle and restart. The result differs from the
+high-GC Vision reproduction.
+
 The loopback fixture runs without an installed Network Extension. The
 [signed hosted preflight](https://github.com/XIIIFOX/flutter_vless/actions/runs/47101186653)
 is blocked by missing signing credentials in the
@@ -118,7 +136,7 @@ diagnostic macOS provider with `FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS=1`.
 These counters can distinguish allocation churn from sustained live-heap
 growth in a signed device run.
 
-The [Intel GC configuration matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47212141795)
+The [Intel GC configuration matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47214412248)
 checks REALITY Vision, WS/TLS, XHTTP H2/TLS, and a separate routing profile
 with two round-robin VLESS nodes. It keeps payload and offered rate constant
 and requires a matched measured rate, receipt in each time window, exact byte
@@ -126,6 +144,32 @@ counts and GC suppression with the experimental budget. Node-specific
 payloads in the round-robin case prove that both peers handled their share.
 CPU and RSS are recorded for every leg so they can be compared on the same
 host. All traffic and certificates are synthetic and local.
+
+On Apple Silicon, the 15-second matrix reproduced pressure in all four
+configurations. Each leg verified 75 MiB. The candidate kept the measured
+download at 41.93–41.94 Mbit/s.
+
+| Profile | GC cycles, 96 MiB A/A | GC cycles, candidate 192 MiB | Candidate CPU |
+| --- | ---: | ---: | ---: |
+| REALITY Vision | 447 / 462 | 0 | 2.60% |
+| WebSocket/TLS | 304 / 305 | 3 | 4.67% |
+| XHTTP H2/TLS | 265 / 258 | 0 | 4.53% |
+| Routing and round-robin | 299 / 293 | 3 | 5.20% |
+
+A separate 600-second Apple Silicon Vision trial used the cursor client and
+the 192 MiB budget with the same baseline server. It verified 3,145,728,000
+bytes and all 9,600 connections at 41.9429 Mbit/s. Each five-second window
+received payload. CPU was 3.97% overall and 2.80% in the final minute. RSS
+peaked at 324.45 MiB with the synthetic domain set and ended at 179.56 MiB.
+The instrumented, signed Network Extension still needs validation with this
+experimental budget and at least the duration of the original live incident.
+
+To reproduce the matrix on the test branch:
+
+```sh
+gh workflow run ci.yml --ref fr/macos-connected-progress-cpu \
+  -f validation=macos-xray-gc-matrix -f apple_runner=macos-26-intel
+```
 
 ## Other operating systems
 
@@ -139,4 +183,5 @@ These paths use different handoff and recovery mechanisms.
 | Windows | Wintun and Xray run in separate processes. The watchdog checks process and adapter state and probes an IPv4 TCP path. | Reproduce an alive-but-stalled worker while route protection remains active. Exercise IPv6 and UDP/QUIC separately from the watchdog's IPv4 TCP path. |
 
 A macOS result establishes neither traffic continuity nor a CPU target for
-these platforms. Evaluate CPU and RSS independently of the forwarding check.
+these platforms. The Vision parser is shared by Xray builds that use that transport.
+Evaluate CPU and RSS independently of the forwarding check.

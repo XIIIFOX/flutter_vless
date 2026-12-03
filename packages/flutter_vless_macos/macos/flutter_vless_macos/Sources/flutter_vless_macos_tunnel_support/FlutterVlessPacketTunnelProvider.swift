@@ -1763,6 +1763,15 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
         lastTrafficLogDate = Date()
+        #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
+        // This read-only snapshot shares the existing five-second traffic-log cadence.
+        // The Go payload contains runtime counters and no configuration or packet data.
+        if isForwardingReady() {
+            let metrics = XRayGetDesktopVPNRuntimeMetrics()
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "flutter_vless.XrayTunnel",
+                   category: "GoRuntime").notice("Xray runtime metrics \(metrics, privacy: .public)")
+        }
+        #endif
         let stats = readHEVStats()
         rememberTunnelLog("Traffic \(context): upPackets=\(stats.up.packets) upBytes=\(stats.up.bytes) downPackets=\(stats.down.packets) downBytes=\(stats.down.bytes)")
         runtimeQueue.async {

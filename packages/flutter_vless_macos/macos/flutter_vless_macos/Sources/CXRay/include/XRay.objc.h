@@ -45,6 +45,7 @@ FOUNDATION_EXPORT BOOL XRaySetAssetLocation(NSString* _Nullable directory, NSErr
 FOUNDATION_EXPORT void XRaySetMemoryLimit(void);
 FOUNDATION_EXPORT void XRaySetDesktopVPNMemoryLimit(void);
 FOUNDATION_EXPORT NSString* _Nonnull XRayGetRuntimeMemoryPolicy(void);
+FOUNDATION_EXPORT NSString* _Nonnull XRayGetDesktopVPNRuntimeMetrics(void);
 
 FOUNDATION_EXPORT BOOL XRayStart(NSData* _Nullable config, id<XRayLogger> _Nullable logger, NSError* _Nullable* _Nullable error);
 

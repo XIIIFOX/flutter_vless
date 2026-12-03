@@ -49,7 +49,10 @@ if hardenedHEV == "1" {
 }
 
 let desktopXrayPolicy = xrayEnv["FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY"] == "1"
-let desktopXraySettings: [SwiftSetting] = desktopXrayPolicy ? [.define("FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY")] : []
+var desktopXraySettings: [SwiftSetting] = desktopXrayPolicy ? [.define("FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY")] : []
+if xrayEnv["FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS"] == "1" {
+    desktopXraySettings.append(.define("FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS"))
+}
 
 let package = Package(
     name: "flutter_vless_macos",

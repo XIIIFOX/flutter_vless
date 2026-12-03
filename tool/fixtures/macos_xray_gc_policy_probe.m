@@ -14,6 +14,26 @@ static void requirePolicy(NSString *expected) {
     require([actual isEqualToString:expected], @"Effective memory policy differs");
 }
 
+#if defined(FLVLESS_VERIFY_RUNTIME_METRICS)
+static void requireMetrics(NSNumber *gogc, NSNumber *memoryLimit) {
+    NSString *reported = XRayGetDesktopVPNRuntimeMetrics();
+    NSData *encoded = [reported dataUsingEncoding:NSUTF8StringEncoding];
+    id decoded = [NSJSONSerialization JSONObjectWithData:encoded options:0 error:NULL];
+    require([decoded isKindOfClass:[NSDictionary class]], @"Runtime metrics JSON missing");
+    NSDictionary *metrics = decoded;
+    for (NSString *key in @[@"gomaxprocs", @"goroutines", @"runtime_memory_bytes", @"heap_live_bytes",
+                             @"heap_goal_bytes", @"heap_allocated_total_bytes", @"gc_cycles",
+                             @"gc_limiter_last_enabled_cycle", @"gc_mark_assist_cpu_seconds",
+                             @"gc_mark_dedicated_cpu_seconds", @"go_cpu_total_seconds"]) {
+        require([metrics[key] isKindOfClass:[NSNumber class]], [@"Missing runtime metric " stringByAppendingString:key]);
+    }
+    require([metrics[@"gogc"] isEqualToNumber:gogc], @"Metrics GC percent differs");
+    require([metrics[@"memory_limit_bytes"] isEqualToNumber:memoryLimit], @"Metrics memory budget differs");
+    require([metrics[@"gomaxprocs"] unsignedLongLongValue] > 0, @"Metrics GOMAXPROCS missing");
+    printf("runtime_metrics=%s\n", reported.UTF8String);
+}
+#endif
+
 int main(void) {
     @autoreleasepool {
         NSString *version = XRayGetVersion();
@@ -25,9 +45,18 @@ int main(void) {
         require(XRayGeodataLifetimeCapability() == 1, @"Missing geodata lifetime capability");
         XRaySetMemoryLimit();
         requirePolicy(@"gogc=10 gomemlimit_bytes=31457280");
+#if defined(FLVLESS_VERIFY_RUNTIME_METRICS)
+        requireMetrics(@10, @31457280);
+#endif
         XRaySetDesktopVPNMemoryLimit();
         requirePolicy(@"gogc=100 gomemlimit_bytes=100663296");
+#if defined(FLVLESS_VERIFY_RUNTIME_METRICS)
+        requireMetrics(@100, @100663296);
+#endif
         XRaySetMemoryLimit();
         requirePolicy(@"gogc=10 gomemlimit_bytes=31457280");
+#if defined(FLVLESS_VERIFY_RUNTIME_METRICS)
+        requireMetrics(@10, @31457280);
+#endif
     }
 }

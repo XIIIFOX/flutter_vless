@@ -156,6 +156,19 @@ download at 41.93–41.94 Mbit/s.
 | XHTTP H2/TLS | 265 / 258 | 0 | 4.53% |
 | Routing and round-robin | 299 / 293 | 3 | 5.20% |
 
+The same matrix passed on native Intel. The cursor candidate transferred
+41.59–41.92 Mbit/s across the four configurations. Each leg verified all
+240 connections and 75 MiB. The round-robin candidate sent exactly
+120 connections and 37.5 MiB through each peer. The two Intel 96 MiB
+controls per profile recorded 100–203 GC cycles in 15 seconds, and all
+four 192 MiB candidate legs recorded 1–4. This short standalone matrix
+does not measure the Intel packet-bridge CPU target.
+
+Eight additional five-second trials covered the same four configurations with
+no synthetic domain pressure at both budgets. Each verified 25 MiB at
+41.86–41.94 Mbit/s. Observed peak RSS across the short lean trials was
+43.95–45.91 MiB.
+
 A separate 600-second Apple Silicon Vision trial used the cursor client and
 the 192 MiB budget with the same baseline server. It verified 3,145,728,000
 bytes and all 9,600 connections at 41.9429 Mbit/s. Each five-second window

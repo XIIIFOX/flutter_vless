@@ -75,7 +75,9 @@ local DNS modes use separate closed, bound branches; see
 ## Readiness, recovery and stop
 
 The packet bridge keeps one outstanding `readPackets` call across worker
-recovery. Old-generation callbacks and buffered packets are discarded on restart.
+recovery. Old-generation callbacks and buffered packets are discarded on restart. See the
+[HEV handoff and CPU investigation](release/macos-hev-forwarding-and-cpu.md)
+for the incident, regression test and platform coverage.
 Both socket descriptors belong to this provider's bridge; there is no private
 KVC lookup, descriptor enumeration or selection of another tunnel. Datagrams
 preserve packet boundaries and HEV's four-byte Darwin address-family header.

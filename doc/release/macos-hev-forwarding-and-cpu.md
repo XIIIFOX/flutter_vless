@@ -1,0 +1,83 @@
+# macOS HEV handoff and CPU investigation
+
+## Incident
+
+On a physical Apple Silicon Mac, Example 128 lost inbound traffic about 5 minutes
+28 seconds after starting. Example 130 reproduced it after 5 minutes 34 seconds
+with the hardened HEV archive and MTU 4000. HEV returned code 0, the
+`XrayTunnel` process stayed alive, and the OS still reported a connected VPN.
+The interface saw no inbound bytes for the next 59 five-second intervals while
+outbound bytes continued. There was no matching tunnel crash report, recorded
+thermal warning or evidence of memory termination in that observation. The
+first HEV stop trigger was not captured in the 128/130 logs.
+
+The regression uses a strict packet-flow stub to exercise worker replacement
+while the old bridge has a read request pending. The old implementation lost
+the new generation's read after the old callback completed. The fix shares one
+read gate across all bridge instances in a provider. The gate drops stale
+packets and lets the replacement bridge receive the next fresh batch. The
+provider logs requested and unexpected HEV exits with the worker generation.
+
+## Apple Silicon verification
+
+Example 131 used both the read gate and the same hardened HEV archive as 130.
+The VPN provider also selected `GOGC=100` and a soft Go memory limit of 96 MiB.
+The original mobile budget is `GOGC=10` and 30 MiB. The desktop setting is
+enabled for the macOS packet tunnel when using the candidate SDK and build flag
+`FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY=1`. The app proxy path and the mobile
+SDKs continue using the existing setter. GC appeared in the live 130 profile.
+A separate loopback test with a 36 MiB live Go heap, equal rate and byte-exact
+results demonstrated the CPU and RSS tradeoff of the new settings.
+
+On 131, one stable provider process was observed for 21 minutes 51 seconds with
+user video traffic. A requested HEV restart happened inside the same process.
+One five-second observation showed `Connecting`, and the next was
+`Connected` with increasing inbound bytes. There were no inbound-zero runs
+of 15 seconds or longer and no reported interface errors. The test did not
+measure end-to-end packet loss.
+
+| Actual download range | Build | Five-second windows | Mean tunnel CPU | Peak tunnel CPU | Peak tunnel RSS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 25–44 Mbit/s | 130 | 7 | 200.3% | 229.9% | 86.4 MiB |
+| 25–44 Mbit/s | 131 | 29 | 23.2% | 36.0% | 99.0 MiB |
+
+CPU is relative to one logical core. In the 131 observation, the 73.45 Mbit/s
+burst used 44.56% CPU. The full-session tunnel RSS was 89.17 MiB at the start,
+89.53 MiB at the end and 108.77 MiB at peak. These are passive observations
+with varying download demand.
+
+## Intel verification
+
+The [native x86_64 Actions run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47206703256)
+builds the same Xray producer revision, Go settings, hardened HEV, Release
+provider target and bridge tests. The loopback traffic uses the real HEV and
+Xray behind the packet bridge, with MTU 4000, TCP MSS 1460 and 5 MiB/s nominal
+(41.943 Mbit/s). A 1,200-second desktop-policy run is bracketed by 120-second
+runs with the original Go policy on the same VM and the same Xray SDK.
+Each TCP block is checked against its expected bytes. The SDK reports the
+effective memory settings on start and restart. The job records CPU, RSS,
+each throughput window, post-stop idle, restart, and exact IPv4, IPv6 and
+FakeDNS UDP requests and replies. The bridge suite reproduces the pending-read
+handoff independently of the loopback download. The
+[previous Intel baseline](https://github.com/XIIIFOX/flutter_vless/actions/runs/46982276076)
+compared stock and hardened HEV under the old Go policy.
+
+The loopback fixture runs without an installed Network Extension. The
+[signed hosted preflight](https://github.com/XIIIFOX/flutter_vless/actions/runs/47101186653)
+is blocked by missing signing credentials in the
+`macos-vpn-development` environment. Profile registration, OS permission
+and an actual Intel Network Extension traffic test remain separate checks.
+
+## Other operating systems
+
+A connected status can coexist with a stalled data path on any platform.
+These paths use different handoff and recovery mechanisms.
+
+| Platform | Code path | Coverage needed for the same symptom |
+| --- | --- | --- |
+| iOS | The provider gives HEV a `utun` file descriptor and checks HEV plus managed SOCKS readiness. The Swift packet callback gate is specific to macOS. iOS retains its mobile Go memory budget. | On an iPhone, run timestamped TCP/UDP traffic across a short DNS TTL or endpoint change. Verify bytes on the intended tunnel, worker replacement, extension RSS and time to resume delivery. |
+| Android | `VpnService` passes the TUN descriptor to a separate tun2socks child and waits for the previous child to stop. The periodic packet-path check uses the app's routed traffic when the app is captured. | Keep Xray and tun2socks alive while stalling the test data path. Check status and exact transfer recovery, including configurations that exclude the host application from capture. |
+| Windows | Wintun and Xray run in separate processes. The watchdog checks process and adapter state and probes an IPv4 TCP path. | Reproduce an alive-but-stalled worker while route protection remains active. Exercise IPv6 and UDP/QUIC separately from the watchdog's IPv4 TCP path. |
+
+A macOS result establishes neither traffic continuity nor a CPU target for
+these platforms. Evaluate CPU and RSS independently of the forwarding check.

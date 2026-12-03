@@ -68,7 +68,7 @@ the packet read gate each address only part of the observed behavior.
 
 ## Intel verification
 
-The [native x86_64 Actions run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47206703256)
+The [native x86_64 Actions run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47208937906)
 builds the same Xray producer revision, Go settings, hardened HEV, Release
 provider target and bridge tests. The loopback traffic uses the real HEV and
 Xray behind the packet bridge, with MTU 4000, TCP MSS 1460 and 5 MiB/s nominal
@@ -87,6 +87,45 @@ The loopback fixture runs without an installed Network Extension. The
 is blocked by missing signing credentials in the
 `macos-vpn-development` environment. Profile registration, OS permission
 and an actual Intel Network Extension traffic test remain separate checks.
+
+## GC regression by configuration
+
+The pressure replay uses VLESS RAW REALITY Vision with independently verified
+HTTPS inside the tunnel. It opens 16 connections per second and retains about
+132 MiB of reachable Go heap through synthetic routing rules. A/B/A changes
+only the soft memory budget at `GOGC=100`. Each 40-second trial verified exactly
+200 MiB at 41.94–41.95 Mbit/s.
+
+| Go memory budget | Client CPU | Collections in 40 seconds | Peak RSS |
+| --- | ---: | ---: | ---: |
+| 96 MiB | 84.03% | 1,230 | 289.03 MiB |
+| 192 MiB | 5.53% | 3 | 299.39 MiB |
+| 96 MiB, repeated | 85.18% | 1,253 | 276.11 MiB |
+
+A second controlled test changed only the Vision TLS record parser. The
+parser now scans five-byte headers across the existing buffers, with no
+copy of the payload. Regression tests compare the old and new results on
+complete, fragmented and malformed records and assert zero allocations in
+the parser. The 16 KiB check dropped from 18,432 bytes to zero allocated per
+call. Whole-client CPU differences were within the variation of the
+unchanged control runs at either budget.
+
+The desktop budget shipped in the 131 test build remains 96 MiB. The optional
+runtime metrics API records the live heap, heap goal, Go-managed memory,
+allocation totals, GC cycles, GC assist and marking CPU, and the last cycle
+with GC limiting. It is built with `--runtime-metrics` and enabled in the
+diagnostic macOS provider with `FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS=1`.
+These counters can distinguish allocation churn from sustained live-heap
+growth in a signed device run.
+
+The [Intel GC configuration matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47212141795)
+checks REALITY Vision, WS/TLS, XHTTP H2/TLS, and a separate routing profile
+with two round-robin VLESS nodes. It keeps payload and offered rate constant
+and requires a matched measured rate, receipt in each time window, exact byte
+counts and GC suppression with the experimental budget. Node-specific
+payloads in the round-robin case prove that both peers handled their share.
+CPU and RSS are recorded for every leg so they can be compared on the same
+host. All traffic and certificates are synthetic and local.
 
 ## Other operating systems
 

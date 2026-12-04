@@ -13,6 +13,47 @@ private struct FixtureFailure: Error, CustomStringConvertible {
     init(_ description: String) { self.description = description }
 }
 
+private func emitReceipt(_ prefix: String, _ row: [String: Any]) {
+    guard let json = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return }
+    print("\(prefix)=\(String(decoding: json, as: UTF8.self))")
+    fflush(stdout)
+}
+
+private struct TransferFailure: Error, CustomStringConvertible {
+    let kind: String
+    let streamOffset: Int
+    let systemError: Int32
+    let bytesReadInBlock: Int
+
+    var description: String {
+        "\(kind) at byte \(streamOffset) (errno \(systemError), \(bytesReadInBlock) bytes read in block)"
+    }
+}
+
+private func readExactBlock(_ fd: Int32, expected: Data, streamOffset: Int) throws {
+    var received = Data(count: expected.count)
+    var offset = 0
+    while offset < expected.count {
+        let (count, error) = received.withUnsafeMutableBytes { bytes in
+            let count = recv(fd, bytes.baseAddress!.advanced(by: offset), bytes.count - offset, 0)
+            return (count, count < 0 ? errno : 0)
+        }
+        if count < 0 && error == EINTR { continue }
+        guard count > 0 else {
+            let kind = count == 0 ? "premature_eof" : "recv_error"
+            throw TransferFailure(kind: kind, streamOffset: streamOffset + offset,
+                                  systemError: error, bytesReadInBlock: offset)
+        }
+        offset += count
+    }
+    guard received == expected else {
+        let difference = zip(received, expected).enumerated().first { $0.element.0 != $0.element.1 }
+        let differingByte = difference?.offset ?? offset
+        throw TransferFailure(kind: "byte_mismatch", streamOffset: streamOffset + differingByte,
+                              systemError: 0, bytesReadInBlock: offset)
+    }
+}
+
 private func command(_ executable: String, _ arguments: [String]) throws -> (Int32, String) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
@@ -83,7 +124,10 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
     private let lock = NSLock()
     private var active = false
     private var localPort: UInt16 = 0
-    private var failed = false
+    private var firstFailure: [String: Any]?
+    private var workerStopExpected = false
+    private var sendRetries: [Int32: Int] = [:]
+    private var foreignDownlinkPackets = 0
     private var upPackets = 0
     private var uplinkCallbacks = 0
     private var largestUplinkBatch = 0
@@ -101,7 +145,10 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
         lock.withLock {
             self.localPort = localPort
             active = true
-            failed = false
+            firstFailure = nil
+            workerStopExpected = false
+            sendRetries.removeAll(keepingCapacity: true)
+            foreignDownlinkPackets = 0
             upPackets = 0
             uplinkCallbacks = 0
             largestUplinkBatch = 0
@@ -120,15 +167,36 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
         queue.sync {}
     }
 
-    func markFailure() {
-        lock.withLock { failed = true }
+    func expectWorkerStop() {
+        lock.withLock { workerStopExpected = true }
+    }
+
+    func recordWorkerExit(phase: String, result: Int32) {
+        let expected = lock.withLock { workerStopExpected }
+        emitReceipt("MACOS_NATIVE_TCP_HEV_EXIT", ["phase": phase, "result": result, "stop_requested": expected])
+        if !expected || result != 0 { markFailure("hev_worker_exit", detail: Int(result)) }
+    }
+
+    func markFailure(_ kind: String, error: Int32 = 0, detail: Int = 0) {
+        let value: [String: Any] = ["kind": kind, "errno": error, "detail": detail,
+                                    "uptime_ns": DispatchTime.now().uptimeNanoseconds]
+        let isFirst = lock.withLock {
+            guard firstFailure == nil else { return false }
+            firstFailure = value
+            return true
+        }
+        if isFirst { emitReceipt("MACOS_NATIVE_TCP_FIRST_FAILURE", value) }
     }
 
     func statistics() -> [String: Any] {
         lock.withLock {
             ["uplink_callbacks": uplinkCallbacks, "largest_uplink_batch": largestUplinkBatch,
              "up_packets": upPackets, "down_packets": downPackets, "down_data_segments": downDataSegments,
-             "ignored_packets": ignoredPackets, "pure_ack_packets": acks, "failed": failed,
+             "ignored_packets": ignoredPackets, "pure_ack_packets": acks, "failed": firstFailure != nil,
+             "first_failure": firstFailure as Any? ?? NSNull(),
+             "send_retries_total": sendRetries.values.reduce(0, +),
+             "send_retries_by_errno": Dictionary(uniqueKeysWithValues: sendRetries.map { (String($0.key), $0.value) }),
+             "foreign_downlink_packets": foreignDownlinkPackets,
              "ack_advance_bytes_histogram": zip(["0", "1..1460", "1461..2920", "2921..8000", ">8000"],
                                                ackAdvance).reduce(into: [:]) { $0[$1.0] = $1.1 },
              "ack_arrival_gap_ms_histogram": zip(["<=0.2", "0.2..1", "1..2", "2..5", "5..20", ">20"],
@@ -159,18 +227,28 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
             let port = self.lock.withLock { self.localPort }
             var pending = pollfd(fd: self.fd, events: Int16(POLLIN), revents: 0)
             var buffer = [UInt8](repeating: 0, count: mtu + 5)
-            while self.lock.withLock({ self.active && !self.failed }) {
+            while self.lock.withLock({ self.active }) {
+                if self.lock.withLock({ self.firstFailure != nil }) {
+                    // Hold this pending read until pause, without a loop of
+                    // immediate empty completions and bridge rearms.
+                    Thread.sleep(forTimeInterval: 0.02)
+                    continue
+                }
                 let ready = poll(&pending, 1, 100)
-                if ready == 0 || (ready < 0 && errno == EINTR) { continue }
-                if ready < 0 || pending.revents & Int16(POLLIN) == 0 { self.markFailure(); break }
+                let pollError = ready < 0 ? errno : 0
+                if ready == 0 || pollError == EINTR { continue }
+                if ready < 0 || pending.revents & Int16(POLLIN) == 0 {
+                    self.markFailure("utun_poll", error: pollError, detail: Int(pending.revents))
+                    continue
+                }
                 var packets: [Data] = []
                 for _ in 0..<64 {
                     let count = recv(self.fd, &buffer, buffer.count, 0)
                     if count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) { break }
                     if count < 0 && errno == EINTR { continue }
-                    guard count > 0 else { self.markFailure(); break }
+                    guard count > 0 else { self.markFailure("utun_read", error: count < 0 ? errno : 0); break }
                     guard let (packet, family) = TunnelPacketBridge.decode(Data(buffer.prefix(count)), mtu: mtu) else {
-                        self.markFailure()
+                        self.markFailure("utun_decode", detail: count)
                         break
                     }
                     guard family == AF_INET, let segment = TCPSegment(packet, uplink: true, localPort: port) else {
@@ -194,15 +272,22 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
     }
 
     func writePackets(_ packets: [Data], withProtocols protocols: [NSNumber]) -> Bool {
-        guard packets.count == protocols.count else { return false }
+        guard packets.count == protocols.count else {
+            markFailure("packet_family_count_mismatch", detail: packets.count - protocols.count)
+            return false
+        }
         let port = lock.withLock { localPort }
         for (packet, family) in zip(packets, protocols) {
-            guard family.int32Value == AF_INET, let segment = TCPSegment(packet, uplink: false, localPort: port),
-                  let frame = TunnelPacketBridge.encode(packet, family: AF_INET, mtu: mtu),
-                  frame.withUnsafeBytes({ send(fd, $0.baseAddress, $0.count, 0) }) == frame.count else {
-                markFailure()
+            guard family.int32Value == AF_INET,
+                  let segment = TCPSegment(packet, uplink: false, localPort: port) else {
+                lock.withLock { foreignDownlinkPackets += 1 }
+                continue
+            }
+            guard let frame = TunnelPacketBridge.encode(packet, family: AF_INET, mtu: mtu) else {
+                markFailure("utun_encode", detail: packet.count)
                 return false
             }
+            guard sendFrame(frame) else { return false }
             lock.withLock {
                 downPackets += 1
                 if segment.payload > 0 { downDataSegments += 1 }
@@ -210,6 +295,26 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
         }
         return true
     }
+
+    private func sendFrame(_ frame: Data) -> Bool {
+        let deadline = DispatchTime.now() + .milliseconds(50)
+        while true {
+            let (count, error) = frame.withUnsafeBytes { bytes in
+                let count = send(fd, bytes.baseAddress, bytes.count, MSG_DONTWAIT)
+                return (count, count < 0 ? errno : 0)
+            }
+            if count == frame.count { return true }
+            let transient = error == EINTR || error == EAGAIN || error == EWOULDBLOCK || error == ENOBUFS
+            guard count < 0, transient, DispatchTime.now() < deadline else {
+                markFailure(transient ? "utun_write_retry_exhausted" : "utun_write",
+                            error: error, detail: count)
+                return false
+            }
+            lock.withLock { sendRetries[error, default: 0] += 1 }
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+    }
+
 }
 
 private enum NativeFixture {
@@ -257,16 +362,23 @@ private enum NativeFixture {
             try download(seconds: 30, phase: "first_connection", ifindex: ifindex, flow: flow, gate: gate)
             try download(seconds: 5, phase: "reconnected", ifindex: ifindex, flow: flow, gate: gate)
         }
-        guard Darwin.close(fd) == 0 else { throw FixtureFailure("Could not close the owned utun") }
-        var restored = false
+        let closeStatus = Darwin.close(fd)
+        let closeError = closeStatus == 0 ? 0 : errno
+        var targetRestored = false
+        var defaultRestored = false
         for _ in 0..<20 {
-            if try route(target) == before, try route("default") == defaultBefore {
-                restored = true
-                break
-            }
+            targetRestored = (try? (route(target) == before)) == true
+            defaultRestored = (try? (route("default") == defaultBefore)) == true
+            if targetRestored && defaultRestored { break }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        guard restored else { throw FixtureFailure("Route ownership after closing the fixture differs from baseline") }
+        emitReceipt("MACOS_NATIVE_TCP_ROUTE_CLEANUP", [
+            "closed_owned_fd": closeStatus == 0, "close_errno": closeError,
+            "test_route_restored": targetRestored, "default_ipv4_restored": defaultRestored,
+        ])
+        guard closeStatus == 0, targetRestored, defaultRestored else {
+            throw FixtureFailure("Route ownership after closing the fixture differs from baseline")
+        }
         try result.get()
         print("PASS native Darwin TCP, exact forwarding and reconnect, owned host route restored")
     }
@@ -283,7 +395,9 @@ private enum NativeFixture {
         let origin = try PacketBridgeProbe.openLoopbackListener()
         defer { close(origin.fd) }
         let port = try PacketBridgeProbe.startEmbeddedCore(originPort: origin.port, policy: .coreLimited)
-        defer { XRayStop() }
+        var workerLaunched = false
+        var workerStopped = false
+        defer { if !workerLaunched || workerStopped { XRayStop() } }
         let client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard client >= 0 else { throw FixtureFailure("The ordinary client socket could not open") }
         defer { close(client) }
@@ -307,8 +421,8 @@ private enum NativeFixture {
         }
         flow.begin(localPort: localPort)
         defer { flow.pause() }
-        let bridge = try makeProbeBridge(flow: gate, mtu: mtu, failure: flow.markFailure)
-        defer { bridge.shutdown() }
+        let bridge = try makeProbeBridge(flow: gate, mtu: mtu) { flow.markFailure("swift_bridge_failure") }
+        defer { if !workerLaunched || workerStopped { bridge.shutdown() } }
         let workerDone = DispatchSemaphore(value: 0)
         let serverDone = DispatchGroup()
         let originCPU = PacketBridgeProbe.ThreadCPU()
@@ -318,6 +432,7 @@ private enum NativeFixture {
         let chunks = seconds * chunksPerSecond
         let nonce = Data("owned-darwin-fixture-\(phase)".utf8)
         bridge.start()
+        workerLaunched = true
         DispatchQueue.global().async {
             hevCPU.start()
             defer { hevCPU.stop(); workerDone.signal() }
@@ -338,41 +453,44 @@ private enum NativeFixture {
               max-session-count: 512
               log-level: error
             """
-            if runProbeWorker(bridge, config: config) != 0 { flow.markFailure() }
+            flow.recordWorkerExit(phase: phase, result: runProbeWorker(bridge, config: config))
         }
-        var workerStopped = false
-        func stopWorker() {
-            if workerStopped { return }
+        var stopRequested = false
+        func stopWorker() -> Bool {
+            if stopRequested { return workerStopped }
+            stopRequested = true
+            flow.expectWorkerStop()
             bridge.pause()
             flow.pause()
             DispatchQueue.global().async { hev_socks5_tunnel_quit() }
-            guard workerDone.wait(timeout: .now() + 5) == .success else {
-                // Exiting also closes the only control fd. Never destroy sockets
-                // beneath the native worker if it has failed to return.
-                fputs("FAIL owned HEV worker did not stop\n", stderr)
-                exit(1)
-            }
-            workerStopped = true
+            workerStopped = workerDone.wait(timeout: .now() + 5) == .success
+            if !workerStopped { flow.markFailure("hev_stop_timeout", error: ETIMEDOUT) }
+            return workerStopped
         }
+        defer { _ = stopWorker() }
+        let originFD = fcntl(origin.fd, F_DUPFD_CLOEXEC, 0)
+        guard originFD >= 0 else { throw FixtureFailure("Could not retain the owned origin for its worker") }
         serverDone.enter()
-        defer {
-            stopWorker()
-            if serverDone.wait(timeout: .now() + 6) != .success {
-                fputs("FAIL owned origin did not stop\n", stderr)
-                exit(1)
-            }
-        }
         originQueue.async {
             originCPU.start()
-            defer { originCPU.stop(); serverDone.leave() }
-            guard let connection = try? acceptFixtureOrigin(origin.fd) else { flow.markFailure(); return }
+            defer { close(originFD); originCPU.stop(); serverDone.leave() }
+            guard let connection = try? acceptFixtureOrigin(originFD) else {
+                flow.markFailure("origin_accept")
+                return
+            }
             defer { close(connection) }
-            guard PacketBridgeProbe.read(connection, nonce.count) == nonce else { flow.markFailure(); return }
+            guard PacketBridgeProbe.read(connection, nonce.count) == nonce else {
+                flow.markFailure("origin_nonce")
+                return
+            }
             let started = ProcessInfo.processInfo.systemUptime
             for index in 0..<chunks {
                 let wait = started + Double(index) / Double(chunksPerSecond) - ProcessInfo.processInfo.systemUptime
                 if wait > 0 { Thread.sleep(forTimeInterval: wait) }
-                if !PacketBridgeProbe.write(connection, payload(index)) { flow.markFailure(); return }
+                if !PacketBridgeProbe.write(connection, payload(index)) {
+                    flow.markFailure("origin_send", error: errno, detail: index)
+                    return
+                }
             }
         }
 
@@ -384,17 +502,31 @@ private enum NativeFixture {
                 connect(client, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
-        guard connected == 0 else { throw FixtureFailure("Darwin TCP failed to connect through the fixture") }
+        if connected != 0 {
+            flow.markFailure("client_connect", error: errno)
+            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client)
+            throw FixtureFailure("Darwin TCP failed to connect through the fixture")
+        }
         let first = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)
-        guard PacketBridgeProbe.write(client, nonce) else { throw FixtureFailure("Origin handshake token was not sent") }
+        guard PacketBridgeProbe.write(client, nonce) else {
+            flow.markFailure("client_nonce_send", error: errno)
+            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client)
+            throw FixtureFailure("Origin handshake token was not sent")
+        }
         var previous = first
         var latestProgress = first.uptime
         var maxGap = 0.0
         var peakRSS = first.rssBytes
         let blockSize = PacketBridgeProbe.sustainedBlock.count
         for chunk in 0..<chunks {
-            guard PacketBridgeProbe.read(client, blockSize) == payload(chunk) else {
-                throw FixtureFailure("Exact TCP payload failed or stalled at block \(chunk)")
+            do {
+                try readExactBlock(client, expected: payload(chunk), streamOffset: chunk * blockSize)
+            } catch let failure as TransferFailure {
+                flow.markFailure(failure.kind, error: failure.systemError, detail: failure.streamOffset)
+                diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
+                                   verifiedBytes: chunk * blockSize, failure: failure, first: first,
+                                   maxGap: max(maxGap, ProcessInfo.processInfo.systemUptime - latestProgress))
+                throw failure
             }
             let now = ProcessInfo.processInfo.systemUptime
             maxGap = max(maxGap, now - latestProgress)
@@ -408,19 +540,34 @@ private enum NativeFixture {
             }
         }
         var extra = UInt8(0)
-        guard recv(client, &extra, 1, 0) == 0, serverDone.wait(timeout: .now() + 5) == .success else {
-            throw FixtureFailure("The fixed origin did not close at exactly the planned byte count")
+        let tail = recv(client, &extra, 1, 0)
+        let tailError = tail < 0 ? errno : 0
+        guard tail == 0, serverDone.wait(timeout: .now() + 5) == .success else {
+            let failure = TransferFailure(kind: tail < 0 ? "tail_recv_error" : tail > 0 ? "extra_payload" : "origin_stop_timeout",
+                                          streamOffset: chunks * blockSize, systemError: tailError,
+                                          bytesReadInBlock: max(tail, 0))
+            flow.markFailure(failure.kind, error: failure.systemError, detail: failure.streamOffset)
+            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
+                               verifiedBytes: chunks * blockSize, failure: failure, first: first, maxGap: maxGap)
+            throw failure
         }
         var tcp = tcp_connection_info()
         var size = socklen_t(MemoryLayout.size(ofValue: tcp))
-        guard getsockopt(client, IPPROTO_TCP, TCP_CONNECTION_INFO, &tcp, &size) == 0,
-              size == MemoryLayout.size(ofValue: tcp) else {
+        let tcpStatus = getsockopt(client, IPPROTO_TCP, TCP_CONNECTION_INFO, &tcp, &size)
+        if tcpStatus != 0 || size != MemoryLayout.size(ofValue: tcp) {
+            flow.markFailure("kernel_tcp_info", error: tcpStatus != 0 ? errno : 0, detail: Int(size))
+            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
+                               verifiedBytes: chunks * blockSize, first: first, maxGap: maxGap)
             throw FixtureFailure("Darwin TCP statistics were unavailable")
         }
         let elapsed = previous.uptime - first.uptime
         let offered = chunks * blockSize
         let rate = Double(offered) * 8 / elapsed / 1e6
-        stopWorker()
+        guard stopWorker() else {
+            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
+                               verifiedBytes: offered, first: first, maxGap: maxGap)
+            throw FixtureFailure("The HEV worker did not finish")
+        }
         var row = flow.statistics()
         let memoryPolicy = XRayGetRuntimeMemoryPolicy()
         guard memoryPolicy == "gogc=10 gomemlimit_bytes=31457280",
@@ -430,6 +577,8 @@ private enum NativeFixture {
               let dataSegments = row["down_data_segments"] as? Int, dataSegments > 0,
               let callbacks = row["uplink_callbacks"] as? Int, callbacks > 0, tcp.tcpi_rxpackets > 0,
               abs(rate - 41.94304) <= 0.4194304, maxGap < 1 else {
+            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
+                               verifiedBytes: offered, first: first, maxGap: maxGap)
             throw FixtureFailure("Native TCP test failed its throughput, progress or packet guards")
         }
         row["phase"] = phase
@@ -453,8 +602,50 @@ private enum NativeFixture {
         row["tcp_client_snd_mss"] = tcp.tcpi_maxseg
         row["tcp_client_kernel_rx_packets"] = tcp.tcpi_rxpackets
         row["tcp_client_kernel_tx_retransmit_packets"] = tcp.tcpi_txretransmitpackets
-        let json = try JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])
-        print("MACOS_NATIVE_TCP_RESULT=\(String(decoding: json, as: UTF8.self))")
+        emitReceipt("MACOS_NATIVE_TCP_RESULT", row)
+    }
+
+    private static func diagnosticSnapshot(phase: String, flow: OwnedUtunFlow, bridge: TunnelPacketBridge,
+                                           client: Int32, verifiedBytes: Int = 0, failure: TransferFailure? = nil,
+                                           first: PacketBridgeProbe.ProcessSample? = nil, maxGap: Double = 0) {
+        let bridgeStats = bridge.statistics()
+        var up = 0, upBytes = 0, down = 0, downBytes = 0
+        hev_socks5_tunnel_stats(&up, &upBytes, &down, &downBytes)
+        var row = flow.statistics()
+        row["phase"] = phase
+        row["verified_prefix_bytes"] = verifiedBytes
+        row["bridge_up_packets"] = bridgeStats.upPackets
+        row["bridge_down_packets"] = bridgeStats.downPackets
+        row["bridge_backpressure_waits"] = bridgeStats.backpressureWaits
+        row["bridge_queued_bytes"] = bridgeStats.queuedBytes
+        row["hev_up_packets"] = up
+        row["hev_down_packets"] = down
+        row["hev_up_bytes"] = upBytes
+        row["hev_down_bytes"] = downBytes
+        row["maximum_verified_progress_gap_s"] = maxGap
+        if let failure {
+            row["transfer_failure"] = ["kind": failure.kind, "errno": failure.systemError,
+                                       "stream_offset": failure.streamOffset,
+                                       "bytes_read_in_block": failure.bytesReadInBlock]
+        }
+        if let sample = try? PacketBridgeProbe.ProcessSample() {
+            row["rss_bytes"] = sample.rssBytes
+            if let first, sample.uptime > first.uptime {
+                let elapsed = sample.uptime - first.uptime
+                row["elapsed_s"] = elapsed
+                row["cpu_one_core_percent"] = (sample.cpuSeconds - first.cpuSeconds) / elapsed * 100
+            }
+        }
+        var tcp = tcp_connection_info()
+        var size = socklen_t(MemoryLayout.size(ofValue: tcp))
+        if getsockopt(client, IPPROTO_TCP, TCP_CONNECTION_INFO, &tcp, &size) == 0,
+           size == MemoryLayout.size(ofValue: tcp) {
+            row["tcp_client_snd_mss"] = tcp.tcpi_maxseg
+            row["tcp_client_kernel_rx_packets"] = tcp.tcpi_rxpackets
+            row["tcp_client_kernel_tx_retransmit_packets"] = tcp.tcpi_txretransmitpackets
+            row["tcp_client_state"] = tcp.tcpi_state
+        }
+        emitReceipt("MACOS_NATIVE_TCP_FAILED_PHASE", row)
     }
 
     private static func acceptFixtureOrigin(_ fd: Int32) throws -> Int32 {
@@ -474,6 +665,14 @@ private enum NativeFixture {
 
 @main
 struct NativeTCPUtunProbe {
-    static func main() throws { try NativeFixture.run() }
+    static func main() {
+        setlinebuf(stdout)
+        do {
+            try NativeFixture.run()
+        } catch {
+            fputs("FAIL native Darwin TCP: \(error)\n", stderr)
+            exit(1)
+        }
+    }
 }
 #endif

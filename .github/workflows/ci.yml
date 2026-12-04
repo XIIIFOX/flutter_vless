@@ -29,6 +29,7 @@ on:
           - macos-xray-gc-matrix
           - macos-vision-gc-long
           - macos-other-transports-gc-long
+          - macos-gc-budget-sweep
           - macos-example-ui
           - macos-tunnel-cpu
           - apple-host-policy
@@ -96,14 +97,14 @@ on:
 
 jobs:
   macos-xray-gc-matrix:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-other-transports-gc-long"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-other-transports-gc-long","macos-gc-budget-sweep"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || inputs.validation == 'macos-gc-budget-sweep' && 'Apple Silicon Go memory budget sweep' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
     strategy:
       fail-fast: false
       matrix:
         profile: ${{ fromJSON(inputs.validation == 'macos-other-transports-gc-long' && '["websocket-tls","xhttp-h2-tls","round-robin"]' || '["vision"]') }}
     runs-on: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: ${{ inputs.validation == 'macos-xray-gc-matrix' && 30 || 65 }}
+    timeout-minutes: ${{ (inputs.validation == 'macos-vision-gc-long' || inputs.validation == 'macos-other-transports-gc-long') && 65 || 30 }}
     permissions:
       contents: read
     steps:
@@ -146,7 +147,7 @@ jobs:
             2>&1 | tee "$output/matrix.log"
           cat "$output/matrix/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Replay 45 minutes with reachable heap above 96 MiB
-        if: inputs.validation != 'macos-xray-gc-matrix'
+        if: inputs.validation == 'macos-vision-gc-long' || inputs.validation == 'macos-other-transports-gc-long'
         env:
           PROFILE: ${{ matrix.profile }}
         run: |
@@ -171,6 +172,28 @@ jobs:
             (if $profile == "round-robin" then .balancer == "roundRobin" and
               (.endpoints | length == 2 and all(.[]; .connections == 21600 and .verified_bytes == 7077888000))
             else .balancer == null end))' "$output/$PROFILE-long/report.json"
+      - name: Compare usable headroom around the measured Go live heap
+        if: inputs.validation == 'macos-gc-budget-sweep'
+        run: |
+          set -euo pipefail
+          output=build/macos-xray-gc-matrix
+          status=0
+          for leg in first:192 middle:160 upper:176 lower:144 final:192; do
+            IFS=: read -r order limit <<< "$leg"
+            destination="$output/budget-$order-$limit"
+            if ! python3 tool/measure_macos_xray_gc.py --xray "$output/fixture/xray-legacy" \
+                --client-xray "$output/fixture/xray-cursor" --transport vless-raw-reality-vision \
+                --only-limit "$limit" --seconds 40 --heap-domains 480000 --gomaxprocs 4 \
+                --output "$destination" 2>&1 | tee "$destination.log"; then
+              status=1
+              continue
+            fi
+            jq -e --arg limit "${limit}MiB" 'length == 1 and
+              (.[0] | .memory_limit == $limit and .verified_bytes == 209715200 and
+              .new_connections == 640 and .mbit_s >= 41.52 and
+              (.windows | length == 8 and all(.[]; .verified_bytes > 0)))' "$destination/report.json" || status=1
+          done
+          exit "$status"
       - name: Preserve regression results
         if: always()
         uses: actions/upload-artifact@v4
@@ -188,6 +211,8 @@ jobs:
             build/macos-xray-gc-matrix/matrix/summary.md
             build/macos-xray-gc-matrix/*-long/report.json
             build/macos-xray-gc-matrix/*-long/desktop-single/*.log
+            build/macos-xray-gc-matrix/budget-*/report.json
+            build/macos-xray-gc-matrix/budget-*/desktop-single/*.log
 
   macos-intel-desktop-vpn-soak:
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'

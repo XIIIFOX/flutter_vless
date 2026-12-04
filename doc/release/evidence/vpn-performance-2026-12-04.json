@@ -1,0 +1,474 @@
+{
+  "date": "2026-12-04",
+  "cpu_unit": "100% per logical core or guest vCPU",
+  "memory_unit": "bytes unless field specifies MiB",
+  "macos_apple_silicon_131_live_spike": {
+    "seconds": 47.998771999999974,
+    "windows": 24,
+    "mean_cpu_pct": 389.114121502942,
+    "peak_cpu": {
+      "at_utc": "2026-12-03T21:35:01.898+00:00",
+      "cpu_pct": 430.59311707130297,
+      "rss_mib": 165.453125,
+      "down_mbit_s": 59.90386696818095,
+      "up_mbit_s": 0.8827727701993536
+    },
+    "min_cpu": {
+      "at_utc": "2026-12-03T21:34:27.898+00:00",
+      "cpu_pct": 334.50013948656414,
+      "rss_mib": 165.359375,
+      "down_mbit_s": 64.18335076445788,
+      "up_mbit_s": 7.3808910778316505
+    },
+    "rss_start_end_peak_mib": [
+      160.453125,
+      164.96875,
+      166.5
+    ],
+    "down_mbit_s_mean": 54.39768434075774,
+    "up_mbit_s_mean": 8.587360859982006,
+    "zero_inbound_windows": 0,
+    "zero_outbound_windows": 0,
+    "interface_errors": {
+      "down_errors": 0,
+      "up_errors": 0
+    }
+  },
+  "macos_intel_prior_20_minute_packet_fixture": {
+    "run_id": 47208937906,
+    "mss_bytes": 1460,
+    "candidate": {
+      "policy": "xray-desktop",
+      "effective_memory_policy": "gogc=100 gomemlimit_bytes=100663296",
+      "steady_windows": 120,
+      "steady": {
+        "seconds": 1200.062849407,
+        "verified_bytes": 6291456000,
+        "mbit_s": 41.94084336905432,
+        "process_cpu_pct": 92.54884163348733,
+        "tunnel_cpu_pct": 68.36071705789234,
+        "rss_start_bytes": 26251264,
+        "rss_end_bytes": 29011968,
+        "rss_peak_bytes": 29011968,
+        "peak_process_cpu_pct": 151.69406348134368,
+        "peak_tunnel_cpu_pct": 114.82515173640616
+      },
+      "early": {
+        "seconds": 60.03473832299983,
+        "verified_bytes": 314577096,
+        "mbit_s": 41.91934267223852,
+        "process_cpu_pct": 91.84050191633274,
+        "tunnel_cpu_pct": 66.4963321489251,
+        "rss_start_bytes": 27701248,
+        "rss_end_bytes": 27869184,
+        "rss_peak_bytes": 27877376,
+        "peak_process_cpu_pct": 106.15354006754718,
+        "peak_tunnel_cpu_pct": 77.4458813756755
+      },
+      "late": {
+        "seconds": 59.97887431599975,
+        "verified_bytes": 314497076,
+        "mbit_s": 41.94771303550203,
+        "process_cpu_pct": 91.77491513093662,
+        "tunnel_cpu_pct": 71.06756084721863,
+        "rss_start_bytes": 28962816,
+        "rss_end_bytes": 29011968,
+        "rss_peak_bytes": 29011968,
+        "peak_process_cpu_pct": 97.74044411958324,
+        "peak_tunnel_cpu_pct": 74.79922044724209
+      },
+      "idle": {
+        "seconds": 15.012290411999857,
+        "verified_bytes": 0,
+        "mbit_s": 0.0,
+        "process_cpu_pct": 0.014674642839627446,
+        "tunnel_cpu_pct": 0.014241664271916922,
+        "rss_start_bytes": 28884992,
+        "rss_end_bytes": 28884992,
+        "rss_peak_bytes": 28884992,
+        "peak_process_cpu_pct": 0.014674642839627446,
+        "peak_tunnel_cpu_pct": 0.014241664271916924
+      },
+      "restart": {
+        "seconds": 10.086574961999759,
+        "verified_bytes": 52428800,
+        "mbit_s": 41.58303503222505,
+        "process_cpu_pct": 90.72705090158564,
+        "tunnel_cpu_pct": 70.54691039136789,
+        "rss_start_bytes": 29257728,
+        "rss_end_bytes": 29257728,
+        "rss_peak_bytes": 29257728,
+        "peak_process_cpu_pct": 90.72705090158564,
+        "peak_tunnel_cpu_pct": 70.5469103913679
+      }
+    },
+    "cpu_target_under_50": false
+  },
+  "windows_x64_configuration_matrix": {
+    "run_id": 47319682987,
+    "profiles": [
+      {
+        "profile": "vision",
+        "speed_range": [
+          41.94133969808873,
+          41.942604356149374
+        ],
+        "stress_cpu_before_after": [
+          201.3520752897778,
+          201.86814455781007
+        ],
+        "high_budget_cpu": 7.18729774944134,
+        "candidate_cpu": 7.4996959623257045,
+        "pressure_gc_cycles": [
+          432,
+          428
+        ],
+        "high_budget_gc_cycles": 2,
+        "candidate_gc_cycles": 2,
+        "candidate_peak_rss_mib": 204.35546875
+      },
+      {
+        "profile": "websocket-tls",
+        "speed_range": [
+          41.94157707779159,
+          41.94282385464777
+        ],
+        "stress_cpu_before_after": [
+          181.86871097997448,
+          179.37228191202135
+        ],
+        "high_budget_cpu": 8.645788778701835,
+        "candidate_cpu": 8.33304267680478,
+        "pressure_gc_cycles": [
+          388,
+          379
+        ],
+        "high_budget_gc_cycles": 3,
+        "candidate_gc_cycles": 2,
+        "candidate_peak_rss_mib": 204.1015625
+      },
+      {
+        "profile": "xhttp-h2-tls",
+        "speed_range": [
+          41.94141239358978,
+          41.942537248786806
+        ],
+        "stress_cpu_before_after": [
+          164.4771951333542,
+          165.82790523323524
+        ],
+        "high_budget_cpu": 7.916359459143936,
+        "candidate_cpu": 9.062238403384729,
+        "pressure_gc_cycles": [
+          353,
+          352
+        ],
+        "high_budget_gc_cycles": 1,
+        "candidate_gc_cycles": 2,
+        "candidate_peak_rss_mib": 203.69140625
+      },
+      {
+        "profile": "heavy-routing-round-robin",
+        "speed_range": [
+          41.940823567277434,
+          41.94227944666604
+        ],
+        "stress_cpu_before_after": [
+          176.03236394300777,
+          182.5960545326173
+        ],
+        "high_budget_cpu": 12.082738379295556,
+        "candidate_cpu": 9.062335669646526,
+        "pressure_gc_cycles": [
+          357,
+          374
+        ],
+        "high_budget_gc_cycles": 3,
+        "candidate_gc_cycles": 3,
+        "candidate_peak_rss_mib": 203.40625
+      }
+    ]
+  },
+  "windows_x64_long_wintun": {
+    "run_id": 47319065070,
+    "status": "http_body_timeout",
+    "verified_bytes_before_timeout": 6768558080,
+    "early": {
+      "seconds": 900.0,
+      "payload_bytes": 4718592000,
+      "payload_mbps": 41.94,
+      "processes": {
+        "runtime_probe": {
+          "one_core_cpu_percent": 0.23,
+          "peak_window_one_core_cpu_percent": 0.94,
+          "rss_bytes": {
+            "first": 8859648,
+            "last": 9089024,
+            "median": 9056256,
+            "peak": 9129984
+          }
+        },
+        "xray": {
+          "one_core_cpu_percent": 2.66,
+          "peak_window_one_core_cpu_percent": 6.56,
+          "rss_bytes": {
+            "first": 26361856,
+            "last": 19218432,
+            "median": 19374080,
+            "peak": 31641600
+          }
+        },
+        "tun2socks": {
+          "one_core_cpu_percent": 13.64,
+          "peak_window_one_core_cpu_percent": 27.11,
+          "rss_bytes": {
+            "first": 38510592,
+            "last": 45268992,
+            "median": 45187072,
+            "peak": 59088896
+          }
+        }
+      }
+    },
+    "last_sample_elapsed_seconds": 1300.141,
+    "worker_identities_unchanged_in_recorded_samples": true
+  },
+  "ios_policy_standalone_arm64_30_mib_aba": {
+    "scope": "standalone Apple Silicon GO Darwin process, not iOS NetworkExtension",
+    "parallelism": 2,
+    "nominal_mbit_s": 41.94304,
+    "phase_seconds": 12,
+    "cases": {
+      "heavy-round-robin": [
+        {
+          "gogc": 10,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 36.0,
+          "client_cpu_pct_one_core": 22.91064084928358,
+          "rss_peak_mib": 106.515625,
+          "gc_cycles": 250,
+          "mbit_s": 41.93201129747499,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 96,
+              "verified_bytes": 31457280
+            },
+            "fixture-peer-2": {
+              "connections": 96,
+              "verified_bytes": 31457280
+            }
+          }
+        },
+        {
+          "gogc": 100,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 36.0,
+          "client_cpu_pct_one_core": 20.741320405576463,
+          "rss_peak_mib": 100.390625,
+          "gc_cycles": 262,
+          "mbit_s": 41.9254954903089,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 96,
+              "verified_bytes": 31457280
+            },
+            "fixture-peer-2": {
+              "connections": 96,
+              "verified_bytes": 31457280
+            }
+          }
+        },
+        {
+          "gogc": 10,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 36,
+          "client_cpu_pct_one_core": 22.99990552405458,
+          "rss_peak_mib": 101.125,
+          "gc_cycles": 259,
+          "mbit_s": 41.9428677126801,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 96,
+              "verified_bytes": 31457280
+            },
+            "fixture-peer-2": {
+              "connections": 96,
+              "verified_bytes": 31457280
+            }
+          }
+        }
+      ],
+      "lean-vision": [
+        {
+          "gogc": 10,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 6,
+          "client_cpu_pct_one_core": 2.9156033317965075,
+          "rss_peak_mib": 42.90625,
+          "gc_cycles": 43,
+          "mbit_s": 41.927748743888294,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        },
+        {
+          "gogc": 100,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 6,
+          "client_cpu_pct_one_core": 2.666610936275845,
+          "rss_peak_mib": 44.84375,
+          "gc_cycles": 5,
+          "mbit_s": 41.9421634367457,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        },
+        {
+          "gogc": 10,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 6.0,
+          "client_cpu_pct_one_core": 3.415797701963779,
+          "rss_peak_mib": 43.453125,
+          "gc_cycles": 44,
+          "mbit_s": 41.9323725791341,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        }
+      ],
+      "mid-ws": [
+        {
+          "gogc": 10,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 11.0,
+          "client_cpu_pct_one_core": 6.166312489093048,
+          "rss_peak_mib": 52.375,
+          "gc_cycles": 80,
+          "mbit_s": 41.94063103500475,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        },
+        {
+          "gogc": 100,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 11,
+          "client_cpu_pct_one_core": 3.582225667065915,
+          "rss_peak_mib": 56.875,
+          "gc_cycles": 7,
+          "mbit_s": 41.930074728215544,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        },
+        {
+          "gogc": 10,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 11.0,
+          "client_cpu_pct_one_core": 6.080787067090548,
+          "rss_peak_mib": 52.015625,
+          "gc_cycles": 80,
+          "mbit_s": 41.92548414024026,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        }
+      ],
+      "mid-xhttp": [
+        {
+          "gogc": 10,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 20,
+          "client_cpu_pct_one_core": 8.998571570498319,
+          "rss_peak_mib": 64.421875,
+          "gc_cycles": 137,
+          "mbit_s": 41.93638303603043,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        },
+        {
+          "gogc": 100,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 19,
+          "client_cpu_pct_one_core": 8.24876068076163,
+          "rss_peak_mib": 64.5625,
+          "gc_cycles": 149,
+          "mbit_s": 41.936739294983305,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        },
+        {
+          "gogc": 10,
+          "go_budget_mib": 30,
+          "live_heap_mib_median": 19,
+          "client_cpu_pct_one_core": 8.329851340243488,
+          "rss_peak_mib": 64.765625,
+          "gc_cycles": 145,
+          "mbit_s": 41.92551455494635,
+          "verified_bytes": 62914560,
+          "verified_connections": 192,
+          "endpoint_receipts": {
+            "fixture-peer-1": {
+              "connections": 192,
+              "verified_bytes": 62914560
+            }
+          }
+        }
+      ]
+    }
+  },
+  "android_api35_owned_tun2socks_stall": {
+    "baseline_test_limit_seconds": 51.7,
+    "candidate_exact_marker_recovery_seconds": 42.0,
+    "vpn_capture_retained": true,
+    "scope": "paused but live tun2socks process owned by controlled emulator VPN"
+  }
+}

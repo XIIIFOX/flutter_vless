@@ -1,0 +1,46 @@
+# VPN forwarding and CPU regression checks
+
+The [macOS investigation](macos-hev-forwarding-and-cpu.md) records the
+reproductions and measured results through the start of this follow-up.
+Preserved source and reports can be recovered from test-branch checkpoint
+`588fdd3cd7b578fab7ac24c1e88cccbc68e918d1`.
+
+## Symptoms and baseline
+
+| Observed case | Baseline evidence |
+| --- | --- |
+| macOS 128/130, connected with no inbound data | HEV exited with code 0 after about 5½ minutes. The provider survived. The inbound counter stopped advancing for at least 295 seconds while the interface still sent packets. The unit test reproduced a pending read belonging to the old bridge. |
+| macOS 131, HEV replacement | On Apple Silicon the provider and interface survived a requested HEV restart. Inbound bytes increased by the next five-second observation. |
+| macOS 131, late CPU spike with traffic | The same live provider reached 430.6% of one logical core after about 42 minutes. CPU averaged 389.1% over 48 unprofiled seconds at or above 300%. Both directions progressed. Go GC dominated the sampled computational stack frames. RSS is whole-process memory, so the exact live Go heap at the time remains unknown. |
+| macOS Intel at 1,460-byte MSS | At 41.94 Mbit/s the 20-minute loopback delivered 6,291,456,000 exact bytes. Tunnel CPU averaged 68.36%, and RSS ended at 27.67 MiB. The small Go heap and few GC records point to a separate packet-path investigation. |
+| Controlled Vision GC pressure | Same 41.94 Mbit/s and about 132 MiB reachable Go heap. At 96 MiB the client used 84–85% CPU and collected 1,230–1,253 times per 40 seconds. At 192 MiB it used 5.53% CPU and collected three times. The desktop experiment has a memory tradeoff and does not qualify iPhone memory settings. |
+
+The initial configuration matrix covered REALITY Vision, WS/TLS, XHTTP H2/TLS,
+and routing through two round-robin peers with distinct byte receipts.
+The matrix passed on [native Intel](https://github.com/XIIIFOX/flutter_vless/actions/runs/47214412248)
+and Apple Silicon. The Vision parser regression checks fragmented and
+malformed records and prevents a temporary full payload copy. The effect of
+that copy in full-client CPU remained inside the spread of matched reference
+runs.
+
+## Follow-up verification
+
+| Platform | Check under traffic | Failure or transition to cover |
+| --- | --- | --- |
+| macOS Apple Silicon | Observe the signed Example longer than the previous time to failure. Record Go heap, allocation and GC progress next to process CPU/RSS and interface bytes. Use same-profile short and long runs for a candidate. | HEV replacement on the same provider, prolonged zero inbound with outbound traffic, and a late CPU spike while packets continue flowing. |
+| macOS Intel | Run both bridges in one hosted VM at matching bit rate, MSS, HEV and Xray policy. Record packets per second, whole-process and fixture-excluded CPU, RSS, exact bytes and restart. | The previous loopback exceeded the CPU target despite passing byte integrity. Signed Network Extension validation requires provisioning for the hosted runner. |
+| iPhone | Use an owned signed test configuration with diagnostics, then validate the handset for sustained traffic and memory. Retain the mobile memory budget until there is device evidence for a change. | HEV uses a direct `utun` descriptor on iOS. Check end-to-end forwarding after worker replacement even when local HEV and SOCKS readiness pass. |
+| Android | Test in an owned emulator at matched traffic and poll deadlines. Measure the independent native workers and health checks under load. | An alive tun2socks worker can stop making progress. Verify a monotonic health deadline and a protected data-path recovery. |
+| Windows | Run the owned workers and Wintun at fixed speed in Actions, recording process CPU, RSS, private bytes, handles and threads. | Keep test workers alive while suspending forwarding. Check readiness, WFP retention, replacement worker identity and exact data after recovery. Include IPv6 and UDP coverage alongside the periodic IPv4 TCP probe. |
+
+Tests should report time and per-core CPU, resident memory and the maximum
+observed values, exact payload, transfer rate, progress per window, and
+recovery latency where applicable. A build or loopback test qualifies the
+paths it runs. The installed VPN and a representative sustained workload
+remain separate acceptance checks where the platform requires installation
+or consent.
+
+## Runs
+
+- [Intel packet bridge at fixed MSS](https://github.com/XIIIFOX/flutter_vless/actions/runs/47318779001)
+- [Windows 45-minute load and recovery](https://github.com/XIIIFOX/flutter_vless/actions/runs/47318775008)

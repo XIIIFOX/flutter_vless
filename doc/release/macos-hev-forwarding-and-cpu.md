@@ -1,5 +1,8 @@
 # macOS HEV handoff and CPU investigation
 
+The [cross-platform follow-up](vpn-forwarding-performance-regressions.md)
+tracks the remaining forwarding and performance checks.
+
 ## Incident
 
 On a physical Apple Silicon Mac, Example 128 lost inbound traffic about 5 minutes

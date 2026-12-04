@@ -80,7 +80,7 @@ def run(binary, log, duration, profile=None, mss=1460):
         }
 
     return {'seconds': elapsed, 'mbit_s': speed, 'fixture_mss': mss,
-            'payload_packets_per_second': (steady[-1]['down_packets'] - steady[0]['down_packets']) / sum(row['window_s'] for row in steady[1:]),
+            'payload_packets_per_second': steady[-1]['down_packets'] / elapsed,
             'verified_bytes': sum(row['verified_bytes'] for row in steady),
             'process_cpu': statistic('cpu_one_core_percent'),
             'client_cpu': statistic('client_cpu_one_core_percent'),

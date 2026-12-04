@@ -71,6 +71,10 @@ on:
         type: choice
         default: '300'
         options: ['60', '300']
+      macos_native_tcp_utun_soak:
+        description: Run the hosted Intel native TCP fixture for 45 minutes
+        type: boolean
+        default: false
       macos_apple_development_signing:
         description: Use App Store Connect team credentials for the macOS signed VPN check
         type: boolean
@@ -249,7 +253,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-native-tcp-utun-smoke","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-tcp-ack-mode","macos-intel-tcp-ack-delivery","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
     name: ${{ inputs.validation == 'macos-intel-native-tcp-utun-smoke' && 'macOS Intel hosted native TCP over owned utun' || inputs.validation == 'macos-intel-tcp-ack-delivery' && 'macOS Intel grouped TCP ACK delivery at 41.94 Mbit/s' || inputs.validation == 'macos-intel-tcp-ack-mode' && 'macOS Intel TCP ACK cadence at 41.94 Mbit/s' || inputs.validation == 'macos-intel-egress-dispatch' && 'macOS Intel Dispatch egress notifications at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
     runs-on: macos-26-intel
-    timeout-minutes: 50
+    timeout-minutes: ${{ inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak && 75 || 50 }}
     permissions:
       contents: read
     steps:
@@ -333,6 +337,8 @@ jobs:
       - name: Verify native Darwin TCP over the owned host route
         if: inputs.validation == 'macos-intel-native-tcp-utun-smoke'
         shell: bash
+        env:
+          NATIVE_TCP_UTUN_SOAK: ${{ inputs.macos_native_tcp_utun_soak }}
         run: |
           set -euo pipefail
           [[ "$CI" == true && "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
@@ -343,27 +349,20 @@ jobs:
             "$output/xray/sdk/XRay.xcframework/macos-arm64_x86_64" "$output/utun-probe"
           shasum -a 256 "$output/utun-probe/probe" | tee "$output/utun-probe-sha.txt"
           preserve=CI,GITHUB_ACTIONS,GITHUB_REF,GITHUB_EVENT_NAME,RUNNER_ENVIRONMENT,RUNNER_OS,RUNNER_ARCH
+          first=30
+          reconnect=5
+          deadline=90
+          set --
+          if [[ "$NATIVE_TCP_UTUN_SOAK" == true ]]; then
+            first=2700
+            reconnect=10
+            deadline=2800
+            set -- --sustained-seconds 2700
+          fi
+          probe_status=0
           sudo -n --preserve-env="$preserve" /usr/bin/python3 tool/run_apple_runtime_probe.py \
-            --timeout 90 -- "$output/utun-probe/probe" 2>&1 | tee "$output/native-tcp-utun.log"
-          python3 - "$output" <<'PYTHON'
-          import json, sys
-          from pathlib import Path
-          output = Path(sys.argv[1])
-          log = (output / 'native-tcp-utun.log').read_text()
-          prefix = 'MACOS_NATIVE_TCP_RESULT='
-          rows = [json.loads(line[len(prefix):]) for line in log.splitlines() if line.startswith(prefix)]
-          assert [row['phase'] for row in rows] == ['first_connection', 'reconnected']
-          assert [row['verified_bytes'] for row in rows] == [157286400, 26214400]
-          assert all(row['core_memory_policy'] == 'gogc=10 gomemlimit_bytes=31457280' for row in rows)
-          assert all(row['mbit_s'] >= 41 and row['maximum_verified_progress_gap_s'] < 1 for row in rows)
-          assert log.count('PASS native Darwin TCP, exact forwarding and reconnect, owned host route restored') == 1
-          (output / 'native-tcp-utun.json').write_text(json.dumps({
-              'scope': 'hosted Intel kernel TCP, owned utun and production HEV/Swift bridge',
-              'signed_network_extension': False,
-              'exact_owned_host_route_restored': True,
-              'phases': rows,
-          }, indent=2) + '\n')
-          PYTHON
+            --timeout "$deadline" -- "$output/utun-probe/probe" "$@" 2>&1 | tee "$output/native-tcp-utun.log" || probe_status=$?
+          python3 tool/summarize_macos_native_tcp_utun.py "$output" "$probe_status" "$first" "$reconnect"
 
       - name: Build the reference bridge against the same HEV and Xray
         if: inputs.validation == 'macos-intel-bridge-cpu'
@@ -591,7 +590,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-mode' && format('macos-intel-desktop-vpn-soak-tcp-ack-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-delivery' && format('macos-intel-desktop-vpn-soak-ack-delivery-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
+          name: ${{ inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak && format('macos-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-mode' && format('macos-intel-desktop-vpn-soak-tcp-ack-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-delivery' && format('macos-intel-desktop-vpn-soak-ack-delivery-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
           retention-days: 30
           path: |
             build/macos-intel-desktop-vpn-soak/*.txt

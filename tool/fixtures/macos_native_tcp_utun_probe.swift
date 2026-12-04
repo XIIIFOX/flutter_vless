@@ -336,8 +336,12 @@ private enum NativeFixture {
         }
     }
 
-    static func run() throws {
+    static func run(arguments: [String]) throws {
         try verifyRunner()
+        let soak = arguments == ["--sustained-seconds", "2700"]
+        guard arguments.isEmpty || soak else {
+            throw FixtureFailure("Use no arguments for the short fixture or --sustained-seconds 2700")
+        }
         let before = try route(target)
         guard before == nil || ["default", "0.0.0.0"].contains(before?["destination"] ?? ""),
               fixture_addresses_unowned(inet_addr(source), inet_addr(target)),
@@ -367,8 +371,10 @@ private enum NativeFixture {
             guard ifindex != 0 else { throw FixtureFailure("The owned interface index is unavailable") }
             let flow = OwnedUtunFlow(fd: fd)
             let gate = TunnelPacketFlowReadGate(flow: flow)
-            try download(seconds: 30, phase: "first_connection", ifindex: ifindex, flow: flow, gate: gate)
-            try download(seconds: 5, phase: "reconnected", ifindex: ifindex, flow: flow, gate: gate)
+            try download(seconds: soak ? 2700 : 30, phase: "first_connection", ifindex: ifindex,
+                         flow: flow, gate: gate, soak: soak)
+            try download(seconds: soak ? 10 : 5, phase: "reconnected", ifindex: ifindex,
+                         flow: flow, gate: gate, soak: soak)
         }
         let closeStatus = Darwin.close(fd)
         let closeError = closeStatus == 0 ? 0 : errno
@@ -399,7 +405,7 @@ private enum NativeFixture {
     }
 
     static func download(seconds: Int, phase: String, ifindex: UInt32,
-                         flow: OwnedUtunFlow, gate: TunnelPacketFlowReadGate) throws {
+                         flow: OwnedUtunFlow, gate: TunnelPacketFlowReadGate, soak: Bool) throws {
         let origin = try PacketBridgeProbe.openLoopbackListener()
         defer { close(origin.fd) }
         let port = try PacketBridgeProbe.startEmbeddedCore(originPort: origin.port, policy: .coreLimited)
@@ -524,6 +530,7 @@ private enum NativeFixture {
         var previous = first
         var latestProgress = first.uptime
         var maxGap = 0.0
+        var windowGap = 0.0
         var peakRSS = first.rssBytes
         let blockSize = PacketBridgeProbe.sustainedBlock.count
         for chunk in 0..<chunks {
@@ -537,14 +544,18 @@ private enum NativeFixture {
                 throw failure
             }
             let now = ProcessInfo.processInfo.systemUptime
-            maxGap = max(maxGap, now - latestProgress)
+            let gap = now - latestProgress
+            maxGap = max(maxGap, gap)
+            if soak { windowGap = max(windowGap, gap) }
             latestProgress = now
             if (chunk + 1) % (5 * chunksPerSecond) == 0 {
                 let sample = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)
                 peakRSS = max(peakRSS, sample.rssBytes)
                 try sample.report(after: previous, phase: phase, verifiedBytes: 5 * chunksPerSecond * blockSize,
-                                  elapsed: sample.uptime - first.uptime, bridge: bridge)
+                                  elapsed: sample.uptime - first.uptime, bridge: bridge,
+                                  nativeProgressGap: soak ? windowGap : nil)
                 previous = sample
+                windowGap = 0
             }
         }
         var extra = UInt8(0)
@@ -584,7 +595,7 @@ private enum NativeFixture {
               let up = row["up_packets"] as? Int, let down = row["down_packets"] as? Int, down > 0,
               let dataSegments = row["down_data_segments"] as? Int, dataSegments > 0,
               let callbacks = row["uplink_callbacks"] as? Int, callbacks > 0, tcp.tcpi_rxpackets > 0,
-              abs(rate - 41.94304) <= 0.4194304, maxGap < 1 else {
+              soak || (abs(rate - 41.94304) <= 0.4194304 && maxGap < 1) else {
             diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
                                verifiedBytes: offered, first: first, maxGap: maxGap)
             throw FixtureFailure("Native TCP test failed its throughput, progress or packet guards")
@@ -610,6 +621,9 @@ private enum NativeFixture {
         row["tcp_client_snd_mss"] = tcp.tcpi_maxseg
         row["tcp_client_kernel_rx_packets"] = tcp.tcpi_rxpackets
         row["tcp_client_kernel_tx_retransmit_packets"] = tcp.tcpi_txretransmitpackets
+        row["tcp_client_kernel_rx_out_of_order_bytes"] = tcp.tcpi_rxoutoforderbytes
+        row["tcp_client_kernel_rx_bytes"] = tcp.tcpi_rxbytes
+        row["tcp_client_kernel_tx_retransmit_bytes"] = tcp.tcpi_txretransmitbytes
         emitReceipt("MACOS_NATIVE_TCP_RESULT", row)
     }
 
@@ -645,6 +659,9 @@ private enum NativeFixture {
             row["tcp_client_snd_mss"] = tcp.tcpi_maxseg
             row["tcp_client_kernel_rx_packets"] = tcp.tcpi_rxpackets
             row["tcp_client_kernel_tx_retransmit_packets"] = tcp.tcpi_txretransmitpackets
+            row["tcp_client_kernel_rx_out_of_order_bytes"] = tcp.tcpi_rxoutoforderbytes
+            row["tcp_client_kernel_rx_bytes"] = tcp.tcpi_rxbytes
+            row["tcp_client_kernel_tx_retransmit_bytes"] = tcp.tcpi_txretransmitbytes
             row["tcp_client_state"] = tcp.tcpi_state
         }
         emitReceipt("MACOS_NATIVE_TCP_FAILED_PHASE", row)
@@ -670,7 +687,7 @@ struct NativeTCPUtunProbe {
     static func main() {
         setlinebuf(stdout)
         do {
-            try NativeFixture.run()
+            try NativeFixture.run(arguments: Array(CommandLine.arguments.dropFirst()))
         } catch {
             fputs("FAIL native Darwin TCP: \(error)\n", stderr)
             exit(1)

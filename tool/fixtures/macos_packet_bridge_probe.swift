@@ -677,7 +677,7 @@ extension PacketBridgeProbe {
 
         func report(after previous: Self, phase: String, verifiedBytes: Int, elapsed: Double,
                     bridge: TunnelPacketBridge, tcpAck: TCPAckSample? = nil,
-                    ackDelivery: ACKDeliverySample? = nil) throws {
+                    ackDelivery: ACKDeliverySample? = nil, nativeProgressGap: TimeInterval? = nil) throws {
             let duration = uptime - previous.uptime
             guard duration > 0 else { throw POSIXError(.EIO) }
             let stats = bridge.statistics()
@@ -697,6 +697,7 @@ extension PacketBridgeProbe {
                 "rss_bytes": rssBytes, "bridge_queued_bytes": stats.queuedBytes,
                 "bridge_peak_queued_bytes": stats.peakQueuedBytes, "bridge_backpressure_waits_total": stats.backpressureWaits
             ]
+            if let nativeProgressGap { row["maximum_verified_progress_gap_s"] = nativeProgressGap }
             if let tcpAck {
                 row["tcp_data_ack_packets"] = tcpAck.packets
                 row["tcp_verified_progress_checkpoints"] = tcpAck.progressCheckpoints

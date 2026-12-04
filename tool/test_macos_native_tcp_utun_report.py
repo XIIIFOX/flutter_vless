@@ -1,0 +1,67 @@
+"""Regression cases for incomplete and over-budget Intel hosted receipts."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).with_name('summarize_macos_native_tcp_utun.py')
+
+
+def receipt(name, **fields):
+    return name + '=' + json.dumps(fields)
+
+
+class NativeTCPReportTest(unittest.TestCase):
+    def run_report(self, rows, status=0):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            (output / 'native-tcp-utun.log').write_text('\n'.join(rows))
+            call = subprocess.run([sys.executable, str(SCRIPT), directory, str(status), '2700', '10'],
+                                  capture_output=True, text=True)
+            return call.returncode, json.loads((output / 'native-tcp-utun.json').read_text())
+
+    def full_log(self, final_minute_cpu):
+        rows = []
+        for phase, seconds in [('first_connection', 2700), ('reconnected', 10)]:
+            for t in range(5, seconds + 1, 5):
+                cpu = final_minute_cpu if t > 2640 else 35
+                rows.append(receipt('MACOS_HEV_PERF', phase=phase, elapsed_s=t, window_s=5,
+                                    maximum_verified_progress_gap_s=0.1, rss_bytes=30000000,
+                                    remaining_cpu_one_core_percent=cpu, cpu_one_core_percent=cpu + 5,
+                                    verified_bytes=5 * 5 * 1024**2))
+            rows.append(receipt('MACOS_NATIVE_TCP_RESULT', phase=phase, verified_bytes=seconds * 5 * 1024**2,
+                                core_memory_policy='gogc=10 gomemlimit_bytes=31457280',
+                                mbit_s=41.94, maximum_verified_progress_gap_s=0.1))
+            rows.append(receipt('MACOS_NATIVE_TCP_HEV_EXIT', phase=phase, stop_requested=True, result=0))
+        rows.append(receipt('MACOS_NATIVE_TCP_ROUTE_CLEANUP', closed_owned_fd=True, close_errno=0,
+                            test_route_restored=True, default_ipv4_restored=True))
+        rows.append('PASS native Darwin TCP, exact forwarding and reconnect, owned host route restored')
+        return rows
+
+    def test_exact_load_and_last_minute_below_threshold(self):
+        code, report = self.run_report(self.full_log(49.9))
+        self.assertEqual(code, 0)
+        self.assertTrue(report['cpu']['residual_mean_and_last_60s_below_target'])
+
+    def test_final_minute_at_threshold_fails_after_writing_report(self):
+        code, report = self.run_report(self.full_log(50))
+        self.assertNotEqual(code, 0)
+        self.assertTrue(report['exact_transfer_verified'])
+        self.assertTrue(report['verified_continuity'])
+        self.assertFalse(report['cpu']['residual_mean_and_last_60s_below_target'])
+
+    def test_partial_or_malformed_window_preserves_failure_diagnostics(self):
+        rows = [receipt('MACOS_HEV_PERF', phase='first_connection', elapsed_s=5),
+                receipt('MACOS_NATIVE_TCP_FAILED_PHASE', verified_prefix_bytes=2555904)]
+        code, report = self.run_report(rows, status=1)
+        self.assertNotEqual(code, 0)
+        self.assertIsNone(report['cpu']['residual_mean_and_last_60s_below_target'])
+        self.assertFalse(report['exact_owned_host_route_restored'])
+        self.assertEqual(report['diagnostics']['failed_phases'][0]['verified_prefix_bytes'], 2555904)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,217 @@
+diff --git a/src/kern/core/hev-task-system-private.h b/src/kern/core/hev-task-system-private.h
+--- a/src/kern/core/hev-task-system-private.h
++++ b/src/kern/core/hev-task-system-private.h
+@@ -10,6 +10,7 @@
+ #ifndef __HEV_TASK_SYSTEM_PRIVATE_H__
+ #define __HEV_TASK_SYSTEM_PRIVATE_H__
+ 
++#include <stdint.h>
+ #include <time.h>
+ #include <setjmp.h>
+ 
+@@ -36,6 +37,22 @@
+     HEV_TASK_SCHED_REMOVE = HEV_TASK_YIELD_COUNT,
+ };
+ 
++typedef struct
++{
++    uint64_t polls, empty, events, errors;
++    uint64_t samples, sampled_empty, clock_failures;
++    uint64_t sampled_monotonic_ns, sampled_worker_cpu_ns;
++    uint64_t sampled_empty_monotonic_ns, sampled_empty_worker_cpu_ns;
++} HevTaskKqueuePolls;
++
++typedef struct
++{
++    unsigned int stride;
++    uint64_t idle_zero_deadline_polls;
++    uint64_t started_monotonic_ns, started_worker_cpu_ns;
++    HevTaskKqueuePolls nonblocking, blocking;
++} HevTaskKqueueProfile;
++
+ struct _HevTaskSystemContext
+ {
+     unsigned int total_task_count;
+@@ -54,8 +71,11 @@
+     jmp_buf kernel_context;
+ 
+     HevList all_tasks;
++    HevTaskKqueueProfile kqueue_profile;
+ };
+ 
++void hev_task_kqueue_profile_start (HevTaskKqueueProfile *profile);
++void hev_task_kqueue_profile_report (const HevTaskKqueueProfile *profile);
+ void hev_task_system_schedule (HevTaskYieldType type);
+ void hev_task_system_wakeup_task (HevTask *task);
+ void hev_task_system_run_new_task (HevTask *task);
+diff --git a/src/kern/core/hev-task-system.c b/src/kern/core/hev-task-system.c
+--- a/src/kern/core/hev-task-system.c
++++ b/src/kern/core/hev-task-system.c
+@@ -113,5 +113,8 @@
+ EXPORT_SYMBOL void
+ hev_task_system_run (void)
+ {
++    HevTaskKqueueProfile *profile = &hev_task_system_get_context ()->kqueue_profile;
++    hev_task_kqueue_profile_start (profile);
+     hev_task_system_schedule (HEV_TASK_RUN_SCHEDULER);
++    hev_task_kqueue_profile_report (profile);
+ }
+diff --git a/src/kern/core/hev-task-system-schedule.c b/src/kern/core/hev-task-system-schedule.c
+--- a/src/kern/core/hev-task-system-schedule.c
++++ b/src/kern/core/hev-task-system-schedule.c
+@@ -12,7 +12,11 @@
+ #undef _FORTIFY_SOURCE
+ #endif
+ 
++#include <errno.h>
++#include <inttypes.h>
++#include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ 
+ #include "hev-task-system.h"
+ #include "hev-task-system-private.h"
+@@ -156,16 +160,141 @@
+     hev_task_system_insert_task (ctx, task);
+ }
+ 
++static uint64_t
++profile_clock_ns (clockid_t clock)
++{
++    struct timespec value;
++    if (clock_gettime (clock, &value) != 0)
++        return UINT64_MAX;
++    return (uint64_t)value.tv_sec * UINT64_C (1000000000) + (uint64_t)value.tv_nsec;
++}
++
++static uint64_t
++profile_elapsed (uint64_t before, uint64_t after)
++{
++    if (before == UINT64_MAX || after == UINT64_MAX || after < before)
++        return UINT64_MAX;
++    return after - before;
++}
++
++void
++hev_task_kqueue_profile_start (HevTaskKqueueProfile *profile)
++{
++    const char *value = getenv ("FV_HEV_KQUEUE_PROFILE");
++    *profile = (HevTaskKqueueProfile) { 0 };
++    if (!value)
++        return;
++    if (strcmp (value, "64") == 0)
++        profile->stride = 64;
++    else if (strcmp (value, "1") == 0 || strcmp (value, "128") == 0)
++        profile->stride = 128;
++    if (!profile->stride)
++        return;
++    profile->started_monotonic_ns = profile_clock_ns (CLOCK_MONOTONIC);
++    profile->started_worker_cpu_ns = profile_clock_ns (CLOCK_THREAD_CPUTIME_ID);
++}
++
++static void
++profile_format_polls (char *output, size_t capacity, const HevTaskKqueuePolls *polls)
++{
++    snprintf (output, capacity,
++              "{\"polls\":%" PRIu64 ",\"empty\":%" PRIu64 ",\"events\":%" PRIu64
++              ",\"errors\":%" PRIu64 ",\"samples\":%" PRIu64 ",\"sampled_empty\":%" PRIu64
++              ",\"sampled_monotonic_ns\":%" PRIu64 ",\"sampled_worker_cpu_ns\":%" PRIu64
++              ",\"sampled_empty_monotonic_ns\":%" PRIu64 ",\"sampled_empty_worker_cpu_ns\":%" PRIu64
++              ",\"clock_failures\":%" PRIu64 "}",
++              polls->polls, polls->empty, polls->events, polls->errors, polls->samples,
++              polls->sampled_empty, polls->sampled_monotonic_ns, polls->sampled_worker_cpu_ns,
++              polls->sampled_empty_monotonic_ns, polls->sampled_empty_worker_cpu_ns, polls->clock_failures);
++}
++
++void
++hev_task_kqueue_profile_report (const HevTaskKqueueProfile *profile)
++{
++    if (!profile->stride)
++        return;
++
++    uint64_t worker_cpu = profile_elapsed (profile->started_worker_cpu_ns,
++                                           profile_clock_ns (CLOCK_THREAD_CPUTIME_ID));
++    uint64_t monotonic = profile_elapsed (profile->started_monotonic_ns,
++                                          profile_clock_ns (CLOCK_MONOTONIC));
++    char nonblocking[640], blocking[640], line[1536];
++    profile_format_polls (nonblocking, sizeof (nonblocking), &profile->nonblocking);
++    profile_format_polls (blocking, sizeof (blocking), &profile->blocking);
++    int size = snprintf (line, sizeof (line),
++                         "HEV_KQUEUE_PROFILE={\"schema\":1,\"sample_stride\":%u,"
++                         "\"run_monotonic_ns\":%" PRIu64 ",\"run_worker_cpu_ns\":%" PRIu64
++                         ",\"idle_zero_deadline_polls\":%" PRIu64 ",\"nonblocking\":%s,\"blocking\":%s}\n",
++                         profile->stride, monotonic == UINT64_MAX ? 0 : monotonic,
++                         worker_cpu == UINT64_MAX ? 0 : worker_cpu,
++                         profile->idle_zero_deadline_polls, nonblocking, blocking);
++    if (size > 0 && (size_t)size < sizeof (line))
++        fwrite (line, 1, (size_t)size, stderr);
++}
++
++static int
++profiled_reactor_wait (HevTaskSystemContext *ctx, HevTaskIOReactorWaitEvent *events,
++                       int capacity, int timeout, int idle)
++{
++    HevTaskKqueueProfile *profile = &ctx->kqueue_profile;
++    HevTaskKqueuePolls *polls = timeout == 0 ? &profile->nonblocking : &profile->blocking;
++    uint64_t start_monotonic = 0, start_worker_cpu = 0;
++
++    if (idle && timeout == 0)
++        profile->idle_zero_deadline_polls++;
++    polls->polls++;
++    int sampled = !(polls->polls & (profile->stride - 1));
++    if (sampled) {
++        int saved_errno = errno;
++        start_monotonic = profile_clock_ns (CLOCK_MONOTONIC);
++        start_worker_cpu = profile_clock_ns (CLOCK_THREAD_CPUTIME_ID);
++        errno = saved_errno;
++    }
++
++    int count = hev_task_io_reactor_wait (ctx->reactor, events, capacity, timeout);
++    if (sampled) {
++        int saved_errno = errno;
++        uint64_t worker_cpu = profile_elapsed (start_worker_cpu,
++                                               profile_clock_ns (CLOCK_THREAD_CPUTIME_ID));
++        uint64_t monotonic = profile_elapsed (start_monotonic,
++                                              profile_clock_ns (CLOCK_MONOTONIC));
++        if (worker_cpu == UINT64_MAX || monotonic == UINT64_MAX) {
++            polls->clock_failures++;
++        } else {
++            polls->samples++;
++            polls->sampled_worker_cpu_ns += worker_cpu;
++            polls->sampled_monotonic_ns += monotonic;
++            if (count == 0) {
++                polls->sampled_empty++;
++                polls->sampled_empty_worker_cpu_ns += worker_cpu;
++                polls->sampled_empty_monotonic_ns += monotonic;
++            }
++        }
++        errno = saved_errno;
++    }
++    if (count > 0)
++        polls->events += (uint64_t)count;
++    else if (count == 0)
++        polls->empty++;
++    else
++        polls->errors++;
++    return count;
++}
++
+ static inline void
+ hev_task_system_io_poll (HevTaskSystemContext *ctx, int timeout)
+ {
+     int i, count;
+     HevTaskIOReactorWaitEvent events[1024];
+ 
+-    if (timeout < 0)
++    int idle = timeout < 0;
++    if (idle)
+         timeout = hev_task_timer_get_timeout (ctx->timer);
+ 
+-    count = hev_task_io_reactor_wait (ctx->reactor, events, 1024, timeout);
++    if (ctx->kqueue_profile.stride)
++        count = profiled_reactor_wait (ctx, events, 1024, timeout, idle);
++    else
++        count = hev_task_io_reactor_wait (ctx->reactor, events, 1024, timeout);
+     for (i = 0; i < count; i++) {
+         HevTaskSchedEntity *sched_entity;
+ 

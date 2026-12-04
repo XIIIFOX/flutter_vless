@@ -4,6 +4,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT="${1:?Pass a new build directory}"
 HEADERS="${2:?Pass the published HEV Headers directory}"
+PROFILE_KQUEUE="${3:-}"
+if [[ $# -gt 3 || ( -n "$PROFILE_KQUEUE" && "$PROFILE_KQUEUE" != --profile-kqueue ) ]]; then
+  echo 'Usage: build_macos_hev_candidate.sh OUTPUT HEADERS [--profile-kqueue]' >&2
+  exit 2
+fi
 [[ -f "$HEADERS/module.modulemap" ]] || { echo 'Missing HEV module map' >&2; exit 2; }
 mkdir "$OUTPUT"
 OUTPUT="$(cd "$OUTPUT" && pwd)"
@@ -12,6 +17,7 @@ SLICE="$OUTPUT/slice"
 PATCHES="$ROOT/third_party/hev-macos-candidate"
 HEV_REVISION=00c7eb9ad7ca381b0f1fee880abc1077fe9b93be
 CORE_REVISION=ee0f24505d344f14b14624fa2249e6ccfaed138b
+TASK_REVISION=8d83bbbf79557138726c8ee5a5fae99cbb978d61
 MAILBOX="${FLUTTER_VLESS_MACOS_PACKET_MAILBOX:-0}"
 ARCH="$(uname -m)"
 case "$ARCH" in arm64|x86_64) ;; *) echo "Unsupported architecture: $ARCH" >&2; exit 2 ;; esac
@@ -30,6 +36,12 @@ git -C "$SOURCE/src/core" apply "$PATCHES/hev-socks5-core.patch"
 if [[ "$MAILBOX" == 1 ]]; then
   git -C "$SOURCE" apply --check "$PATCHES/hev-packet-mailbox.patch"
   git -C "$SOURCE" apply "$PATCHES/hev-packet-mailbox.patch"
+fi
+if [[ -n "$PROFILE_KQUEUE" ]]; then
+  TASK_SOURCE="$SOURCE/third-part/hev-task-system"
+  [[ "$(git -C "$TASK_SOURCE" rev-parse HEAD)" == "$TASK_REVISION" ]]
+  git -C "$TASK_SOURCE" apply --check "$PATCHES/hev-task-kqueue-profile.patch"
+  git -C "$TASK_SOURCE" apply "$PATCHES/hev-task-kqueue-profile.patch"
 fi
 
 mkdir -p "$SLICE/Headers"
@@ -58,4 +70,5 @@ fi
   printf '%s\n' "$ARCHIVE_ARCH"
   shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$PATCHES/hev-mtu4000-capability.patch" "$SLICE/libhev-socks5-tunnel.a"
   if [[ "$MAILBOX" == 1 ]]; then shasum -a 256 "$PATCHES/hev-packet-mailbox.patch"; fi
+  if [[ -n "$PROFILE_KQUEUE" ]]; then shasum -a 256 "$PATCHES/hev-task-kqueue-profile.patch"; fi
 } > "$OUTPUT/build-info.txt"

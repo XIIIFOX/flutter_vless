@@ -31,6 +31,7 @@ CPU_FIELDS = {
     'hev': 'hev_cpu_one_core_percent',
 }
 MEASUREMENT_PREFIX = 'MACOS_HEV_PERF='
+KQUEUE_PROFILE_PREFIX = 'HEV_KQUEUE_PROFILE='
 COMPONENTS = (*CPU_FIELDS, 'residual_without_hev')
 
 
@@ -217,11 +218,47 @@ def summarize(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=
     return result
 
 
+def read_kqueue_profiles(log_path, stride):
+    profiles = [json.loads(line[len(KQUEUE_PROFILE_PREFIX):])
+                for line in log_path.read_text(encoding='utf-8').splitlines() if line.startswith(KQUEUE_PROFILE_PREFIX)]
+    require(len(profiles) == (2 if stride else 0), 'Unexpected HEV kqueue profile count')
+    for profile in profiles:
+        require(isinstance(profile, dict) and profile.get('schema') == 1 and profile.get('sample_stride') == stride,
+                'Unexpected HEV kqueue profile schema or sampling stride')
+        for field in ('run_monotonic_ns', 'run_worker_cpu_ns', 'idle_zero_deadline_polls'):
+            require(type(profile.get(field)) is int and profile[field] >= 0, f'Invalid HEV profile field: {field}')
+        require(0 < profile['run_worker_cpu_ns'] <= profile['run_monotonic_ns'], 'Invalid HEV profile duration')
+        for mode in ('nonblocking', 'blocking'):
+            poll = profile.get(mode)
+            require(isinstance(poll, dict), f'Missing HEV {mode} poll counters')
+            for field in ('polls', 'empty', 'events', 'errors', 'samples', 'sampled_empty',
+                          'sampled_monotonic_ns', 'sampled_worker_cpu_ns', 'sampled_empty_monotonic_ns',
+                          'sampled_empty_worker_cpu_ns', 'clock_failures'):
+                require(type(poll.get(field)) is int and poll[field] >= 0, f'Invalid HEV {mode} field: {field}')
+            require(0 <= poll['polls'] - poll['empty'] - poll['errors'] <= poll['events']
+                    and poll['samples'] + poll['clock_failures'] == poll['polls'] // stride
+                    and poll['sampled_empty'] <= min(poll['samples'], poll['empty']),
+                    f'Inconsistent HEV {mode} poll counters')
+            for unit in ('monotonic_ns', 'worker_cpu_ns'):
+                require(poll[f'sampled_empty_{unit}'] <= poll[f'sampled_{unit}'],
+                        f'Invalid sampled HEV {mode} {unit}')
+            require(poll['clock_failures'] == 0, f'Unable to sample HEV {mode} poll duration')
+        require(profile['nonblocking']['polls'] > 0 and profile['blocking']['polls'] > 0
+                and profile['nonblocking']['samples'] + profile['blocking']['samples'] > 0
+                and profile['nonblocking']['events'] + profile['blocking']['events'] > 0,
+                'HEV kqueue profile observed no poll activity')
+        require(profile['idle_zero_deadline_polls'] <= profile['nonblocking']['polls'],
+                'Invalid zero-deadline idle poll count')
+    return dict(zip(('steady', 'restart'), profiles))
+
+
 def run_probe(binary, log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False,
-              advertised_mss=None):
+              advertised_mss=None, kqueue_sample_stride=None):
     environment = dict(os.environ, GODEBUG='gctrace=1')
-    for key in ('GOGC', 'GOMEMLIMIT'):
+    for key in ('GOGC', 'GOMEMLIMIT', 'FV_HEV_KQUEUE_PROFILE'):
         environment.pop(key, None)
+    if kqueue_sample_stride:
+        environment['FV_HEV_KQUEUE_PROFILE'] = str(kqueue_sample_stride)
     environment['FLVLESS_CPU_CALIBRATION'] = '1' if calibrate else '0'
     command = [str(binary), '--sustained-seconds', str(seconds), policy, str(rate_mib),
                str(fixture_mss(mtu, advertised_mss)), str(segments), str(mtu)]
@@ -300,6 +337,22 @@ def markdown(report):
     for run in report['runs']:
         if run['status'] != 'success':
             lines.append(f'\nCase {run["index"]} failed. See `{run["raw_log"]}`.')
+    if report.get('hev_kqueue_sample_stride'):
+        lines += [
+            '', '### HEV kqueue timing samples', '',
+            'Timed samples measure the HEV worker thread and elapsed time independently.', '',
+            '| Case | Run | Poll | Calls | Empty | Events | Samples | Mean wall ns | Mean worker CPU ns |',
+            '|---|---|---|---:|---:|---:|---:|---:|---:|',
+        ]
+        for run in successful:
+            for phase, profile in run['hev_kqueue_profiles'].items():
+                for mode in ('nonblocking', 'blocking'):
+                    poll = profile[mode]
+                    samples = poll['samples']
+                    wall_ns = f'{poll["sampled_monotonic_ns"] / samples:.0f}' if samples else '—'
+                    worker_ns = f'{poll["sampled_worker_cpu_ns"] / samples:.0f}' if samples else '—'
+                    lines.append(f'| {run["index"]} | {phase} | {mode} | {poll["polls"]:,} | {poll["empty"]:,} | '
+                                 f'{poll["events"]:,} | {samples:,} | {wall_ns} | {worker_ns} |')
     if comparison := report.get('candidate_comparison'):
         cpu = comparison['candidate_tunnel_cpu_one_core_percent']
         rates = comparison['candidate_rate_ratios']
@@ -330,6 +383,8 @@ def main(argv=None):
     parser.add_argument('--fixture-mss', type=int, help='Use this TCP MSS with each case MTU')
     parser.add_argument('--rate-mib-per-second', type=int, default=RATE_MIB, help='Offered download rate from 2 to 20 MiB/s')
     parser.add_argument('--calibrate-cpu', action='store_true', help='Record fixed-work CPU and wall time in each steady sample')
+    parser.add_argument('--hev-kqueue-sample-stride', type=int, choices=(64, 128),
+                        help='Require one sampled kqueue profile per HEV start; needs a profiling-enabled HEV archive')
     parser.add_argument('--cases', type=read_cases, default='xray-limited:1,hev:1,xray-limited:2',
                         help='Comma-separated policy:ack[:mtu] cases (default MTU: 1500)')
     args = parser.parse_args(argv)
@@ -380,6 +435,8 @@ def main(argv=None):
               'cpu_calibration_enabled': args.calibrate_cpu,
               'fixture_mss': fixture_mss(mtus[0], args.fixture_mss) if len(mtus) == 1 or args.fixture_mss else None,
               'runs': []}
+    if args.hev_kqueue_sample_stride:
+        report['hev_kqueue_sample_stride'] = args.hev_kqueue_sample_stride
     if controls is not None:
         key = 'bridge_comparison' if bridge_controls is not None else 'memory_policy_comparison'
         report[key] = {'control_steady_seconds': controls, 'candidate_steady_seconds': args.seconds}
@@ -400,9 +457,13 @@ def main(argv=None):
             print(f'Running case {index}/{len(args.cases)} {policy}:{segments}:{mtu} for {seconds}s', flush=True)
             try:
                 settings = dict(mtu=mtu, rate_mib=rate_mib, calibrate=args.calibrate_cpu, advertised_mss=args.fixture_mss)
-                run_probe(candidate_binary if candidate_binary and candidate_case else binary, log_path, policy, segments, seconds, **settings)
+                run_probe(candidate_binary if candidate_binary and candidate_case else binary, log_path, policy, segments,
+                          seconds, kqueue_sample_stride=args.hev_kqueue_sample_stride, **settings)
                 verify_policy = memory_controls is not None or (bridge_controls is not None and policy == 'xray-desktop')
-                run.update(summarize(log_path, policy, segments, seconds, verify_memory_policy=verify_policy, **settings), status='success')
+                run.update(summarize(log_path, policy, segments, seconds, verify_memory_policy=verify_policy, **settings))
+                if args.hev_kqueue_sample_stride:
+                    run['hev_kqueue_profiles'] = read_kqueue_profiles(log_path, args.hev_kqueue_sample_stride)
+                run['status'] = 'success'
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 run['error'] = str(error)
                 print(f'Case {index} failed. {error}', file=sys.stderr, flush=True)

@@ -322,6 +322,10 @@ jobs:
           swift package --package-path "$package" resolve
           headers="$package/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework/macos-arm64_x86_64/Headers"
           FLUTTER_VLESS_MACOS_PACKET_MAILBOX="$mailbox" bash tool/build_macos_hev_candidate.sh "$output/hev" "$headers" "$@"
+          if [[ "$PERF_SCOPE" == macos-intel-native-tcp-utun-smoke ]]; then
+            python3 tool/test_macos_hev_atomic_stats.py --source "$output/hev/source/src/hev-socks5-tunnel.c" \
+              --output "$output/hev-stats-test"
+          fi
           hardened="$output/hev/slice"
           mkdir -p "$package/CandidateHEV"
           xcodebuild -create-xcframework -library "$hardened/libhev-socks5-tunnel.a" -headers "$hardened/Headers" \

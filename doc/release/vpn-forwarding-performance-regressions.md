@@ -952,6 +952,24 @@ on the Intel runner with a controlled Xray destination. It omits the
 signed Network Extension and a remote encrypted peer.
 [Native TCP repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/47401110737)
 
+### Concurrent HEV traffic statistics
+
+The macOS provider reads traffic totals from a thread outside HEV. In the
+pinned HEV sources, the worker updated and reset four ordinary C counters.
+An arm64 ThreadSanitizer test using the original counter operations
+reproduced a concurrent read/write race. The candidate uses relaxed loads
+and stores for each counter, with one writer on HEV's task scheduler.
+Individual counters can be read across threads. The values in a four-field
+sample can still come from slightly different instants.
+
+The test passed with the candidate. It checked independent TX and RX
+packet and byte totals, optional output pointers, and reset after stop.
+Both x86_64 and arm64 object files retained the C entry point and used
+no locked read-modify-write instruction in the update path. These checks
+establish race-free telemetry for the rebuilt candidate archive. The
+older signed macOS 137 still has the earlier HEV archive. The race has
+not been linked to the observed 430.59% CPU peak or the stopped transfer.
+
 ### Local TCP versus Unix socket cost
 
 A two-process Apple Silicon test bracketed two Unix-socket legs with

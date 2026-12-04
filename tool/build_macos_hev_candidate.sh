@@ -29,9 +29,9 @@ git -C "$SOURCE" checkout -q --detach FETCH_HEAD
 [[ "$(git -C "$SOURCE" rev-parse HEAD)" == "$HEV_REVISION" ]]
 git -C "$SOURCE" submodule update --init --recursive
 [[ "$(git -C "$SOURCE/src/core" rev-parse HEAD)" == "$CORE_REVISION" ]]
-git -C "$SOURCE" apply --check "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch"
+git -C "$SOURCE" apply --check "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch" "$PATCHES/hev-stats-atomic.patch"
 git -C "$SOURCE/src/core" apply --check "$PATCHES/hev-socks5-core.patch"
-git -C "$SOURCE" apply "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch"
+git -C "$SOURCE" apply "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch" "$PATCHES/hev-stats-atomic.patch"
 git -C "$SOURCE/src/core" apply "$PATCHES/hev-socks5-core.patch"
 if [[ "$MAILBOX" == 1 ]]; then
   git -C "$SOURCE" apply --check "$PATCHES/hev-packet-mailbox.patch"
@@ -68,7 +68,7 @@ fi
   git -C "$SOURCE" submodule status --recursive
   xcrun --sdk macosx clang --version
   printf '%s\n' "$ARCHIVE_ARCH"
-  shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$PATCHES/hev-mtu4000-capability.patch" "$SLICE/libhev-socks5-tunnel.a"
+  shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$PATCHES/hev-mtu4000-capability.patch" "$PATCHES/hev-stats-atomic.patch" "$SLICE/libhev-socks5-tunnel.a"
   if [[ "$MAILBOX" == 1 ]]; then shasum -a 256 "$PATCHES/hev-packet-mailbox.patch"; fi
   if [[ -n "$PROFILE_KQUEUE" ]]; then shasum -a 256 "$PATCHES/hev-task-kqueue-profile.patch"; fi
 } > "$OUTPUT/build-info.txt"

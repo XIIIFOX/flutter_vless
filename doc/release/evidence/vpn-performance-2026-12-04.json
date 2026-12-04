@@ -2862,5 +2862,229 @@
         "restart_verified_bytes": 52428800
       }
     }
+  },
+  "windows_x64_current_source_typed_profile": {
+    "run_id": 47333234264,
+    "head": "3c59f49c5b587c0304fdb84287bbbfeee9a0e2c7",
+    "artifact_id": 15841766563,
+    "release_example_artifact_id": 15840882502,
+    "receipts": {
+      "typed-profile": [
+        {
+          "mode": "vpn-typed-profile",
+          "check": "direct rule, healthy group and initial uncached A and AAAA",
+          "passed": true
+        },
+        {
+          "mode": "vpn-typed-profile",
+          "check": "primary loss reroutes data and fresh A and AAAA",
+          "passed": true
+        },
+        {
+          "mode": "vpn-typed-profile",
+          "check": "typed-profile Stop releases WFP, routes, address and workers",
+          "start_ms": 1649,
+          "stop_ms": 243,
+          "passed": true
+        }
+      ],
+      "balancer-diagnostics": [
+        {
+          "check": "bounded numeric history matches alternating Wintun traffic and excludes direct requests",
+          "passed": true
+        },
+        {
+          "check": "protected recovery with fresh selection history",
+          "recovery_ms": 2891,
+          "passed": true
+        },
+        {
+          "check": "live opt-out clears history and preserves both traffic paths",
+          "passed": true
+        },
+        {
+          "mode": "vpn-balancer-diagnostics",
+          "check": "typed-profile Stop releases WFP, routes, address and workers",
+          "start_ms": 1134,
+          "stop_ms": 623,
+          "passed": true
+        }
+      ],
+      "proxy": 21,
+      "portable": 21
+    }
+  },
+  "macos_arm64_local_shared_packet_queues": {
+    "scope": "owned HEV socket baseline and optional in-process queues, local Apple Silicon, same binary",
+    "local_cpu_benefit_qualified": false,
+    "notification_reduction_verified": true,
+    "intel_comparison_run_id": 47335316273,
+    "legs": {
+      "before": {
+        "mss_bytes": 1460,
+        "mtu_bytes": 4000,
+        "steady": {
+          "seconds": 59.99361758333271,
+          "start_elapsed_s": 0.020082416666809877,
+          "end_elapsed_s": 60.01369999999952,
+          "verified_bytes": 314572800,
+          "mbit_s": 41.94750210727668,
+          "up_packets": 220789,
+          "down_packets": 220789,
+          "cpu_seconds": {
+            "process": 17.781741,
+            "client": 5.255267,
+            "origin": 0.251452,
+            "hev": 4.996125,
+            "residual_without_hev": 7.278896999999997,
+            "system": 11.454048
+          },
+          "cpu_one_core_percent": {
+            "process": 29.6393878487169,
+            "client": 8.759710135332806,
+            "origin": 0.4191312511713877,
+            "hev": 8.327760853994596,
+            "residual_without_hev": 12.132785608218105,
+            "system": 19.092110896780024
+          },
+          "tunnel_cpu_one_core_percent": 20.460546462212704,
+          "cpu_ms_per_mib": {
+            "process": 59.272470000000006,
+            "client": 17.517556666666668,
+            "origin": 0.8381733333333333,
+            "hev": 16.65375,
+            "residual_without_hev": 24.26298999999999,
+            "system": 38.18016
+          },
+          "cpu_ms_per_1000_down_packets": {
+            "process": 80.53725955550321,
+            "client": 23.802213878408796,
+            "origin": 1.1388792014094906,
+            "hev": 22.62850504327661,
+            "residual_without_hev": 32.967661432408306,
+            "system": 51.87780188324599
+          },
+          "rss_start_bytes": 37437440,
+          "rss_end_bytes": 39731200,
+          "rss_peak_bytes": 39731200,
+          "expected_bytes": 314572800,
+          "unverified_bytes": 0
+        },
+        "readiness_notifications": [
+          0,
+          0
+        ]
+      },
+      "both": {
+        "mss_bytes": 1460,
+        "mtu_bytes": 4000,
+        "steady": {
+          "seconds": 59.9904472916669,
+          "start_elapsed_s": 0.020631791666346544,
+          "end_elapsed_s": 60.01107908333324,
+          "verified_bytes": 314572800,
+          "mbit_s": 41.94971889048694,
+          "up_packets": 220738,
+          "down_packets": 220738,
+          "cpu_seconds": {
+            "process": 10.03372,
+            "client": 3.0840480000000006,
+            "origin": 0.216652,
+            "hev": 2.544314,
+            "residual_without_hev": 4.188706,
+            "system": 6.362054
+          },
+          "cpu_one_core_percent": {
+            "process": 16.725529568428065,
+            "client": 5.140898491731028,
+            "origin": 0.36114416508125374,
+            "hev": 4.2411985822173115,
+            "residual_without_hev": 6.9822883293984725,
+            "system": 10.605111792329867
+          },
+          "tunnel_cpu_one_core_percent": 11.223486911615785,
+          "cpu_ms_per_mib": {
+            "process": 33.44573333333334,
+            "client": 10.280160000000002,
+            "origin": 0.7221733333333333,
+            "hev": 8.481046666666666,
+            "residual_without_hev": 13.962353333333335,
+            "system": 21.206846666666667
+          },
+          "cpu_ms_per_1000_down_packets": {
+            "process": 45.455336190415785,
+            "client": 13.971531861301635,
+            "origin": 0.9814893674854352,
+            "hev": 11.526397810979532,
+            "residual_without_hev": 18.975917150649185,
+            "system": 28.821743424331107
+          },
+          "rss_start_bytes": 38731776,
+          "rss_end_bytes": 35848192,
+          "rss_peak_bytes": 40714240,
+          "expected_bytes": 314572800,
+          "unverified_bytes": 0
+        },
+        "readiness_notifications": [
+          157563,
+          12521
+        ]
+      },
+      "after": {
+        "mss_bytes": 1460,
+        "mtu_bytes": 4000,
+        "steady": {
+          "seconds": 59.991352458333495,
+          "start_elapsed_s": 0.017157083333586343,
+          "end_elapsed_s": 60.00850954166708,
+          "verified_bytes": 314572800,
+          "mbit_s": 41.949085941142464,
+          "up_packets": 220786,
+          "down_packets": 220785,
+          "cpu_seconds": {
+            "process": 6.214546,
+            "client": 1.7219870000000002,
+            "origin": 0.15193700000000002,
+            "hev": 1.586659,
+            "residual_without_hev": 2.7539629999999997,
+            "system": 4.166132
+          },
+          "cpu_one_core_percent": {
+            "process": 10.359069674777315,
+            "client": 2.8703920305780604,
+            "origin": 0.25326483530359917,
+            "hev": 2.6448128521556518,
+            "residual_without_hev": 4.590599956740003,
+            "system": 6.944554222033172
+          },
+          "tunnel_cpu_one_core_percent": 7.235412808895655,
+          "cpu_ms_per_mib": {
+            "process": 20.715153333333333,
+            "client": 5.739956666666667,
+            "origin": 0.5064566666666667,
+            "hev": 5.2888633333333335,
+            "residual_without_hev": 9.179876666666665,
+            "system": 13.887106666666668
+          },
+          "cpu_ms_per_1000_down_packets": {
+            "process": 28.147500962474805,
+            "client": 7.799384016124285,
+            "origin": 0.6881672215050842,
+            "hev": 7.18644382544104,
+            "residual_without_hev": 12.473505899404396,
+            "system": 18.86963335371515
+          },
+          "rss_start_bytes": 36929536,
+          "rss_end_bytes": 39436288,
+          "rss_peak_bytes": 39436288,
+          "expected_bytes": 314572800,
+          "unverified_bytes": 0
+        },
+        "readiness_notifications": [
+          0,
+          0
+        ]
+      }
+    }
   }
 }

@@ -230,6 +230,21 @@ downlink packets. The under-50% result applies to the larger-segment case.
 The 1,460-byte packet-path target and the signed Network Extension remain
 open qualification checks.
 
+An opt-in hardened HEV build transfers complete packets through two bounded
+queues in the provider process. An owned socketpair carries a readiness
+token for each nonempty queue. A concurrent FIFO test checks 100,000 frames,
+backpressure, split reads and restart clearing. The native fixtures also
+verified exact 8 MiB uploads and downloads, IPv6 TCP, IPv4/IPv6 UDP up to MTU
+4000 and FakeDNS using the queue build.
+
+In the local Apple Silicon minute test, the candidate delivered all
+314,572,800 bytes at 41.95 Mbit/s. The downlink sent 12,521 readiness tokens for
+220,738 packets, and the uplink sent 157,563 tokens for 220,738 packets.
+Candidate CPU was 11.22%. The two socket controls measured 20.46% and 7.24%,
+so these local runs did not establish a CPU improvement. The Intel workflow
+compares both modes in the same binary at MSS 1460 and MTU 4000, with the
+candidate running 20 minutes between two socket controls.
+
 A short Apple Silicon loopback tested `writev` on the uplink using the same
 packet rate and four 20-second alternating reference/candidate legs. The
 candidate's estimated CPU range overlapped the control, and the first pair
@@ -292,6 +307,13 @@ and after 627 and 502 ms on Windows. The corresponding leastLoad checks took
 1,019 and 9,933 ms on macOS, and 1,006 and 10,596 ms on Windows. CPU is for the
 Xray process. Memory is RSS on macOS and working set on Windows.
 
+The current-source Windows Wintun check also passed direct, group and uncached
+A/AAAA routing, primary-peer loss, and four native balancer diagnostics tests.
+Protected transfer recovered in 2.891 seconds. The portable and regular proxy
+paths each passed 21 checks. Release Example passed its integration and widget
+checks and built under MSVC. A separate opt-in Wintun fixture checks exact
+payload through owned Vision, WebSocket and XHTTP peers independently.
+
 ## Windows Wintun worker recovery
 
 The live Windows fixture delivered 314,572,800 exact bytes in each of three
@@ -353,3 +375,6 @@ peaks use five-second windows and omit the temporary statistics query CLI.
 - [Intel one-minute matched runs and the separate legacy MSS case](https://github.com/XIIIFOX/flutter_vless/actions/runs/47326958957)
 - [Intel matched-MSS stack capture](https://github.com/XIIIFOX/flutter_vless/actions/runs/47328693853)
 - [Intel segment-size control at the same MTU, bridge, and speed](https://github.com/XIIIFOX/flutter_vless/actions/runs/47330555917)
+- [Intel fixed-MSS shared packet queue comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47335316273)
+- [Windows current-source native typed profile and balancer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47333234264)
+- [Windows native Wintun VLESS transport matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47334491962)

@@ -73,16 +73,25 @@ Android recovered to a new generation and the active stream was interrupted.
 Observed peak CPU was 2.77% for Xray and 5.35% for tun2socks on measured windows.
 The temporary process monitor had a gap, and the tunnel showed no signs of
 sustained CPU escalation in the recorded windows. A subsequent 60-second
-test checked all 314,572,800 bytes with the same worker generation. The
-readiness failure mode is recorded separately from the fixed paused-worker
-case and remains under investigation.
+test checked all 314,572,800 bytes with the same worker generation.
 
 A native Classic Core regression confirms that the managed SOCKS listener
 can acknowledge an authenticated `CONNECT` and then return a zero-byte EOF.
 It tests a working private listener, a denied socket-controller operation, and
 a refused TCP connection after the controller permits the socket. Both failure
-cases completed five outbound dial attempts. The earlier Android observation
-still needs a device trace to identify which step failed.
+cases completed five outbound dial attempts.
+
+Two follow-up emulator replays correlated the readiness EOF with socket FD
+protection. After 314,572,800 bytes, the captured tunnel probe failed while
+the preceding private probe had passed. Four broker ACK reads failed and one
+descriptor transfer failed. After 157,286,400 bytes in the next replay, the
+private probe itself reproduced the earlier EOF. All five outbound attempts
+selected the correct Freedom route and then failed before TCP connect. The
+broker rejected the handoffs while all eight workers were occupied by physical
+DNS requests. These DNS requests may take up to ten seconds on API 35. The
+original direct-handoff executor closed incoming protection connections when
+its threads were busy. Readiness then restarted both workers and interrupted
+the established download.
 
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst

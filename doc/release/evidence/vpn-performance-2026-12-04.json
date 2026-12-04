@@ -2178,5 +2178,35 @@
         "zero_payload_windows": 0
       }
     ]
+  },
+  "android_api35_observed_protection_broker_starvation": {
+    "target_mbit_s": 41.94304,
+    "worker_capacity": 8,
+    "queue_capacity": 0,
+    "physical_dns_worker_budget_seconds_api35": 10,
+    "protection_broker_wire_deadline_seconds": 2,
+    "diagnostic_replays": [
+      {
+        "stage": "CAPTURED_TUN_CHALLENGE",
+        "read_result": "EOF",
+        "last_reported_verified_bytes": 314572800,
+        "elapsed_seconds_approx": 63.5,
+        "private_probe_before_failure": "success",
+        "route": "expected_owned_Freedom_redirect",
+        "ack_read_failures": 4,
+        "descriptor_transfer_failures": 1,
+        "tcp_connect_attempts_after_protection": 0
+      },
+      {
+        "stage": "PRIVATE_CHALLENGE",
+        "read_result": "EOF",
+        "last_reported_verified_bytes": 157286400,
+        "route": "expected_owned_Freedom_redirect",
+        "ack_read_failures": 5,
+        "descriptor_transfer_failures": 0,
+        "tcp_connect_attempts_after_protection": 0,
+        "physical_dns_jobs_at_handoff_rejection": 8
+      }
+    ]
   }
 }

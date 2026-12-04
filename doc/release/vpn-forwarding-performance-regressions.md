@@ -535,6 +535,32 @@ close to 207 µs in the last control and below the first control's 281 µs.
 This comparison does not establish a sustained CPU saving. The experiment
 remains off by default.
 
+### Dispatch notifications for the Intel egress queue
+
+The opt-in egress path forwards the same queued frames and signals a
+`DispatchSourceUserDataAdd` on the existing serial bridge queue. It keeps
+the ingress socket readiness path. When an egress handler reaches its
+256-frame budget it schedules another drain turn. The stop/restart test
+verifies that the bridge clears stale data and can deliver a new burst.
+
+On Apple Silicon, both modes of one executable verified 314,572,800 bytes
+at 41.95 Mbit/s for 60 seconds and 52,428,800 more after restart. The
+socket mode recorded 12,000 egress notifications, 12,000 token reads and
+11,864 handler calls under load. The Dispatch mode recorded 13,042 egress
+notifications, zero token reads and 13,020 handler calls. The small
+counts test forced two additional drain turns after a single signal.
+TCP in both directions, IPv6 TCP/UDP and maximum-MTU IPv4/IPv6 UDP and
+FakeDNS passed. The local run validates delivery and notification counts.
+
+The first Intel A/B/A verified all steady and restart bytes. The socket,
+Dispatch and socket legs used 62.76%, 64.34% and 64.22% mean steady CPU.
+Dispatch handled 107,254 events with zero token reads during steady load.
+The socket controls read 108,539 and 109,583 tokens. The final control
+restart delivered its 52,428,800 bytes at 37.42 Mbit/s and missed the
+existing restart rate gate. The host datagram calibration varied from
+about 242 to 277 µs across the three legs. That first run stopped before
+the sustained comparison.
+
 ## Apple Silicon 45-minute Vision pressure replay
 
 On the ARM runner, the diagnostic client at 192 MiB and GOGC 100 completed
@@ -556,6 +582,27 @@ settled near 194 MiB.
 The fixture intentionally kept 480,000 synthetic routing entries reachable.
 It ran the Xray client outside Network Extension. The next comparison point
 for the signed provider is the original live spike on build 131 around minute 42.
+
+### Vision Go memory budget sweep on Apple Silicon
+
+The same client and peer binaries ran five 40-second trials on one
+runner with GOGC 100. Every trial verified 209,715,200 bytes across all
+640 connections and eight load windows at 41.79–41.87 Mbit/s. The raw
+peer access counts matched all receipts.
+
+| Go budget | CPU mean / five-second peak | GC events | Median live heap | RSS peak / end |
+| --- | ---: | ---: | ---: | ---: |
+| 192 MiB, first control | 6.34% / 8.93% | 5 | 133 MiB | 312.44 / 312.44 MiB |
+| 160 MiB | 9.37% / 11.44% | 29 | 132 MiB | 311.55 / 230.95 MiB |
+| 176 MiB | 6.77% / 9.06% | 5 | 133 MiB | 310.91 / 301.69 MiB |
+| 144 MiB | 97.62% / 108.15% | 666 | 132 MiB | 312.02 / 171.98 MiB |
+| 192 MiB, final control | 6.61% / 11.40% | 4 | 133 MiB | 315.47 / 315.47 MiB |
+
+With the same 132–133 MiB reachable heap, the collection rate and CPU
+rose sharply at 144 MiB. The 160 MiB short run used modestly more CPU
+than either 192 MiB control and ended with lower RSS. The original
+45-minute 192 MiB run had already settled near 194 MiB. A separate
+sustained replay measures the RSS of the 160 MiB candidate.
 
 ## Native Windows configuration matrix
 
@@ -723,6 +770,11 @@ Keep CPU, generation and progress checks together on every platform.
 - [Intel fixed-MSS HEV polling measurements](https://github.com/XIIIFOX/flutter_vless/actions/runs/47341591672)
 - [Intel 1460, 2560 and 3960 MSS sweep at fixed rate and MTU](https://github.com/XIIIFOX/flutter_vless/actions/runs/47343215068)
 - [Intel 20-minute HEV poll suppression comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345528296)
+- [Intel socket and Dispatch egress initial short comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47368493335/attempts/1)
+- [Intel socket and Dispatch egress sustained comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47371342633)
+- [Apple Silicon 45-minute WebSocket, XHTTP, and round-robin pressure replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47366615464)
+- [Apple Silicon Go memory budget sweep](https://github.com/XIIIFOX/flutter_vless/actions/runs/47368811189)
+- [Apple Silicon 45-minute Vision replay at 160 MiB](https://github.com/XIIIFOX/flutter_vless/actions/runs/47371943492)
 - [Windows current-source native typed profile and balancer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47333234264)
 - [Windows native Wintun VLESS transport matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47334491962)
 - [Windows ten-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337117923)
@@ -731,3 +783,4 @@ Keep CPU, generation and progress checks together on every platform.
 - [Android 45-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47346189704)
 - [Android 45-minute XHTTP rerun after NDK setup failed](https://github.com/XIIIFOX/flutter_vless/actions/runs/47347377642)
 - [Android Vision replay with native tun2socks GC and residency diagnostics](https://github.com/XIIIFOX/flutter_vless/actions/runs/47355937415)
+- [Android Vision replay with TUN packet rates and native GC diagnostics](https://github.com/XIIIFOX/flutter_vless/actions/runs/47368489684)

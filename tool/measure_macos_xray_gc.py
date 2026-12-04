@@ -272,7 +272,7 @@ def run(core, out, label, gc, limit, seconds, endpoints, cert, pin, heap_domains
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--seconds', default=25, type=int, help='Duration for each run, 5 through 600 seconds')
+    parser.add_argument('--seconds', default=25, type=int, help='Duration for each run, 5 through 2700 seconds')
     parser.add_argument('--heap-domains', default=0, type=int)
     parser.add_argument('--gomaxprocs', type=int)
     parser.add_argument('--output', type=Path, required=True)
@@ -289,8 +289,8 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.heap_domains <= 500_000 or (args.gomaxprocs is not None and not 1 <= args.gomaxprocs <= 10):
         parser.error('Heap and processor fixture settings are outside the supported bounds')
-    if not 5 <= args.seconds <= 600:
-        parser.error('Duration must be between 5 and 600 seconds')
+    if not 5 <= args.seconds <= 2700:
+        parser.error('Duration must be between 5 and 2700 seconds')
     if args.compare_desktop_limit_mib is not None and not 97 <= args.compare_desktop_limit_mib <= 256:
         parser.error('Experimental desktop soft limit must be between 97 and 256 MiB')
     if args.only_limit is not None and not 1 <= args.only_limit <= 256:

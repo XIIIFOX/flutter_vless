@@ -213,6 +213,23 @@ contain HEV vector reads/writes, datagram send/receive, and readiness
 callbacks. The frequent sleeping `kevent` and pthread frames are thread
 states. During each unprofiled load only four Go GC traces were observed.
 
+A same-binary A/B/A experiment then changed only the advertised TCP MSS.
+It held the Intel runner, bridge, 4,000-byte MTU, HEV, Xray, offered rate and
+ACK cadence constant. Every leg transferred 314,572,800 exact bytes and
+verified another 52,428,800 after restart. Each interval lasted one minute.
+
+| Leg | Advertised MSS | Downlink packets/s | Verified Mbit/s | Estimated tunnel mean / peak CPU | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Control before | 1,460 bytes | 3,599 | 41.91 | 67.55% / 69.17% | 25.09 MiB |
+| Larger segments | 3,960 bytes | 1,367 | 41.92 | 26.70% / 29.22% | 25.02 MiB |
+| Control after | 1,460 bytes | 3,600 | 41.92 | 69.41% / 79.89% | 25.47 MiB |
+
+This isolates the effect of segment size and the resulting packet rate at
+the same throughput. The tunnel used about 188–195 ms of CPU per 1,000
+downlink packets. The under-50% result applies to the larger-segment case.
+The 1,460-byte packet-path target and the signed Network Extension remain
+open qualification checks.
+
 A short Apple Silicon loopback tested `writev` on the uplink using the same
 packet rate and four 20-second alternating reference/candidate legs. The
 candidate's estimated CPU range overlapped the control, and the first pair

@@ -2692,5 +2692,175 @@
       "policy_filters": 0,
       "workers_remaining": []
     }
+  },
+  "macos_intel_fixed_mtu_segment_size_control": {
+    "run_id": 47330555917,
+    "architecture": "x86_64",
+    "scope": "same hardened HEV, Swift bridge and pinned public Xray on one runner with synthetic TCP delivery",
+    "mtu_bytes": 4000,
+    "segments_per_ack": 1,
+    "target_mbit_s": 41.94304,
+    "leg_seconds": 60,
+    "runs": {
+      "control-before": {
+        "mss_bytes": 1460,
+        "steady": {
+          "seconds": 60.041613837,
+          "start_elapsed_s": 0.08320940700002666,
+          "end_elapsed_s": 60.12482324400003,
+          "verified_bytes": 314572800,
+          "mbit_s": 41.913969981419505,
+          "up_packets": 216078,
+          "down_packets": 216077,
+          "cpu_seconds": {
+            "process": 56.495249,
+            "client": 15.600071,
+            "origin": 0.33564900000000003,
+            "hev": 18.218462,
+            "residual_without_hev": 22.341067,
+            "system": 43.277735
+          },
+          "cpu_one_core_percent": {
+            "process": 94.09348848179263,
+            "client": 25.982098086755,
+            "origin": 0.5590272788323353,
+            "hev": 30.343058481837588,
+            "residual_without_hev": 37.2093046343677,
+            "system": 72.07956654444648
+          },
+          "tunnel_cpu_one_core_percent": 67.5523631162053,
+          "cpu_ms_per_mib": {
+            "process": 188.31749666666667,
+            "client": 52.000236666666666,
+            "origin": 1.1188300000000002,
+            "hev": 60.728206666666665,
+            "residual_without_hev": 74.47022333333334,
+            "system": 144.25911666666667
+          },
+          "cpu_ms_per_1000_down_packets": {
+            "process": 261.4588734571472,
+            "client": 72.19681409867779,
+            "origin": 1.5533768054906356,
+            "hev": 84.3146748612763,
+            "residual_without_hev": 103.3940076917025,
+            "system": 200.2884851233588
+          },
+          "rss_start_bytes": 25403392,
+          "rss_end_bytes": 26304512,
+          "rss_peak_bytes": 26304512,
+          "expected_bytes": 314572800,
+          "unverified_bytes": 0
+        },
+        "down_packets_per_second": 3598.7873441677025,
+        "tunnel_peak_10_second_cpu_pct": 69.16950554743639,
+        "restart_verified_bytes": 52428800
+      },
+      "large-segment": {
+        "mss_bytes": 3960,
+        "steady": {
+          "seconds": 60.03174075200002,
+          "start_elapsed_s": 0.0704378179999594,
+          "end_elapsed_s": 60.10217856999998,
+          "verified_bytes": 314572800,
+          "mbit_s": 41.92086333788609,
+          "up_packets": 82091,
+          "down_packets": 82090,
+          "cpu_seconds": {
+            "process": 22.268071999999997,
+            "client": 5.95719,
+            "origin": 0.28253900000000004,
+            "hev": 6.9645410000000005,
+            "residual_without_hev": 9.063801999999997,
+            "system": 17.053213
+          },
+          "cpu_one_core_percent": {
+            "process": 37.09383023223113,
+            "client": 9.923400396816795,
+            "origin": 0.47064935392630103,
+            "hev": 11.601431030913375,
+            "residual_without_hev": 15.098349450574657,
+            "system": 28.40699401080062
+          },
+          "tunnel_cpu_one_core_percent": 26.699780481488027,
+          "cpu_ms_per_mib": {
+            "process": 74.22690666666665,
+            "client": 19.8573,
+            "origin": 0.9417966666666668,
+            "hev": 23.215136666666666,
+            "residual_without_hev": 30.212673333333328,
+            "system": 56.84404333333333
+          },
+          "cpu_ms_per_1000_down_packets": {
+            "process": 271.2641247411377,
+            "client": 72.56900962358387,
+            "origin": 3.441819953709344,
+            "hev": 84.84030941649411,
+            "residual_without_hev": 110.41298574735045,
+            "system": 207.738007065416
+          },
+          "rss_start_bytes": 25350144,
+          "rss_end_bytes": 26238976,
+          "rss_peak_bytes": 26238976,
+          "expected_bytes": 314572800,
+          "unverified_bytes": 0
+        },
+        "down_packets_per_second": 1367.4432720371362,
+        "tunnel_peak_10_second_cpu_pct": 29.215464533315338,
+        "restart_verified_bytes": 52428800
+      },
+      "control-after": {
+        "mss_bytes": 1460,
+        "steady": {
+          "seconds": 60.034882583000126,
+          "start_elapsed_s": 0.07081012499997996,
+          "end_elapsed_s": 60.105692708000106,
+          "verified_bytes": 314572800,
+          "mbit_s": 41.918669475546075,
+          "up_packets": 216107,
+          "down_packets": 216106,
+          "cpu_seconds": {
+            "process": 58.024786999999996,
+            "client": 16.012121,
+            "origin": 0.340162,
+            "hev": 18.593556,
+            "residual_without_hev": 23.078947999999997,
+            "system": 43.909886
+          },
+          "cpu_one_core_percent": {
+            "process": 96.65178726680925,
+            "client": 26.671362233219554,
+            "origin": 0.5666072545902214,
+            "hev": 30.971254044336337,
+            "residual_without_hev": 38.442563734663125,
+            "system": 73.14062110356123
+          },
+          "tunnel_cpu_one_core_percent": 69.41381777899947,
+          "cpu_ms_per_mib": {
+            "process": 193.41595666666666,
+            "client": 53.37373666666667,
+            "origin": 1.1338733333333335,
+            "hev": 61.97852,
+            "residual_without_hev": 76.92982666666666,
+            "system": 146.36628666666667
+          },
+          "cpu_ms_per_1000_down_packets": {
+            "process": 268.50150851896757,
+            "client": 74.09382895430946,
+            "origin": 1.5740516228147299,
+            "hev": 86.03905490823948,
+            "residual_without_hev": 106.79457303360387,
+            "system": 203.18679721988283
+          },
+          "rss_start_bytes": 25858048,
+          "rss_end_bytes": 26705920,
+          "rss_peak_bytes": 26705920,
+          "expected_bytes": 314572800,
+          "unverified_bytes": 0
+        },
+        "down_packets_per_second": 3599.6739012727576,
+        "tunnel_peak_10_second_cpu_pct": 79.88690110194744,
+        "restart_verified_bytes": 52428800
+      }
+    }
   }
 }

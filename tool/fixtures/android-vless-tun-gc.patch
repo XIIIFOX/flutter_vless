@@ -1,0 +1,119 @@
+--- a/packages/flutter_vless_android/android/src/main/kotlin/com/github/tfox/flutter_vless/xray/service/XrayVPNService.kt
++++ b/packages/flutter_vless_android/android/src/main/kotlin/com/github/tfox/flutter_vless/xray/service/XrayVPNService.kt
+@@ -570,16 +570,49 @@
+         val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libtun2socks.so").absolutePath,
+             "-sock-path", socket.absolutePath, "-config", file.absolutePath)
+             .directory(noBackupFilesDir).redirectErrorStream(true)
++        val traceTunGc = packageName == "com.github.tfox.flutter_vless.test" &&
++            File(noBackupFilesDir, "tun-gc-trace-opt-in").isFile
++        if (traceTunGc) {
++            val environment = builder.environment()
++            val currentDebug = environment["GODEBUG"].orEmpty()
++            environment["GODEBUG"] = if (currentDebug.isEmpty()) "gctrace=1" else "$currentDebug,gctrace=1"
++        }
+         val launch = OwnedNativeWorker.start(builder, closeInput = true)
+         val child = launch.process
+         ownedTunWorker = launch
+         process = child
+         event(Event.WORKERS_START)
+         Thread({
+-            runCatching { child.inputStream.use { val bytes = ByteArray(4096); while (it.read(bytes) >= 0) { } } }
++            runCatching {
++                if (traceTunGc) drainTunGcTrace(child.inputStream)
++                else child.inputStream.use { val bytes = ByteArray(4096); while (it.read(bytes) >= 0) { } }
++            }
+             val code = runCatching { child.waitFor() }.getOrDefault(-1)
+             worker.execute { if (recovery.owns(owner) && process === child) { event(Event.WORKER_EXIT, code.toLong()); recover(Event.WORKER_EXIT) } }
+         }, "tun2socks-monitor").apply { isDaemon = true; start() }
++    }
++
++    private fun drainTunGcTrace(stream: java.io.InputStream) {
++        val number = """[0-9]+(?:\.[0-9]+)?"""
++        val clock = """($number\+$number\+$number)"""
++        val cpu = """($number\+$number/$number/$number\+$number)"""
++        val fixedGc = Regex(
++            """^gc (\d+) @($number)s \d+%(?: \(checking for goroutine leaks\))?: $clock ms clock, $cpu ms cpu, """ +
++                """(\d+)->(\d+)->(\d+) MB, (\d+) MB goal, (\d+) MB stacks, (\d+) MB globals, (\d+) P( \(forced\))?$"""
++        )
++        val tag = "FlutterVlessTunGcTest"
++        android.util.Log.i(tag, "TraceActive elapsedMs=${android.os.SystemClock.elapsedRealtime()}")
++        stream.bufferedReader().useLines { lines ->
++            for (line in lines) {
++                val gc = fixedGc.matchEntire(line)?.groupValues ?: continue
++                val elapsed = android.os.SystemClock.elapsedRealtime()
++                val forced = if (gc[12].isEmpty()) 0 else 1
++                android.util.Log.i(tag, "TunGc elapsedMs=$elapsed cycle=${gc[1]} sinceStartS=${gc[2]} " +
++                    "clockMs=${gc[3]} cpuMs=${gc[4]} heapStartMiB=${gc[5]} heapEndMiB=${gc[6]} " +
++                    "liveHeapMiB=${gc[7]} goalMiB=${gc[8]} stackMiB=${gc[9]} globalsMiB=${gc[10]} " +
++                    "processors=${gc[11]} forced=$forced")
++            }
++        }
+     }
+ 
+     private fun sendFd(owner: Long): Boolean {
+--- a/packages/flutter_vless_android/android/src/androidTest/kotlin/com/github/tfox/flutter_vless/xray/service/SessionRecoveryDeviceTest.kt
++++ b/packages/flutter_vless_android/android/src/androidTest/kotlin/com/github/tfox/flutter_vless/xray/service/SessionRecoveryDeviceTest.kt
+@@ -36,6 +36,7 @@
+ @RunWith(AndroidJUnit4::class)
+ class SessionRecoveryDeviceTest {
+     private val context = InstrumentationRegistry.getInstrumentation().targetContext
++    private val tunGcOptIn get() = java.io.File(context.noBackupFilesDir, "tun-gc-trace-opt-in")
+     private val manager get() = context.getSystemService(ConnectivityManager::class.java)
+     private fun captured() = manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+     private fun snapshot() = XrayCoreManager.getProviderDebugSnapshot(context)
+@@ -65,6 +66,7 @@
+         it.getInputStream().bufferedReader().readText()
+     }
+     @After fun stop() {
++        tunGcOptIn.delete()
+         val acknowledgement = java.util.concurrent.CountDownLatch(1)
+         var result = -1
+         context.startService(Intent(context, XrayVPNService::class.java)
+@@ -246,16 +248,25 @@
+     }
+ 
+     @Test fun positiveSustainedControlledVpnTraffic() {
+-        val requestedDuration = InstrumentationRegistry.getArguments().getString("durationSeconds")
++        val arguments = InstrumentationRegistry.getArguments()
++        val requestedDuration = arguments.getString("durationSeconds")
+         assumeNotNull(requestedDuration)
+         val duration = requireNotNull(requestedDuration).toInt()
+-        val encoded = InstrumentationRegistry.getArguments().getString("ownedVlessFixture")
++        val encoded = arguments.getString("ownedVlessFixture")
+         val fixture = encoded?.let(::LocalVlessFixture)
+         require(duration in 10..600 || (duration == 2700 && fixture != null))
++        val traceTunGc = arguments.getString("traceTunGc") == "true"
++        val idleSeconds = arguments.getString("idleAfterSeconds")?.toInt() ?: 0
++        require(idleSeconds in 0..120)
++        require(fixture != null || (!traceTunGc && idleSeconds == 0))
+         if (fixture != null) {
+             assertFalse("Expected an idle owned emulator", captured())
+             assertTrue("The physical control must not serve the tunneled body",
+                 directProbe().contains("flutter-vless-direct-bypass"))
++        }
++        if (traceTunGc) {
++            check(context.packageName == "com.github.tfox.flutter_vless.test")
++            check(tunGcOptIn.createNewFile())
+         }
+         start(fixture?.config() ?: profile())
+         await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
+@@ -309,6 +320,19 @@
+         assertTrue(captured())
+         if (fixture != null) android.util.Log.i("FlutterVlessRecoveryTest",
+             "OwnedVlessDone transport=${fixture.transport} seconds=$duration bytes=$total elapsedMs=$elapsed startedAtMs=$now")
++        if (idleSeconds > 0) {
++            val worker = ownedWorker("libtun2socks.so", null)
++            val idleStarted = android.os.SystemClock.elapsedRealtime()
++            android.util.Log.i("FlutterVlessRecoveryTest", "SustainedIdleStart seconds=$idleSeconds startAt=$idleStarted")
++            android.os.SystemClock.sleep(idleSeconds * 1000L)
++            val idleEvents = snapshot().lineSequence().toList()
++            assertEquals("Worker recovery during connected idle", initialGeneration, idleEvents.count { it == "CONNECTED" })
++            assertEquals("Periodic readiness failure during connected idle", initialFailures, idleEvents.count(::isProbeFailure))
++            assertEquals("TUN worker changed during connected idle", worker, ownedWorker("libtun2socks.so", null))
++            assertTrue("VPN capture lost during connected idle", captured())
++            android.util.Log.i("FlutterVlessRecoveryTest",
++                "SustainedIdleDone elapsedMs=${android.os.SystemClock.elapsedRealtime() - idleStarted}")
++        }
+     }
+ 
+     private fun isProbeFailure(event: String): Boolean =

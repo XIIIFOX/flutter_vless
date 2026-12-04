@@ -15,7 +15,10 @@ VLESS_TRANSPORT=""
 VLESS_CORE=""
 VLESS_INPUT_DIR=""
 VLESS_SAMPLER_PID=""
+VLESS_GC_LOG_PID=""
 VLESS_SECONDS="${ANDROID_VLESS_SOAK_SECONDS:-600}"
+VLESS_TUN_DIAGNOSTICS="${ANDROID_VLESS_TUN_DIAGNOSTICS:-false}"
+VLESS_IDLE_SECONDS=0
 usage() {
   cat <<'USAGE'
 Usage: tool/test_android_security_emulator.sh [--no-capture] [--native-dns-preview BUILD_DIRECTORY] [--native-tun-preview BUILD_DIRECTORY] [--native-routing-preview BUILD_DIRECTORY]
@@ -67,6 +70,14 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+case "$VLESS_TUN_DIAGNOSTICS" in true|false) ;; *) echo 'Invalid Android TUN diagnostics flag.' >&2; exit 2 ;; esac
+if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
+  if [ "$VLESS_TRANSPORT" != vless-raw-reality-vision ] || [ "$VLESS_SECONDS" != 2700 ]; then
+    echo 'Android TUN diagnostics require the owned 45-minute Vision replay.' >&2
+    exit 2
+  fi
+  VLESS_IDLE_SECONDS=120
+fi
 if [ -n "$VLESS_TRANSPORT" ] || [ -n "$VLESS_CORE" ]; then
   if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
         "${RUNNER_OS:-}" != Linux || "${GITHUB_REF:-}" != refs/heads/fr/macos-connected-progress-cpu ||
@@ -336,6 +347,10 @@ PY
       printf '{"sampler_exit":%d,"samples":0}\n' "$sampler_status" > "$OUT_DIR/vless-resource-coverage.json"
     fi
   fi
+  if [ -n "${VLESS_GC_LOG_PID:-}" ]; then
+    kill "$VLESS_GC_LOG_PID" 2>/dev/null
+    wait "$VLESS_GC_LOG_PID" 2>/dev/null
+  fi
   if [ -n "$VLESS_INPUT_DIR" ]; then
     rm -f -- "$VLESS_INPUT_DIR/input"
     [ "$?" -eq 0 ] || result=1
@@ -563,7 +578,7 @@ instrument() {
   PHASE="$label"
   echo "Running $label..."
   local timeout=600
-  if [ "$label" = local-vless-soak ]; then timeout=$((VLESS_SECONDS + 120)); fi
+  if [ "$label" = local-vless-soak ]; then timeout=$((VLESS_SECONDS + VLESS_IDLE_SECONDS + 120)); fi
   bounded "$timeout" "$OUT_DIR/$label.log" "$ADB" -s "$SERIAL" shell am instrument -w -r \
     -e class "$selection" "$@" "$RUNNER"
   # ADB often exits zero for failed tests or an instrumentation crash. Require
@@ -608,18 +623,29 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   grep -q '^Android VLESS fixture ready:' "$OUT_DIR/vless-peer.log"
   fixture_input="$(cat "$VLESS_INPUT_DIR/input")"
   [[ "$fixture_input" =~ ^[A-Za-z0-9_=-]+$ ]]
+  instrumentation_args=(-e durationSeconds "$VLESS_SECONDS" -e ownedVlessFixture "$fixture_input")
+  if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
+    "$ADB" -s "$SERIAL" logcat -v brief -s 'FlutterVlessTunGcTest:I' > "$OUT_DIR/vless-tun-gc.log" 2>&1 &
+    VLESS_GC_LOG_PID=$!
+    instrumentation_args+=(-e traceTunGc true -e idleAfterSeconds "$VLESS_IDLE_SECONDS")
+  fi
   python3 "$ROOT_DIR/tool/android_vless_resources.py" --adb "$ADB" --serial "$SERIAL" \
-    --seconds "$((VLESS_SECONDS + 120))" --transport "$VLESS_TRANSPORT" --out "$OUT_DIR" \
+    --seconds "$((VLESS_SECONDS + VLESS_IDLE_SECONDS + 120))" --transport "$VLESS_TRANSPORT" --out "$OUT_DIR" \
     > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &
   VLESS_SAMPLER_PID=$!
   instrument local-vless-soak "$CLASS_PREFIX.SessionRecoveryDeviceTest#positiveSustainedControlledVpnTraffic" 1 0 \
-    -e durationSeconds "$VLESS_SECONDS" -e ownedVlessFixture "$fixture_input"
+    "${instrumentation_args[@]}"
   bounded 20 "$OUT_DIR/vless-device.log" "$ADB" -s "$SERIAL" logcat -d -s 'FlutterVlessRecoveryTest:I'
-  python3 - "$OUT_DIR" "$VLESS_TRANSPORT" "$VLESS_SECONDS" <<'PYRUN'
+  if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
+    grep -q 'TraceActive elapsedMs=' "$OUT_DIR/vless-tun-gc.log"
+    grep -q 'TunGc elapsedMs=' "$OUT_DIR/vless-tun-gc.log"
+  fi
+  python3 - "$OUT_DIR" "$VLESS_TRANSPORT" "$VLESS_SECONDS" "$VLESS_IDLE_SECONDS" <<'PYRUN'
 import json, os, re, sys
 from pathlib import Path
 
 output, expected_transport, expected_duration = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+expected_idle = int(sys.argv[4])
 text = (output / "vless-device.log").read_text()
 rows = re.findall(r"OwnedVlessDone transport=([a-z0-9-]+) seconds=(\d+) bytes=(\d+) elapsedMs=(\d+) startedAtMs=(\d+)", text)
 expected_bytes = 5 * 1024 * 1024 * expected_duration
@@ -630,11 +656,17 @@ if started_at_ms <= 0:
     raise SystemExit("Expected a positive VLESS duration start time.")
 if not expected_duration * 1000 - 1000 <= elapsed_ms <= expected_duration * 1000 + 5000:
     raise SystemExit("Owned VLESS fixture missed the sustained transfer duration.")
-(output / "vless-receipt.json").write_text(json.dumps({
+receipt = {
     "head": os.environ["GITHUB_SHA"], "transport": expected_transport, "seconds": expected_duration,
     "verified_bytes": expected_bytes, "elapsed_ms": elapsed_ms, "started_ms": started_at_ms,
     "mbit_s": 8 * expected_bytes / elapsed_ms / 1000,
-}, indent=2) + "\n")
+}
+if expected_idle:
+    idle = re.findall(r"SustainedIdleDone elapsedMs=(\d+)", text)
+    if len(idle) != 1 or not expected_idle * 1000 <= int(idle[0]) <= expected_idle * 1000 + 5000:
+        raise SystemExit("Expected one full connected-idle receipt after the load.")
+    receipt["connected_idle_elapsed_ms"] = int(idle[0])
+(output / "vless-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
 PYRUN
   kill -0 "$FIXTURE_PID"
   PHASE=complete

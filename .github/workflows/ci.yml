@@ -54,6 +54,10 @@ on:
         type: choice
         default: all
         options: [all, vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
+      android_vless_tun_diagnostics:
+        description: Record tun2socks GC in a 45-minute Vision replay
+        type: boolean
+        default: false
       macos_tunnel_probe_seconds:
         description: Seconds per build in the matched macOS tunnel comparison
         type: choice
@@ -1395,7 +1399,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'android-vless-transports'
     name: Android owned VLESS (${{ matrix.transport }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 65 || 45 }}
+    timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -1408,6 +1412,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Apply the tun2socks diagnostic overlay to this test checkout
+        if: inputs.android_vless_tun_diagnostics
+        env:
+          FIXTURE_TRANSPORT: ${{ matrix.transport }}
+          FIXTURE_SECONDS: ${{ inputs.android_vless_soak_seconds }}
+        run: |
+          set -euo pipefail
+          test "$FIXTURE_TRANSPORT" = vless-raw-reality-vision
+          test "$FIXTURE_SECONDS" = 2700
+          git apply --check tool/fixtures/android-vless-tun-gc.patch
+          git apply tool/fixtures/android-vless-tun-gc.patch
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -1451,6 +1466,7 @@ jobs:
         env:
           FIXTURE_TRANSPORT: ${{ matrix.transport }}
           ANDROID_VLESS_SOAK_SECONDS: ${{ inputs.android_vless_soak_seconds }}
+          ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics }}
         with:
           api-level: 35
           target: google_apis

@@ -26,7 +26,7 @@ for proc in com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon libxray.so lib
         if [ -r /proc/$pid/stat ]; then
             echo PROCESS:$proc:$pid
             cat /proc/$pid/stat
-            grep -E '^Uid:|^Vm(RSS|HWM):' /proc/$pid/status 2>/dev/null || true
+            grep -E '^(Uid|VmRSS|VmHWM|RssAnon|RssFile|RssShmem|VmSwap|Threads):' /proc/$pid/status 2>/dev/null || true
         fi
     done
 done
@@ -46,10 +46,14 @@ def snapshot(text, expected_uid):
         if name not in WORKERS or uid != [expected_uid] or len(fields) <= 19:
             continue
         memory = {line.split(":", 1)[0]: int(line.split()[1])
-                  for line in lines[2:] if line.startswith(("VmRSS:", "VmHWM:"))}
+                  for line in lines[2:] if line.startswith(("VmRSS:", "VmHWM:", "RssAnon:", "RssFile:",
+                                                          "RssShmem:", "VmSwap:", "Threads:"))}
         candidates.append((name, int(fields[1]), {
             "pid": int(pid), "start_ticks": int(fields[19]), "cpu_ticks": int(fields[11]) + int(fields[12]),
             "rss_kib": memory.get("VmRSS"), "rss_hwm_kib": memory.get("VmHWM"),
+            "rss_anon_kib": memory.get("RssAnon"), "rss_file_kib": memory.get("RssFile"),
+            "rss_shmem_kib": memory.get("RssShmem"), "swap_kib": memory.get("VmSwap"),
+            "threads": memory.get("Threads"),
         }))
     daemons = [worker for name, _, worker in candidates if name == DAEMON]
     if len(daemons) != 1:

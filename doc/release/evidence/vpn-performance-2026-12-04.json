@@ -11130,5 +11130,219 @@
       "pending_ring_bytes_at_peer_fin_each": 8,
       "retained_ack_wakes_to_empty_each": 1
     }
+  },
+  "macos_arm64_go_flight_recorder_prototype": {
+    "scope": "Small synthetic allocation and checksum demo in one Darwin process; no SDK, VPN, or data traffic",
+    "go_version": "go1.27.3",
+    "architecture": "arm64",
+    "synthetic_verified_bytes": 6291456,
+    "enabled_and_disabled_sha256": "d3428bf9fd7a8090f43c66a20d40945adeb3d88a087089dea7fe46fe0ab932b9",
+    "trace_sha256": "a463593e680e8aab65aac83506148e0f56341659ece07e4fb8e7d10e9eade919",
+    "trace_bytes": 9922,
+    "trace_mode": "0600",
+    "ordered_markers_ns": {
+      "before_allocation": 25519714553408,
+      "after_forced_gc": 25519722777408,
+      "capture_trigger": 25519772845696
+    },
+    "completed_gc_mark_phases_before_trigger": 3,
+    "trigger_after_pretrigger_gc_ms": 50.068288,
+    "capture_file_cap_bytes": 2097152,
+    "negative_cap_bytes": 18,
+    "negative_cap_left_no_output": true,
+    "offline_go_tool_trace_parsed": true,
+    "production_diagnostic_overhead_measured": false,
+    "long_lookback_coverage_measured": false
+  },
+  "macos_arm64_local_tcp_vs_unix": {
+    "scope": "Apple Silicon macOS 27.2.1, two owned subprocesses using one local TCP or Unix stream, no HEV or Xray",
+    "groups": [
+      {
+        "frame_bytes": 16384,
+        "conservative_cpu_savings_pp": 0.36458888888888885,
+        "legs": [
+          {
+            "transport": "inet",
+            "seconds": 18,
+            "verified_bytes": 94371840,
+            "mbit_per_second": 41.949517,
+            "total_cpu_percent_one_core": 1.7581444444444445,
+            "total_cpu_ms_per_mib": 3.516288888888889,
+            "system_cpu_ms_per_mib": 2.9669222222222227,
+            "receiver_p99_scheduled_deadline_ms": 0.471
+          },
+          {
+            "transport": "unix",
+            "seconds": 18,
+            "verified_bytes": 94371840,
+            "mbit_per_second": 41.949922,
+            "total_cpu_percent_one_core": 1.3935555555555557,
+            "total_cpu_ms_per_mib": 2.7871111111111113,
+            "system_cpu_ms_per_mib": 2.2329777777777777,
+            "receiver_p99_scheduled_deadline_ms": 0.44
+          },
+          {
+            "transport": "unix",
+            "seconds": 18,
+            "verified_bytes": 94371840,
+            "mbit_per_second": 41.949325,
+            "total_cpu_percent_one_core": 1.3808444444444443,
+            "total_cpu_ms_per_mib": 2.7616888888888886,
+            "system_cpu_ms_per_mib": 2.201911111111111,
+            "receiver_p99_scheduled_deadline_ms": 0.443
+          },
+          {
+            "transport": "inet",
+            "seconds": 18,
+            "verified_bytes": 94371840,
+            "mbit_per_second": 41.949318,
+            "total_cpu_percent_one_core": 1.8215166666666667,
+            "total_cpu_ms_per_mib": 3.6430333333333333,
+            "system_cpu_ms_per_mib": 3.0721555555555558,
+            "receiver_p99_scheduled_deadline_ms": 0.471
+          }
+        ]
+      },
+      {
+        "frame_bytes": 65536,
+        "conservative_cpu_savings_pp": 0.03169333333333335,
+        "legs": [
+          {
+            "transport": "inet",
+            "seconds": 15,
+            "verified_bytes": 78643200,
+            "mbit_per_second": 41.974538,
+            "total_cpu_percent_one_core": 0.8267533333333333,
+            "total_cpu_ms_per_mib": 1.6535066666666667,
+            "system_cpu_ms_per_mib": 1.3121733333333332,
+            "receiver_p99_scheduled_deadline_ms": 1.2
+          },
+          {
+            "transport": "unix",
+            "seconds": 15,
+            "verified_bytes": 78643200,
+            "mbit_per_second": 41.974678,
+            "total_cpu_percent_one_core": 0.7519666666666667,
+            "total_cpu_ms_per_mib": 1.5039333333333333,
+            "system_cpu_ms_per_mib": 1.1265866666666666,
+            "receiver_p99_scheduled_deadline_ms": 1.138
+          },
+          {
+            "transport": "unix",
+            "seconds": 15,
+            "verified_bytes": 78643200,
+            "mbit_per_second": 41.975014,
+            "total_cpu_percent_one_core": 0.79506,
+            "total_cpu_ms_per_mib": 1.59012,
+            "system_cpu_ms_per_mib": 1.1930266666666667,
+            "receiver_p99_scheduled_deadline_ms": 1.142
+          },
+          {
+            "transport": "inet",
+            "seconds": 15,
+            "verified_bytes": 78643200,
+            "mbit_per_second": 41.974619,
+            "total_cpu_percent_one_core": 1.0124000000000002,
+            "total_cpu_ms_per_mib": 2.0248000000000004,
+            "system_cpu_ms_per_mib": 1.6427999999999998,
+            "receiver_p99_scheduled_deadline_ms": 1.221
+          }
+        ]
+      }
+    ]
+  },
+  "macos_intel_tcp_ack_cadence_1200_seconds": {
+    "run_id": 47383710950,
+    "artifact_id": 15870207771,
+    "source": "f07a7e0a6b6495bab8743487715b6a9e01932ebc",
+    "scope": "Native hosted Intel HEV + embedded Xray SOCKS loopback; same binary; synthetic receiver ACK cadence only; not an installed provider",
+    "mss_bytes": 1460,
+    "mtu_bytes": 4000,
+    "go_runtime_policy": "gogc=10 gomemlimit_bytes=31457280",
+    "cpu_target_pct_one_core": 50,
+    "sustained_cpu_target_passed": true,
+    "legs": [
+      {
+        "segments_per_ack": 1,
+        "steady_seconds": 120.35914253500005,
+        "steady_verified_bytes": 629145600,
+        "steady_mbit_s": 41.81788515597286,
+        "ack_pps": 3590.429367460264,
+        "up_packets_per_second": 3590.454292862164,
+        "down_packets_per_second": 3590.445984394864,
+        "tunnel_cpu_mean_pct_one_core": 71.5853770518057,
+        "tunnel_cpu_late_pct_one_core": 71.30844922447923,
+        "tunnel_cpu_peak_10_second_pct_one_core": 76.25903940478204,
+        "tunnel_10_second_windows_gte_50": 12,
+        "hev_cpu_mean_pct_one_core": 32.008052889540295,
+        "steady_average_cpu_between_20_and_100_pct_one_core": 72.11315381882635,
+        "datagram_calibration_between_20_and_100_ns": 434453.5,
+        "integer_calibration_between_20_and_100_ns": 645132.0,
+        "rss_peak_mib": 25.3046875,
+        "rss_final_mib": 25.3046875,
+        "largest_verified_progress_gap_seconds": 0.1384935860000951,
+        "restart_verified_bytes": 52428800,
+        "restart_mbit_s": 41.80864678638597,
+        "restart_average_tunnel_cpu_pct_one_core": 73.07259932056708,
+        "first_packet_ms": {
+          "steady": 2,
+          "restarted": 1
+        }
+      },
+      {
+        "segments_per_ack": 2,
+        "steady_seconds": 1200.0448562439997,
+        "steady_verified_bytes": 6291456000,
+        "steady_mbit_s": 41.94147221924036,
+        "ack_pps": 1812.0255994479812,
+        "up_packets_per_second": 1812.0280993545343,
+        "down_packets_per_second": 3601.9120264627295,
+        "tunnel_cpu_mean_pct_one_core": 39.36295910458488,
+        "tunnel_cpu_late_pct_one_core": 44.96413441311252,
+        "tunnel_cpu_peak_10_second_pct_one_core": 56.13161967636844,
+        "tunnel_10_second_windows_gte_50": 1,
+        "hev_cpu_mean_pct_one_core": 17.272361522280924,
+        "steady_average_cpu_between_20_and_100_pct_one_core": 41.85806869974137,
+        "datagram_calibration_between_20_and_100_ns": 412693.0,
+        "integer_calibration_between_20_and_100_ns": 633647.0,
+        "rss_peak_mib": 26.08984375,
+        "rss_final_mib": 26.08984375,
+        "largest_verified_progress_gap_seconds": 0.5510695560001295,
+        "restart_verified_bytes": 52428800,
+        "restart_mbit_s": 41.65191048539604,
+        "restart_average_tunnel_cpu_pct_one_core": 51.82453805355869,
+        "first_packet_ms": {
+          "steady": 2,
+          "restarted": 3
+        }
+      },
+      {
+        "segments_per_ack": 1,
+        "steady_seconds": 120.14514763699935,
+        "steady_verified_bytes": 629145600,
+        "steady_mbit_s": 41.892368514182174,
+        "ack_pps": 3596.699562978642,
+        "up_packets_per_second": 3596.724532776083,
+        "down_packets_per_second": 3596.7162095102694,
+        "tunnel_cpu_mean_pct_one_core": 81.6303995033731,
+        "tunnel_cpu_late_pct_one_core": 79.69025311384718,
+        "tunnel_cpu_peak_10_second_pct_one_core": 88.91689872456475,
+        "tunnel_10_second_windows_gte_50": 12,
+        "hev_cpu_mean_pct_one_core": 36.49761214867085,
+        "steady_average_cpu_between_20_and_100_pct_one_core": 80.7665725935831,
+        "datagram_calibration_between_20_and_100_ns": 297571.0,
+        "integer_calibration_between_20_and_100_ns": 632226.0,
+        "rss_peak_mib": 25.796875,
+        "rss_final_mib": 25.79296875,
+        "largest_verified_progress_gap_seconds": 0.21441522799977975,
+        "restart_verified_bytes": 52428800,
+        "restart_mbit_s": 41.801187819615215,
+        "restart_average_tunnel_cpu_pct_one_core": 76.58658370390665,
+        "first_packet_ms": {
+          "steady": 2,
+          "restarted": 1
+        }
+      }
+    ]
   }
 }

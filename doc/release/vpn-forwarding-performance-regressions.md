@@ -430,6 +430,27 @@ with and without the flag. The diagnostic binary contained the CSV marker and
 the standard binary omitted it. Four parser regression tests cover USB
 snapshot overlap, stalled forwarding, gaps, resets and invalid samples.
 
+### Capture the lead-up to a late Go CPU spike
+
+A scratch [Go flight recorder](https://go.dev/blog/flight-recorder) on
+Apple Silicon retained three complete GC mark phases leading up to a
+trigger. Go 1.27.3 decoded the private 9,922-byte trace offline. A
+synthetic 6 MiB allocation fixture verified the same SHA-256 with
+recording enabled and disabled. Four tests covered one-shot operation,
+private output, refusing to overwrite an existing trace, and rejecting
+a truncated trace at the hard file-size limit.
+
+The sample proves that a trigger can capture preceding Go events.
+It measures neither lookback under tunnel load nor runtime overhead.
+Before using this on a signed provider, compare the same diagnostic
+binary with recording on and off at fixed traffic and packet rate.
+The experimental budget is at most 3 additional CPU percentage points
+and 8 MiB peak RSS, within 1% of the reference throughput, with exact
+payload and the same forwarding continuity. Correlate any capture
+with provider CPU, HEV generation and Go CPU classes. Keep raw traces
+local for owned synthetic profiles. The final acceptance remains a
+signed real-VPN run beyond the original 42-minute failure point.
+
 ### Signed macOS runner coverage
 
 The [historical signed preflight](https://github.com/XIIIFOX/flutter_vless/actions/runs/47101186653)
@@ -688,6 +709,39 @@ comparisons met the rate gate. CPU remained within the spread of the
 long controls, and the 50% sustained target did not pass. The Dispatch
 mode remains opt-in.
 
+### Intel 20-minute TCP ACK cadence comparison
+
+The [native Intel Actions job](https://github.com/XIIIFOX/flutter_vless/actions/runs/47383710950)
+used one HEV + embedded Xray binary, MSS 1460, MTU 4000 and a fixed
+5 MiB/s offered rate. Both starts in each leg confirmed GOGC 10 and a
+30 MiB Go memory limit. The only configured difference was the
+synthetic receiver's ACK cadence. CPU subtracts the source and sink
+fixture threads from the total process CPU.
+
+| Synthetic ACK cadence | Load | Verified Mbit/s / bytes | ACKs/s | Downlink packets/s | Tunnel CPU mean / last minute / 10 s peak | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Every segment, before | 120 s | 41.818 / 629,145,600 | 3,590 | 3,590 | 71.59% / 71.31% / 76.26% | 25.30 MiB |
+| Every second segment | 1,200 s | 41.941 / 6,291,456,000 | 1,812 | 3,602 | 39.36% / 44.96% / 56.13% | 26.09 MiB |
+| Every segment, after | 120 s | 41.892 / 629,145,600 | 3,597 | 3,597 | 81.63% / 79.69% / 88.92% | 25.80 MiB |
+
+The middle leg cut uplink packets by about 49.5% and changed downlink
+packet rate by less than 0.33%. The sustained and late CPU gates passed.
+One of 120 ten-second windows reached 56.13%, and CPU averaged 51.82%
+during the ten-second restart. The largest steady interval between
+verified 64 KiB checkpoints was 0.551 seconds. After a 15-second stopped
+idle, each restart verified all 52,428,800 expected bytes. The middle
+leg's restart delivered 41.652 Mbit/s. Packet handoff, IPv4, IPv6 and
+FakeDNS checks also passed.
+
+Across equal payload windows covering roughly seconds 20–100, CPU was
+72.11%, 41.86%, and 80.77%. Median fixed datagram calibration for the
+same windows was 434, 413 and 298 microseconds. The two controls differ
+by about ten CPU percentage points, and the lighter ACK leg stayed
+well below both. The result isolates a packet-processing cost in the
+fixture. A real signed provider needs its own measurements of the ACK
+ratio, Network Extension callback batches, transport and CPU. The
+test changed neither the release client nor system TCP settings.
+
 ### HEV SOCKS read attempts after TCP ACKs
 
 A scratch ARM64 HEV profile counted requests from lwIP ACK callbacks
@@ -730,6 +784,25 @@ that released the final eight bytes of the ring. The change remains a
 local experiment. Socket-read readiness with a full ring, reopening a
 zero window after loss or reordering, and the idle timeout behavior
 when ACKs arrive without SOCKS activity still need controlled checks.
+
+### Local TCP versus Unix socket cost
+
+A two-process Apple Silicon test bracketed two Unix-socket legs with
+TCP loopback controls. It kept the payload, write cadence and socket
+buffer sizes fixed. All eight legs passed byte and sequence verification
+and exchanged EOF after half-close. Actual rates were 41.95–41.98 Mbit/s.
+
+| Write size and duration | Verified bytes per leg | TCP total CPU ms/MiB | Unix total CPU ms/MiB | Conservative CPU savings |
+| --- | ---: | ---: | ---: | ---: |
+| 16 KiB, 18 s | 94,371,840 | 3.52–3.64 | 2.76–2.79 | 0.36 percentage points |
+| 64 KiB, 15 s | 78,643,200 | 1.65–2.02 | 1.50–1.59 | 0.03 percentage points |
+
+Receiver p99 relative to scheduled arrival was 0.471 ms with TCP and
+0.440–0.443 ms with Unix at 16 KiB. At 64 KiB it was 1.200–1.221 ms and
+1.138–1.142 ms. The entire TCP connection in this isolated ARM64 test
+used under 2% of one core. This provides a small cost bound for the
+modeled connection and leaves the Intel full tunnel unmeasured.
+No HEV or Xray transport changes were applied from this experiment.
 
 ## Apple Silicon 45-minute Vision pressure replay
 
@@ -971,6 +1044,7 @@ from iOS physical footprint.
 | --- | ---: | ---: | ---: | ---: |
 | Apple Silicon, standalone Xray Vision with 192 MiB Go budget | 45 min | 41.94 / 14,155,776,000 | 6.79% / 13.96% | 324.58 / 194.05 MiB RSS |
 | macOS Intel, HEV + embedded Xray SOCKS fixture with 1,460-byte MSS and Dispatch egress | 20 min | 41.94 / 6,291,456,000 | 65.13% / 80.59% | 26.79 MiB peak RSS |
+| macOS Intel, same MSS and TCP ACK every second segment in the receiver fixture | 20 min | 41.94 / 6,291,456,000 | 39.36% / 56.13% | 26.09 MiB peak and final RSS |
 | Windows x64, actual Wintun native workers and Vision | 45 min | 41.94 / 14,155,776,000 | 18.00% / 32.50% | 90.55 / 66.29 MiB RSS |
 | Android API 35 x86_64, Vision VPN service and native workers with TUN and GC instrumentation | 45 min | 41.90 / 14,155,776,000 | 33.71% / 37.64% | 23.61 MiB late tun2socks RSS |
 | iPhone 13 Pro Max, earlier signed Example provider with VLESS/TCP | 210 s | 15.1 / 397,388,260 | 21.36% / 37.18% in sustained phase | 18.00 MiB peak physical footprint |
@@ -999,6 +1073,7 @@ remain open.
 - [Intel 20-minute HEV poll suppression comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345528296)
 - [Intel socket and Dispatch egress initial short comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47368493335/attempts/1)
 - [Intel socket and Dispatch egress sustained comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47371342633)
+- [Intel fixed-MSS TCP ACK cadence and explicit CPU target](https://github.com/XIIIFOX/flutter_vless/actions/runs/47383710950)
 - [Apple Silicon 45-minute WebSocket, XHTTP, and round-robin pressure replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47366615464)
 - [Apple Silicon Go memory budget sweep](https://github.com/XIIIFOX/flutter_vless/actions/runs/47368811189)
 - [Apple Silicon 45-minute Vision replay at 160 MiB](https://github.com/XIIIFOX/flutter_vless/actions/runs/47371943492)

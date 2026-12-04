@@ -5,6 +5,8 @@ reproductions and measured results through the start of this follow-up.
 Preserved source and reports can be recovered from test-branch checkpoint
 `588fdd3cd7b578fab7ac24c1e88cccbc68e918d1`.
 
+[Machine-readable baselines](evidence/vpn-performance-2026-12-04.json) preserve the comparable counters.
+
 ## Symptoms and baseline
 
 | Observed case | Baseline evidence |
@@ -54,6 +56,17 @@ out. The test received its exact marker again in 42.0 seconds and confirmed
 capture throughout the recovery. The baseline remained stalled at the test's
 51.7-second limit. A separate guest sample measured roughly 8 ms CPU per
 statistics subprocess on a quiet emulator.
+
+A separate fixed-rate Android stream verified 2,936,012,800 bytes and passed
+18 pairs of private and routed health checks, then stopped at 9 minutes 24
+seconds. The private read got EOF before the owned listener accepted it.
+Android recovered to a new generation and the active stream was interrupted.
+Observed peak CPU was 2.77% for Xray and 5.35% for tun2socks on measured windows.
+The temporary process monitor had a gap, and the tunnel showed no signs of
+sustained CPU escalation in the recorded windows. A subsequent 60-second
+test checked all 314,572,800 bytes with the same worker generation. The
+readiness failure mode is recorded separately from the fixed paused-worker
+case and remains under investigation.
 
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst

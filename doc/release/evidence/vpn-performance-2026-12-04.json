@@ -470,5 +470,53 @@
     "candidate_exact_marker_recovery_seconds": 42.0,
     "vpn_capture_retained": true,
     "scope": "paused but live tun2socks process owned by controlled emulator VPN"
+  },
+  "android_api35_long_stream": {
+    "test_passed": false,
+    "planned_seconds": 600,
+    "target_mbit_per_second": 41.94304,
+    "checked_bytes": 2936012800,
+    "private_checks_after_data_start": 18,
+    "captured_checks_after_data_start": 18,
+    "auth_readiness_failures_after_data_start": 1,
+    "path_readiness_failures_after_data_start": 0,
+    "worker_recoveries_after_data_start": 1,
+    "observed_failure_after_seconds": 563.732,
+    "failure": "EOF during the reserved SOCKS readiness response; its listener did not accept the failed connection",
+    "qualified_cpu_median_early_late_pct": {
+      "xray": [
+        2.08,
+        2.28
+      ],
+      "tun2socks": [
+        4.65,
+        4.95
+      ]
+    },
+    "qualified_cpu_peak_pct": {
+      "xray": 2.77,
+      "tun2socks": 5.35
+    },
+    "rss_early_late_mib": {
+      "xray": [
+        37.38,
+        41.38
+      ],
+      "tun2socks": [
+        19.88,
+        24.5
+      ]
+    },
+    "process_monitor_gap_seconds_approx": [
+      91,
+      308
+    ],
+    "short_followup": {
+      "target_seconds": 60,
+      "elapsed_seconds_with_eof": 61.023,
+      "verified_bytes": 314572800,
+      "worker_recoveries": 0,
+      "test_passed": true
+    }
   }
 }

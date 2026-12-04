@@ -566,7 +566,12 @@ if [ -n "$NATIVE_DNS_PREVIEW" ]; then
   instrument native-preview-runtime "$CLASS_PREFIX.NativePreviewRuntimeDeviceTest" 2 0 -e previewSha256 "$NATIVE_DNS_PREVIEW_SHA"
 fi
 instrument native-authorization "$CLASS_PREFIX.NativeLocalAuthorizationTest" 4 0
-instrument session-recovery "$CLASS_PREFIX.SessionRecoveryDeviceTest" 3 0
+RECOVERY_CLASS="$CLASS_PREFIX.SessionRecoveryDeviceTest"
+RECOVERY_TESTS="$RECOVERY_CLASS#bothNativeWorkerCrashesRetainTunAndNeverExposeTheDirectControl"
+RECOVERY_TESTS+=",${RECOVERY_CLASS}#pausedTunWorkerRecoversWithoutAnExitOrLossOfCapture"
+RECOVERY_TESTS+=",${RECOVERY_CLASS}#invalidReplacementPreservesActiveSessionAndStopDisarmsSystemRestore"
+RECOVERY_TESTS+=",${RECOVERY_CLASS}#wholeServiceCrashRestoresAuthorizedEncryptedProfile"
+instrument session-recovery "$RECOVERY_TESTS" 4 0
 instrument session-replacement "$CLASS_PREFIX.SessionReplacementDeviceTest" 1 0
 instrument port-compatibility "$CLASS_PREFIX.PortCompatibilityDeviceTest" 1 0
 instrument session-delay "$CLASS_PREFIX.SessionDelayDeviceTest" 1 0

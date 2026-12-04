@@ -95,3 +95,31 @@ restores it afterward. If a crash or timeout leaves the harness test package as
 the always-on VPN owner, cleanup removes only that test package so Android also
 clears its live lockdown state, and the harness remains failed. Merely rewriting
 secure settings would not reliably clear Android's active VPN manager policy.
+
+
+## Sustained traffic on Android
+
+Use the same strict-verification APK and a dedicated emulator. Run the fixture
+without `--relay-readiness` to keep the workload on loopback. Start the fixture
+with `python3 tool/android_protection_fixture.py --soak` in its own terminal.
+Once it reports ready, authorize the disposable test app on the emulator and
+run the test below, using the emulator's actual ADB serial.
+
+```sh
+adb -s "$ANDROID_SERIAL" shell appops set com.github.tfox.flutter_vless.test ACTIVATE_VPN allow
+adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e durationSeconds 600 \
+  -e class 'com.github.tfox.flutter_vless.xray.service.SessionRecoveryDeviceTest#positiveSustainedControlledVpnTraffic' \
+  com.github.tfox.flutter_vless.test/androidx.test.runner.AndroidJUnitRunner
+adb -s "$ANDROID_SERIAL" logcat -d -s FlutterVlessRecoveryTest:I FlutterVlessRuntime:I
+adb -s "$ANDROID_SERIAL" shell appops set com.github.tfox.flutter_vless.test ACTIVATE_VPN default
+```
+
+Expect `OK (1 test)` and `3,145,728,000` verified bytes at a target rate of
+`5 MiB/s` (`41.94304 Mbit/s`). The test checks each payload block and VPN capture,
+then checks for readiness failures and worker restarts. Stop the fixture after
+the test. Use a smaller duration down to 10 seconds for a smoke check.
+
+`AUTH_PROBE_FAILED` and `PATH_PROBE_FAILED` encode the readiness stage in the
+upper 32 bits. Bits 16–31 hold a fixed response failure classification when
+available. Values 1–4 mean end of stream, read timeout, read I/O error, and
+response mismatch. The low 16 bits retain the optional local connect errno.

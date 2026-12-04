@@ -4,6 +4,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
@@ -13,9 +14,27 @@ internal enum class ReadinessStage(val code: Int) {
     HTTP_RESPONSE(11)
 }
 
-/** Only fixed stage/errno metadata is safe for the diagnostics event store. */
-internal class ReadinessFailure(val stage: ReadinessStage, val errno: Int? = null) : IOException("Startup readiness failed") {
-    val diagnosticValue: Long get() = (stage.code.toLong() shl 32) or (errno?.takeIf { it in 1..4095 }?.toLong() ?: 0)
+internal enum class ChallengeFailureReason(val code: Int) {
+    END_OF_STREAM(1), READ_TIMEOUT(2), READ_IO(3), RESPONSE_MISMATCH(4)
+}
+
+/** Fixed stage, errno, and challenge reason metadata for the diagnostics event store. */
+internal class ReadinessFailure(
+    val stage: ReadinessStage,
+    val errno: Int? = null,
+    val challengeReason: ChallengeFailureReason? = null
+) : IOException("Startup readiness failed") {
+    val diagnosticValue: Long get() {
+        val errnoValue = errno?.takeIf { it in 1..4095 }?.toLong() ?: 0
+        val reasonValue = (challengeReason?.code?.toLong() ?: 0) shl 16
+        return (stage.code.toLong() shl 32) or reasonValue or errnoValue
+    }
+}
+
+private fun challengeReadFailure(stage: ReadinessStage, reason: ChallengeFailureReason): ReadinessFailure {
+    return if (stage == ReadinessStage.PRIVATE_CHALLENGE || stage == ReadinessStage.PACKET_CHALLENGE)
+        ReadinessFailure(stage, challengeReason = reason)
+    else ReadinessFailure(stage)
 }
 
 /** One readiness phase's absolute budget and socket ownership. This never starts or
@@ -97,9 +116,14 @@ internal class StartupReadiness(
         while (offset < bytes.size) {
             socket.soTimeout = remainingMillis()
             val count = try { input.read(bytes, offset, bytes.size - offset) }
-            catch (_: Exception) { check(); throw ReadinessFailure(stage) }
+            catch (error: Exception) {
+                check()
+                val reason = if (error is SocketTimeoutException) ChallengeFailureReason.READ_TIMEOUT
+                    else ChallengeFailureReason.READ_IO
+                throw challengeReadFailure(stage, reason)
+            }
             check()
-            if (count <= 0) throw ReadinessFailure(stage)
+            if (count <= 0) throw challengeReadFailure(stage, ChallengeFailureReason.END_OF_STREAM)
             offset += count
         }
     }

@@ -15,12 +15,14 @@ import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.BufferedInputStream
+import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 
-/** Uses tool/android_protection_fixture.py --relay-readiness; host VPN remains enabled. */
+/** Uses tool/android_protection_fixture.py. The optional soak uses --soak. */
 @RunWith(AndroidJUnit4::class)
 class SessionRecoveryDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -149,6 +151,59 @@ class SessionRecoveryDeviceTest {
         assertFalse("TUN disappeared while the paused worker recovered", lostTun.get())
         assertFalse("Control traffic escaped the VPN during recovery", escaped.get())
     }
+
+    @Test fun positiveSustainedControlledVpnTraffic() {
+        val duration = requireNotNull(InstrumentationRegistry.getArguments().getString("durationSeconds")) {
+            "Pass -e durationSeconds 600 for the opt-in loopback soak"
+        }.toInt()
+        require(duration in 10..600)
+        start()
+        await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
+        val initialGeneration = snapshot().lineSequence().count { it == "CONNECTED" }
+        val initialFailures = snapshot().lineSequence().count(::isProbeFailure)
+        val payload = ByteArray(1024 * 1024) { (it * 17 + it / 257).toByte() }
+        val total = 5L * duration * payload.size
+        val now = android.os.SystemClock.elapsedRealtime()
+        android.util.Log.i("FlutterVlessRecoveryTest", "SustainedStart seconds=$duration startAt=$now")
+        Socket().use { socket ->
+            socket.soTimeout = 5000
+            socket.connect(InetSocketAddress("10.0.2.2", 18083), 1500)
+            socket.outputStream.write("GET /bulkstream/$duration HTTP/1.1\r\nHost: 10.0.2.2:18083\r\nConnection: close\r\n\r\n".toByteArray())
+            val incoming = BufferedInputStream(socket.inputStream)
+            val header = StringBuilder()
+            while (!header.endsWith("\r\n\r\n")) {
+                val byte = incoming.read()
+                check(byte >= 0 && header.length < 4096) { "Invalid fixture response" }
+                header.append(byte.toChar())
+            }
+            check(header.startsWith("HTTP/1.1 200 ") && header.contains("Content-Length: $total")) {
+                "Unexpected fixture response receipt"
+            }
+            val response = ByteArray(payload.size)
+            val body = DataInputStream(incoming)
+            repeat(5 * duration) { index ->
+                body.readFully(response)
+                val verifiedBytes = (index + 1).toLong() * payload.size
+                assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))
+                assertTrue("VPN capture lost at receipt of $verifiedBytes bytes", captured())
+                if ((index + 1) % 50 == 0) android.util.Log.i("FlutterVlessRecoveryTest",
+                    "SustainedProgress verifiedBytes=$verifiedBytes")
+            }
+            check(incoming.read() == -1) { "Excess fixture data" }
+        }
+        val elapsed = android.os.SystemClock.elapsedRealtime() - now
+        val events = snapshot()
+        val completed = events.lineSequence().count { it == "CONNECTED" }
+        android.util.Log.i("FlutterVlessRecoveryTest",
+            "SustainedDone elapsedMs=$elapsed sessions=1 bytes=$total readyGenerations=$initialGeneration/$completed")
+        assertEquals("Unexpected worker recovery during known-good traffic", initialGeneration, completed)
+        assertEquals("Periodic readiness failure during known-good traffic",
+            initialFailures, events.lineSequence().count(::isProbeFailure))
+        assertTrue(captured())
+    }
+
+    private fun isProbeFailure(event: String): Boolean =
+        event.startsWith("AUTH_PROBE_FAILED") || event.startsWith("PATH_PROBE_FAILED")
 
     @Test fun invalidReplacementPreservesActiveSessionAndStopDisarmsSystemRestore() {
         start(profile().apply { BLOCKED_APPS.add("com.fluttervless.uninstalled.exclusion") }); await("initial ready") { snapshot().contains("CONNECTED") && captured() }

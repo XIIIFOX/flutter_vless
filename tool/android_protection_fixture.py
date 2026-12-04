@@ -7,6 +7,7 @@ loopback as 10.0.2.2; all host-UID requests target unroutable documentation IPs.
 import socket
 import socketserver
 import threading
+import time
 import select
 import struct
 import ipaddress
@@ -17,6 +18,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 RELAY_READINESS = False
+SOAK_PAYLOAD = None
 
 MARKER = b"flutter-vless-protected-host"
 DIRECT_EVENTS = collections.deque(maxlen=512)
@@ -30,6 +32,17 @@ def exact(sock, count):
             raise EOFError()
         data += chunk
     return data
+
+def send_sustained(sock, duration, payload):
+    total = duration * 5 * len(payload)
+    sock.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
+                 str(total).encode() + b"\r\n\r\n")
+    start = time.monotonic()
+    for index in range(1, duration * 5 + 1):
+        time.sleep(max(0, start + index / 5 - time.monotonic()))
+        sock.sendall(payload)
+        if index % 50 == 0:
+            print("SUSTAINED SENT bytes=" + str(index * len(payload)), flush=True)
 
 class Socks(socketserver.BaseRequestHandler):
     def handle(self):
@@ -75,6 +88,12 @@ class Socks(socketserver.BaseRequestHandler):
                     if not chunk:
                         return
                     data += chunk
+                if SOAK_PAYLOAD is not None and destination == "10.0.2.2" and port == 18083:
+                    request_line = data.split(b"\r\n", 1)[0]
+                    match = re.fullmatch(rb"GET /bulkstream/([0-9]{2,3}) HTTP/1.1", request_line)
+                    if match and 10 <= (duration := int(match[1])) <= 600:
+                        send_sustained(sock, duration, SOAK_PAYLOAD)
+                        return
                 sock.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + str(len(MARKER)).encode() + b"\r\n\r\n" + MARKER)
                 print("TCP proxied host request", flush=True)
         except (EOFError, OSError):
@@ -171,7 +190,11 @@ class Server(socketserver.ThreadingTCPServer):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--relay-readiness", action="store_true", help="Relay non-sentinel readiness traffic through host networking (host VPN stays enabled)")
-    RELAY_READINESS = parser.parse_args().relay_readiness
+    parser.add_argument("--soak", action="store_true", help="Serve the bounded 5 MiB/s VPN test stream")
+    args = parser.parse_args()
+    RELAY_READINESS = args.relay_readiness
+    if args.soak:
+        SOAK_PAYLOAD = bytes((index * 17 + index // 257) & 255 for index in range(1024 * 1024))
     threading.Thread(target=udp, daemon=True).start()
     direct = Server(("127.0.0.1", 18083), DirectProbe)
     threading.Thread(target=direct.serve_forever, daemon=True).start()

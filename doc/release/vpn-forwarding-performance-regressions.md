@@ -433,6 +433,20 @@ can skip and on its own overhead. The fixed socket calibration varied
 from 207 to 308 µs, so short-leg CPU differences are not evidence of
 improvement from profiling or the queue path.
 
+The candidate can skip one next runnable zero-time poll within 50 µs of
+observing an empty result. It consumes that opportunity even if the
+deadline elapsed, resets it before idle waits and still checks timers on
+the skipped turn. The time bound controls eligibility to skip. It does
+not bound the wait for the next task to yield. The experiment is off by
+default and built only in the special HEV diagnostics archive.
+
+On Apple Silicon, the candidate passed exact IPv4 upload/download, IPv6
+TCP/UDP and clean shutdown. The fixed-MSS replay delivered 314,572,800
+exact bytes in the 60-second load and 52,428,800 exact bytes after stop,
+idle and restart. It skipped 16,909 polls while first connected and
+5,181 after restart. The restart initialized a fresh set of counters and
+both phases observed zero reactor errors.
+
 ## Apple Silicon 45-minute Vision pressure replay
 
 On the ARM runner, the diagnostic client at 192 MiB and GOGC 100 completed
@@ -602,7 +616,10 @@ Keep CPU, generation and progress checks together on every platform.
 - [Intel fixed-MSS shared packet queue comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47335316273)
 - [Intel fixed-MSS HEV polling measurements](https://github.com/XIIIFOX/flutter_vless/actions/runs/47341591672)
 - [Intel 1460, 2560 and 3960 MSS sweep at fixed rate and MTU](https://github.com/XIIIFOX/flutter_vless/actions/runs/47343215068)
+- [Intel 20-minute HEV poll suppression comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345528296)
 - [Windows current-source native typed profile and balancer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47333234264)
 - [Windows native Wintun VLESS transport matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47334491962)
 - [Windows ten-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337117923)
 - [Android ten-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337269096)
+- [Windows 45-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345741523)
+- [Android 45-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345834784)

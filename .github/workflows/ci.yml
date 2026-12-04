@@ -49,6 +49,11 @@ on:
         type: choice
         default: '600'
         options: ['10', '600', '2700']
+      android_vless_transport:
+        description: Android VLESS transport to replay
+        type: choice
+        default: all
+        options: [all, vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
       macos_tunnel_probe_seconds:
         description: Seconds per build in the matched macOS tunnel comparison
         type: choice
@@ -1394,7 +1399,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        transport: [vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
+        transport: ${{ fromJSON((inputs.android_vless_transport == '' || inputs.android_vless_transport == 'all') && '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]' || format('["{0}"]', inputs.android_vless_transport)) }}
     steps:
       - name: Require the authorized branch and hosted runner
         run: |
@@ -1412,6 +1417,24 @@ jobs:
           channel: stable
           flutter-version: '3.47.9'
           cache: true
+      - name: Install the pinned NDK before starting the emulator
+        run: |
+          set -euo pipefail
+          revision=28.2.13676358
+          ndk="$ANDROID_SDK_ROOT/ndk/$revision"
+          sdkmanager="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
+          test -x "$sdkmanager"
+          for attempt in 1 2 3; do
+            if [[ -x "$ndk/ndk-build" ]] && grep -Fxq "Pkg.Revision = $revision" "$ndk/source.properties"; then
+              exit 0
+            fi
+            if "$sdkmanager" "ndk;$revision" && [[ -x "$ndk/ndk-build" ]] && \
+                grep -Fxq "Pkg.Revision = $revision" "$ndk/source.properties"; then
+              exit 0
+            fi
+            echo "NDK installation attempt $attempt failed." >&2
+          done
+          exit 1
       - name: Install the pinned loopback fixture Core and enable KVM
         run: |
           directory="$RUNNER_TEMP/android-vless-core"

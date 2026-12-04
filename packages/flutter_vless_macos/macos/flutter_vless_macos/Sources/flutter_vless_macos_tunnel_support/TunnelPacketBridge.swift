@@ -263,18 +263,20 @@ final class TunnelPacketBridge: @unchecked Sendable {
 
     private func receiveFromWorker() {
         guard !closed else { return }
-        var buffer = [UInt8](repeating: 0, count: mtu + 5)
         var packets: [Data] = []
         var protocols: [NSNumber] = []
-        for _ in 0..<256 {
-            let count = recv(bridgeDescriptor, &buffer, buffer.count, 0)
-            if count < 0 {
-                if errno != EAGAIN && errno != EINTR { fail() }
-                break
+        withUnsafeTemporaryAllocation(byteCount: mtu + 5, alignment: MemoryLayout<UInt32>.alignment) { buffer in
+            for _ in 0..<256 {
+                let count = recv(bridgeDescriptor, buffer.baseAddress, buffer.count, 0)
+                if count < 0 {
+                    if errno != EAGAIN && errno != EINTR { fail() }
+                    break
+                }
+                let frame = UnsafeRawBufferPointer(start: buffer.baseAddress, count: count)
+                guard active, let packet = Self.decode(frame, mtu: mtu) else { continue }
+                packets.append(packet.data)
+                protocols.append(NSNumber(value: packet.family))
             }
-            guard active, let packet = Self.decode(Data(buffer.prefix(count)), mtu: mtu) else { continue }
-            packets.append(packet.data)
-            protocols.append(NSNumber(value: packet.family))
         }
         if active && !packets.isEmpty {
             if flow.writePackets(packets, withProtocols: protocols) {
@@ -305,19 +307,29 @@ final class TunnelPacketBridge: @unchecked Sendable {
     }
 
     static func decode(_ frame: Data, mtu: Int) -> (data: Data, family: Int32)? {
-        guard frame.count >= 4, frame.count <= mtu + 4 else { return nil }
-        let family = frame.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-        guard family == UInt32(AF_INET) || family == UInt32(AF_INET6) else { return nil }
-        let packet = Data(frame.dropFirst(4))
-        guard valid(packet, family: Int32(family), mtu: mtu) else { return nil }
-        return (packet, Int32(family))
+        frame.withUnsafeBytes { decode($0, mtu: mtu) }
+    }
+
+    private static func decode(_ frame: UnsafeRawBufferPointer, mtu: Int) -> (data: Data, family: Int32)? {
+        guard frame.count >= 5, frame.count <= mtu + 4 else { return nil }
+        let family = Int32(bitPattern: UInt32(bigEndian: frame.loadUnaligned(as: UInt32.self)))
+        let length = frame.count - 4
+        guard valid(header: frame[4], length: length, family: family, mtu: mtu) else { return nil }
+        // NetworkExtension may retain a packet after the next recv reuses this buffer.
+        let payload = Data(bytes: frame.baseAddress!.advanced(by: 4), count: length)
+        return (payload, family)
     }
 
     private static func valid(_ packet: Data, family: Int32, mtu: Int) -> Bool {
-        guard packet.count <= mtu, let first = packet.first else { return false }
+        guard let header = packet.first else { return false }
+        return valid(header: header, length: packet.count, family: family, mtu: mtu)
+    }
+
+    private static func valid(header: UInt8, length: Int, family: Int32, mtu: Int) -> Bool {
+        guard length <= mtu else { return false }
         switch family {
-        case AF_INET: return packet.count >= 20 && first >> 4 == 4
-        case AF_INET6: return packet.count >= 40 && first >> 4 == 6
+        case AF_INET: return length >= 20 && header >> 4 == 4
+        case AF_INET6: return length >= 40 && header >> 4 == 6
         default: return false
         }
     }

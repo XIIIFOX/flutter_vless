@@ -14,8 +14,8 @@ if [[ -n "$XRAY_SLICE" ]]; then
     XRAY_FLAGS+=(-D MACOS_HEV_DESKTOP_MEMORY)
   fi
 fi
-SOURCES=("$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift"
-         "$ROOT/tool/fixtures/macos_packet_bridge_probe.swift")
+BRIDGE_SOURCE="${5:-$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift}"
+SOURCES=("$BRIDGE_SOURCE" "$ROOT/tool/fixtures/macos_packet_bridge_probe.swift")
 if [[ "$MODE" == --compile-embedded-udp ]]; then
   [[ -n "$XRAY_SLICE" ]] || { echo 'The embedded UDP probe requires an Xray slice' >&2; exit 2; }
   XRAY_FLAGS+=(-D MACOS_HEV_EMBEDDED_UDP_PROBE)

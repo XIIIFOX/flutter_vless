@@ -325,6 +325,8 @@ def main(argv=None):
     parser.add_argument('--seconds', type=int, default=300)
     parser.add_argument('--memory-policy-controls-seconds', type=int,
                         help='Measure the middle xray-desktop case for --seconds and run shorter matched xray-limited controls')
+    parser.add_argument('--bridge-controls-seconds', type=int,
+                        help='Use the same policy and MTU for a shorter A/B/A Swift bridge comparison')
     parser.add_argument('--fixture-mss', type=int, help='Use this TCP MSS with each case MTU')
     parser.add_argument('--rate-mib-per-second', type=int, default=RATE_MIB, help='Offered download rate from 2 to 20 MiB/s')
     parser.add_argument('--calibrate-cpu', action='store_true', help='Record fixed-work CPU and wall time in each steady sample')
@@ -333,8 +335,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not 60 <= args.seconds <= 1200 or args.seconds % 10:
         parser.error('--seconds must be a multiple of 10 between 60 and 1200')
-    controls = args.memory_policy_controls_seconds
-    if controls is not None:
+    memory_controls = args.memory_policy_controls_seconds
+    bridge_controls = args.bridge_controls_seconds
+    controls = memory_controls if memory_controls is not None else bridge_controls
+    if memory_controls is not None and bridge_controls is not None:
+        parser.error('Choose the bridge comparison or the memory policy comparison')
+    if bridge_controls is not None:
+        if not 60 <= bridge_controls <= args.seconds or bridge_controls % 10:
+            parser.error('--bridge-controls-seconds must be a multiple of 10 from 60 through --seconds')
+        if not args.candidate_binary or args.cases != [('xray-desktop', 1, 4000)] * 3:
+            parser.error('The bridge comparison requires two binaries and three xray-desktop:1:4000 cases')
+    if memory_controls is not None:
         if not 60 <= controls <= args.seconds or controls % 10:
             parser.error('--memory-policy-controls-seconds must be a multiple of 10 from 60 through --seconds')
         expected_cases = [(policy, 1, 4000) for policy in ('xray-limited', 'xray-desktop', 'xray-limited')]
@@ -355,7 +366,7 @@ def main(argv=None):
         if not candidate_binary.is_file() or not os.access(candidate_binary, os.X_OK) or os.path.samefile(candidate_binary, binary):
             parser.error('--candidate-binary must be a separate executable file')
         expected_cases = [('xray-limited', 1, mtu) for mtu in (1500, 4000, 1500)]
-        if args.cases != expected_cases:
+        if bridge_controls is None and args.cases != expected_cases:
             parser.error('A binary comparison requires xray-limited:1,xray-limited:1:4000,xray-limited:1 in that order')
     args.output.mkdir(parents=True, exist_ok=True)
     if any(args.output.iterdir()):
@@ -369,12 +380,16 @@ def main(argv=None):
               'fixture_mss': fixture_mss(mtus[0], args.fixture_mss) if len(mtus) == 1 or args.fixture_mss else None,
               'runs': []}
     if controls is not None:
-        report['memory_policy_comparison'] = {'control_steady_seconds': controls, 'candidate_steady_seconds': args.seconds}
+        key = 'bridge_comparison' if bridge_controls is not None else 'memory_policy_comparison'
+        report[key] = {'control_steady_seconds': controls, 'candidate_steady_seconds': args.seconds}
     previous_handler = signal.signal(signal.SIGTERM, interrupted)
     try:
         for index, (policy, segments, mtu) in enumerate(args.cases, 1):
             log_path = args.output / f'{index:02d}-{policy}-ack{segments}-mtu{mtu}.log'
-            candidate_case = (candidate_binary is not None and mtu == 4000) or (controls is not None and index == 2)
+            if controls is not None:
+                candidate_case = index == 2
+            else:
+                candidate_case = candidate_binary is not None and mtu == 4000
             seconds = controls if controls is not None and not candidate_case else args.seconds
             run = {'index': index, 'policy': policy, 'segments_per_ack': segments, 'mtu': mtu,
                    'fixture_mss': fixture_mss(mtu, args.fixture_mss), 'raw_log': log_path.name, 'status': 'failed',

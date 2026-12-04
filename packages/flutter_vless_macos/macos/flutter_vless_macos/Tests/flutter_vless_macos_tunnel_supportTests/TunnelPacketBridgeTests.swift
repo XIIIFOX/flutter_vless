@@ -130,6 +130,27 @@ final class TunnelPacketBridgeTests: XCTestCase {
         XCTAssertEqual(flow.written.count, 1)
     }
 
+    func testWorkerDatagramsRemainIndependentAcrossBufferReuse() throws {
+        let flow = TestPacketFlow()
+        let bridge = try TunnelPacketBridge(flow: flow, mtu: 4000) { XCTFail("Bridge failed") }
+        defer { bridge.shutdown() }
+        bridge.start()
+        let packets = (0..<32).map { index -> (Data, Int32) in
+            let family = index.isMultiple(of: 2) ? AF_INET : AF_INET6
+            var data = packet(family == AF_INET ? 4 : 6, count: index.isMultiple(of: 3) ? 4000 : 1500)
+            data[data.count - 1] = UInt8(index)
+            return (data, family)
+        }
+        for (index, item) in packets.enumerated() {
+            let frame = try XCTUnwrap(TunnelPacketBridge.encode(item.0, family: item.1, mtu: 4000))
+            XCTAssertEqual(frame.withUnsafeBytes { send(bridge.workerDescriptor, $0.baseAddress, $0.count, 0) }, frame.count)
+            XCTAssertTrue(flow.waitForWrites(index + 1))
+        }
+        let retained = flow.written
+        XCTAssertEqual(retained.map { $0.0 }, packets.map { $0.0 })
+        XCTAssertEqual(retained.map { $0.1 }, packets.map { $0.1 })
+    }
+
     func testBurstSurvivesBackpressureWithoutLossOrReordering() throws {
         let flow = TestPacketFlow()
         let bridge = try TunnelPacketBridge(flow: flow, mtu: 1500) { XCTFail("Bridge failed") }

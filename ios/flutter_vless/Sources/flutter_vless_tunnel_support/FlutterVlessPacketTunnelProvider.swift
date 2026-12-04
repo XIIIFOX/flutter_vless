@@ -39,6 +39,11 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
     private var lastEndpointHealthCheck: Date = .distantPast
     private var hevLogURL: URL?
     private var watchdogTimer: DispatchSourceTimer?
+    #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+    // Both belong to watchdogQueue.
+    private var resourceTimer: DispatchSourceTimer?
+    private var resourceSamplingEpoch: TunnelSessionAdmission.Epoch?
+    #endif
     private var pathObserver: TunnelPhysicalPathObserver?
     private let endpointAdmission = TunnelEndpointPlanAdmission()
     private let endpointCommitQueue = TunnelEndpointCommitQueue()
@@ -1576,10 +1581,40 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             }
             watchdogTimer = timer
             timer.resume()
+            #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+            startResourceSampling(epoch: epoch)
+            #endif
 
             return sessionAdmission.isCurrent(epoch)
         }
     }
+
+    #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+    private func startResourceSampling(epoch: TunnelSessionAdmission.Epoch) {
+        guard resourceSamplingEpoch != epoch else { return }
+        resourceTimer?.cancel()
+        resourceTimer = nil
+        resourceSamplingEpoch = nil
+        guard let directory = TunnelDebugStore.shared.logDirectoryURL(),
+              let recorder = try? IOSProviderResourceRecorder(directory: directory) else { return }
+
+        let timer = DispatchSource.makeTimerSource(queue: watchdogQueue)
+        timer.schedule(deadline: .now(), repeating: .seconds(5), leeway: .milliseconds(500))
+        timer.setEventHandler { [weak self] in
+            guard let self, self.sessionAdmission.isCurrent(epoch), let spec = self.runtimeSpec,
+                  spec.epoch == epoch else { return }
+            recorder.append(
+                generation: spec.token.generation,
+                ready: self.isForwardingReady(),
+                hevRunning: self.hevLifecycle.isRunning,
+                stats: Socks5Tunnel.stats
+            )
+        }
+        resourceTimer = timer
+        resourceSamplingEpoch = epoch
+        timer.resume()
+    }
+    #endif
 
     private func stopTunnelWatchdog(epoch: TunnelSessionAdmission.Epoch?) {
         cancelStartupDiscovery(epoch: epoch)
@@ -1594,6 +1629,11 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             watchdogPolicy.reset()
             watchdogTimer?.cancel()
             watchdogTimer = nil
+            #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+            resourceTimer?.cancel()
+            resourceTimer = nil
+            resourceSamplingEpoch = nil
+            #endif
             pathObserver?.cancel()
             pathObserver = nil
             endpointPreparation?.task.cancel()

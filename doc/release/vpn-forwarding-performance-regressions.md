@@ -364,6 +364,44 @@ measurement starts when the user connects Example and uses the existing
 observations saw the Example app running without a provider process.
 All three collectors ended with zero tunnel resource samples.
 
+The iOS resource sampler is reproducible with the
+`FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS` Swift compilation condition. It
+samples the provider every five seconds and bounds a session to 1,441 rows.
+Copy `fv-ios-provider-resources-v1.csv` from the Example App Group with
+CoreDevice over USB and preserve each snapshot if the provider restarts.
+`python3 tool/summarize_ios_provider_resources.py snapshot.csv ...` merges
+overlapping copies from the same device boot, reports CPU as a percentage of
+one core and physical footprint in MiB, and flags incomplete coverage around
+process or generation changes, counter resets and gaps of at least ten seconds.
+The longest zero-inbound window with positive outbound traffic reports an
+observed forwarding symptom. Use the independent traffic fixture's digest and
+byte count to establish end-to-end delivery. The iPhoneOS Release build passed
+with and without the flag. The diagnostic binary contained the CSV marker and
+the standard binary omitted it. Four parser regression tests cover USB
+snapshot overlap, stalled forwarding, gaps, resets and invalid samples.
+
+### Signed macOS runner coverage
+
+The [historical signed preflight](https://github.com/XIIIFOX/flutter_vless/actions/runs/47101186653)
+stopped at missing provisioning credentials on Intel. The arm64 leg was
+cancelled. The workflow currently ends at signature verification, before
+starting the provider. A hosted real-VPN run requires a valid development
+profile and a logged-in user session with VPN permission. GitHub documents a
+stable Intel runner UDID and a changing arm64 identity, so signing and
+execution must share the same VM for the arm64 test.
+[Apple provider deployment](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment)
+and [GitHub runner signing](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners)
+describe those constraints.
+
+Once provisioned, the first smoke should verify the saved test manager and
+the identity of the actual provider process from the signed bundle. The
+Example applies full-tunnel routing. Use an owned remote peer and a separately
+addressed test origin, verify runner control-plane reachability during the
+smoke, and stop the Example on a bounded deadline. For acceptance, keep the
+same signed provider on a 45-minute owned 41.94 Mbit/s workload. Require exact
+application payload and continuous progress, alongside its CPU, RSS, HEV
+counters and the instrumented SDK's Go runtime metrics.
+
 ## Matched macOS Intel packet bridge
 
 One Intel runner ran the old bridge, the single-copy receive candidate, and

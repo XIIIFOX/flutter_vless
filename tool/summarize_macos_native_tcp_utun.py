@@ -37,6 +37,7 @@ route_cleanup = receipts('MACOS_NATIVE_TCP_ROUTE_CLEANUP=')
 hev_exits = receipts('MACOS_NATIVE_TCP_HEV_EXIT=')
 first_failures = receipts('MACOS_NATIVE_TCP_FIRST_FAILURE=')
 failed_phases = receipts('MACOS_NATIVE_TCP_FAILED_PHASE=')
+measurements = receipts('MACOS_NATIVE_TCP_MEASUREMENT=')
 pass_marker = 'PASS native Darwin TCP, exact forwarding and reconnect, owned host route restored'
 route_checks = ('closed_owned_fd', 'test_route_restored', 'default_ipv4_restored')
 routes_restored = (len(route_cleanup) == 1 and route_cleanup[0].get('close_errno') == 0 and
@@ -62,6 +63,7 @@ report = {
     'client_tcp_info_scope': 'Kernel counters for the bound client socket; exact application bytes are separate',
     'probe_status': probe_status,
     'phases': rows,
+    'phase_measurements_before_gates': measurements,
     'windows': windows,
     'diagnostics': dict(hev_exits=hev_exits, first_failures=first_failures, failed_phases=failed_phases,
                         route_cleanup=route_cleanup, invalid_receipts=invalid_receipts),

@@ -30,7 +30,8 @@ private struct TransferFailure: Error, CustomStringConvertible {
     }
 }
 
-private func readExactBlock(_ fd: Int32, expected: Data, streamOffset: Int) throws {
+private func readExactBlock(_ fd: Int32, expected: Data, streamOffset: Int) throws -> Double? {
+    var firstReceive: Double?
     var received = Data(count: expected.count)
     var offset = 0
     while offset < expected.count {
@@ -44,6 +45,7 @@ private func readExactBlock(_ fd: Int32, expected: Data, streamOffset: Int) thro
             throw TransferFailure(kind: kind, streamOffset: streamOffset + offset,
                                   systemError: error, bytesReadInBlock: offset)
         }
+        if streamOffset == 0, offset == 0 { firstReceive = ProcessInfo.processInfo.systemUptime }
         offset += count
     }
     guard received == expected else {
@@ -51,6 +53,20 @@ private func readExactBlock(_ fd: Int32, expected: Data, streamOffset: Int) thro
         let differingByte = difference?.offset ?? offset
         throw TransferFailure(kind: "byte_mismatch", streamOffset: streamOffset + differingByte,
                               systemError: 0, bytesReadInBlock: offset)
+    }
+    return firstReceive
+}
+
+private final class OriginTiming: @unchecked Sendable {
+    private let lock = NSLock()
+    private var firstGeneratedAt: Double?
+
+    func recordFirstGeneration() {
+        lock.withLock { firstGeneratedAt = ProcessInfo.processInfo.systemUptime }
+    }
+
+    func firstGeneration() -> Double? {
+        lock.withLock { firstGeneratedAt }
     }
 }
 
@@ -406,6 +422,7 @@ private enum NativeFixture {
 
     static func download(seconds: Int, phase: String, ifindex: UInt32,
                          flow: OwnedUtunFlow, gate: TunnelPacketFlowReadGate, soak: Bool) throws {
+        let phaseStarted = ProcessInfo.processInfo.systemUptime
         let origin = try PacketBridgeProbe.openLoopbackListener()
         defer { close(origin.fd) }
         let port = try PacketBridgeProbe.startEmbeddedCore(originPort: origin.port, policy: .coreLimited)
@@ -439,6 +456,9 @@ private enum NativeFixture {
         defer { if !workerLaunched || workerStopped { bridge.shutdown() } }
         let workerDone = DispatchSemaphore(value: 0)
         let serverDone = DispatchGroup()
+        let originReady = DispatchSemaphore(value: 0)
+        let startBulk = DispatchSemaphore(value: 0)
+        let originTiming = OriginTiming()
         let originCPU = PacketBridgeProbe.ThreadCPU()
         let hevCPU = PacketBridgeProbe.ThreadCPU()
         let originQueue = DispatchQueue(label: "owned-intel-loopback-origin")
@@ -497,11 +517,18 @@ private enum NativeFixture {
                 flow.markFailure("origin_nonce")
                 return
             }
+            originReady.signal()
+            guard startBulk.wait(timeout: .now() + 5) == .success else {
+                flow.markFailure("origin_bulk_start_timeout", error: ETIMEDOUT)
+                return
+            }
             let started = ProcessInfo.processInfo.systemUptime
             for index in 0..<chunks {
                 let wait = started + Double(index) / Double(chunksPerSecond) - ProcessInfo.processInfo.systemUptime
                 if wait > 0 { Thread.sleep(forTimeInterval: wait) }
-                if !PacketBridgeProbe.write(connection, payload(index)) {
+                let block = payload(index)
+                if index == 0 { originTiming.recordFirstGeneration() }
+                if !PacketBridgeProbe.write(connection, block) {
                     flow.markFailure("origin_send", error: errno, detail: index)
                     return
                 }
@@ -511,6 +538,7 @@ private enum NativeFixture {
         var address = sockaddr_in(sin_len: UInt8(MemoryLayout<sockaddr_in>.size), sin_family: sa_family_t(AF_INET),
                                   sin_port: UInt16(80).bigEndian, sin_addr: in_addr(s_addr: inet_addr(target)),
                                   sin_zero: (0, 0, 0, 0, 0, 0, 0, 0))
+        let connectStarted = ProcessInfo.processInfo.systemUptime
         let connected = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 connect(client, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
@@ -521,21 +549,36 @@ private enum NativeFixture {
             diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client)
             throw FixtureFailure("Darwin TCP failed to connect through the fixture")
         }
-        let first = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)
+        let connectedAt = ProcessInfo.processInfo.systemUptime
+        let nonceStarted = connectedAt
         guard PacketBridgeProbe.write(client, nonce) else {
             flow.markFailure("client_nonce_send", error: errno)
             diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client)
             throw FixtureFailure("Origin handshake token was not sent")
         }
+        guard originReady.wait(timeout: .now() + 5) == .success else {
+            flow.markFailure("origin_ready_timeout", error: ETIMEDOUT)
+            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client)
+            throw FixtureFailure("The loopback origin did not acknowledge the nonce")
+        }
+        let first = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)
+        startBulk.signal()
         var previous = first
-        var latestProgress = first.uptime
+        var firstReceive: Double?
+        var firstBlockVerifiedAt: Double?
+        // The progress gap still covers the nonce and the first block; only
+        // the bulk-rate clock starts after the origin consumed the nonce.
+        var latestProgress = nonceStarted
         var maxGap = 0.0
         var windowGap = 0.0
         var peakRSS = first.rssBytes
         let blockSize = PacketBridgeProbe.sustainedBlock.count
         for chunk in 0..<chunks {
             do {
-                try readExactBlock(client, expected: payload(chunk), streamOffset: chunk * blockSize)
+                if let observed = try readExactBlock(client, expected: payload(chunk), streamOffset: chunk * blockSize) {
+                    firstReceive = observed
+                    firstBlockVerifiedAt = ProcessInfo.processInfo.systemUptime
+                }
             } catch let failure as TransferFailure {
                 flow.markFailure(failure.kind, error: failure.systemError, detail: failure.streamOffset)
                 diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
@@ -589,17 +632,11 @@ private enum NativeFixture {
         }
         var row = flow.statistics()
         let memoryPolicy = XRayGetRuntimeMemoryPolicy()
-        guard memoryPolicy == "gogc=10 gomemlimit_bytes=31457280",
-              row["failed"] as? Bool == false,
-              let acks = row["pure_ack_packets"] as? Int, acks > 0,
-              let up = row["up_packets"] as? Int, let down = row["down_packets"] as? Int, down > 0,
-              let dataSegments = row["down_data_segments"] as? Int, dataSegments > 0,
-              let callbacks = row["uplink_callbacks"] as? Int, callbacks > 0, tcp.tcpi_rxpackets > 0,
-              soak || (abs(rate - 41.94304) <= 0.4194304 && maxGap < 1) else {
-            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
-                               verifiedBytes: offered, first: first, maxGap: maxGap)
-            throw FixtureFailure("Native TCP test failed its throughput, progress or packet guards")
-        }
+        let acks = row["pure_ack_packets"] as? Int ?? 0
+        let up = row["up_packets"] as? Int ?? 0
+        let down = row["down_packets"] as? Int ?? 0
+        let dataSegments = row["down_data_segments"] as? Int ?? 0
+        let callbacks = row["uplink_callbacks"] as? Int ?? 0
         row["phase"] = phase
         row["core_memory_policy"] = memoryPolicy
         row["verified_bytes"] = offered
@@ -614,7 +651,7 @@ private enum NativeFixture {
         row["origin_cpu_one_core_percent"] = sourceCPU
         row["hev_cpu_one_core_percent"] = (previous.hevCPU - first.hevCPU) / elapsed * 100
         row["cpu_excluding_client_and_origin_percent"] = processCPU - clientCPU - sourceCPU
-        row["uplink_frames_per_callback"] = Double(up) / Double(callbacks)
+        if callbacks > 0 { row["uplink_frames_per_callback"] = Double(up) / Double(callbacks) }
         row["peak_rss_bytes"] = peakRSS
         row["up_packets_per_second"] = Double(up) / elapsed
         row["down_packets_per_second"] = Double(down) / elapsed
@@ -624,6 +661,38 @@ private enum NativeFixture {
         row["tcp_client_kernel_rx_out_of_order_bytes"] = tcp.tcpi_rxoutoforderbytes
         row["tcp_client_kernel_rx_bytes"] = tcp.tcpi_rxbytes
         row["tcp_client_kernel_tx_retransmit_bytes"] = tcp.tcpi_txretransmitbytes
+        row["phase_start_to_connect_ms"] = (connectedAt - phaseStarted) * 1000
+        row["tcp_connect_ms"] = (connectedAt - connectStarted) * 1000
+        row["nonce_to_bulk_ready_ms"] = (first.uptime - nonceStarted) * 1000
+        row["nonce_to_last_verified_block_ms"] = (latestProgress - nonceStarted) * 1000
+        if let firstReceive {
+            // The client records the first recv that contributes to an
+            // subsequently verified block, not the kernel packet arrival.
+            row["phase_start_to_first_recv_in_verified_block_ms"] = (firstReceive - phaseStarted) * 1000
+            row["client_first_recv_uptime_s"] = firstReceive
+        }
+        if let firstBlockVerifiedAt {
+            row["phase_start_to_first_verified_block_ms"] = (firstBlockVerifiedAt - phaseStarted) * 1000
+        }
+        let originFirstGenerated = originTiming.firstGeneration()
+        if let originFirstGenerated {
+            // The origin worker records this after creating block 0 and
+            // immediately before its first socket write.
+            row["phase_start_to_origin_first_block_generated_ms"] = (originFirstGenerated - phaseStarted) * 1000
+            row["origin_first_block_generated_uptime_s"] = originFirstGenerated
+        }
+        let qualified = memoryPolicy == "gogc=10 gomemlimit_bytes=31457280" &&
+            row["failed"] as? Bool == false && acks > 0 && down > 0 && dataSegments > 0 &&
+            callbacks > 0 && tcp.tcpi_rxpackets > 0 &&
+            (soak || (abs(rate - 41.94304) <= 0.4194304 && maxGap < 1)) &&
+            firstReceive != nil && firstBlockVerifiedAt != nil && originFirstGenerated != nil
+        row["qualified"] = qualified
+        emitReceipt("MACOS_NATIVE_TCP_MEASUREMENT", row)
+        guard qualified else {
+            diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
+                               verifiedBytes: offered, first: first, maxGap: maxGap)
+            throw FixtureFailure("Native TCP test failed its throughput, progress or packet guards")
+        }
         emitReceipt("MACOS_NATIVE_TCP_RESULT", row)
     }
 

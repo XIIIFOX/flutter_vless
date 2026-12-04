@@ -64,6 +64,18 @@ fewer GC cycles for lean Vision and a small WS profile after increasing GOGC.
 Near or beyond the 30 MiB budget, XHTTP and round robin still collected
 frequently. The iPhone candidate retains the existing Go policy.
 
+## Diagnostic builds
+
+macOS Example 132 was signed separately. Its VPN provider uses the test-only
+192 MiB budget and exposes runtime metrics at the existing traffic-log
+cadence. Its proxy path continues to use the original 30 MiB policy. The
+installed Example remained on build 131 while testing on isolated fixtures.
+
+iPhone Example 135 was signed for the attached test phone. The diagnostic
+provider records cumulative CPU, physical footprint, generation, forwarding
+state and byte counters at five-second intervals. The measurement requires a
+user-approved device session and uses the existing 30 MiB Go policy.
+
 ## Native Windows configuration matrix
 
 All 16 legs on Windows x64 transferred 75 MiB and completed 240 connections
@@ -79,7 +91,7 @@ without the macOS provider's memory setter.
 
 ## Runs
 
-- [Intel packet bridge at fixed MSS](https://github.com/XIIIFOX/flutter_vless/actions/runs/47318779001)
+- [Intel packet bridge at fixed MSS](https://github.com/XIIIFOX/flutter_vless/actions/runs/47322200141)
 - [Windows 45-minute load and recovery](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319065070)
 - [Apple Silicon 45-minute Vision pressure replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319456149)
 - [Windows native Xray configuration matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319682987)

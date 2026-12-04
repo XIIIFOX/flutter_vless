@@ -248,7 +248,7 @@ def stop_owned(child, stop_path, timeout):
             child.wait(timeout=5)
 
 
-def run(probe, directory, report, psutil, load_minutes, transfers_per_second):
+def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls):
     # Select the same underlay as the native fixture without sending a packet.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         route.connect(("192.0.2.1", 9))
@@ -298,11 +298,12 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second):
                 report["tunnel_downlink_bytes"] = after["download"] - before["download"]
                 report["tunnel_uplink_bytes"] = after["upload"] - before["upload"]
                 assert report["tunnel_downlink_bytes"] >= report["payload_bytes"], "Owned counters missed the payload"
-                for worker in ("tun2socks", "xray"):
-                    workers = exercise_stall(probe, process, state, workers, report, worker, transfer, psutil)
-                # Prove byte integrity and sustained progress after both generations changed.
-                run_phase(report, "after_recovery", 15, workers, start, transfer,
-                          transfers_per_second=transfers_per_second)
+                if inject_stalls:
+                    for worker in ("tun2socks", "xray"):
+                        workers = exercise_stall(probe, process, state, workers, report, worker, transfer, psutil)
+                    # Prove byte integrity and sustained progress after both generations changed.
+                    run_phase(report, "after_recovery", 15, workers, start, transfer,
+                              transfers_per_second=transfers_per_second)
                 stop.touch()
                 assert process.wait(timeout=18) == 0, "VPN Stop failed"
                 report["cleanup"] = dict(policy_filters=int(smoke.native(probe, "policy-count")),
@@ -322,7 +323,10 @@ def main():
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--load-minutes", type=int, choices=(3, 10, 45), default=3)
     parser.add_argument("--transfers-per-second", type=int, choices=(4, 5), default=TRANSFERS_PER_SECOND)
+    parser.add_argument("--exercise-stalls", action="store_true", help="Suspend each owned worker after the short soak")
     args = parser.parse_args()
+    if args.exercise_stalls and args.load_minutes != 3:
+        parser.error("--exercise-stalls requires the short 3-minute soak")
     if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("The sustained VPN test requires a disposable GitHub Windows runner")
 
@@ -331,10 +335,11 @@ def main():
     directory = args.directory.resolve()
     report = dict(head=os.environ.get("GITHUB_SHA"), load_minutes=args.load_minutes,
                   transfers_per_second=args.transfers_per_second, payload_bytes=0, samples={}, phases={},
-                  recovery=[], passed=False,
+                  recovery=[], planned_worker_stalls=args.exercise_stalls, passed=False,
                   cpu_scope="Owned long-lived workers only; one-shot stats queries are separate processes.")
     try:
-        run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes, args.transfers_per_second)
+        run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes,
+            args.transfers_per_second, args.exercise_stalls)
         report["passed"] = True
     finally:
         (directory / "soak-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

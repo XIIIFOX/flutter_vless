@@ -406,6 +406,12 @@ not established. An abrupt termination can lose pending ordinary messages
 before the next scheduled write. The app snapshot, store regression tests
 and independent unified logs cover different parts of shutdown.
 
+The hosted Apple startup and session suites passed on both architectures.
+They include live log policy changes, retention bounds and explicit stop.
+The diagnostic build also read process CPU and RSS in the native unit test.
+[Apple Silicon checks](https://github.com/XIIIFOX/flutter_vless/actions/runs/47396442990) ·
+[Intel checks](https://github.com/XIIIFOX/flutter_vless/actions/runs/47396435295)
+
 ## Earlier iPhone device baseline
 
 The December 2 baseline used the signed release Example on the iPhone 13 Pro

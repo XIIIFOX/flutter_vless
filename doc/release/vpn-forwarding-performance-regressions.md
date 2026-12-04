@@ -17,6 +17,26 @@ Preserved source and reports can be recovered from test-branch checkpoint
 | macOS Intel at 1,460-byte MSS | At 41.94 Mbit/s the 20-minute loopback delivered 6,291,456,000 exact bytes. Tunnel CPU averaged 68.36%, and RSS ended at 27.67 MiB. The small Go heap and few GC records point to a separate packet-path investigation. |
 | Controlled Vision GC pressure | Same 41.94 Mbit/s and about 132 MiB reachable Go heap. At 96 MiB the client used 84–85% CPU and collected 1,230–1,253 times per 40 seconds. At 192 MiB it used 5.53% CPU and collected three times. The desktop experiment has a memory tradeoff and does not qualify iPhone memory settings. |
 
+The live build 131 trace includes three two-second windows on the same
+provider and tunnel interface, outside profiler sampling. Downlink and
+uplink packet rates and bitrates in the windows before and after the peak
+each differ from the peak by less than 10%.
+
+| Window relative to peak | Provider CPU | RSS | Down / up packets/s | Down / up Mbit/s |
+| --- | ---: | ---: | ---: | ---: |
+| 74 s before | 42.47% | 148.81 MiB | 2,586 / 1,535 | 63.96 / 0.802 |
+| Peak | 430.59% | 165.45 MiB | 2,471 / 1,475 | 59.90 / 0.883 |
+| 48 s after | 40.00% | 156.81 MiB | 2,363 / 1,358 | 58.97 / 0.810 |
+
+A separate pre-peak window reached 178.16 MiB RSS at 50.50% CPU.
+Aggregate interface traffic and process RSS alone cannot explain the
+excursion. The live stack samples support GC involvement and do not
+give the fraction of CPU spent in GC or the live heap and allocation
+rate at the peak. For the signed test, synchronize Go CPU class, live
+heap, heap goal and allocation counters with provider CPU and packet
+rate. A controlled same-process budget reversal can check causality
+before the full replay crosses minute 42.
+
 The initial configuration matrix covered REALITY Vision, WS/TLS, XHTTP H2/TLS,
 and routing through two round-robin peers with distinct byte receipts.
 The matrix passed on [native Intel](https://github.com/XIIIFOX/flutter_vless/actions/runs/47214412248)
@@ -668,6 +688,49 @@ comparisons met the rate gate. CPU remained within the spread of the
 long controls, and the 50% sustained target did not pass. The Dispatch
 mode remains opt-in.
 
+### HEV SOCKS read attempts after TCP ACKs
+
+A scratch ARM64 HEV profile counted requests from lwIP ACK callbacks
+and grouped each SOCKS `readv` by whether that session had received one
+or more ACK callbacks since its last splice turn. All three 60-second
+legs used the same binary and Go policy, 1,460-byte MSS and 4,000-byte MTU.
+Each verified 314,572,800 bytes at 41.95 Mbit/s and another 52,428,800
+bytes after restart.
+
+| Synthetic ACK cadence | lwIP ACK wake requests | All SOCKS read attempts | Reads returning EAGAIN after an ACK | HEV CPU | Tunnel CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Every segment, before | 220,791 | 217,610 | 195,551 | 8.09% | 19.81% |
+| Every second segment | 115,184 | 119,833 | 98,167 | 5.21% | 13.01% |
+| Every segment, after | 220,794 | 216,449 | 194,493 | 7.89% | 19.55% |
+
+Post-ACK splice turns delivered under 0.1% of the payload while
+accounting for most would-block reads. These counts distinguish an
+lwIP wake request from a task actually rescheduled. Ring-space recovery
+and draining unacknowledged bytes after half-close still need ACK-driven
+wakes. The fixture varies the synthetic receiver only.
+
+With the same ACK on every segment, a separate local candidate skipped
+215,610 of 220,797 ACK wakes and kept the wakes needed for a full ring
+or final drain. All three 60-second legs delivered 314,572,800 bytes at
+41.95 Mbit/s, idled for 15 seconds after stopping, and delivered another
+52,428,800 exact bytes after HEV restarted.
+
+| Wake behavior | SOCKS reads returning EAGAIN | Tunnel CPU | HEV CPU | Process instructions per MiB | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unchanged before | 192,663 | 18.66% | 7.52% | 106.27 million | 38.16 MiB |
+| Skip unnecessary ACK wakes | 4,809 | 15.98% | 5.64% | 100.09 million | 38.34 MiB |
+| Unchanged after | 161,311 | 13.20% | 5.16% | 104.74 million | 38.48 MiB |
+
+The candidate's CPU falls inside the control range. Process instructions
+per verified MiB fell 5.1% against the average of the controls. Both
+starts in a dedicated lifecycle check resumed the same stream after a
+250 ms origin pause, verified 52,428,800 bytes, and completed both TCP
+half-closes after a withheld final ACK. The candidate kept the wake
+that released the final eight bytes of the ring. The change remains a
+local experiment. Socket-read readiness with a full ring, reopening a
+zero window after loss or reordering, and the idle timeout behavior
+when ACKs arrive without SOCKS activity still need controlled checks.
+
 ## Apple Silicon 45-minute Vision pressure replay
 
 On the ARM runner, the diagnostic client at 192 MiB and GOGC 100 completed
@@ -896,6 +959,27 @@ heavy collection on Windows when it explicitly sets a tight Go budget.
 Windows and iOS use different native paths, and Android's reproduced
 stalls involved worker recovery and socket-protection scheduling.
 Keep CPU, generation and progress checks together on every platform.
+
+### Sustained forwarding checkpoints by platform
+
+CPU is a percentage of one logical core. Peaks use the sampling interval in
+the detailed platform report. Each row describes the workload and processes
+actually measured. The mobile memory column distinguishes resident memory
+from iOS physical footprint.
+
+| Platform and measurement scope | Load | Verified Mbit/s / bytes | CPU mean / peak | Memory peak / late |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Silicon, standalone Xray Vision with 192 MiB Go budget | 45 min | 41.94 / 14,155,776,000 | 6.79% / 13.96% | 324.58 / 194.05 MiB RSS |
+| macOS Intel, HEV + embedded Xray SOCKS fixture with 1,460-byte MSS and Dispatch egress | 20 min | 41.94 / 6,291,456,000 | 65.13% / 80.59% | 26.79 MiB peak RSS |
+| Windows x64, actual Wintun native workers and Vision | 45 min | 41.94 / 14,155,776,000 | 18.00% / 32.50% | 90.55 / 66.29 MiB RSS |
+| Android API 35 x86_64, Vision VPN service and native workers with TUN and GC instrumentation | 45 min | 41.90 / 14,155,776,000 | 33.71% / 37.64% | 23.61 MiB late tun2socks RSS |
+| iPhone 13 Pro Max, earlier signed Example provider with VLESS/TCP | 210 s | 15.1 / 397,388,260 | 21.36% / 37.18% in sustained phase | 18.00 MiB peak physical footprint |
+
+The Android baseline on a different hosted runner reached 61.52% CPU and
+74.00 MiB tun2socks RSS at the same offered rate. Later tests on that
+architecture passed without reproducing the late episode. The iPhone row
+predates diagnostic build 135. The signed, sustained macOS and iPhone checks
+remain open.
 
 ## Runs
 

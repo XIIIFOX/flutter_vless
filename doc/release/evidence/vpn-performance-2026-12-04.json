@@ -32,7 +32,49 @@
     "interface_errors": {
       "down_errors": 0,
       "up_errors": 0
-    }
+    },
+    "same_process_windows_around_peak": [
+      {
+        "seconds_from_peak": -149.999,
+        "duration_seconds": 2.0000140419999966,
+        "process_cpu_pct_one_core": 50.49964544198898,
+        "rss_mib": 178.15625,
+        "down_packets_per_second": 2303.9838237295776,
+        "down_mbit_per_second": 57.995720812044276,
+        "up_packets_per_second": 1319.4907358555458,
+        "up_mbit_per_second": 0.8942937211637852
+      },
+      {
+        "seconds_from_peak": -74.003,
+        "duration_seconds": 2.001514125,
+        "process_cpu_pct_one_core": 42.46784918392833,
+        "rss_mib": 148.8125,
+        "down_packets_per_second": 2586.042204423614,
+        "down_mbit_per_second": 63.96472670408959,
+        "up_packets_per_second": 1535.3376534377444,
+        "up_mbit_per_second": 0.8020408049830776
+      },
+      {
+        "seconds_from_peak": 0.0,
+        "duration_seconds": 2.0042122500000232,
+        "process_cpu_pct_one_core": 430.59311707130297,
+        "rss_mib": 165.453125,
+        "down_packets_per_second": 2470.796194365114,
+        "down_mbit_per_second": 59.90386696818095,
+        "up_packets_per_second": 1474.8936895281254,
+        "up_mbit_per_second": 0.8827727701993536
+      },
+      {
+        "seconds_from_peak": 48.001,
+        "duration_seconds": 2.000049334000039,
+        "process_cpu_pct_one_core": 39.99901334434047,
+        "rss_mib": 156.8125,
+        "down_packets_per_second": 2363.441700983516,
+        "down_mbit_per_second": 58.972957314060785,
+        "up_packets_per_second": 1357.966503040243,
+        "up_mbit_per_second": 0.8099440211108154
+      }
+    ]
   },
   "macos_intel_prior_20_minute_packet_fixture": {
     "run_id": 47208937906,
@@ -10846,5 +10888,247 @@
         }
       }
     ]
+  },
+  "macos_arm64_hev_splice_wake_profile": {
+    "scope": "Profiling enabled in a local Apple Silicon HEV + embedded Xray synthetic SOCKS loopback; opt-in scratch binary only",
+    "source": "f07a7e0a6b6495bab8743487715b6a9e01932ebc",
+    "hev_upstream": "00c7eb9ad7ca381b0f1fee880abc1077fe9b93be",
+    "mss_bytes": 1460,
+    "mtu_bytes": 4000,
+    "gogc": 10,
+    "gomemlimit_bytes": 31457280,
+    "macos": "27.2.1",
+    "legs": [
+      {
+        "segments_per_ack": 1,
+        "verified_bytes": 314572800,
+        "verified_restart_bytes": 52428800,
+        "mbit_s": 41.947173078267724,
+        "up_packets": 220794,
+        "down_packets": 220793,
+        "ack_wake_requests": 220791,
+        "socket_read_attempts": 217610,
+        "after_ack": {
+          "turns": 200377,
+          "reads": 200377,
+          "flowing_reads": 4826,
+          "read_bytes": 301252,
+          "would_block": 195551,
+          "eof": 0,
+          "other_errors": 0,
+          "no_ring_space": 0
+        },
+        "other_turns": {
+          "turns": 21517,
+          "reads": 17233,
+          "flowing_reads": 14050,
+          "read_bytes": 314271548,
+          "would_block": 3183,
+          "eof": 0,
+          "other_errors": 0,
+          "no_ring_space": 4284
+        },
+        "tunnel_cpu_pct_one_core": 19.813163868710124,
+        "hev_cpu_pct_one_core": 8.094034176350812
+      },
+      {
+        "segments_per_ack": 2,
+        "verified_bytes": 314572800,
+        "verified_restart_bytes": 52428800,
+        "mbit_s": 41.945605206788144,
+        "up_packets": 115187,
+        "down_packets": 220791,
+        "ack_wake_requests": 115184,
+        "socket_read_attempts": 119833,
+        "after_ack": {
+          "turns": 102975,
+          "reads": 102975,
+          "flowing_reads": 4808,
+          "read_bytes": 308776,
+          "would_block": 98167,
+          "eof": 0,
+          "other_errors": 0,
+          "no_ring_space": 0
+        },
+        "other_turns": {
+          "turns": 21336,
+          "reads": 16858,
+          "flowing_reads": 13318,
+          "read_bytes": 314264024,
+          "would_block": 3540,
+          "eof": 0,
+          "other_errors": 0,
+          "no_ring_space": 4478
+        },
+        "tunnel_cpu_pct_one_core": 13.013685859188111,
+        "hev_cpu_pct_one_core": 5.208221845033549
+      },
+      {
+        "segments_per_ack": 1,
+        "verified_bytes": 314572800,
+        "verified_restart_bytes": 52428800,
+        "mbit_s": 41.94768267630142,
+        "up_packets": 220797,
+        "down_packets": 220796,
+        "ack_wake_requests": 220794,
+        "socket_read_attempts": 216449,
+        "after_ack": {
+          "turns": 199294,
+          "reads": 199294,
+          "flowing_reads": 4801,
+          "read_bytes": 137376,
+          "would_block": 194493,
+          "eof": 0,
+          "other_errors": 0,
+          "no_ring_space": 0
+        },
+        "other_turns": {
+          "turns": 21465,
+          "reads": 17155,
+          "flowing_reads": 13927,
+          "read_bytes": 314435424,
+          "would_block": 3228,
+          "eof": 0,
+          "other_errors": 0,
+          "no_ring_space": 4310
+        },
+        "tunnel_cpu_pct_one_core": 19.546691717735506,
+        "hev_cpu_pct_one_core": 7.890579978524046
+      }
+    ]
+  },
+  "macos_arm64_hev_ack_wake_guard": {
+    "scope": "Profiling enabled in a local Apple Silicon HEV + embedded Xray synthetic SOCKS loopback; opt-in scratch candidate",
+    "source": "f07a7e0a6b6495bab8743487715b6a9e01932ebc",
+    "mss_bytes": 1460,
+    "mtu_bytes": 4000,
+    "segments_per_ack": 1,
+    "goal_cpu_improvement_demonstrated": false,
+    "legs": [
+      {
+        "guard_enabled": false,
+        "verified_bytes": 314572800,
+        "verified_restart_bytes": 52428800,
+        "mbit_s": 41.947912220873334,
+        "tcp_data_ack_packets": 220786,
+        "wake_counters": {
+          "enabled": 0,
+          "kept_default": 220786,
+          "kept_ring_space": 0,
+          "kept_drain_empty": 0,
+          "suppressed": 0,
+          "final_drain_entries": 1,
+          "final_drain_pending_entries": 0,
+          "final_drain_pending_bytes": 0,
+          "final_drain_completed": 1,
+          "peer_fin_callbacks": 0,
+          "peer_fin_pending_bytes": 0
+        },
+        "total_socket_reads_would_block": 192663,
+        "post_ack_would_block": 189232,
+        "max_verified_gap_seconds": 0.06163862500034156,
+        "tunnel_cpu_pct_one_core": 18.661594197873026,
+        "hev_cpu_pct_one_core": 7.522618746943305,
+        "peak_rss_mib": 38.15625,
+        "process_work": {
+          "instructions_per_mib": 106268320.10333334,
+          "cycles_per_mib": 73581519.91,
+          "cycles_per_instruction": 0.692412563202756,
+          "cycles_per_process_cpu_second": 1357484754.1634455
+        },
+        "calibration": {
+          "thread_ns": 1210187.5,
+          "wall_ns": 1211500.0,
+          "socket_thread_ns": 202146.0,
+          "socket_wall_ns": 202520.5
+        }
+      },
+      {
+        "guard_enabled": true,
+        "verified_bytes": 314572800,
+        "verified_restart_bytes": 52428800,
+        "mbit_s": 41.9497560394145,
+        "tcp_data_ack_packets": 220797,
+        "wake_counters": {
+          "enabled": 1,
+          "kept_default": 0,
+          "kept_ring_space": 5187,
+          "kept_drain_empty": 0,
+          "suppressed": 215610,
+          "final_drain_entries": 1,
+          "final_drain_pending_entries": 0,
+          "final_drain_pending_bytes": 0,
+          "final_drain_completed": 1,
+          "peer_fin_callbacks": 0,
+          "peer_fin_pending_bytes": 0
+        },
+        "total_socket_reads_would_block": 4809,
+        "post_ack_would_block": 1654,
+        "max_verified_gap_seconds": 0.02025070833406062,
+        "tunnel_cpu_pct_one_core": 15.980433423000811,
+        "hev_cpu_pct_one_core": 5.644181951185394,
+        "peak_rss_mib": 38.34375,
+        "process_work": {
+          "instructions_per_mib": 100092319.33333333,
+          "cycles_per_mib": 68997459.49333334,
+          "cycles_per_instruction": 0.689338202500373,
+          "cycles_per_process_cpu_second": 1452347349.7263312
+        },
+        "calibration": {
+          "thread_ns": 798646.5,
+          "wall_ns": 801042.0,
+          "socket_thread_ns": 153291.5,
+          "socket_wall_ns": 153520.5
+        }
+      },
+      {
+        "guard_enabled": false,
+        "verified_bytes": 314572800,
+        "verified_restart_bytes": 52428800,
+        "mbit_s": 41.94726234151522,
+        "tcp_data_ack_packets": 220781,
+        "wake_counters": {
+          "enabled": 0,
+          "kept_default": 220781,
+          "kept_ring_space": 0,
+          "kept_drain_empty": 0,
+          "suppressed": 0,
+          "final_drain_entries": 1,
+          "final_drain_pending_entries": 0,
+          "final_drain_pending_bytes": 0,
+          "final_drain_completed": 1,
+          "peer_fin_callbacks": 0,
+          "peer_fin_pending_bytes": 0
+        },
+        "total_socket_reads_would_block": 161311,
+        "post_ack_would_block": 158941,
+        "max_verified_gap_seconds": 0.03270820833495236,
+        "tunnel_cpu_pct_one_core": 13.198006822703436,
+        "hev_cpu_pct_one_core": 5.156117339511204,
+        "peak_rss_mib": 38.484375,
+        "process_work": {
+          "instructions_per_mib": 104740927.36,
+          "cycles_per_mib": 71039877.47666667,
+          "cycles_per_instruction": 0.6782437321038692,
+          "cycles_per_process_cpu_second": 1861823103.1748977
+        },
+        "calibration": {
+          "thread_ns": 991021.0,
+          "wall_ns": 997229.5,
+          "socket_thread_ns": 176396.0,
+          "socket_wall_ns": 176625.5
+        }
+      }
+    ],
+    "lifecycle": {
+      "origin_pause_ms": 250,
+      "phases_passed": [
+        "steady",
+        "restarted"
+      ],
+      "verified_bytes_each": 52428800,
+      "pending_ring_bytes_at_peer_fin_each": 8,
+      "retained_ack_wakes_to_empty_each": 1
+    }
   }
 }

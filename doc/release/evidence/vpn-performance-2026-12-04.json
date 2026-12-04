@@ -12832,5 +12832,233 @@
       }
     ],
     "crash_buffer_bytes": 0
+  },
+  "ios_signed_scoped_profile_140_smoke": {
+    "scope": "Physical iPhone 13 Pro Max, signed Example 140, dedicated /32 target, VLESS RAW/TCP LAN peer, 30 MiB mobile Go policy.",
+    "resource_audit": {
+      "verifiedBytes": 52428800,
+      "transferElapsedSeconds": 14.68835737509653,
+      "mbit_s": 28.555296503823225,
+      "startToConnectedMs": 315.4607916949317,
+      "firstBodyAfterStartMs": 355.68637505639344,
+      "maxClientPacketReadGapSeconds": 0.22600529168266803,
+      "snapshotsAcrossSession": {
+        "samples": 3,
+        "cpuWindows": 2,
+        "measuredSeconds": 10.49261525,
+        "cpuMeanOneCorePct": 23.830093264879793,
+        "cpuPeakOneCorePct": 24.356034035823452,
+        "processPid": [
+          58132
+        ],
+        "generation": [
+          2
+        ],
+        "readiness": 2,
+        "hevRunning": 2,
+        "firstMiB": 9.657890319824219,
+        "lastMiB": 13.439140319824219,
+        "medianMiB": 13.032890319824219,
+        "peakMiB": 13.439140319824219,
+        "providerSampledDownloadBytes": 48842708,
+        "providerSampledUploadBytes": 416622
+      },
+      "wholeTransfer": {
+        "samples": 2,
+        "cpuWindows": 1,
+        "measuredSeconds": 4.999019708,
+        "cpuMeanOneCorePct": 23.252118773203286,
+        "cpuPeakOneCorePct": 23.252118773203286,
+        "processPid": [
+          58132
+        ],
+        "generation": [
+          2
+        ],
+        "readiness": 2,
+        "hevRunning": 2,
+        "firstMiB": 13.032890319824219,
+        "lastMiB": 13.439140319824219,
+        "medianMiB": 13.236015319824219,
+        "peakMiB": 13.439140319824219,
+        "providerSampledDownloadBytes": 23341924,
+        "providerSampledUploadBytes": 201480
+      }
+    },
+    "independent_sender_and_receiver": {
+      "mode": "smoke",
+      "peer_ready": true,
+      "peer_stopped": true,
+      "expected_phase_order": true,
+      "exact_transfer_confirmed": true,
+      "phases": [
+        {
+          "phase": "smoke",
+          "target_seconds": 10,
+          "target_mbit_s": 41.94304,
+          "expected_bytes": 52428800,
+          "server_written_bytes": 52428800,
+          "phone_verified_bytes": 52428800,
+          "server_exact": true,
+          "phone_exact_and_disconnected": true,
+          "server_seconds": 11.181179916999998,
+          "phone_first_body_to_eof_s": 14.651760916691273,
+          "server_mbit_s": 37.51217698968363,
+          "phone_mbit_s": 28.626620539663957,
+          "server_maximum_write_gap_s": 0.1680524169999984,
+          "phone_maximum_body_gap_s": 0.22600529168266803,
+          "phone_request_to_eof_s": 14.68835737509653,
+          "both_within_one_percent": false
+        }
+      ]
+    }
+  },
+  "macos_intel_native_utun_separate_setup_30s_reconnect": {
+    "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/47403481470",
+    "commit": "6a6b421f",
+    "signed_network_extension": false,
+    "conclusion": "Short reconnect rate below lower bound; verified payload, EOF, route restoration and HEV exit passed for both phases.",
+    "phase_measurements": [
+      {
+        "ack_advance_bytes_histogram": {
+          ">8000": 1,
+          "0": 1,
+          "1..1460": 388,
+          "1461..2920": 1863,
+          "2921..8000": 19780
+        },
+        "ack_arrival_gap_ms_histogram": {
+          "<=0.2": 19010,
+          ">20": 405,
+          "0.2..1": 2238,
+          "1..2": 47,
+          "2..5": 83,
+          "5..20": 250
+        },
+        "client_cpu_one_core_percent": 2.5138683574024845,
+        "client_first_recv_uptime_s": 1297.680421749,
+        "core_memory_policy": "gogc=10 gomemlimit_bytes=31457280",
+        "cpu_excluding_client_and_origin_percent": 17.8818270172759,
+        "cpu_one_core_percent": 21.594943661449406,
+        "down_data_segments": 41141,
+        "down_packets": 41144,
+        "down_packets_per_second": 1370.5770847010906,
+        "failed": false,
+        "first_failure": null,
+        "foreign_downlink_packets": 1,
+        "hev_cpu_one_core_percent": 5.205704536966537,
+        "ignored_packets": 0,
+        "largest_uplink_batch": 9,
+        "maximum_verified_progress_gap_s": 0.11743997600001421,
+        "mbit_s": 41.915834255323674,
+        "nonce_to_bulk_ready_ms": 2.923259999988659,
+        "nonce_to_last_verified_block_ms": 30022.394068000038,
+        "origin_cpu_one_core_percent": 1.1992482867710244,
+        "origin_first_block_generated_uptime_s": 1297.679552309,
+        "peak_rss_bytes": 26337280,
+        "phase": "first_connection",
+        "phase_start_to_connect_ms": 56.303614999933416,
+        "phase_start_to_first_recv_in_verified_block_ms": 60.41912099999536,
+        "phase_start_to_first_verified_block_ms": 100.90491500000098,
+        "phase_start_to_origin_first_block_generated_ms": 59.54968099990765,
+        "pure_ack_packets": 22034,
+        "qualified": true,
+        "seconds": 30.019471694999993,
+        "send_retries_by_errno": {},
+        "send_retries_total": 0,
+        "tcp_client_kernel_rx_bytes": 157286400,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tcp_client_kernel_rx_packets": 41142,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_snd_mss": 3960,
+        "tcp_connect_ms": 1.7014869999911753,
+        "up_packets": 22036,
+        "up_packets_per_second": 734.0568889381984,
+        "uplink_callbacks": 19361,
+        "uplink_frames_per_callback": 1.1381643510149269,
+        "verified_bytes": 157286400
+      },
+      {
+        "ack_advance_bytes_histogram": {
+          ">8000": 0,
+          "0": 0,
+          "1..1460": 75,
+          "1461..2920": 291,
+          "2921..8000": 3342
+        },
+        "ack_arrival_gap_ms_histogram": {
+          "<=0.2": 3229,
+          ">20": 63,
+          "0.2..1": 340,
+          "1..2": 3,
+          "2..5": 22,
+          "5..20": 51
+        },
+        "client_cpu_one_core_percent": 2.3026620064554173,
+        "client_first_recv_uptime_s": 1328.7447217620002,
+        "core_memory_policy": "gogc=10 gomemlimit_bytes=31457280",
+        "cpu_excluding_client_and_origin_percent": 16.918093107289362,
+        "cpu_one_core_percent": 20.300200852767798,
+        "down_data_segments": 6862,
+        "down_packets": 6865,
+        "down_packets_per_second": 1357.6130364929347,
+        "failed": false,
+        "first_failure": null,
+        "foreign_downlink_packets": 1,
+        "hev_cpu_one_core_percent": 4.963049609664232,
+        "ignored_packets": 8,
+        "largest_uplink_batch": 7,
+        "maximum_verified_progress_gap_s": 0.10558534300002975,
+        "mbit_s": 41.47299191124882,
+        "nonce_to_bulk_ready_ms": 1.7451749999963795,
+        "nonce_to_last_verified_block_ms": 5058.413148,
+        "origin_cpu_one_core_percent": 1.0794457390230197,
+        "origin_first_block_generated_uptime_s": 1328.744165759,
+        "peak_rss_bytes": 26558464,
+        "phase": "reconnected",
+        "phase_start_to_connect_ms": 43.00625599989871,
+        "phase_start_to_first_recv_in_verified_block_ms": 45.41730400001143,
+        "phase_start_to_first_verified_block_ms": 114.47877799992057,
+        "phase_start_to_origin_first_block_generated_ms": 44.8613009998553,
+        "pure_ack_packets": 3709,
+        "qualified": false,
+        "seconds": 5.056669179999972,
+        "send_retries_by_errno": {},
+        "send_retries_total": 0,
+        "tcp_client_kernel_rx_bytes": 26214400,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tcp_client_kernel_rx_packets": 6863,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_snd_mss": 3960,
+        "tcp_connect_ms": 0.5754189999152004,
+        "up_packets": 3711,
+        "up_packets_per_second": 733.8822983867852,
+        "uplink_callbacks": 3240,
+        "uplink_frames_per_callback": 1.1453703703703704,
+        "verified_bytes": 26214400
+      }
+    ],
+    "route_cleanup": [
+      {
+        "close_errno": 0,
+        "closed_owned_fd": true,
+        "default_ipv4_restored": true,
+        "test_route_restored": true
+      }
+    ],
+    "worker_exits": [
+      {
+        "phase": "first_connection",
+        "result": 0,
+        "stop_requested": true
+      },
+      {
+        "phase": "reconnected",
+        "result": 0,
+        "stop_requested": true
+      }
+    ]
   }
 }

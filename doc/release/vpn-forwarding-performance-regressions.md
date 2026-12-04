@@ -522,6 +522,27 @@ with and without the flag. The diagnostic binary contained the CSV marker and
 the standard binary omitted it. Four parser regression tests cover USB
 snapshot overlap, stalled forwarding, gaps, resets and invalid samples.
 
+### Physical iPhone with a separate performance profile
+
+A signed Example created a dedicated iOS VPN manager, initially disabled
+with On Demand off. The test routes a single IPv4 host through the real
+Packet Tunnel, HEV and Xray to a VLESS RAW/TCP peer on the local network.
+The separate manager has its own Keychain reference. SHA-verified test and
+ordinary builds preserve the existing profile selection. The first start
+revealed that two system protocol exclusions defaulted to enabled and were
+rejected by the provider. The test host saved explicit values on its own
+manager, reloaded them and started the extension successfully.
+
+Build 140 reached Connected in 315.46 ms and received response body data
+355.69 ms after the start request. Sender and receiver independently
+confirmed all 52,428,800 bytes, followed by EOF and a verified disconnect.
+The origin averaged 37.51 Mbit/s and the phone averaged 28.56 Mbit/s from
+request to EOF (14.69 s). Its longest observed delivery gap was 226 ms.
+Across two provider CPU windows (10.49 s total), the mean was 23.83% of
+one core and the peak was 24.36%. Physical footprint rose from 9.66 to
+13.44 MiB. The one five-second window wholly inside payload verification
+averaged 23.25% CPU. The short run missed the offered 41.94 Mbit/s.
+
 ### Capture the lead-up to a late Go CPU spike
 
 A scratch [Go flight recorder](https://go.dev/blog/flight-recorder) on
@@ -968,6 +989,17 @@ on the Intel runner with a controlled Xray destination. It omits the
 signed Network Extension and a remote encrypted peer.
 [Native TCP repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/47401110737)
 
+A further short run timed connection setup and the bulk transfer separately.
+The first 150 MiB averaged 41.916 Mbit/s and used 21.59% whole-process CPU
+(17.88% after subtracting the client and origin). Reconnect again verified
+25 MiB. Its 5.05667 s transfer delivered 41.473 Mbit/s and missed the
+lower bound of 41.524. The first complete 64 KiB block arrived 114.48 ms
+after phase start. The next 399 blocks averaged 41.948 Mbit/s. Both TCP
+sockets reported zero TX retransmissions and zero out-of-order RX bytes.
+The initial transfer, reconnect, worker stop and route restoration each
+have independent receipts.
+[Native TCP with separate setup timing](https://github.com/XIIIFOX/flutter_vless/actions/runs/47403481470)
+
 ### Concurrent HEV traffic statistics
 
 The macOS provider reads traffic totals from a thread outside HEV. In the
@@ -1256,10 +1288,12 @@ The long tests and connection tests below can come from different builds.
 | Platform | First connection | Repeat connection or worker recovery | Sustained load |
 | --- | --- | --- | --- |
 | macOS Intel, HEV + embedded Xray fixture | 2 ms to first packet with ACK every two segments | 3 ms to first packet on restart. Next 10 s at 41.65 Mbit/s, estimated CPU 51.82%, peak RSS 26.46 MiB | 20 min at 41.94 Mbit/s. Estimated CPU 39.36% mean / 56.13% peak, RSS 26.09 MiB peak |
+| macOS Intel, actual Darwin TCP over hosted utun | Connect 56.30 ms, first verified 64 KiB block 100.90 ms | Connect 43.01 ms, first verified block 114.48 ms. 25 MiB at 41.47 Mbit/s; residual CPU 16.92%, RSS 25.33 MiB | 150 MiB over 30 s at 41.92 Mbit/s. Whole process 21.59%, residual 17.88%, peak RSS 25.12 MiB |
 | macOS Apple Silicon, signed Example 131 | Tap and ready timestamps unavailable | Requested HEV replacement within one provider. Worker exit to replacement thread 20.49 ms. Inbound bytes increased by the next five-second observation | Video, 1,190 s of qualified windows. Inbound mean 10.80 Mbit/s, CPU 11.13% mean / 44.57% peak, RSS 108.77 MiB peak. The separate later two-second window reached 430.59% |
 | Windows x64, Wintun | 1.159 s to ready, 1.488 s to verified HTTPS | Reverse-route case on same runner, 0.738 s to ready and 0.893 s to HTTPS. Separate induced tun2socks / Xray stalls recovered exact data after 5.359 / 7.984 s | 45 min Vision at 41.94 Mbit/s. CPU 18.00% mean / 32.50% peak, RSS 90.55 MiB peak |
 | Android API 35 emulator | ARM64 service start to Connected 1.530 s. Tap to verified 2 MiB 14.207 s, including six attempts | ARM64 service start to Connected 0.923 s, tap to verified 2 MiB 3.077 s. Separate Xray / tun2socks stalls recovered exact data after 38.106 / 38.916 s | x86_64 Vision, 45 min at 41.90 Mbit/s. CPU 15.94% mean / 61.52% peak. Service, Xray and tun2socks RSS peaked at 114.41, 46.13 and 74.00 MiB respectively |
 | iPhone 13 Pro Max, signed VLESS/TCP baseline | Connected 0.967 s, first verified byte 0.989 s. Eight-second startup CPU 8.16% mean / 12.22% peak, footprint 15.24 MiB peak | Two reconnects reached Connected at 1.089 / 1.082 s and a verified byte at 1.129 / 1.143 s. CPU 8.67% / 8.79% mean, 13.36% / 13.43% peak. Footprint peaked at 16.06 MiB in both | 210.46 s at 15.11 Mbit/s. Seconds 30–180 averaged 21.36% CPU with a 37.18% peak, footprint 18.00 MiB peak |
+| iPhone 13 Pro Max, signed Example 140, dedicated test profile | Connected 315 ms, first response body 356 ms | Recorded separately from the older iPhone baseline | 50 MiB in 14.69 s, 28.56 Mbit/s. Across two provider CPU windows 23.83% mean / 24.36% peak, footprint 13.44 MiB peak |
 
 The signed Apple Silicon observation used real video with variable traffic.
 The iPhone baseline predates build 135. The Intel fixture excludes its data

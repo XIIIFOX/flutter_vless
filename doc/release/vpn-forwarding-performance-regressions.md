@@ -934,6 +934,24 @@ The failure preceded the first five-second checkpoint and reconnection.
 This run produced no valid sustained CPU, RSS or packet-loss measurement.
 [Original native TCP smoke](https://github.com/XIIIFOX/flutter_vless/actions/runs/47397814925)
 
+A second native TCP run verified both transfers. It restored the default
+and test routes, and both HEV workers reported the requested clean exit.
+
+| Native TCP phase | Verified bytes | Delivered Mbit/s | Whole process / excluding sender and receiver CPU | Sampled peak RSS | Longest 64 KiB progress gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First connection, 30.005 s | 157,286,400 | 41.936 | 20.41% / 16.89% | 25.70 MiB | 108 ms |
+| Reconnect, 5.074 s | 26,214,400 | 41.330 | 21.19% / 17.69% | 26.02 MiB | 108 ms |
+
+The reconnect missed the 41.52 Mbit/s lower limit. Its CPU and RSS come
+from the complete five-second transfer window before shutdown. The kernel
+reported 3,960-byte client MSS and zero client TX retransmissions in both
+connections. One unrelated downlink frame per phase was filtered. No write
+retry occurred. The earlier smoke did not record its first failure in
+enough detail to assign it to that filter. This is a local Darwin TCP path
+on the Intel runner with a controlled Xray destination. It omits the
+signed Network Extension and a remote encrypted peer.
+[Native TCP repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/47401110737)
+
 ### Local TCP versus Unix socket cost
 
 A two-process Apple Silicon test bracketed two Unix-socket legs with

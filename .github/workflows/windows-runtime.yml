@@ -8,6 +8,11 @@ on:
         type: choice
         options: [all, numeric-ipv6, typed-profile, soak]
         default: all
+      soak_minutes:
+        description: Sustained Wintun load duration for the soak scope
+        type: choice
+        options: ['3', '10', '45']
+        default: '3'
       runtime_source:
         description: Build a candidate or test the fixed public native release
         type: choice
@@ -295,7 +300,7 @@ jobs:
         os: [windows-2022, windows-2025]
         exclude: ${{ fromJSON(inputs.runner == 'windows-2022' && '[{"os":"windows-2025"}]' || inputs.runner == 'windows-2025' && '[{"os":"windows-2022"}]' || '[]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ inputs.validation == 'soak' && 60 || 15 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -313,14 +318,16 @@ jobs:
           # Language-independent audit subcategory: Filtering Platform Connection.
           auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /failure:enable
           if ($LASTEXITCODE) { throw 'Cannot enable native WFP block evidence' }
-      - name: Measure sustained protected traffic through Wintun
+      - name: Measure sustained protected traffic and worker stall recovery through Wintun
         if: ${{ inputs.validation == 'soak' }}
         shell: pwsh
+        env:
+          SOAK_MINUTES: ${{ inputs.soak_minutes || '3' }}
         run: |
           python -m pip install --only-binary=:all: psutil==7.0.0
           if ($LASTEXITCODE) { throw 'Could not install the process sampler' }
-          python tool/windows/runtime_soak.py --directory build/windows-runtime
-          if ($LASTEXITCODE) { throw 'Sustained Windows VPN test failed' }
+          python tool/windows/runtime_soak.py --directory build/windows-runtime --load-minutes $env:SOAK_MINUTES --transfers-per-second 5
+          if ($LASTEXITCODE) { throw 'Sustained Windows VPN or worker stall recovery test failed' }
       - name: Exercise typed profile routing and DNS failover through Wintun
         if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'soak' }}
         shell: pwsh

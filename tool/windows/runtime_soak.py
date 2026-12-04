@@ -23,6 +23,7 @@ CHUNKS_PER_TRANSFER = 16
 TRANSFERS_PER_SECOND = 4
 PAYLOAD_SIZE = len(CHUNK) * CHUNKS_PER_TRANSFER
 SAMPLE_SECONDS = 5
+RECOVERY_SECONDS = 50
 
 
 class PayloadOrigin(BaseHTTPRequestHandler):
@@ -47,8 +48,8 @@ class PayloadOrigin(BaseHTTPRequestHandler):
         pass
 
 
-def fetch_payload(target, source, token):
-    with socket.create_connection(target, timeout=5) as connection:
+def fetch_payload(target, source, token, *, timeout=5):
+    with socket.create_connection(target, timeout=timeout) as connection:
         assert connection.getsockname()[0] == source, "Payload connection bypassed Wintun"
         connection.sendall(f"GET /payload HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n".encode("ascii"))
         with http.client.HTTPResponse(connection) as response:
@@ -111,7 +112,15 @@ def summarize(samples):
     for name, initial in first["processes"].items():
         rows = [row["processes"][name] for row in samples]
         final = rows[-1]
-        metrics = {"one_core_cpu_percent": round(100 * (final["cpu_seconds"] - initial["cpu_seconds"]) / elapsed, 2)}
+        window_cpu = [
+            100 * (after["processes"][name]["cpu_seconds"] - before["processes"][name]["cpu_seconds"])
+            / (after["seconds"] - before["seconds"])
+            for before, after in zip(samples, samples[1:])
+        ]
+        metrics = {
+            "one_core_cpu_percent": round(100 * (final["cpu_seconds"] - initial["cpu_seconds"]) / elapsed, 2),
+            "peak_window_one_core_cpu_percent": round(max(window_cpu), 2),
+        }
         for field in ("rss_bytes", "private_bytes", "handles", "threads"):
             values = [row[field] for row in rows]
             metrics[field] = dict(first=initial[field], last=final[field],
@@ -121,7 +130,7 @@ def summarize(samples):
                 payload_mbps=round(8 * payload_bytes / elapsed / 1_000_000, 2), processes=processes)
 
 
-def run_phase(report, label, duration, workers, start, transfer=None):
+def run_phase(report, label, duration, workers, start, transfer=None, *, transfers_per_second=TRANSFERS_PER_SECOND):
     baseline = report["payload_bytes"]
     samples = report["samples"][label] = [sample(workers, start, baseline)]
     phase_start = time.monotonic()
@@ -130,17 +139,85 @@ def run_phase(report, label, duration, workers, start, transfer=None):
             time.sleep(max(0, phase_start + offset - time.monotonic()))
             samples.append(sample(workers, start, report["payload_bytes"]))
     else:
-        with ThreadPoolExecutor(max_workers=TRANSFERS_PER_SECOND) as pool:
+        with ThreadPoolExecutor(max_workers=transfers_per_second) as pool:
             for offset in range(duration):
                 time.sleep(max(0, phase_start + offset - time.monotonic()))
                 assert time.monotonic() < phase_start + duration, "Payload phase missed its deadline"
-                report["payload_bytes"] += sum(pool.map(transfer, range(TRANSFERS_PER_SECOND)))
+                report["payload_bytes"] += sum(pool.map(transfer, range(transfers_per_second)))
                 if (offset + 1) % SAMPLE_SECONDS == 0:
                     time.sleep(max(0, phase_start + offset + 1 - time.monotonic()))
                     samples.append(sample(workers, start, report["payload_bytes"]))
-        assert report["payload_bytes"] - baseline == duration * TRANSFERS_PER_SECOND * PAYLOAD_SIZE
+        assert report["payload_bytes"] - baseline == duration * transfers_per_second * PAYLOAD_SIZE
+        assert all(after["payload_bytes"] > before["payload_bytes"] for before, after in zip(samples, samples[1:]))
+        actual_rate = 8 * (report["payload_bytes"] - baseline) / (samples[-1]["seconds"] - samples[0]["seconds"])
+        target_rate = 8 * transfers_per_second * PAYLOAD_SIZE
+        assert actual_rate >= 0.99 * target_rate, "Protected payload throughput missed its offered rate"
     report["phases"][label] = summarize(samples)
     print(label + " " + json.dumps(report["phases"][label]), flush=True)
+
+
+def await_protected_recovery(state, process, after_tick, started, evidence, *, timeout=RECOVERY_SECONDS):
+    deadline = started + timeout
+    stopped = False
+    while time.monotonic() < deadline:
+        assert process.poll() is None, "Runtime probe exited during recovery"
+        snapshot = smoke.read_traffic_state(state)
+        if snapshot is not None and snapshot["tick"] > after_tick:
+            after_tick = snapshot["tick"]
+            elapsed_ms = round(1000 * (time.monotonic() - started))
+            evidence.append(dict(at_ms=elapsed_ms, tick=after_tick,
+                                 running=snapshot["running"], protecting=snapshot["protecting"]))
+            assert snapshot["protecting"], "Windows released WFP while forwarding was unavailable"
+            if not snapshot["running"]:
+                stopped = True
+            elif stopped:
+                return elapsed_ms
+        time.sleep(0.05)
+    raise AssertionError("Windows did not report protected recovery after the worker stalled")
+
+
+def exercise_stall(probe, process, state, workers, report, name, transfer, psutil):
+    expected_image = probe.with_name(name + ".exe")
+    stalled = workers[name]
+    assert stalled.ppid() == process.pid and expected_image.samefile(stalled.exe()), "Worker does not belong to this probe"
+    before = smoke.await_traffic_baseline(state, True)
+    record = {
+        "worker": name, "before_pids": {role: worker.pid for role, worker in workers.items()},
+        "readiness": [], "verified_bytes_before_stall": transfer(timeout=5),
+    }
+    report["recovery"].append(record)
+    started = time.monotonic()
+    stalled.suspend()
+    try:
+        # The Windows process and the other worker are still alive. The failed
+        # transfer uses only the owned Wintun profile and its local HTTP origin.
+        assert all(worker.is_running() for worker in workers.values()), "Worker exited before the stall"
+        record["workers_alive_at_stall"] = True
+        try:
+            transfer(timeout=0.5)
+        except (OSError, http.client.HTTPException):
+            record["stalled_transfer_ms"] = round(1000 * (time.monotonic() - started))
+        else:
+            raise AssertionError("Suspended worker unexpectedly delivered an exact payload")
+        record["ready_ms"] = await_protected_recovery(state, process, before["tick"], started,
+                                                       record["readiness"])
+        replacements = workers_for(psutil, process.pid)
+        record["after_pids"] = {role: worker.pid for role, worker in replacements.items()}
+        for replaced in ("xray", "tun2socks"):
+            assert replacements[replaced].pid != workers[replaced].pid and not workers[replaced].is_running(), \
+                "Recovery did not replace both native workers"
+        counter_baseline = smoke.await_traffic_baseline(state, True)
+        record["verified_bytes_after_restart"] = transfer(timeout=5)
+        record["first_verified_after_ms"] = round(1000 * (time.monotonic() - started))
+        counters = smoke.await_traffic_counters(state, counter_baseline, True, True)
+        assert counters["download"] - counter_baseline["download"] >= PAYLOAD_SIZE
+        return replacements
+    finally:
+        if stalled.is_running():
+            try:
+                stalled.resume()
+            except psutil.NoSuchProcess:
+                pass
 
 
 def stop_owned(child, stop_path, timeout):
@@ -153,7 +230,7 @@ def stop_owned(child, stop_path, timeout):
             child.wait(timeout=5)
 
 
-def run(probe, directory, report, psutil):
+def run(probe, directory, report, psutil, load_minutes, transfers_per_second):
     # Select the same underlay as the native fixture without sending a packet.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         route.connect(("192.0.2.1", 9))
@@ -172,19 +249,22 @@ def run(probe, directory, report, psutil):
         smoke.start_profile_server(servers, dns)
         origin_port, dns_port = origin.server_address[1], dns.server_address[1]
         profile.write_text(json.dumps(load_profile(address, origin_port, dns_port)), encoding="utf-8")
+        load_seconds = load_minutes * 60
+        worker_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 45)
+        guard_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 90)
         with (directory / "soak-service.log").open("w") as log:
-            process = subprocess.Popen([str(probe), "run-vpn", str(profile), "300", str(stop), str(state)],
+            process = subprocess.Popen([str(probe), "run-vpn", str(profile), worker_deadline, str(stop), str(state)],
                                        cwd=directory, stdout=log, stderr=log)
             guard = None
             try:
-                guard = subprocess.Popen([str(probe), "guard", str(process.pid), "290", str(guard_stop)],
+                guard = subprocess.Popen([str(probe), "guard", str(process.pid), guard_deadline, str(guard_stop)],
                                          cwd=directory, stdout=log, stderr=log)
                 smoke.await_state(state, True, timeout=50)
                 workers = workers_for(psutil, process.pid)
                 target = (smoke.PROFILE_TUN_TARGET, origin_port)
 
-                def transfer(_):
-                    return fetch_payload(target, "10.0.85.2", origin.token)
+                def transfer(_=None, *, timeout=5):
+                    return fetch_payload(target, "10.0.85.2", origin.token, timeout=timeout)
 
                 # Qualify the exact path and counters before starting the timed workload.
                 transfer(0)
@@ -193,11 +273,18 @@ def run(probe, directory, report, psutil):
                 run_phase(report, "idle", 10, workers, start)
                 before = smoke.await_traffic_baseline(state, True)
                 for label in ("early_load", "middle_load", "late_load"):
-                    run_phase(report, label, 60, workers, start, transfer)
+                    run_phase(report, label, load_seconds // 3, workers, start, transfer,
+                              transfers_per_second=transfers_per_second)
                 run_phase(report, "post_load_idle", 15, workers, start)
                 after = smoke.await_traffic_counters(state, before, True, True)
                 report["tunnel_downlink_bytes"] = after["download"] - before["download"]
+                report["tunnel_uplink_bytes"] = after["upload"] - before["upload"]
                 assert report["tunnel_downlink_bytes"] >= report["payload_bytes"], "Owned counters missed the payload"
+                for worker in ("tun2socks", "xray"):
+                    workers = exercise_stall(probe, process, state, workers, report, worker, transfer, psutil)
+                # Prove byte integrity and sustained progress after both generations changed.
+                run_phase(report, "after_recovery", 15, workers, start, transfer,
+                          transfers_per_second=transfers_per_second)
                 stop.touch()
                 assert process.wait(timeout=18) == 0, "VPN Stop failed"
                 report["cleanup"] = dict(policy_filters=int(smoke.native(probe, "policy-count")),
@@ -215,6 +302,8 @@ def run(probe, directory, report, psutil):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", required=True, type=Path)
+    parser.add_argument("--load-minutes", type=int, choices=(3, 10, 45), default=3)
+    parser.add_argument("--transfers-per-second", type=int, choices=(4, 5), default=TRANSFERS_PER_SECOND)
     args = parser.parse_args()
     if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("The sustained VPN test requires a disposable GitHub Windows runner")
@@ -222,9 +311,12 @@ def main():
     import psutil
 
     directory = args.directory.resolve()
-    report = dict(head=os.environ.get("GITHUB_SHA"), payload_bytes=0, samples={}, phases={}, passed=False)
+    report = dict(head=os.environ.get("GITHUB_SHA"), load_minutes=args.load_minutes,
+                  transfers_per_second=args.transfers_per_second, payload_bytes=0, samples={}, phases={},
+                  recovery=[], passed=False,
+                  cpu_scope="Owned long-lived workers only; one-shot stats queries are separate processes.")
     try:
-        run(directory / "runtime_probe.exe", directory, report, psutil)
+        run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes, args.transfers_per_second)
         report["passed"] = True
     finally:
         (directory / "soak-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

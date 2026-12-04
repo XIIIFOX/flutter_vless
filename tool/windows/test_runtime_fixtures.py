@@ -13,12 +13,60 @@ from unittest.mock import patch
 from unittest.mock import Mock
 
 import runtime_smoke as runtime
+import runtime_soak as soak
 
 
 def question(name):
     header = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
     labels = b"".join(bytes([len(part)]) + part.encode() for part in name.split("."))
     return header + labels + b"\0\0\x01\0\x01"
+
+
+class WintunSoakRecoveryFixtureTest(unittest.TestCase):
+    def observe(self, snapshots, *, process_code=None):
+        clock = [0.0]
+
+        def advance(duration):
+            clock[0] += duration
+
+        timeline = []
+        child = Mock()
+        child.poll.return_value = process_code
+        with patch.object(soak.time, "monotonic", lambda: clock[0]), \
+                patch.object(soak.time, "sleep", advance), \
+                patch.object(soak.smoke, "read_traffic_state", side_effect=snapshots):
+            elapsed_ms = soak.await_protected_recovery(None, child, 20, 0, timeline, timeout=0.25)
+        return elapsed_ms, timeline
+
+    def test_running_sample_alone_does_not_count_as_recovery(self):
+        old = dict(tick=20, running=False, protecting=True)
+        still_connected = dict(tick=21, running=True, protecting=True)
+        with self.assertRaisesRegex(AssertionError, "did not report protected recovery"):
+            self.observe([old, still_connected, still_connected, still_connected, still_connected])
+
+    def test_recovery_requires_a_newer_sample_after_forwarding_stops(self):
+        old = dict(tick=20, running=False, protecting=True)
+        stalled = dict(tick=21, running=False, protecting=True)
+        recovered = dict(tick=22, running=True, protecting=True)
+        elapsed_ms, timeline = self.observe([None, old, stalled, stalled, recovered])
+        self.assertEqual(200, elapsed_ms)
+        self.assertEqual([21, 22], [sample["tick"] for sample in timeline])
+        self.assertEqual([False, True], [sample["running"] for sample in timeline])
+
+    def test_recovery_fails_on_unprotected_state_or_process_exit(self):
+        with self.assertRaisesRegex(AssertionError, "released WFP"):
+            self.observe([dict(tick=21, running=False, protecting=False)])
+        with self.assertRaisesRegex(AssertionError, "exited"):
+            self.observe([], process_code=1)
+
+    def test_soak_summary_keeps_cpu_spikes_separate_from_mean(self):
+        samples = []
+        for seconds, cpu in ((0.0, 0.0), (5.0, 10.0), (10.0, 10.5)):
+            counters = dict(cpu_seconds=cpu, rss_bytes=50, private_bytes=100, handles=20, threads=30)
+            samples.append(dict(seconds=seconds, payload_bytes=int(seconds * 10), processes={"xray": counters}))
+        measured = soak.summarize(samples)["processes"]["xray"]
+        self.assertEqual(105, measured["one_core_cpu_percent"])
+        self.assertEqual(200, measured["peak_window_one_core_cpu_percent"])
 
 
 class RuntimeFixtureTest(unittest.TestCase):

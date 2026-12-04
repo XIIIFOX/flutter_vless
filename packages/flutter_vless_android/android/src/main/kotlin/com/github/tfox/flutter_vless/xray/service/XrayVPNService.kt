@@ -44,7 +44,7 @@ class XrayVPNService : VpnService() {
     private var interfaceSignature: String? = null
     private var tun: ParcelFileDescriptor? = null
     private var process: Process? = null
-    private var ownedTunWorker: OwnedTunWorker? = null
+    private var ownedTunWorker: OwnedNativeWorker? = null
     private var protector: XraySocketProtector? = null
     private var readinessProbe: SessionReadinessProbe? = null
     private var config: XrayConfig? = null
@@ -567,8 +567,10 @@ class XrayVPNService : VpnService() {
         tunConfigFile = file
         val socket = File(noBackupFilesDir, "fd-${unique.take(12)}")
         socketFile = socket
-        val launch = OwnedTunWorker.start(File(applicationInfo.nativeLibraryDir, "libtun2socks.so").absolutePath,
-            listOf("-sock-path", socket.absolutePath, "-config", file.absolutePath), noBackupFilesDir)
+        val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libtun2socks.so").absolutePath,
+            "-sock-path", socket.absolutePath, "-config", file.absolutePath)
+            .directory(noBackupFilesDir).redirectErrorStream(true)
+        val launch = OwnedNativeWorker.start(builder, closeInput = true)
         val child = launch.process
         ownedTunWorker = launch
         process = child

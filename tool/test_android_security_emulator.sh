@@ -569,9 +569,10 @@ instrument native-authorization "$CLASS_PREFIX.NativeLocalAuthorizationTest" 4 0
 RECOVERY_CLASS="$CLASS_PREFIX.SessionRecoveryDeviceTest"
 RECOVERY_TESTS="$RECOVERY_CLASS#bothNativeWorkerCrashesRetainTunAndNeverExposeTheDirectControl"
 RECOVERY_TESTS+=",${RECOVERY_CLASS}#pausedTunWorkerRecoversWithoutAnExitOrLossOfCapture"
+RECOVERY_TESTS+=",${RECOVERY_CLASS}#pausedCoreRecoversWithoutAnExitOrLossOfCapture"
 RECOVERY_TESTS+=",${RECOVERY_CLASS}#invalidReplacementPreservesActiveSessionAndStopDisarmsSystemRestore"
 RECOVERY_TESTS+=",${RECOVERY_CLASS}#wholeServiceCrashRestoresAuthorizedEncryptedProfile"
-instrument session-recovery "$RECOVERY_TESTS" 4 0
+instrument session-recovery "$RECOVERY_TESTS" 5 0
 instrument session-replacement "$CLASS_PREFIX.SessionReplacementDeviceTest" 1 0
 instrument port-compatibility "$CLASS_PREFIX.PortCompatibilityDeviceTest" 1 0
 instrument session-delay "$CLASS_PREFIX.SessionDelayDeviceTest" 1 0

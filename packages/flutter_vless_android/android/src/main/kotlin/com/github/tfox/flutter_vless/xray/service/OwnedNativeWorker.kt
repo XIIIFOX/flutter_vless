@@ -7,8 +7,8 @@ import java.io.File
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
-/** Owns the exact tun2socks child across a graceful stop and forced reap. */
-internal class OwnedTunWorker private constructor(
+/** Owns the exact native VPN child across a graceful stop and forced reap. */
+internal class OwnedNativeWorker private constructor(
     val process: Process,
     private val identity: Identity,
 ) {
@@ -31,18 +31,20 @@ internal class OwnedTunWorker private constructor(
         // preserves the PID/start time and passes every argument verbatim.
         private const val LAUNCH = "printf '%s\\n' \"\$\$\" && IFS= read -r admission && [ \"\$admission\" = start ] && exec \"\$@\""
 
-        fun start(executable: String, arguments: List<String>, directory: File): OwnedTunWorker {
-            val child = ProcessBuilder(listOf("/system/bin/sh", "-c", LAUNCH, "flutter-vless-tun", executable) + arguments)
-                .directory(directory).redirectErrorStream(true).start()
+        fun start(builder: ProcessBuilder, closeInput: Boolean = false): OwnedNativeWorker {
+            val arguments = builder.command().toList()
+            val child = builder.command(listOf("/system/bin/sh", "-c", LAUNCH, "flutter-vless-worker") + arguments).start()
             var admitted = false
             try {
                 val pid = readPidReceipt(child.inputStream)
                 val identity = checkNotNull(readIdentity(pid)?.takeIf { it.parent == AndroidProcess.myPid() }) {
-                    "Native TUN launch receipt did not identify this child"
+                    "Native VPN launch receipt did not identify this child"
                 }
-                child.outputStream.use { it.write("start\n".toByteArray(Charsets.US_ASCII)) }
+                child.outputStream.write("start\n".toByteArray(Charsets.US_ASCII))
+                child.outputStream.flush()
+                if (closeInput) child.outputStream.close()
                 admitted = true
-                return OwnedTunWorker(child, identity)
+                return OwnedNativeWorker(child, identity)
             } finally {
                 if (!admitted) {
                     // EOF denies admission even if the shell has not read yet.
@@ -65,10 +67,10 @@ internal class OwnedTunWorker private constructor(
                 if (next == '\n'.code) {
                     return checkNotNull(digits.toString().toIntOrNull()?.takeIf { it > 0 })
                 }
-                check(next in '0'.code..'9'.code && digits.length < 10) { "Invalid native TUN launch receipt" }
+                check(next in '0'.code..'9'.code && digits.length < 10) { "Invalid native VPN launch receipt" }
                 digits.append(next.toChar())
             }
-            error("Timed out waiting for the native TUN launch receipt")
+            error("Timed out waiting for the native VPN launch receipt")
         }
 
         private fun readIdentity(pid: Int): Identity? = runCatching {

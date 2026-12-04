@@ -8193,5 +8193,162 @@
       "median_before_bursts": 0.458,
       "median_during_four_high_windows": 0.464
     }
+  },
+  "android_api35_x86_64_vision_tun_gc_2700_seconds": {
+    "run_id": 47355937415,
+    "receipt": {
+      "head": "f9df42e99aa0bd7b3169bacbcc4097da07251998",
+      "transport": "vless-raw-reality-vision",
+      "seconds": 2700,
+      "verified_bytes": 14155776000,
+      "elapsed_ms": 2702492,
+      "started_ms": 203916,
+      "mbit_s": 41.904363824203735,
+      "connected_idle_elapsed_ms": 120104
+    },
+    "attribution_scope": "Anonymous RSS from proc status; no VMA or allocator-class attribution.",
+    "clock_caveat": "Approximate cycle overlap aligns reported wall phases to log receipt time. GC CPU statistics are the Go runtime accounting, including stop-the-world accounting across Go scheduler processors.",
+    "historical_untraced_control": {
+      "run_id": 47346189704,
+      "receipt": {
+        "head": "b869c2cd81cab68f5439388e48f88e733a7ae707",
+        "transport": "vless-raw-reality-vision",
+        "seconds": 2700,
+        "verified_bytes": 14155776000,
+        "elapsed_ms": 2702510,
+        "started_ms": 213005,
+        "mbit_s": 41.90408472124062
+      },
+      "peak_summed_cpu_one_vcpu_pct": 61.5234375,
+      "tun_cpu_one_vcpu_pct_at_peak": 41.40625,
+      "peak_summed_end_relative_ms": 2546685,
+      "tun_rss_kib_at_peak": 54272,
+      "max_tun_rss_kib": 75776
+    },
+    "phase_cycle_count": {
+      "load": 420,
+      "idle": 1
+    },
+    "phase_gc_reported_cpu_ms": {
+      "idle": 8.040999999999999,
+      "load": 797.3050000000003
+    },
+    "phase_peak_live_heap_mib": {
+      "idle": 2,
+      "load": 3
+    },
+    "missing_cycle_ids": [
+      227
+    ],
+    "sampler_coverage": {
+      "transport": "vless-raw-reality-vision",
+      "samples": 555,
+      "failed_samples": 0,
+      "samples_with_owned_worker": 554,
+      "load_workers": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+          "load_cpu_windows": 529,
+          "load_cpu_mean_percent": 0.1676741273637449,
+          "load_cpu_peak_percent": 0.5905511811023622,
+          "load_rss_peak_kib": 117604
+        },
+        "libxray.so": {
+          "load_cpu_windows": 529,
+          "load_cpu_mean_percent": 4.787456289119775,
+          "load_cpu_peak_percent": 5.490196078431373,
+          "load_rss_peak_kib": 45696
+        },
+        "libtun2socks.so": {
+          "load_cpu_windows": 529,
+          "load_cpu_mean_percent": 10.361361460710267,
+          "load_cpu_peak_percent": 11.811023622047244,
+          "load_rss_peak_kib": 24064
+        }
+      }
+    },
+    "cpu_windows_load": 529,
+    "cpu_windows_idle": 23,
+    "tun_load_endpoints": [
+      {
+        "relative_ms": 2644,
+        "rss_kib": 17408,
+        "rss_hwm_kib": 17408,
+        "rss_anon_kib": 5632,
+        "rss_file_kib": 11648,
+        "rss_shmem_kib": 128,
+        "swap_kib": 0,
+        "threads": 8
+      },
+      {
+        "relative_ms": 2698644,
+        "rss_kib": 24064,
+        "rss_hwm_kib": 24064,
+        "rss_anon_kib": 11776,
+        "rss_file_kib": 12160,
+        "rss_shmem_kib": 128,
+        "swap_kib": 0,
+        "threads": 10
+      }
+    ],
+    "tun_idle_endpoints": [
+      {
+        "relative_ms": 2703744,
+        "rss_kib": 24064,
+        "rss_hwm_kib": 24064,
+        "rss_anon_kib": 11776,
+        "rss_file_kib": 12160,
+        "rss_shmem_kib": 128,
+        "swap_kib": 0,
+        "threads": 10
+      },
+      {
+        "relative_ms": 2820674,
+        "rss_kib": 24064,
+        "rss_hwm_kib": 24064,
+        "rss_anon_kib": 11776,
+        "rss_file_kib": 12160,
+        "rss_shmem_kib": 128,
+        "swap_kib": 0,
+        "threads": 10
+      }
+    ],
+    "tun_mean_cpu_one_vcpu_pct": {
+      "load": 10.361361460710267,
+      "idle": 0.05135227661759671
+    },
+    "combined_load_mean_cpu_one_vcpu_pct": 15.316491877193785,
+    "tun_load_rss_extrema_kib": {
+      "rss_kib": 24064,
+      "rss_hwm_kib": 24064,
+      "rss_anon_kib": 11776,
+      "rss_file_kib": 12160,
+      "rss_shmem_kib": 128,
+      "swap_kib": 0,
+      "threads": 10
+    },
+    "tun_idle_rss_extrema_kib": {
+      "rss_kib": 24064,
+      "rss_hwm_kib": 24064,
+      "rss_anon_kib": 11776,
+      "rss_file_kib": 12160,
+      "rss_shmem_kib": 128,
+      "swap_kib": 0,
+      "threads": 10
+    },
+    "observed_42_to_43_minute": {
+      "windows": 11,
+      "peak_tun_cpu_one_vcpu_pct": 10.980392156862745,
+      "peak_summed_cpu_one_vcpu_pct": 16.07843137254902,
+      "distinct_rss_kib": [
+        24064
+      ],
+      "distinct_anon_rss_kib": [
+        11776
+      ],
+      "cycle_count": 10,
+      "gc_reported_cpu_ms": 20.130999999999997
+    },
+    "combined_peak_cpu_one_vcpu_pct": 17.322834645669293,
+    "peak_worker_cpu_sample_gc_reported_cpu_ms": 1.49
   }
 }

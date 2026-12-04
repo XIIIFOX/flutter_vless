@@ -217,11 +217,24 @@ buffers and Go GC. The median Xray-to-tun2socks CPU ratio was 0.458 before
 the episode and 0.464 across its four high windows. Both native workers
 scaled together while higher tun2socks RSS persisted after the bursts.
 
-A separate repeat uses the same pinned tun2socks executable and portable
-Vision fixture. A disposable instrumentation overlay enables Go GC tracing
-for the TUN worker only and records GC clock/CPU durations, live heap,
-process residency categories and 120 seconds of connected idle. It
-preserves the published binary and the default GC policy.
+A diagnostic repeat used the same pinned tun2socks executable, the same
+Vision fixture and the default GC policy. It verified 14,155,776,000
+bytes in 2,702.492 seconds, followed by 120.104 seconds of connected
+idle. The TUN worker kept one process identity. Combined CPU averaged
+15.32% and peaked at 17.32%. The TUN worker averaged 10.36% under load,
+peaked at 11.81% and averaged 0.05% during idle. TUN RSS rose from 17.0
+to 23.5 MiB and remained at 23.5 MiB through idle. Anonymous RSS rose
+from 5.5 to 11.5 MiB and also held through idle.
+
+The TUN trace captured 420 collections during load and one during idle.
+One sequence number was missing. The live Go heap after load collections
+peaked at 3 MiB. The load collections reported 797.3 ms of aggregate GC
+CPU across the 45-minute run. About 1.49 ms of reported GC CPU overlapped
+the highest sampled process-CPU window. Between 42:00 and 43:00 the
+combined CPU peaked at 16.08%, anonymous TUN RSS held at 11.5 MiB and ten
+collections reported 20.13 ms of CPU. The trace describes this stable
+repeat. The original late Vision CPU/RSS burst did not recur, so its cause
+remains open.
 
 ### Android proxy, routing, and failover
 
@@ -313,8 +326,9 @@ iPhone Example 135 was signed, installed and launched on the attached test
 phone. The diagnostic provider records cumulative CPU, physical footprint,
 generation, forwarding state and byte counters at five-second intervals. The
 measurement starts when the user connects Example and uses the existing
-30 MiB Go policy. The 16:24–16:34 Moscow observation saw the Example app
-running without a provider process, so it produced no resource samples.
+30 MiB Go policy. The 16:24–16:34 and 17:39–18:31 Moscow observations saw
+the Example app running without a provider process. Both collectors ended
+with zero tunnel resource samples.
 
 ## Matched macOS Intel packet bridge
 

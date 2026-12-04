@@ -28,6 +28,7 @@ on:
           - macos-intel-hev-poll-skip
           - macos-xray-gc-matrix
           - macos-vision-gc-long
+          - macos-vision-gc-160-long
           - macos-other-transports-gc-long
           - macos-gc-budget-sweep
           - macos-example-ui
@@ -97,14 +98,14 @@ on:
 
 jobs:
   macos-xray-gc-matrix:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-other-transports-gc-long","macos-gc-budget-sweep"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || inputs.validation == 'macos-gc-budget-sweep' && 'Apple Silicon Go memory budget sweep' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-vision-gc-160-long","macos-other-transports-gc-long","macos-gc-budget-sweep"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || inputs.validation == 'macos-gc-budget-sweep' && 'Apple Silicon Go memory budget sweep' || inputs.validation == 'macos-vision-gc-160-long' && 'Apple Silicon 45-minute Vision pressure replay at 160 MiB' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
     strategy:
       fail-fast: false
       matrix:
         profile: ${{ fromJSON(inputs.validation == 'macos-other-transports-gc-long' && '["websocket-tls","xhttp-h2-tls","round-robin"]' || '["vision"]') }}
     runs-on: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: ${{ (inputs.validation == 'macos-vision-gc-long' || inputs.validation == 'macos-other-transports-gc-long') && 65 || 30 }}
+    timeout-minutes: ${{ (inputs.validation == 'macos-xray-gc-matrix' || inputs.validation == 'macos-gc-budget-sweep') && 30 || 65 }}
     permissions:
       contents: read
     steps:
@@ -147,9 +148,10 @@ jobs:
             2>&1 | tee "$output/matrix.log"
           cat "$output/matrix/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Replay 45 minutes with reachable heap above 96 MiB
-        if: inputs.validation == 'macos-vision-gc-long' || inputs.validation == 'macos-other-transports-gc-long'
+        if: contains(fromJSON('["macos-vision-gc-long","macos-vision-gc-160-long","macos-other-transports-gc-long"]'), inputs.validation)
         env:
           PROFILE: ${{ matrix.profile }}
+          LIMIT_MIB: ${{ inputs.validation == 'macos-vision-gc-160-long' && '160' || '192' }}
         run: |
           set -euo pipefail
           output=build/macos-xray-gc-matrix
@@ -163,10 +165,10 @@ jobs:
           esac
           python3 tool/measure_macos_xray_gc.py --xray "$output/fixture/xray-legacy" \
             --client-xray "$output/fixture/xray-cursor" --transport "$transport" \
-            --only-limit 192 --seconds 2700 --heap-domains 480000 --gomaxprocs 4 \
+            --only-limit "$LIMIT_MIB" --seconds 2700 --heap-domains 480000 --gomaxprocs 4 \
             --output "$output/$PROFILE-long" "$@" 2>&1 | tee "$output/$PROFILE-long.log"
-          jq -e --arg transport "$transport" --arg profile "$PROFILE" 'length == 1 and
-            (.[0] | .transport == $transport and .verified_bytes == 14155776000 and .new_connections == 43200 and
+          jq -e --arg transport "$transport" --arg profile "$PROFILE" --arg limit "${LIMIT_MIB}MiB" 'length == 1 and
+            (.[0] | .transport == $transport and .memory_limit == $limit and .verified_bytes == 14155776000 and .new_connections == 43200 and
             (.minutes | length == 45 and all(.zero_payload_windows == 0)) and
             .client_gc_events_during_run < 2700 and
             (if $profile == "round-robin" then .balancer == "roundRobin" and
@@ -198,7 +200,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.validation == 'macos-other-transports-gc-long' && format('macos-xray-gc-{0}', matrix.profile) || 'macos-xray-gc-matrix' }}
+          name: ${{ inputs.validation == 'macos-other-transports-gc-long' && format('macos-xray-gc-{0}', matrix.profile) || inputs.validation == 'macos-vision-gc-160-long' && 'macos-xray-gc-vision-160' || 'macos-xray-gc-matrix' }}
           retention-days: 30
           path: |
             build/macos-xray-gc-matrix/*.txt

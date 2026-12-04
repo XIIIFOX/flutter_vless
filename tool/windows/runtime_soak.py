@@ -3,11 +3,13 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import statistics
 import subprocess
@@ -176,10 +178,26 @@ def await_protected_recovery(state, process, after_tick, started, evidence, *, t
     raise AssertionError("Windows did not report protected recovery after the worker stalled")
 
 
+def require_owned_worker(probe, parent_pid, worker, name):
+    assert worker.ppid() == parent_pid, "Worker does not belong to this probe"
+    actual = Path(worker.exe())
+    expected = probe.with_name(name + ".exe")
+    if name == "tun2socks":
+        assert expected.samefile(actual), "Unexpected tun2socks image"
+        return
+    assert name == "xray" and actual.name.lower() == expected.name
+    # VpnService executes an administrator-owned copy in the Windows Temp
+    # directory. Its inode is intentionally different from the bundled input.
+    windows_temp = Path(os.environ["SystemRoot"]) / "Temp"
+    assert re.fullmatch(r"flutter-vless-protected-[0-9a-f]{64}", actual.parent.name)
+    assert windows_temp.samefile(actual.parent.parent), "Xray is outside the private runtime directory"
+    assert hashlib.sha256(actual.read_bytes()).digest() == hashlib.sha256(expected.read_bytes()).digest(), \
+        "The private Xray image differs from this probe's bundled input"
+
+
 def exercise_stall(probe, process, state, workers, report, name, transfer, psutil):
-    expected_image = probe.with_name(name + ".exe")
     stalled = workers[name]
-    assert stalled.ppid() == process.pid and expected_image.samefile(stalled.exe()), "Worker does not belong to this probe"
+    require_owned_worker(probe, process.pid, stalled, name)
     before = smoke.await_traffic_baseline(state, True)
     record = {
         "worker": name, "before_pids": {role: worker.pid for role, worker in workers.items()},

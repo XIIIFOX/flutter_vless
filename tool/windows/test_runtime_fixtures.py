@@ -38,6 +38,31 @@ class WintunSoakRecoveryFixtureTest(unittest.TestCase):
             elapsed_ms = soak.await_protected_recovery(None, child, 20, 0, timeline, timeout=0.25)
         return elapsed_ms, timeline
 
+    def test_matching_xray_image_in_the_probe_private_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            bundle = directory / "bundle"
+            bundle.mkdir()
+            expected = bundle / "xray.exe"
+            expected.write_bytes(b"fixture image")
+            windows = directory / "windows"
+            snapshot = windows / "Temp" / ("flutter-vless-protected-" + "0" * 64)
+            snapshot.mkdir(parents=True)
+            actual = snapshot / expected.name
+            actual.write_bytes(expected.read_bytes())
+            worker = Mock()
+            worker.ppid.return_value = 41
+            worker.exe.return_value = str(actual)
+            probe = bundle / "runtime_probe.exe"
+            self.assertFalse(actual.samefile(expected))
+            with patch.dict(soak.os.environ, {"SystemRoot": str(windows)}):
+                soak.require_owned_worker(probe, 41, worker, "xray")
+                with self.assertRaisesRegex(AssertionError, "does not belong"):
+                    soak.require_owned_worker(probe, 42, worker, "xray")
+                actual.write_bytes(b"different image")
+                with self.assertRaisesRegex(AssertionError, "differs"):
+                    soak.require_owned_worker(probe, 41, worker, "xray")
+
     def test_running_sample_alone_does_not_count_as_recovery(self):
         old = dict(tick=20, running=False, protecting=True)
         still_connected = dict(tick=21, running=True, protecting=True)

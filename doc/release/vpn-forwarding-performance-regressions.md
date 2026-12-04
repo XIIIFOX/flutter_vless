@@ -77,6 +77,13 @@ test checked all 314,572,800 bytes with the same worker generation. The
 readiness failure mode is recorded separately from the fixed paused-worker
 case and remains under investigation.
 
+A native Classic Core regression confirms that the managed SOCKS listener
+can acknowledge an authenticated `CONNECT` and then return a zero-byte EOF.
+It tests a working private listener, a denied socket-controller operation, and
+a refused TCP connection after the controller permits the socket. Both failure
+cases completed five outbound dial attempts. The earlier Android observation
+still needs a device trace to identify which step failed.
+
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst
 coalescing, shutdown flush behavior and stale scheduled-write invalidation.
@@ -85,6 +92,31 @@ instrumented 30 MiB policy comparison on a standalone ARM client measured
 fewer GC cycles for lean Vision and a small WS profile after increasing GOGC.
 Near or beyond the 30 MiB budget, XHTTP and round robin still collected
 frequently. The iPhone candidate retains the existing Go policy.
+
+## Earlier iPhone device baseline
+
+The December 2 baseline used the signed release Example on the iPhone 13 Pro
+Max, the same VLESS/TCP profile, and two controlled download streams. It
+verified 397,388,260 bytes in 46 completed requests over about 210 seconds
+(15.1 Mbit/s), with zero failed requests. A separate three-connection test
+verified an exact 8 MiB each time. Physical memory is the iOS provider's
+`phys_footprint`. The connection CPU figures summarize roughly eight seconds
+around each attempt. The load figures use the measured resource windows in
+each phase.
+
+| Phase | First exact transfer or load interval | XrayTunnel mean / peak CPU | Peak physical footprint |
+| --- | ---: | ---: | ---: |
+| First connection | 989 ms | 8.16% / 12.22% | 15.24 MiB |
+| Second connection | 1,129 ms | 8.67% / 13.36% | 16.06 MiB |
+| Third connection | 1,143 ms | 8.79% / 13.43% | 16.06 MiB |
+| Start of load | 0–30 s | 22.12% / 31.53% | 17.60 MiB |
+| Sustained load | 30–180 s | 21.36% / 37.18% | 18.00 MiB |
+| End of load | 180–210 s | 19.36% / 27.91% | 16.83 MiB |
+
+The earlier native iPhone `proxyOnly` leastPing A/B delivered 400,556,032 bytes
+per leg for 180 seconds. That scope includes the Example, embedded Xray and the
+traffic generator in one process. CPU and footprint from that run should be
+compared with the same proxy setup.
 
 ## Diagnostic builds
 
@@ -97,6 +129,33 @@ iPhone Example 135 was signed for the attached test phone. The diagnostic
 provider records cumulative CPU, physical footprint, generation, forwarding
 state and byte counters at five-second intervals. The measurement requires a
 user-approved device session and uses the existing 30 MiB Go policy.
+
+## Matched macOS Intel packet bridge
+
+One Intel runner ran the old bridge, the single-copy receive candidate, and
+the old bridge again with identical HEV and Xray binaries, 1,460-byte MSS and
+4,000-byte MTU. CPU subtracts the source and sink thread counters from the
+fixture process. Each main window and each restart delivered all expected
+bytes.
+
+| Bridge | Sustained interval | Throughput | Estimated tunnel CPU | Last load window | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reference before | 120 s | 41.93 Mbit/s | 64.87% | 63.87% | 25.57 MiB |
+| Single-copy receive | 600 s | 41.94 Mbit/s | 61.33% | 62.75% | 25.80 MiB |
+| Reference after | 120 s | 41.92 Mbit/s | 51.10% | 48.28% | 25.16 MiB |
+
+The 600-second leg delivered 3,145,728,000 exact bytes and its restart
+delivered another 52,428,800 exact bytes. The first restart packet appeared
+after one millisecond in the fixture. The candidate peaked at 70.92% on a
+ten-second window. Reference measurements vary by 13.77 percentage points,
+so this run shows preserved throughput and leaves the CPU benefit and the
+under-50% target unproven. The installed Network Extension requires a
+separate check.
+
+A short Apple Silicon loopback tested `writev` on the uplink using the same
+packet rate and four 20-second alternating reference/candidate legs. The
+candidate's estimated CPU range overlapped the control, and the first pair
+was unchanged at 19.78%. The experimental uplink stays outside the branch.
 
 ## Native Windows configuration matrix
 

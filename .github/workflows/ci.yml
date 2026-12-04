@@ -1222,6 +1222,11 @@ jobs:
         run: |
           python3 tool/test_android_logical_chain_runtime.py --self-test
           python3 tool/test_android_logical_chain_runtime.py --run-runtime
+      - name: Test Android private SOCKS readiness against pinned Classic Core
+        shell: bash
+        run: |
+          mkdir -p build/android-native-routing-check
+          bash tool/test_android_classic_socks_readiness.sh | tee build/android-native-routing-check/private-socks-readiness.log
       - name: Test physical DNS capture verification and fragmented fixture requests
         run: |
           python3 tool/test_verify_android_dns_capture.py

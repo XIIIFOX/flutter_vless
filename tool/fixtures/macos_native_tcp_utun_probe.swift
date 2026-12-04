@@ -277,6 +277,8 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
             return false
         }
         let port = lock.withLock { localPort }
+        // One deadline per batch, armed by the first transient write failure.
+        var retryDeadline: DispatchTime?
         for (packet, family) in zip(packets, protocols) {
             guard family.int32Value == AF_INET,
                   let segment = TCPSegment(packet, uplink: false, localPort: port) else {
@@ -287,7 +289,7 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
                 markFailure("utun_encode", detail: packet.count)
                 return false
             }
-            guard sendFrame(frame) else { return false }
+            guard sendFrame(frame, retryDeadline: &retryDeadline) else { return false }
             lock.withLock {
                 downPackets += 1
                 if segment.payload > 0 { downDataSegments += 1 }
@@ -296,8 +298,7 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
         return true
     }
 
-    private func sendFrame(_ frame: Data) -> Bool {
-        let deadline = DispatchTime.now() + .milliseconds(50)
+    private func sendFrame(_ frame: Data, retryDeadline: inout DispatchTime?) -> Bool {
         while true {
             let (count, error) = frame.withUnsafeBytes { bytes in
                 let count = send(fd, bytes.baseAddress, bytes.count, MSG_DONTWAIT)
@@ -305,13 +306,20 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
             }
             if count == frame.count { return true }
             let transient = error == EINTR || error == EAGAIN || error == EWOULDBLOCK || error == ENOBUFS
-            guard count < 0, transient, DispatchTime.now() < deadline else {
-                markFailure(transient ? "utun_write_retry_exhausted" : "utun_write",
-                            error: error, detail: count)
+            guard count < 0, transient else {
+                markFailure("utun_write", error: error, detail: count)
+                return false
+            }
+            let now = DispatchTime.now()
+            let deadline = retryDeadline ?? now + .milliseconds(50)
+            retryDeadline = deadline
+            guard now < deadline else {
+                markFailure("utun_write_retry_exhausted", error: error, detail: count)
                 return false
             }
             lock.withLock { sendRetries[error, default: 0] += 1 }
-            Thread.sleep(forTimeInterval: 0.002)
+            let remaining = deadline.uptimeNanoseconds - now.uptimeNanoseconds
+            Thread.sleep(forTimeInterval: Double(min(2_000_000, remaining)) / 1e9)
         }
     }
 
@@ -609,8 +617,6 @@ private enum NativeFixture {
                                            client: Int32, verifiedBytes: Int = 0, failure: TransferFailure? = nil,
                                            first: PacketBridgeProbe.ProcessSample? = nil, maxGap: Double = 0) {
         let bridgeStats = bridge.statistics()
-        var up = 0, upBytes = 0, down = 0, downBytes = 0
-        hev_socks5_tunnel_stats(&up, &upBytes, &down, &downBytes)
         var row = flow.statistics()
         row["phase"] = phase
         row["verified_prefix_bytes"] = verifiedBytes
@@ -618,10 +624,6 @@ private enum NativeFixture {
         row["bridge_down_packets"] = bridgeStats.downPackets
         row["bridge_backpressure_waits"] = bridgeStats.backpressureWaits
         row["bridge_queued_bytes"] = bridgeStats.queuedBytes
-        row["hev_up_packets"] = up
-        row["hev_down_packets"] = down
-        row["hev_up_bytes"] = upBytes
-        row["hev_down_bytes"] = downBytes
         row["maximum_verified_progress_gap_s"] = maxGap
         if let failure {
             row["transfer_failure"] = ["kind": failure.kind, "errno": failure.systemError,

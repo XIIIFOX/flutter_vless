@@ -1,6 +1,7 @@
 #include "fv-packet-mailbox.h"
 
 #include <assert.h>
+#include <dispatch/dispatch.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -40,6 +41,12 @@ publish_in_order(void *argument)
     return NULL;
 }
 
+static void
+signal_pending(void *context)
+{
+    dispatch_semaphore_signal(context);
+}
+
 int
 main(void)
 {
@@ -75,8 +82,32 @@ main(void)
         assert(first == count && second == ~count);
     }
     assert(pthread_join(producer, NULL) == 0 && !ready(pair[1], 0));
+    assert(fv_packet_mailbox_token_reads(mailbox) == fv_packet_mailbox_notifies(mailbox));
     fv_packet_mailbox_destroy(mailbox);
+
+    mailbox = fv_packet_mailbox_create(pair[0], pair[1], 4004);
+    assert(mailbox);
+    dispatch_semaphore_t pending = dispatch_semaphore_create(0);
+    assert(pending);
+    fv_packet_mailbox_set_notify(mailbox, signal_pending, pending);
+    assert(pthread_create(&producer, NULL, publish_in_order, mailbox) == 0);
+    for (uint32_t count = 0; count < messages; count++) {
+        uint32_t first, second;
+        while (fv_packet_mailbox_receive_split(mailbox, &first, sizeof(first), &second, sizeof(second)) < 0) {
+            assert(errno == EAGAIN);
+            assert(dispatch_semaphore_wait(pending, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)) == 0);
+        }
+        assert(first == count && second == ~count);
+    }
+    assert(pthread_join(producer, NULL) == 0 && !ready(pair[1], 0));
+    assert(fv_packet_mailbox_notifies(mailbox) > 0);
+    assert(fv_packet_mailbox_token_reads(mailbox) == 0);
+    assert(fv_packet_mailbox_send(mailbox, &value, sizeof(value)) == sizeof(value));
+    assert(fv_packet_mailbox_clear(mailbox) == 0 && !ready(pair[1], 0));
+    assert(fv_packet_mailbox_receive(mailbox, &value, sizeof(value)) == -1 && errno == EAGAIN);
+    fv_packet_mailbox_destroy(mailbox);
+    dispatch_release(pending);
     close(pair[0]);
     close(pair[1]);
-    printf("PASS bounded mailbox, FIFO, exact split frames, 100000 concurrent items, no lost wake\n");
+    printf("PASS bounded mailbox, FIFO, exact split frames, 100000 concurrent items per mode, no lost wake\n");
 }

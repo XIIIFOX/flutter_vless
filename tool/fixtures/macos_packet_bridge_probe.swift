@@ -8,7 +8,9 @@ import CXRay
 func makeProbeBridge(flow: TunnelPacketFlow, mtu: Int, failure: @escaping () -> Void) throws -> TunnelPacketBridge {
     #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
     let shared = ProcessInfo.processInfo.environment["FLUTTER_VLESS_PACKET_MAILBOX"] == "1"
-    return try TunnelPacketBridge(flow: flow, mtu: mtu, sharedPacketQueues: shared, failure: failure)
+    let egressDispatch = ProcessInfo.processInfo.environment["FLVLESS_HEV_EGRESS_DISPATCH"] == "1"
+    return try TunnelPacketBridge(flow: flow, mtu: mtu, sharedPacketQueues: shared,
+                                  egressUserDataNotifications: egressDispatch, failure: failure)
     #else
     return try TunnelPacketBridge(flow: flow, mtu: mtu, failure: failure)
     #endif
@@ -87,6 +89,53 @@ final class ProbeFlow: TunnelPacketFlow {
 struct PacketBridgeProbe {
     private static let ipv4Source: [UInt8] = [10, 0, 85, 2]
 
+    #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX_TESTING
+    private static func verifyEgressDispatchBudget() throws {
+        let flow = ProbeFlow()
+        let bridge = try TunnelPacketBridge(flow: flow, mtu: 1500, sharedPacketQueues: true,
+                                           egressUserDataNotifications: true) {
+            fputs("FAIL egress dispatch bridge\n", stderr); exit(1)
+        }
+        defer { bridge.shutdown() }
+        bridge.start()
+        let packets = (0..<10).map { index -> Data in
+            var packet = Data(repeating: UInt8(index), count: 60)
+            packet[0] = index.isMultiple(of: 2) ? 0x45 : 0x60
+            return packet
+        }
+        let frames = packets.compactMap { packet in
+            TunnelPacketBridge.encode(packet, family: packet[0] == 0x45 ? AF_INET : AF_INET6, mtu: 1500)
+        }
+        guard frames.count == packets.count,
+              bridge.stageEgressFramesForTest(Array(frames.prefix(8)), drainBudget: 3) else {
+            throw POSIXError(.ENOBUFS)
+        }
+        for expected in packets.prefix(8) {
+            guard try flow.receive(where: { _ in true }) == expected else { throw POSIXError(.EBADMSG) }
+        }
+        let drained = bridge.statistics()
+        guard drained.egressUsesDispatch, drained.downPackets == 8, drained.egressNotifications == 1,
+              drained.egressTokenReads == 0, drained.egressHandlerCalls == 3, drained.egressDrainRearms == 2 else {
+            throw POSIXError(.EIO)
+        }
+
+        bridge.pause()
+        guard bridge.stageEgressFramesForTest([frames[8]], drainBudget: 3) else { throw POSIXError(.ENOBUFS) }
+        flow.resetWhileBridgeIsPaused()
+        bridge.start()
+        guard bridge.stageEgressFramesForTest([frames[9]], drainBudget: 3),
+              try flow.receive(where: { _ in true }) == packets[9],
+              bridge.statistics().downPackets == 9 else { throw POSIXError(.EBADMSG) }
+        bridge.shutdown()
+        guard !bridge.stageEgressFramesForTest([frames[8]], drainBudget: 3) else { throw POSIXError(.EIO) }
+
+        let socket = try TunnelPacketBridge(flow: flow, mtu: 1500, egressUserDataNotifications: true) {}
+        defer { socket.shutdown() }
+        guard !socket.statistics().egressUsesDispatch else { throw POSIXError(.EIO) }
+        print("PASS egress dispatch: bounded drain rearmed twice, intact FIFO, stale frames discarded at restart")
+    }
+    #endif
+
     static func main() throws {
         setbuf(stdout, nil)
         #if os(macOS)
@@ -116,6 +165,12 @@ struct PacketBridgeProbe {
                 exit(1)
             }
             return
+        }
+        #endif
+        #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX_TESTING
+        let environment = ProcessInfo.processInfo.environment
+        if environment["FLUTTER_VLESS_PACKET_MAILBOX"] == "1", environment["FLVLESS_HEV_EGRESS_DISPATCH"] == "1" {
+            try verifyEgressDispatchBudget()
         }
         #endif
         let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
@@ -644,6 +699,10 @@ private extension PacketBridgeProbe {
             #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
             row["ingress_notifies"] = stats.ingressNotifications
             row["egress_notifies"] = stats.egressNotifications
+            row["egress_dispatch"] = stats.egressUsesDispatch
+            row["egress_token_reads"] = stats.egressTokenReads
+            row["egress_handler_calls"] = stats.egressHandlerCalls
+            row["egress_drain_rearms"] = stats.egressDrainRearms
             #endif
             if phase == "steady" && PacketBridgeProbe.calibratesCPU {
                 row["cpu_calibration"] = try PacketBridgeProbe.cpuCalibration()
@@ -698,6 +757,11 @@ private extension PacketBridgeProbe {
         print("MACOS_HEV_FIXTURE_MSS=\(advertisedMSS ?? 0)")
         print("MACOS_HEV_FIXTURE_SEGMENTS_PER_ACK=\(segmentsPerAck)")
         print("MACOS_HEV_FIXTURE_RATE_MIB=\(mibPerSecond)")
+        #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+        print("MACOS_HEV_FIXTURE_EGRESS_USER_DATA=\(bridge.statistics().egressUsesDispatch ? 1 : 0)")
+        #else
+        print("MACOS_HEV_FIXTURE_EGRESS_USER_DATA=0")
+        #endif
         let started = try ProcessSample()
         try measureDownload(seconds: seconds, phase: "steady", listener: listener, flow: flow,
                             bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,

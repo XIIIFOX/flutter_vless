@@ -23,6 +23,7 @@ on:
           - macos-intel-bridge-cpu
           - macos-intel-packet-rate
           - macos-intel-packet-mailbox
+          - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
           - macos-intel-hev-poll-skip
           - macos-xray-gc-matrix
@@ -189,8 +190,8 @@ jobs:
             build/macos-xray-gc-matrix/*-long/desktop-single/*.log
 
   macos-intel-desktop-vpn-soak:
-    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-intel-desktop-vpn-soak' || inputs.validation == 'macos-intel-bridge-cpu' || inputs.validation == 'macos-intel-packet-rate' || inputs.validation == 'macos-intel-packet-mailbox' || inputs.validation == 'macos-intel-hev-kqueue' || inputs.validation == 'macos-intel-hev-poll-skip') && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-intel-egress-dispatch' && 'macOS Intel Dispatch egress notifications at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
     runs-on: macos-26-intel
     timeout-minutes: 50
     permissions:
@@ -248,7 +249,7 @@ jobs:
           desktop_policy=0
           mailbox=0
           set --
-          if [[ "$PERF_SCOPE" == macos-intel-packet-mailbox ]]; then mailbox=1; fi
+          if [[ "$PERF_SCOPE" == macos-intel-packet-mailbox || "$PERF_SCOPE" == macos-intel-egress-dispatch ]]; then mailbox=1; fi
           if [[ "$PERF_SCOPE" == macos-intel-hev-kqueue || "$PERF_SCOPE" == macos-intel-hev-poll-skip ]]; then
             mailbox=1
             set -- --profile-kqueue
@@ -317,9 +318,10 @@ jobs:
           cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY"
           jq -e '.candidate_comparison.matched_rate' "$output/measurement/report.json"
       - name: Verify the shared queues, IPv6 and maximum-MTU UDP
-        if: inputs.validation == 'macos-intel-packet-mailbox' || inputs.validation == 'macos-intel-hev-poll-skip'
+        if: contains(fromJSON('["macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-poll-skip"]'), inputs.validation)
         env:
           FLUTTER_VLESS_PACKET_MAILBOX: '1'
+          FLVLESS_HEV_EGRESS_DISPATCH: ${{ inputs.validation == 'macos-intel-egress-dispatch' && '1' || '0' }}
           FV_HEV_KQUEUE_SKIP_EMPTY: ${{ inputs.validation == 'macos-intel-hev-poll-skip' && '1' || '0' }}
         run: |
           set -euo pipefail
@@ -361,6 +363,40 @@ jobs:
           cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY"
           jq -e '.candidate_comparison | .matched_rate and .below_sustained_cpu_target' "$output/measurement/report.json"
           jq -e '.runs[1].windows[0] | .ingress_notifies > 0 and .egress_notifies > 0' "$output/measurement/report.json"
+      - name: Compare socket and Dispatch egress notifications using the same queues
+        if: inputs.validation == 'macos-intel-egress-dispatch'
+        env:
+          FLUTTER_VLESS_PACKET_MAILBOX: '1'
+        run: |
+          set -euo pipefail
+          output=build/macos-intel-desktop-vpn-soak
+          cat > "$output/egress-socket" <<'SH'
+          #!/bin/bash
+          export FLVLESS_HEV_EGRESS_DISPATCH=0
+          exec "$(dirname "$0")/probe/probe" "$@"
+          SH
+          cat > "$output/egress-dispatch" <<'SH'
+          #!/bin/bash
+          export FLVLESS_HEV_EGRESS_DISPATCH=1
+          exec "$(dirname "$0")/probe/probe" "$@"
+          SH
+          chmod +x "$output/egress-socket" "$output/egress-dispatch"
+          for leg in short:60:60 sustained:1200:120; do
+            IFS=: read -r name candidate_seconds control_seconds <<< "$leg"
+            python3 tool/measure_macos_tunnel_breakdown.py --binary "$output/egress-socket" \
+              --candidate-binary "$output/egress-dispatch" --seconds "$candidate_seconds" \
+              --bridge-controls-seconds "$control_seconds" --fixture-mss 1460 --calibrate-cpu \
+              --cases xray-limited:1:4000,xray-limited:1:4000,xray-limited:1:4000 \
+              --output "$output/measurement/$name"
+            cat "$output/measurement/$name/summary.md" >> "$GITHUB_STEP_SUMMARY"
+            jq -e '.candidate_comparison.matched_rate and
+              all(.runs[]; (.binary_role == "candidate") as $candidate |
+                all(.windows[] | select(.phase == "steady" or .phase == "restarted");
+                  .egress_dispatch == $candidate and .egress_notifies > 0 and .egress_handler_calls > 0 and
+                  (if $candidate then .egress_token_reads == 0 else .egress_token_reads > 0 end)))' \
+              "$output/measurement/$name/report.json"
+          done
+          jq -e '.candidate_comparison.below_sustained_cpu_target' "$output/measurement/sustained/report.json"
       - name: Compare one bridge at fixed MTU and speed with three segment sizes
         if: inputs.validation == 'macos-intel-packet-rate'
         run: |
@@ -1494,6 +1530,14 @@ jobs:
           profile: pixel_6
           disable-linux-hw-accel: false
           script: ANDROID_SERIAL=emulator-5554 bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"
+      - name: Require attributed TUN samples for the diagnostic replay
+        if: inputs.android_vless_tun_diagnostics
+        run: |
+          set -euo pipefail
+          jq -es 'length == 1 and all(.[]; .failed_samples == 0 and
+            .tun.load_normalized_cpu_intervals > 0 and
+            .tun.load_sampled_counters.rx.packets > 0 and .tun.load_sampled_counters.tx.packets > 0)' \
+            build/android-security-emulator.*/vless-resource-coverage.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

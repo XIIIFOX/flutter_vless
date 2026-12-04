@@ -68,9 +68,20 @@ final class TunnelPacketBridge: @unchecked Sendable {
     #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
     private let ingress: OpaquePointer?
     private let egress: OpaquePointer?
+    private let egressSignal: EgressSignal?
+    private var egressHandlerCalls: UInt64 = 0
+    private var egressDrainRearms: UInt64 = 0
+
+    private final class EgressSignal {
+        let source: any DispatchSourceUserDataAdd
+
+        init(queue: DispatchQueue) {
+            source = DispatchSource.makeUserDataAddSource(queue: queue)
+        }
+    }
     #endif
     private let queue = DispatchQueue(label: "dev.tfox.flutter-vless.packet-bridge", qos: .userInitiated)
-    private var source: DispatchSourceRead?
+    private var source: (any DispatchSourceProtocol)?
     private var active = false
     private var closed = false
     private var readPending = false
@@ -85,8 +96,14 @@ final class TunnelPacketBridge: @unchecked Sendable {
     private var peakPendingBytes = 0
     private static let maxPendingBytes = 4 * 1024 * 1024
     private static let maxPendingPackets = 4096
+    #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX_TESTING
+    private var receiveBatchLimit = 256
+    #else
+    private let receiveBatchLimit = 256
+    #endif
 
     init(flow: TunnelPacketFlow, mtu: Int, sharedPacketQueues: Bool = false,
+         egressUserDataNotifications: Bool = false,
          failure: @escaping () -> Void) throws {
         self.flow = flow
         self.mtu = mtu
@@ -137,12 +154,31 @@ final class TunnelPacketBridge: @unchecked Sendable {
             }
             ingress = forward
             egress = back
+            if egressUserDataNotifications {
+                let signal = EgressSignal(queue: queue)
+                // HEV retains this bridge through worker exit. The callback
+                // only merges an event and never enters the bridge queue.
+                fv_packet_mailbox_set_notify(back, { context in
+                    guard let context else { return }
+                    Unmanaged<EgressSignal>.fromOpaque(context).takeUnretainedValue().source.add(data: 1)
+                }, Unmanaged.passUnretained(signal).toOpaque())
+                egressSignal = signal
+            } else {
+                egressSignal = nil
+            }
         } else {
             ingress = nil
             egress = nil
+            egressSignal = nil
         }
         #endif
-        let source = DispatchSource.makeReadSource(fileDescriptor: bridgeDescriptor, queue: queue)
+        let source: any DispatchSourceProtocol
+        #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+        if let egressSignal { source = egressSignal.source }
+        else { source = DispatchSource.makeReadSource(fileDescriptor: bridgeDescriptor, queue: queue) }
+        #else
+        source = DispatchSource.makeReadSource(fileDescriptor: bridgeDescriptor, queue: queue)
+        #endif
         source.setEventHandler { [weak self] in self?.receiveFromWorker() }
         // Dispatch must finish using this descriptor before it can be reused.
         let ownedDescriptor = bridgeDescriptor
@@ -306,6 +342,10 @@ final class TunnelPacketBridge: @unchecked Sendable {
         let receiveBufferBytes: Int32
         let ingressNotifications: UInt64?
         let egressNotifications: UInt64?
+        let egressUsesDispatch: Bool
+        let egressTokenReads: UInt64?
+        let egressHandlerCalls: UInt64?
+        let egressDrainRearms: UInt64?
     }
 
     func statistics() -> Statistics {
@@ -314,27 +354,40 @@ final class TunnelPacketBridge: @unchecked Sendable {
             var length = socklen_t(MemoryLayout.size(ofValue: receiveBytes))
             if !closed { _ = getsockopt(workerDescriptor, SOL_SOCKET, SO_RCVBUF, &receiveBytes, &length) }
             #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
-            let ingressNotifications = ingress.map(fv_packet_mailbox_notifies)
-            let egressNotifications = egress.map(fv_packet_mailbox_notifies)
-            #else
-            let ingressNotifications: UInt64? = nil
-            let egressNotifications: UInt64? = nil
-            #endif
             return Statistics(upPackets: forwardedToWorker, downPackets: forwardedToFlow,
                               backpressureWaits: backpressureWaits, queuedBytes: pendingBytes,
                               peakQueuedBytes: peakPendingBytes, receiveBufferBytes: receiveBytes,
-                              ingressNotifications: ingressNotifications, egressNotifications: egressNotifications)
+                              ingressNotifications: ingress.map(fv_packet_mailbox_notifies),
+                              egressNotifications: egress.map(fv_packet_mailbox_notifies),
+                              egressUsesDispatch: egressSignal != nil,
+                              egressTokenReads: egress.map(fv_packet_mailbox_token_reads),
+                              egressHandlerCalls: egress.map { _ in egressHandlerCalls },
+                              egressDrainRearms: egress.map { _ in egressDrainRearms })
+            #else
+            return Statistics(upPackets: forwardedToWorker, downPackets: forwardedToFlow,
+                              backpressureWaits: backpressureWaits, queuedBytes: pendingBytes,
+                              peakQueuedBytes: peakPendingBytes, receiveBufferBytes: receiveBytes,
+                              ingressNotifications: nil, egressNotifications: nil, egressUsesDispatch: false,
+                              egressTokenReads: nil, egressHandlerCalls: nil, egressDrainRearms: nil)
+            #endif
         }
     }
 
     private func receiveFromWorker() {
         guard !closed else { return }
+        #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+        if egress != nil { egressHandlerCalls += 1 }
+        var exhaustedBudget = true
+        #endif
         var packets: [Data] = []
         var protocols: [NSNumber] = []
         withUnsafeTemporaryAllocation(byteCount: mtu + 5, alignment: MemoryLayout<UInt32>.alignment) { buffer in
-            for _ in 0..<256 {
+            for _ in 0..<receiveBatchLimit {
                 let count = receiveFrame(in: buffer)
                 if count < 0 {
+                    #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+                    exhaustedBudget = false
+                    #endif
                     if errno != EAGAIN && errno != EINTR { fail() }
                     break
                 }
@@ -349,7 +402,27 @@ final class TunnelPacketBridge: @unchecked Sendable {
                 forwardedToFlow += UInt64(packets.count)
             } else { fail() }
         }
+        #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+        // A user-data source is no longer signalled just because frames
+        // remain queued. Schedule a new turn when this one used its budget.
+        if exhaustedBudget, let egressSignal {
+            egressDrainRearms += 1
+            egressSignal.source.add(data: 1)
+        }
+        #endif
     }
+
+    #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX_TESTING
+    func stageEgressFramesForTest(_ frames: [Data], drainBudget: Int) -> Bool {
+        queue.sync {
+            guard !closed, let egress, (1...256).contains(drainBudget) else { return false }
+            receiveBatchLimit = drainBudget
+            return frames.allSatisfy { frame in
+                frame.withUnsafeBytes { fv_packet_mailbox_send(egress, $0.baseAddress, $0.count) == $0.count }
+            }
+        }
+    }
+    #endif
 
     private func receiveFrame(in buffer: UnsafeMutableRawBufferPointer) -> Int {
         #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX

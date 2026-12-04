@@ -2,7 +2,7 @@ diff --git a/src/fv-packet-mailbox.h b/src/fv-packet-mailbox.h
 new file mode 100644
 --- /dev/null
 +++ b/src/fv-packet-mailbox.h
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,31 @@
 +#ifndef FV_PACKET_MAILBOX_H
 +#define FV_PACKET_MAILBOX_H
 +
@@ -11,12 +11,17 @@ new file mode 100644
 +#include <sys/types.h>
 +
 +typedef struct FvPacketMailbox FvPacketMailbox;
++typedef void (*FvPacketMailboxNotify)(void *context);
 +struct pbuf;
 +
 +FvPacketMailbox *fv_packet_mailbox_create(int send_fd, int receive_fd, size_t frame_limit);
 +void fv_packet_mailbox_destroy(FvPacketMailbox *mailbox);
 +int fv_packet_mailbox_clear(FvPacketMailbox *mailbox);
 +uint64_t fv_packet_mailbox_notifies(FvPacketMailbox *mailbox);
++uint64_t fv_packet_mailbox_token_reads(FvPacketMailbox *mailbox);
++/* Configure before handing the mailbox to either thread. The notification
++ * must not reenter the mailbox or wait for its consumer. */
++void fv_packet_mailbox_set_notify(FvPacketMailbox *mailbox, FvPacketMailboxNotify notify, void *context);
 +ssize_t fv_packet_mailbox_send(FvPacketMailbox *mailbox, const void *frame, size_t size);
 +ssize_t fv_packet_mailbox_receive(FvPacketMailbox *mailbox, void *frame, size_t capacity);
 +ssize_t fv_packet_mailbox_receive_split(FvPacketMailbox *mailbox, void *header, size_t header_size,
@@ -33,7 +38,7 @@ diff --git a/src/fv-packet-mailbox.c b/src/fv-packet-mailbox.c
 new file mode 100644
 --- /dev/null
 +++ b/src/fv-packet-mailbox.c
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,230 @@
 +#include "fv-packet-mailbox.h"
 +
 +#include <arpa/inet.h>
@@ -56,6 +61,9 @@ new file mode 100644
 +    unsigned int head;
 +    unsigned int count;
 +    uint64_t notifies;
++    uint64_t token_reads;
++    FvPacketMailboxNotify notify;
++    void *notify_context;
 +    size_t length[slot_count];
 +    unsigned char frames[];
 +};
@@ -99,8 +107,10 @@ new file mode 100644
 +    do {
 +        result = recv(mailbox->receive_fd, &token, sizeof(token), 0);
 +    } while (result < 0 && errno == EINTR);
-+    if (result == 1)
++    if (result == 1) {
++        mailbox->token_reads += 1;
 +        return 0;
++    }
 +    errno = EIO;
 +    return -1;
 +}
@@ -109,7 +119,7 @@ new file mode 100644
 +fv_packet_mailbox_clear(FvPacketMailbox *mailbox)
 +{
 +    pthread_mutex_lock(&mailbox->lock);
-+    int result = mailbox->count ? consume_token(mailbox) : 0;
++    int result = mailbox->count && !mailbox->notify ? consume_token(mailbox) : 0;
 +    if (result == 0) {
 +        mailbox->head = 0;
 +        mailbox->count = 0;
@@ -129,6 +139,22 @@ new file mode 100644
 +    return result;
 +}
 +
++uint64_t
++fv_packet_mailbox_token_reads(FvPacketMailbox *mailbox)
++{
++    pthread_mutex_lock(&mailbox->lock);
++    uint64_t result = mailbox->token_reads;
++    pthread_mutex_unlock(&mailbox->lock);
++    return result;
++}
++
++void
++fv_packet_mailbox_set_notify(FvPacketMailbox *mailbox, FvPacketMailboxNotify notify, void *context)
++{
++    mailbox->notify = notify;
++    mailbox->notify_context = context;
++}
++
 +static ssize_t
 +enqueue(FvPacketMailbox *mailbox, const void *value, size_t length, FillFrame fill)
 +{
@@ -145,7 +171,8 @@ new file mode 100644
 +    unsigned int tail = (mailbox->head + mailbox->count) % slot_count;
 +    if (fill(mailbox->frames + tail * mailbox->frame_limit, value, length) < 0)
 +        goto exit;
-+    if (!mailbox->count) {
++    int was_empty = mailbox->count == 0;
++    if (was_empty && !mailbox->notify) {
 +        const unsigned char token = 1;
 +        do {
 +            result = send(mailbox->send_fd, &token, sizeof(token), 0);
@@ -156,10 +183,14 @@ new file mode 100644
 +            result = -1;
 +            goto exit;
 +        }
-+        mailbox->notifies += 1;
 +    }
 +    mailbox->length[tail] = length;
 +    mailbox->count += 1;
++    if (was_empty) {
++        mailbox->notifies += 1;
++        if (mailbox->notify)
++            mailbox->notify(mailbox->notify_context);
++    }
 +    result = (ssize_t)length;
 +exit:
 +    pthread_mutex_unlock(&mailbox->lock);
@@ -218,7 +249,7 @@ new file mode 100644
 +        errno = EMSGSIZE;
 +        goto exit;
 +    }
-+    if (mailbox->count == 1 && consume_token(mailbox) < 0)
++    if (mailbox->count == 1 && !mailbox->notify && consume_token(mailbox) < 0)
 +        goto exit;
 +    const unsigned char *slot = mailbox->frames + mailbox->head * mailbox->frame_limit;
 +    if (header_size)

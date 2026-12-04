@@ -32,7 +32,7 @@ func TestDesktopVPNRuntimeMetrics(t *testing.T) {
 	after := readDesktopVPNMetricsForTest(t)
 	runtime.KeepAlive(retained)
 
-	if after.GOGC != 100 || after.MemoryLimitBytes != 96<<20 {
+	if after.GOGC != 100 || after.MemoryLimitBytes != desktopVPNMemoryLimitBytes {
 		t.Fatalf("snapshot did not identify desktop policy: %+v", after)
 	}
 	if after.GOMAXPROCS != uint64(runtime.GOMAXPROCS(0)) || after.Goroutines == 0 {

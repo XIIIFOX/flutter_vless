@@ -6,11 +6,13 @@ import (
 	"runtime/metrics"
 )
 
+const desktopVPNMemoryLimitBytes = 96 * 1024 * 1024
+
 // SetDesktopVPNMemoryLimit is the Go memory policy for the macOS packet tunnel.
 // The mobile and proxy callers continue to use SetMemoryLimit.
 func SetDesktopVPNMemoryLimit() {
 	debug.SetGCPercent(100)
-	debug.SetMemoryLimit(96 * 1024 * 1024)
+	debug.SetMemoryLimit(desktopVPNMemoryLimitBytes)
 }
 
 // GetRuntimeMemoryPolicy reads the effective Go runtime values for diagnostics.

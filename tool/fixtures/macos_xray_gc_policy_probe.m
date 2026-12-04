@@ -1,6 +1,10 @@
 #import <Foundation/Foundation.h>
 #import "XRay.objc.h"
 
+#ifndef FLVLESS_DESKTOP_BUDGET_MIB
+#define FLVLESS_DESKTOP_BUDGET_MIB 96
+#endif
+
 static void require(BOOL condition, NSString *message) {
     if (!condition) {
         fprintf(stderr, "%s\n", message.UTF8String);
@@ -49,9 +53,10 @@ int main(void) {
         requireMetrics(@10, @31457280);
 #endif
         XRaySetDesktopVPNMemoryLimit();
-        requirePolicy(@"gogc=100 gomemlimit_bytes=100663296");
+        const unsigned long long desktopBudget = FLVLESS_DESKTOP_BUDGET_MIB * 1024ULL * 1024;
+        requirePolicy([NSString stringWithFormat:@"gogc=100 gomemlimit_bytes=%llu", desktopBudget]);
 #if defined(FLVLESS_VERIFY_RUNTIME_METRICS)
-        requireMetrics(@100, @100663296);
+        requireMetrics(@100, @(desktopBudget));
 #endif
         XRaySetMemoryLimit();
         requirePolicy(@"gogc=10 gomemlimit_bytes=31457280");

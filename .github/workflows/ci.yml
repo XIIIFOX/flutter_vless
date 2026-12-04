@@ -406,22 +406,24 @@ jobs:
           exec "$(dirname "$0")/probe/probe" "$@"
           SH
           chmod +x "$output/egress-socket" "$output/egress-dispatch"
+          status=0
           for leg in short:60:60 sustained:1200:120; do
             IFS=: read -r name candidate_seconds control_seconds <<< "$leg"
             python3 tool/measure_macos_tunnel_breakdown.py --binary "$output/egress-socket" \
               --candidate-binary "$output/egress-dispatch" --seconds "$candidate_seconds" \
               --bridge-controls-seconds "$control_seconds" --fixture-mss 1460 --calibrate-cpu \
               --cases xray-limited:1:4000,xray-limited:1:4000,xray-limited:1:4000 \
-              --output "$output/measurement/$name"
-            cat "$output/measurement/$name/summary.md" >> "$GITHUB_STEP_SUMMARY"
+              --output "$output/measurement/$name" || status=1
+            cat "$output/measurement/$name/summary.md" >> "$GITHUB_STEP_SUMMARY" || status=1
             jq -e '.candidate_comparison.matched_rate and
               all(.runs[]; (.binary_role == "candidate") as $candidate |
                 all(.windows[] | select(.phase == "steady" or .phase == "restarted");
                   .egress_dispatch == $candidate and .egress_notifies > 0 and .egress_handler_calls > 0 and
                   (if $candidate then .egress_token_reads == 0 else .egress_token_reads > 0 end)))' \
-              "$output/measurement/$name/report.json"
+              "$output/measurement/$name/report.json" || status=1
           done
-          jq -e '.candidate_comparison.below_sustained_cpu_target' "$output/measurement/sustained/report.json"
+          jq -e '.candidate_comparison.below_sustained_cpu_target' "$output/measurement/sustained/report.json" || status=1
+          exit "$status"
       - name: Compare one bridge at fixed MTU and speed with three segment sizes
         if: inputs.validation == 'macos-intel-packet-rate'
         run: |
@@ -488,7 +490,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-intel-desktop-vpn-soak
+          name: ${{ inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
           retention-days: 30
           path: |
             build/macos-intel-desktop-vpn-soak/*.txt

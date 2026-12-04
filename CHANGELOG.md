@@ -2,6 +2,7 @@
 
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
 * On macOS, collect the provider diagnostic snapshot automatically at startup and keep full snapshots available on request.
+* Restore inbound forwarding on macOS when the VPN provider replaces its HEV worker while a packet read is pending.
 * Close each one-shot HTTP probe connection in the managed Xray build for leastPing balancing.
 * Add sustained proxy and tunnel tests that record throughput, CPU and memory.
 * Recover an unresponsive Android VPN Core or tun2socks worker while keeping traffic protected by the VPN.

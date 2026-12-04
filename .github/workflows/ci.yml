@@ -511,7 +511,7 @@ jobs:
           set -euo pipefail
           OUTPUT=build/macos-tunnel-cpu
           profile=()
-          if [[ "$PROBE_SECONDS" == 60 ]]; then profile=(--profile); fi
+          if [[ "$PROBE_SECONDS" == 60 ]]; then profile=(--profile --skip-legacy-fixture); fi
           python3 tool/measure_macos_packet_bridge_cpu.py --seconds "$PROBE_SECONDS" \
             --baseline "$OUTPUT/baseline" --candidate "$OUTPUT/candidate" --output "$OUTPUT" \
             ${profile[@]+"${profile[@]}"}

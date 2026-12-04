@@ -98,6 +98,8 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--seconds', default=300, type=int, choices=(60, 120, 300))
     parser.add_argument('--profile', action='store_true')
+    parser.add_argument('--skip-legacy-fixture', action='store_true',
+                        help='Keep this run at the matched MSS for profiling')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     result = {}
@@ -107,20 +109,27 @@ def main():
         result[variant] = entry
         result_path.write_text(json.dumps(result, indent=2) + '\n')
         print(variant, {key: value for key, value in entry.items() if key != 'windows'}, flush=True)
-    result['legacy_fixture'] = run(args.baseline, args.output / 'baseline-without-mss.log', 60, mss=0)
-    result_path.write_text(json.dumps(result, indent=2) + '\n')
     rate_ratio = result['candidate']['mbit_s'] / result['baseline']['mbit_s']
     if rate_ratio < 0.98:
         raise ValueError(f'Candidate throughput fell by {(1 - rate_ratio) * 100:.2f}%')
     if args.profile:
         for variant, binary in [('baseline', args.baseline), ('candidate', args.candidate)]:
-            run(binary, args.output / f'{variant}-profile.log', 60, args.output / f'{variant}-stacks.txt')
+            stacks = args.output / f'{variant}-stacks.txt'
+            run(binary, args.output / f'{variant}-profile.log', 60, stacks)
+            if not stacks.is_file() or stacks.stat().st_size == 0:
+                raise ValueError(f'{variant} stack capture is missing')
+    if not args.skip_legacy_fixture:
+        result['legacy_fixture'] = run(args.baseline, args.output / 'baseline-without-mss.log', 60, mss=0)
+        result_path.write_text(json.dumps(result, indent=2) + '\n')
     summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
     if summary_path:
         with open(summary_path, 'a', encoding='utf-8') as summary:
             summary.write('### macOS packet bridge CPU comparison\n\n'
                           'Both builds used the same Xray SDK, HEV and loopback source. '
-                          'The standalone legacy-fixture control uses the old SYN without MSS. Remaining CPU excludes the client and origin fixture threads.\n\n'
+                          'Remaining CPU excludes the client and origin fixture threads.\n\n')
+            if 'legacy_fixture' in result:
+                summary.write('The standalone legacy-fixture control uses a SYN without MSS.\n\n')
+            summary.write(
                           '| Build | Rate, Mbit/s | Whole CPU median / peak | Fixture client median | '
                           'Fixture origin median | Remaining CPU median / peak | Peak RSS MiB |\n'
                           '|---|---:|---:|---:|---:|---:|---:|\n')

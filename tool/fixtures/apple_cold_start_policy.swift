@@ -159,7 +159,12 @@ enum TunnelEndpointResolver {
         return TunnelEndpointCandidates(path: path)
     }
 }
-final class TunnelDebugStore { static let shared = TunnelDebugStore(); func configure(groupIdentifier: String?, options: VlessNativeOptions) {} }
+final class TunnelDebugStore {
+    static let shared = TunnelDebugStore()
+    func configure(groupIdentifier: String?, options: VlessNativeOptions) {}
+    func append(_ message: String, persistImmediately: Bool) {}
+    func flushPending() {}
+}
 func FLVlessCoreRoutingCapability() -> Int64 { 1 }
 func FLVlessCoreDarwinInterfaceBindingCapability() -> Int64 { Kernel.bindingCapability }
 func FLVlessHasCorePreflight() -> Bool { true }

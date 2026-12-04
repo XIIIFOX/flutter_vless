@@ -103,6 +103,11 @@ final class FixtureLog: @unchecked Sendable {
     func append(_ line: String) { lock.lock(); defer { lock.unlock() }; lines.append(line) }
     func count(_ line: String) -> Int { lock.lock(); defer { lock.unlock() }; return lines.filter { $0 == line }.count }
 }
+final class TunnelDebugStore {
+    static let shared = TunnelDebugStore()
+    func append(_ message: String, persistImmediately: Bool) { FixtureLog.shared.append(message) }
+    func flushPending() {}
+}
 func rememberTunnelLog(_ message: String) { FixtureLog.shared.append(message) }
 class NEVPNProtocol {}
 final class NETunnelProviderProtocol: NEVPNProtocol {}

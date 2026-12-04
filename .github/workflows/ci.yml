@@ -1214,7 +1214,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'apple-host-policy'
     name: Apple host startup policy
     runs-on: ${{ inputs.apple_runner || 'macos-latest' }}
-    timeout-minutes: 12
+    timeout-minutes: ${{ contains(inputs.apple_runner, 'intel') && 24 || 12 }}
     steps:
       - uses: actions/checkout@v4
       - name: Test actual host managers and provider startup with inert boundaries

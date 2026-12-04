@@ -604,6 +604,25 @@ than either 192 MiB control and ended with lower RSS. The original
 45-minute 192 MiB run had already settled near 194 MiB. A separate
 sustained replay measures the RSS of the 160 MiB candidate.
 
+### WebSocket, XHTTP and round-robin at 192 MiB on Apple Silicon
+
+The same cursor client used the 192 MiB budget for each 45-minute
+workload. Each leg verified 14,155,776,000 bytes at 41.94 Mbit/s over
+43,200 connections, with progress in all 540 five-second windows.
+
+| Transport / routing | CPU mean by 15-minute window | Overall mean / peak CPU | RSS peak / final | Median live heap | GC events |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WebSocket/TLS | 8.46% / 9.57% / 10.60% | 9.54% / 16.01% | 318.19 / 183.03 MiB | 132 MiB | 309 |
+| XHTTP H2/TLS | 6.20% / 6.60% / 6.42% | 6.41% / 14.07% | 318.53 / 185.70 MiB | 136 MiB | 143 |
+| WebSocket/TLS round-robin | 9.11% / 10.42% / 10.05% | 9.86% / 14.88% | 304.05 / 191.11 MiB | 132 MiB | 308 |
+
+Both round-robin peers independently logged 21,600 sessions and verified
+7,077,888,000 bytes. At minute 42 the mean CPU was 12.74% for WebSocket,
+6.14% for XHTTP and 10.28% for round-robin, with continuous delivery.
+WebSocket's last 15-minute mean increased by 2.13 percentage points
+from the first. Its 15-minute endpoint RSS held near 183 MiB.
+These trials ran Xray outside Network Extension.
+
 ## Native Windows configuration matrix
 
 All 16 legs on Windows x64 transferred 75 MiB and completed 240 connections

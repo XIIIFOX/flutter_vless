@@ -42,6 +42,25 @@ paths it runs. The installed VPN and a representative sustained workload
 remain separate acceptance checks where the platform requires installation
 or consent.
 
+## Connected indicator
+
+The shared Flutter view keeps the left-to-right sweep during Connected and
+limits repaints to about 16 frames per second. It pauses when its bounds
+leave the viewport or the app goes inactive. Reduced-motion mode shows the
+static indicator. All 15 Example status tests passed, including frame
+position, traffic updates during the sweep and those pause/resume cases.
+
+| macOS foreground Example mode | Frames/s | Mean CPU early / late | Peak CPU | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| First animation-off control | 1.0 | 0.40% / 0.40% | 0.78% | 146.41 MiB |
+| Legacy animation | 60.5 | 9.16% / 9.21% | 10.10% | 147.83 MiB |
+| Rate-limited animation | 16.0 | 2.63% / 5.67% | 7.02% | 146.16 MiB |
+| Final animation-off control | 1.0 | 0.60% / 0.60% | 1.37% | 147.06 MiB |
+
+These are historical hosted Example UI measurements from the synthetic
+Connected fixture. They count the frontend process and exclude VPN traffic.
+The controls ran for 45 seconds each and the limited animation for 180.
+
 ## Confirmed mobile findings
 
 On the owned Android API 35 arm64 emulator, suspending the test tun2socks
@@ -166,6 +185,25 @@ zero failed resource samples. Each transport used a separate hosted runner,
 so compare the time trends within a transport. The trials do not isolate
 the transport's contribution to differences between runners.
 
+### Android proxy, routing, and failover
+
+The current-source API 35 test suite passed explicit proxy-only capture
+exclusion, Classic domain split routes across a real Xray worker restart,
+and bidirectional traffic through the typed VPN routes with matching
+counters. The typed leastPing case passed in 8.927 seconds. It routed HTTP
+and uncached A/AAAA lookups through the primary and then the fallback,
+verified blackhole behavior with both peers down and kept the direct path
+working.
+
+An earlier signed Example test used the stock Core and positively verified
+all four strategies over proxy-only on the API 35 emulator. Random reached
+both marked exits in twenty new connections. Round robin alternated twelve
+consecutive connections after a startup retry. LeastPing and leastLoad
+each selected the faster exit in eight out of eight connections after the
+Core probed both peers. A separate five-minute proxy-only round-robin run
+verified 1,275,068,416 bytes at 33.923 Mbit/s, with 304 connections on each
+exit and zero recoveries. These runs precede the current-source VPN matrix.
+
 ### iOS diagnostic log writes
 
 iOS provider diagnostics rewrote the whole bounded App Group log after every
@@ -279,6 +317,13 @@ downlink packets. The under-50% result applies to the larger-segment case.
 The 1,460-byte packet-path target and the signed Network Extension remain
 open qualification checks.
 
+The saved live Apple Silicon build 131 counters used a 4,000-byte tunnel
+MTU. In 22 equal-connection windows near the fixture rate (38–45 Mbit/s),
+the inbound byte-to-packet ratio was 2,569 bytes overall and every
+window's average exceeded 1,500 bytes. This ratio combines tunnel
+traffic and does not report TCP MSS. A new Intel sweep includes MSS 2560
+between the 1460 and 3960 fixtures, keeping the offered rate and MTU fixed.
+
 An opt-in hardened HEV build transfers complete packets through two bounded
 queues in the provider process. An owned socketpair carries a readiness
 token for each nonempty queue. A concurrent FIFO test checks 100,000 frames,
@@ -323,8 +368,18 @@ The earlier fixed-MSS stack capture put 371 socket reference samples and
 346 single-copy candidate samples inside nonblocking `kevent`, with 94
 and 225 blocking samples respectively. The call sites were identified
 from the Intel binary's return addresses. Stack samples include waits.
-The next diagnostic separates empty nonblocking calls, ready events and
-sampled thread CPU before changing the HEV polling policy.
+The opt-in diagnostic separates empty nonblocking calls, ready events and
+sampled thread CPU. It leaves the polling policy unchanged. The local
+Apple Silicon checks passed IPv4 bulk integrity, IPv6 TCP and UDP with the
+same binary both with and without profiling.
+
+A separate fixed-MSS local profile verified 314,572,800 bytes at
+41.95 Mbit/s and another 52,428,800 after restart. With the shared queues,
+204,251 of 245,582 nonblocking polls returned no events. The profiler timed
+every 64th call per poll class, collecting 3,837 nonblocking and 2,664
+blocking timing samples in the first connection. These counts establish
+how often the polls occur. The sampled CPU includes measurement overhead
+and does not establish how much a change to the polling policy can save.
 
 ## Apple Silicon 45-minute Vision pressure replay
 
@@ -468,6 +523,18 @@ At the last load sample both workers occupied 62.49 MiB combined. Xray peaked
 at 5.94% CPU and 30.24 MiB. Tun2socks peaked at 18.44% CPU and 58.13 MiB. CPU
 peaks use five-second windows and omit the temporary statistics query CLI.
 
+## Cross-platform conclusions
+
+The macOS zero-inbound incident and the late CPU spike were separate
+observations. The pending read on the old bridge blocked new inbound
+activity after HEV replacement. During the 430.6% CPU spike the same
+provider continued moving bytes, and the sampled CPU stacks pointed to
+Go collection. The controlled heap pressure fixture can also trigger
+heavy collection on Windows when it explicitly sets a tight Go budget.
+Windows and iOS use different native paths, and Android's reproduced
+stalls involved worker recovery and socket-protection scheduling.
+Keep CPU, generation and progress checks together on every platform.
+
 ## Runs
 
 - [Intel packet bridge at fixed MSS](https://github.com/XIIIFOX/flutter_vless/actions/runs/47322200141)
@@ -481,6 +548,7 @@ peaks use five-second windows and omit the temporary statistics query CLI.
 - [Intel matched-MSS stack capture](https://github.com/XIIIFOX/flutter_vless/actions/runs/47328693853)
 - [Intel segment-size control at the same MTU, bridge, and speed](https://github.com/XIIIFOX/flutter_vless/actions/runs/47330555917)
 - [Intel fixed-MSS shared packet queue comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47335316273)
+- [Intel fixed-MSS HEV polling measurements](https://github.com/XIIIFOX/flutter_vless/actions/runs/47341591672)
 - [Windows current-source native typed profile and balancer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47333234264)
 - [Windows native Wintun VLESS transport matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47334491962)
 - [Windows ten-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337117923)

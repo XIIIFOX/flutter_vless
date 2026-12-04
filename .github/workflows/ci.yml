@@ -331,16 +331,16 @@ jobs:
           cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY"
           jq -e '.candidate_comparison | .matched_rate and .below_sustained_cpu_target' "$output/measurement/report.json"
           jq -e '.runs[1].windows[0] | .ingress_notifies > 0 and .egress_notifies > 0' "$output/measurement/report.json"
-      - name: Compare one bridge at fixed MTU and speed with two segment sizes
+      - name: Compare one bridge at fixed MTU and speed with three segment sizes
         if: inputs.validation == 'macos-intel-packet-rate'
         run: |
           set -euo pipefail
           output=build/macos-intel-desktop-vpn-soak
-          for leg in control-before:1460 large-segment:3960 control-after:1460; do
+          for leg in control-before:1460 medium-segment:2560 large-segment:3960 control-after:1460; do
             mss="${leg#*:}"
             name="${leg%:*}"
             python3 tool/measure_macos_tunnel_breakdown.py --binary "$output/probe/probe" \
-              --seconds 60 --fixture-mss "$mss" --cases xray-limited:1:4000 --output "$output/measurement/$name"
+              --seconds 60 --fixture-mss "$mss" --calibrate-cpu --cases xray-limited:1:4000 --output "$output/measurement/$name"
             cat "$output/measurement/$name/summary.md" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Measure HEV kqueue polls on socket and shared queue paths

@@ -6217,5 +6217,144 @@
         "peak_tunnel_cpu_one_core_percent": 82.12930966789725
       }
     ]
+  },
+  "macos_example_connected_indicator_historical": {
+    "scope": "Hosted synthetic Connected Example frontend, no active VPN workload",
+    "runs": [
+      {
+        "mode": "off",
+        "iteration": 1,
+        "seconds": 45,
+        "fps": 1.0222222222222221,
+        "early_cpu_percent": 0.40006074026770067,
+        "late_cpu_percent": 0.39588484245021577,
+        "peak_cpu_percent": 0.7811078775742426,
+        "early_rss_mib": 144.5390625,
+        "late_rss_mib": 145.046875,
+        "peak_rss_mib": 146.40625
+      },
+      {
+        "mode": "legacy",
+        "iteration": 2,
+        "seconds": 45,
+        "fps": 60.53333333333333,
+        "early_cpu_percent": 9.156239686626211,
+        "late_cpu_percent": 9.210060131578047,
+        "peak_cpu_percent": 10.098380149737347,
+        "early_rss_mib": 145.5390625,
+        "late_rss_mib": 145.2265625,
+        "peak_rss_mib": 147.828125
+      },
+      {
+        "mode": "limited",
+        "iteration": 3,
+        "seconds": 180,
+        "fps": 15.983333333333333,
+        "early_cpu_percent": 2.6324378281685017,
+        "late_cpu_percent": 5.6731696780949745,
+        "peak_cpu_percent": 7.019317160826522,
+        "early_rss_mib": 143.0546875,
+        "late_rss_mib": 144.8828125,
+        "peak_rss_mib": 146.15625
+      },
+      {
+        "mode": "off",
+        "iteration": 4,
+        "seconds": 45,
+        "fps": 0.9777777777777777,
+        "early_cpu_percent": 0.6041361346489684,
+        "late_cpu_percent": 0.5959712311685774,
+        "peak_cpu_percent": 1.3652763797239333,
+        "early_rss_mib": 144.6328125,
+        "late_rss_mib": 145.703125,
+        "peak_rss_mib": 147.0625
+      }
+    ]
+  },
+  "macos_arm64_local_hev_kqueue_profile": {
+    "source": "ea02bd73",
+    "scope": "Native ARM loopback, shared queues, published pinned Xray, no installed Network Extension",
+    "fixture_mss": 1460,
+    "mtu": 4000,
+    "steady_exact_bytes": 314572800,
+    "steady_mbit_s": 41.947806785632686,
+    "restarted_exact_bytes": 52428800,
+    "profiles": {
+      "steady": {
+        "schema": 1,
+        "sample_stride": 64,
+        "run_monotonic_ns": 59994977000,
+        "run_worker_cpu_ns": 4133846041,
+        "idle_zero_deadline_polls": 5,
+        "nonblocking": {
+          "polls": 245582,
+          "empty": 204251,
+          "events": 41592,
+          "errors": 0,
+          "samples": 3837,
+          "sampled_empty": 3175,
+          "sampled_monotonic_ns": 73038000,
+          "sampled_worker_cpu_ns": 21297241,
+          "sampled_empty_monotonic_ns": 66545000,
+          "sampled_empty_worker_cpu_ns": 19082113,
+          "clock_failures": 0
+        },
+        "blocking": {
+          "polls": 170540,
+          "empty": 148,
+          "events": 170396,
+          "errors": 0,
+          "samples": 2664,
+          "sampled_empty": 6,
+          "sampled_monotonic_ns": 769611000,
+          "sampled_worker_cpu_ns": 13058114,
+          "sampled_empty_monotonic_ns": 42114000,
+          "sampled_empty_worker_cpu_ns": 40209,
+          "clock_failures": 0
+        }
+      },
+      "restart": {
+        "schema": 1,
+        "sample_stride": 64,
+        "run_monotonic_ns": 9992176000,
+        "run_worker_cpu_ns": 751947667,
+        "idle_zero_deadline_polls": 2,
+        "nonblocking": {
+          "polls": 41681,
+          "empty": 36285,
+          "events": 5439,
+          "errors": 0,
+          "samples": 651,
+          "sampled_empty": 562,
+          "sampled_monotonic_ns": 12536000,
+          "sampled_worker_cpu_ns": 3708377,
+          "sampled_empty_monotonic_ns": 11724000,
+          "sampled_empty_worker_cpu_ns": 3398249,
+          "clock_failures": 0
+        },
+        "blocking": {
+          "polls": 32231,
+          "empty": 23,
+          "events": 32209,
+          "errors": 0,
+          "samples": 503,
+          "sampled_empty": 1,
+          "sampled_monotonic_ns": 171248000,
+          "sampled_worker_cpu_ns": 2413941,
+          "sampled_empty_monotonic_ns": 10054000,
+          "sampled_empty_worker_cpu_ns": 8083,
+          "clock_failures": 0
+        }
+      }
+    }
+  },
+  "macos_arm64_131_live_near_fixture_packet_rate": {
+    "scope": "Archived Apple Silicon signed Example; adjacent samples from the same provider and utun instance whose inbound bitrate is at least 38 and below 45 Mbit/s",
+    "one_window_seconds_approximately": 2,
+    "tunnel_mtu": 4000,
+    "windows": 22,
+    "windows_mean_inbound_bytes_per_packet_above_1500": 22,
+    "weighted_mean_inbound_bytes_per_packet": 2569.46,
+    "median_window_inbound_bytes_per_packet": 2586.05
   }
 }

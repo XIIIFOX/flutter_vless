@@ -24,58 +24,6 @@ private let hevStartupGraceSeconds: TimeInterval = 0.25
 private let hevShutdownTimeoutSeconds: TimeInterval = 2
 private let watchdogIntervalSeconds: TimeInterval = 60
 
-/// iOS runs this extension in a separate process from the Flutter app, and the
-/// Runner console does not reliably show extension stdout. Keeping a small
-/// in-memory ring buffer lets the app ask the provider for the exact startup
-/// and health-check evidence that matters on a real device.
-private final class TunnelDebugStore {
-    static let shared = TunnelDebugStore()
-    private let lock = NSLock()
-    private var lines: [String] = []
-    private var options = try! VlessNativeOptions()
-    private var group: String?
-    private var fileURL: URL?
-
-    func configure(groupIdentifier: String?, options: VlessNativeOptions) {
-        lock.lock(); defer { lock.unlock() }
-        self.options = options; self.group = groupIdentifier
-        lines.removeAll()
-        guard let groupIdentifier, !groupIdentifier.isEmpty,
-              let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier) else { fileURL = nil; return }
-        NativeLogPrivacy.removeLegacyProviderLog(in: directory)
-        fileURL = directory.appendingPathComponent(NativeLogPrivacy.providerLogFilename)
-        if !options.diagnosticsEnabled, let fileURL { try? FileManager.default.removeItem(at: fileURL) }
-    }
-
-    private func currentOptions() -> VlessNativeOptions {
-        group.flatMap { VlessSystemControl.options(group: $0) } ?? options
-    }
-
-    func append(_ message: NativeDiagnosticMessage) {
-        lock.lock(); defer { lock.unlock() }
-        let options = currentOptions()
-        guard options.diagnosticsEnabled else {
-            lines.removeAll(); if let fileURL { try? FileManager.default.removeItem(at: fileURL) }; return
-        }
-        lines.append("\(ISO8601DateFormatter().string(from: Date())) \(message.text)")
-        while !lines.isEmpty && (lines.count > options.diagnosticsMaxLines || lines.reduce(0, { $0 + $1.utf8.count + 1 }) > options.diagnosticsMaxBytes) { lines.removeFirst() }
-        if let fileURL { try? lines.joined(separator: "\n").write(to: fileURL, atomically: true, encoding: .utf8) }
-    }
-
-    func snapshot() -> String {
-        lock.lock(); defer { lock.unlock() }
-        let options = currentOptions()
-        guard options.diagnosticsEnabled else { return "" }
-        return lines.suffix(options.diagnosticsMaxLines).joined(separator: "\n")
-    }
-
-    func logDirectoryURL() -> URL? {
-        lock.lock()
-        defer { lock.unlock() }
-        return fileURL?.deletingLastPathComponent()
-    }
-}
-
 private func rememberTunnelLog(_ message: NativeDiagnosticMessage) {
     TunnelDebugStore.shared.append(message)
 }
@@ -508,7 +456,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         forwardingLock.unlock()
         preparation?.cancel()
         cancelStartupDiscovery(epoch: stoppedEpoch)
-        rememberTunnelLog("Stopping Xray packet tunnel, reason=\(reason.rawValue)")
+        TunnelDebugStore.shared.append("Stopping Xray packet tunnel, reason=\(reason.rawValue)", persistImmediately: true)
         stopTunnelWatchdog(epoch: stoppedEpoch)
         let teardown = DispatchGroup()
         teardown.enter()
@@ -1483,8 +1431,11 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             }
             let exitCode = Socks5Tunnel.run(withConfig: .string(content: config))
             let exitedUnexpectedly = self.hevLifecycle.markExited(code: exitCode)
-            rememberTunnelLog("HEV socks5 tunnel exited with code \(exitCode)")
-            tunnelLog.error("HEV socks5 tunnel exited with code \(exitCode, privacy: .public)")
+            let outcome: NativeDiagnosticMessage = exitedUnexpectedly ? "unexpected" : "requested"
+            let message: NativeDiagnosticMessage = "HEV socks5 tunnel exited with code \(exitCode) outcome=\(outcome) generation=\(token.generation)"
+            TunnelDebugStore.shared.append(message, persistImmediately: true)
+            if exitedUnexpectedly { tunnelLog.error(message) }
+            else { tunnelLog.info(message) }
             NSLog("HEV_SOCKS5_TUNNEL_MAIN: \(exitCode)")
             if exitedUnexpectedly {
                 self.reportTerminalFailure(

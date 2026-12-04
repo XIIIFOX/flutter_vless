@@ -80,8 +80,8 @@ if [ -n "$VLESS_TRANSPORT" ] || [ -n "$VLESS_CORE" ]; then
     *) echo "Unsupported local VLESS transport." >&2; exit 2 ;;
   esac
   case "$VLESS_SECONDS" in
-    10|600) ;;
-    *) echo "Select a 10- or 600-second local VLESS soak." >&2; exit 2 ;;
+    10|600|2700) ;;
+    *) echo "Select a 10-, 600-, or 2700-second local VLESS soak." >&2; exit 2 ;;
   esac
   CAPTURE_DNS=0
 fi

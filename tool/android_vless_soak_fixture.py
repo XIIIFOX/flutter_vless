@@ -39,11 +39,11 @@ class BulkOrigin(socketserver.BaseRequestHandler):
                 if b"\r\n\r\n" not in data or len(data) > 4096:
                     return
                 lines = data.split(b"\r\n")
-                match = re.fullmatch(rb"GET /bulkstream/([0-9]{2,3}) HTTP/1.1", lines[0])
+                match = re.fullmatch(rb"GET /bulkstream/([0-9]{2,4}) HTTP/1.1", lines[0])
                 if match is None or f"Host: {GUEST_HOST}:{DIRECT_PORT}".encode("ascii") not in lines[1:]:
                     return
                 duration = int(match[1])
-                if 10 <= duration <= 600:
+                if 10 <= duration <= 600 or duration == 2700:
                     soak.send_sustained(connection, duration, self.server.payload, token=self.server.token)
         except OSError:
             # The Android reader detects any truncation or stalled stream.

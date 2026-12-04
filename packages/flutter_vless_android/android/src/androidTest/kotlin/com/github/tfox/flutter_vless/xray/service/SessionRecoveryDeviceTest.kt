@@ -249,9 +249,9 @@ class SessionRecoveryDeviceTest {
         val requestedDuration = InstrumentationRegistry.getArguments().getString("durationSeconds")
         assumeNotNull(requestedDuration)
         val duration = requireNotNull(requestedDuration).toInt()
-        require(duration in 10..600)
         val encoded = InstrumentationRegistry.getArguments().getString("ownedVlessFixture")
         val fixture = encoded?.let(::LocalVlessFixture)
+        require(duration in 10..600 || (duration == 2700 && fixture != null))
         if (fixture != null) {
             assertFalse("Expected an idle owned emulator", captured())
             assertTrue("The physical control must not serve the tunneled body",

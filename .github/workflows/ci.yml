@@ -48,7 +48,7 @@ on:
         description: Seconds per Android VLESS transport on the disposable emulator
         type: choice
         default: '600'
-        options: ['10', '600']
+        options: ['10', '600', '2700']
       macos_tunnel_probe_seconds:
         description: Seconds per build in the matched macOS tunnel comparison
         type: choice
@@ -1390,7 +1390,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'android-vless-transports'
     name: Android owned VLESS (${{ matrix.transport }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 65 || 45 }}
     strategy:
       fail-fast: false
       matrix:

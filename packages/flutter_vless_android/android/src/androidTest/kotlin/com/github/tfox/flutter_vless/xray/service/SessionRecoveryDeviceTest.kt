@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
@@ -24,6 +25,7 @@ import org.junit.runner.RunWith
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.KeyStore
@@ -309,7 +311,24 @@ class SessionRecoveryDeviceTest {
                 val response = ByteArray(payload.size)
                 val body = DataInputStream(incoming)
                 repeat(5 * duration) { index ->
-                    body.readFully(response)
+                    try {
+                        body.readFully(response)
+                    } catch (error: IOException) {
+                        if (fixture != null) {
+                            val events = runCatching { snapshot() }.getOrNull()
+                            val failure = "SustainedReadFailure completeBytes=${index.toLong() * payload.size}" +
+                                " startedAtMs=$now failedAtMs=${android.os.SystemClock.elapsedRealtime()}" +
+                                " receivedError=${error.javaClass.simpleName}" +
+                                " captured=${runCatching { captured() }.getOrNull()}" +
+                                " connectedEvents=${events?.lineSequence()?.count { it == "CONNECTED" }}" +
+                                " probeFailures=${events?.lineSequence()?.count(::isProbeFailure)}"
+                            android.util.Log.e("FlutterVlessRecoveryTest", failure)
+                            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                                putString("ownedVlessReadFailure", failure)
+                            })
+                        }
+                        throw error
+                    }
                     digest?.update(response)
                     val verifiedBytes = (index + 1).toLong() * payload.size
                     assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))

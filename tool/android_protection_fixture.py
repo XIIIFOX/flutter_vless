@@ -41,7 +41,16 @@ def send_sustained(sock, duration, payload, *, token=None):
     start = time.monotonic()
     for index in range(1, duration * 5 + 1):
         time.sleep(max(0, start + index / 5 - time.monotonic()))
-        sock.sendall(payload)
+        try:
+            sock.sendall(payload)
+        except OSError as error:
+            if token is not None:
+                # A failed sendall may have sent a partial block.
+                sent = (index - 1) * len(payload)
+                elapsed = time.monotonic() - start
+                print(f"SUSTAINED SEND FAILED completeBytes={sent} elapsedSeconds={elapsed:.3f} "
+                      f"error={type(error).__name__} errno={error.errno}", flush=True)
+            raise
         if index % 50 == 0:
             print("SUSTAINED SENT bytes=" + str(index * len(payload)), flush=True)
 

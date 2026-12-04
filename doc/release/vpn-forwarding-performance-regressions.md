@@ -323,6 +323,22 @@ occurred on x86_64. The optional emulator diagnostic now records five
 aggregate smaps counters at worker startup, every 60 seconds, and after
 an 8 MiB change in status RSS. It records unavailable samples separately.
 
+The first hosted x86_64 replay with smaps ended on a TLS body read timeout
+after roughly nine minutes. The last saved checkpoints confirmed
+2,778,726,400 verified bytes on the guest and 2,831,155,200 sent on the
+origin. Checkpoints were spaced 50 MiB apart, so subtracting the two does
+not measure lost bytes. All three native process identities stayed stable.
+CPU peaked at 36.14% across the sampled intervals, tun2socks RSS peaked at
+22.5 MiB, and the 96 GC records reported at most 2 MiB of live Go heap.
+All nine smaps reads succeeded. Anonymous RSS reached 11,280 KiB.
+
+In the last two complete samples TUN RX fell from 29,620,268 to 1,104,298
+bytes and combined CPU from 34.08% to 3.39%. The crash buffer was empty.
+The test did not reach its 45-minute checkpoint. The cause of the data
+pause remains open. Sender and receiver now preserve a failed block's
+complete-byte lower bound and timing before teardown.
+[Android stalled Vision transfer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47401619089)
+
 ### Android Vision at two packet rates
 
 The owned ARM64 API 35 emulator ran three 120-second full-tunnel Vision legs

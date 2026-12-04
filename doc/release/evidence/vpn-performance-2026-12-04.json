@@ -12789,5 +12789,48 @@
         "stop_requested": true
       }
     ]
+  },
+  "android_smapped_vision_partial_run": {
+    "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/47401619089",
+    "duration_requested_s": 2700,
+    "completed_soak": false,
+    "result": "Instrumented Android TLS body read timed out after roughly nine minutes. Device and sender receipts are lower bounds from their independent 50 MiB checkpoints.",
+    "device_confirmed_bytes_lower_bound": 2778726400,
+    "sender_completed_bytes_lower_bound": 2831155200,
+    "observed_owned_workers_generations": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 1,
+      "libxray.so": 1,
+      "libtun2socks.so": 1
+    },
+    "resource_samples": 105,
+    "resource_sample_errors": 0,
+    "sampled_cpu_pct_mean_unweighted_all_three_workers": 33.35813282608834,
+    "sampled_cpu_pct_peak_all_three_workers": 36.14232209737828,
+    "tun_rss_peak_kib": 23040,
+    "smaps_success_count": 9,
+    "smaps_anonymous_first_last_peak_kib": [
+      5980,
+      11280,
+      11280
+    ],
+    "smaps_private_dirty_first_last_kib": [
+      5980,
+      8560
+    ],
+    "tun_gc_live_heap_peak_mib": 2,
+    "tun_gc_receipts": 96,
+    "last_two_tun_rx_intervals": [
+      {
+        "uptime": 784340,
+        "bytes_": 29620268,
+        "cpu": 34.08239700374532
+      },
+      {
+        "uptime": 789650,
+        "bytes_": 1104298,
+        "cpu": 3.389830508474576
+      }
+    ],
+    "crash_buffer_bytes": 0
   }
 }

@@ -157,6 +157,28 @@ packet rate and four 20-second alternating reference/candidate legs. The
 candidate's estimated CPU range overlapped the control, and the first pair
 was unchanged at 19.78%. The experimental uplink stays outside the branch.
 
+## Apple Silicon 45-minute Vision pressure replay
+
+On the ARM runner, the diagnostic client at 192 MiB and GOGC 100 completed
+43,200 REALITY Vision connections with TLS inside the tunnel. It delivered
+14,155,776,000 exact bytes at 41.94 Mbit/s, with positive delivery in all 540
+five-second windows. Whole Xray CPU averaged 6.79% of one core and peaked at
+13.96% for a five-second window. There were 191 GC events. The median live
+Go heap after collection was 133 MiB. Peak RSS was 324.58 MiB and late RSS
+settled near 194 MiB.
+
+| Minute | Mean CPU | RSS at minute end |
+| --- | ---: | ---: |
+| 1 | 4.96% | 324.00 MiB |
+| 15 | 6.24% | 193.59 MiB |
+| 30 | 5.89% | 193.88 MiB |
+| 42 | 7.82% | 194.03 MiB |
+| 45 | 7.37% | 194.05 MiB |
+
+The fixture intentionally kept 480,000 synthetic routing entries reachable.
+It ran the Xray client outside Network Extension. The next comparison point
+for the signed provider is the original live spike on build 131 around minute 42.
+
 ## Native Windows configuration matrix
 
 All 16 legs on Windows x64 transferred 75 MiB and completed 240 connections
@@ -169,6 +191,28 @@ CPU with two or three collections and peak RSS of 203.4–204.4 MiB. The
 binaries at the same budget had mixed CPU differences. These are explicit
 fixture budgets. The regular Windows VPN launches its own Xray process
 without the macOS provider's memory setter.
+
+## Explicit proxy, routing, and balancer results
+
+Each desktop runner completed all four 60-second proxy loads using the
+checksum-pinned Xray 26.11.9 CLI. The same run exercised typed DNS, Freedom
+and GeoDAT routes, the protocol matrix, and macOS endpoint discovery.
+
+| Platform | Strategy | Mbit/s | Mean / peak CPU | Peak memory | First exact response |
+| --- | --- | ---: | ---: | ---: | ---: |
+| macOS ARM | random | 17.21 | 1.14% / 1.50% | 33.08 MiB | 58 ms |
+| macOS ARM | roundRobin | 17.11 | 1.00% / 1.03% | 31.73 MiB | 94 ms |
+| macOS ARM | leastPing | 16.99 | 1.28% / 1.61% | 45.53 MiB | 110 ms |
+| macOS ARM | leastLoad | 17.13 | 0.96% / 1.16% | 32.53 MiB | 64 ms |
+| Windows x64 | random | 17.45 | 0.80% / 1.66% | 25.81 MiB | 544 ms |
+| Windows x64 | roundRobin | 17.52 | 1.06% / 2.27% | 26.05 MiB | 510 ms |
+| Windows x64 | leastPing | 17.47 | 1.65% / 2.50% | 43.75 MiB | 510 ms |
+| Windows x64 | leastLoad | 17.59 | 1.12% / 1.48% | 26.34 MiB | 509 ms |
+
+The leastPing peer loss and return were visible after 384 and 510 ms on macOS,
+and after 627 and 502 ms on Windows. The corresponding leastLoad checks took
+1,019 and 9,933 ms on macOS, and 1,006 and 10,596 ms on Windows. CPU is for the
+Xray process. Memory is RSS on macOS and working set on Windows.
 
 ## Windows Wintun worker recovery
 

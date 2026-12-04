@@ -579,6 +579,10 @@ uses only the first condition.
    Stop the local peer and restore the standard signed Example after the
    test provider has stopped. The saved test manager can be reused with
    the same peer address, credentials and port.
+   If the first phase ends early, keep its partial receipt and run
+   `serve --mode reconnect` separately after confirming the test tunnel
+   stopped. Pass both origin receipts to the checker using
+   `--reconnect-server`. It records the fresh peer process explicitly.
 
 ### Capture the lead-up to a late Go CPU spike
 

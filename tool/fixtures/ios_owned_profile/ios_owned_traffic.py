@@ -26,6 +26,7 @@ BLOCK_SIZE = 65_536
 BLOCKS_PER_SECOND = 80
 BODY_SUFFIX = bytes((offset * 29 + 17) % 251 for offset in range(8, BLOCK_SIZE))
 PHASES = {"smoke": (0, 10), "first": (1, 2700), "reconnect": (2, 10)}
+PHASE_SEQUENCE = {"smoke": ("smoke",), "soak": ("first", "reconnect"), "reconnect": ("reconnect",)}
 PRIVATE_SUBNETS = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
@@ -115,7 +116,7 @@ class Origin(BaseHTTPRequestHandler):
         phase = self.path.removeprefix("/fv/") if self.path.startswith("/fv/") else ""
         bearer = self.headers.get("Authorization", "").encode("latin-1", errors="replace")
         if (phase not in self.server.phases or phase in self.server.completed
-                or (phase == "reconnect" and "first" not in self.server.completed)
+                or (phase == "reconnect" and "first" in self.server.phases and "first" not in self.server.completed)
                 or self.headers.get("Host") != TARGET_AUTHORITY
                 or not compare_digest(bearer, self.server.authorization.encode("ascii"))):
             self.send_error(404)
@@ -173,7 +174,7 @@ class Origin(BaseHTTPRequestHandler):
 
 class FixtureServer(HTTPServer):
     def __init__(self, mode, bearer, stopping, receipt):
-        self.phases = {"smoke"} if mode == "smoke" else {"first", "reconnect"}
+        self.phases = set(PHASE_SEQUENCE[mode])
         self.completed = set()
         self.authorization = "Bearer " + bearer
         self.stopping = stopping
@@ -245,7 +246,7 @@ def serve(args):
                     receipt({"peer_ready": 1})
                     print(f"receipts={run_directory.name}/{receipts_path.name}", flush=True)
                     print("owned_peer_ready=1", flush=True)
-                    deadline = time.monotonic() + (300 if args.mode == "smoke" else 3300)
+                    deadline = time.monotonic() + (3300 if args.mode == "soak" else 300)
                     delivery_grace = None
                     while not stopping.wait(0.2):
                         if peer.poll() is not None:
@@ -282,7 +283,7 @@ def main():
     run = modes.add_parser("serve", help="Open only the authorized en0 peer and local loopback origin")
     run.add_argument("--state-dir", required=True, type=Path)
     run.add_argument("--xray", required=True, type=Path)
-    run.add_argument("--mode", required=True, choices=("smoke", "soak"))
+    run.add_argument("--mode", required=True, choices=tuple(PHASE_SEQUENCE))
     run.add_argument("--confirm-network", required=True, action="store_true")
     run.set_defaults(action_callback=serve)
     options = parser.parse_args()

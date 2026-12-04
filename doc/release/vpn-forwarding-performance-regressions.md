@@ -301,6 +301,28 @@ idle, RSS stayed at 23.61 MiB while combined CPU averaged 0.33%. The
 previously observed spike was absent from this replay. The first run's
 missing packet and GC counters leave the original cause open.
 
+### Android tun2socks anonymous memory under load
+
+An ARM64 API 35 emulator received exactly 209,715,200 bytes over REALITY
+Vision. End-to-end throughput including connection and EOF was 39.88 Mbit/s
+over 42.07 seconds. Twenty app-UID snapshots fell between 1.55 and 41.16
+seconds of that transfer. The UID, parent, PID, start ticks and executable
+hash matched the test worker before and after each read.
+
+| tun2socks counter | First, KiB | Last, KiB |
+| --- | ---: | ---: |
+| smaps RSS | 21,016 | 33,536 |
+| smaps anonymous / private dirty (each) | 9,272 | 21,724 |
+| status anonymous RSS | 9,088 | 21,632 |
+| status file-backed RSS | 11,392 | 11,520 |
+| status shared-memory RSS | 128 | 128 |
+
+The short run shows an increase in resident anonymous pages. Determining
+the live Go heap requires its own measurements. The original late spike
+occurred on x86_64. The optional emulator diagnostic now records five
+aggregate smaps counters at worker startup, every 60 seconds, and after
+an 8 MiB change in status RSS. It records unavailable samples separately.
+
 ### Android Vision at two packet rates
 
 The owned ARM64 API 35 emulator ran three 120-second full-tunnel Vision legs
@@ -902,6 +924,16 @@ NetworkExtension completion. Apple documents one completion per read
 request and leaves the array size unspecified.
 [NEPacketTunnelFlow readPackets](https://developer.apple.com/documentation/networkextension/nepackettunnelflow/readpackets%28completionhandler%3A%29)
 
+### Intel native TCP through a dedicated utun
+
+The first ordinary Darwin TCP receiver verified 39 blocks of 65,536 bytes
+through an owned host route, the production Swift bridge, HEV and embedded
+Xray. The next block failed the original combined read and equality guard.
+The runner completed its route restoration guard before returning that error.
+The failure preceded the first five-second checkpoint and reconnection.
+This run produced no valid sustained CPU, RSS or packet-loss measurement.
+[Original native TCP smoke](https://github.com/XIIIFOX/flutter_vless/actions/runs/47397814925)
+
 ### Local TCP versus Unix socket cost
 
 A two-process Apple Silicon test bracketed two Unix-socket legs with
@@ -1149,6 +1181,15 @@ heavy collection on Windows when it explicitly sets a tight Go budget.
 Windows and iOS use different native paths, and Android's reproduced
 stalls involved worker recovery and socket-protection scheduling.
 Keep CPU, generation and progress checks together on every platform.
+
+A byte-counter cross-check on signed macOS 131 placed the CPU peak
+between two 4 GiB crossings on the same interface. The sum of both
+directions crossed 4 GiB 142 seconds before the peak at 45.10% CPU.
+Inbound alone crossed it 204 seconds after the peak at 34.58% CPU.
+At the 430.59% maximum the counters were 3,360,089,507 bytes inbound
+and 2,066,561,019 outbound. The observed macOS spike and the Android
+Vision spike therefore both occurred away from a 4 GiB rollover in
+the measured traffic counters.
 
 ### First connection, repeat connection and active load
 

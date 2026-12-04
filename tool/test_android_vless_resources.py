@@ -163,5 +163,88 @@ fi
         self.assertNotIn("cpu_ns_per_packet", after["tun"]["interval"])
 
 
+class TunSmapsTest(unittest.TestCase):
+    identity = (10207, 53, 10, 88)
+    counters = "Rss: 21016\nPss: 18363\nAnonymous: 9272\nPrivate_Dirty: 9272\nPss_Anon: 9272"
+
+    def test_parser_keeps_five_values_only_for_the_same_owned_process(self):
+        reply = f"10207 53 10 88\n{self.counters}\n10207 53 10 88\n"
+        self.assertEqual(resources.parse_tun_smaps(reply, self.identity), {
+            "state": "ok", "rss_kib": 21016, "pss_kib": 18363, "anonymous_kib": 9272,
+            "private_dirty_kib": 9272, "pss_anon_kib": 9272,
+        })
+        self.assertEqual(resources.parse_tun_smaps(reply.replace("10 88\n", "10 89\n", 1), self.identity),
+                         {"state": "identity_unavailable"})
+        self.assertEqual(resources.parse_tun_smaps(reply.replace("\nPss_Anon: 9272", ""), self.identity),
+                         {"state": "incomplete"})
+        self.assertEqual(resources.parse_tun_smaps(reply.replace("\nRss: 21016", "\nRss: 21016\nRss: 21016"),
+                                                   self.identity), {"state": "incomplete"})
+
+    def test_guest_probe_rejects_uid_parent_birth_and_executable_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            proc = root / "proc"
+            pid = proc / "53"
+            pid.mkdir(parents=True)
+            uid_fields = "Uid:\t10207\t10207\t10207\t10207\n"
+            (pid / "status").write_text(uid_fields)
+            binary = root / "libtun2socks.so"
+            binary.touch()
+            (pid / "exe").symlink_to(binary)
+            (pid / "smaps_rollup").write_text("synthetic mapping header\n" +
+                                             "\n".join(f"{field} kB" for field in self.counters.splitlines()) +
+                                             "\nShared_Dirty: 244 kB\n")
+            ident = root / "id"
+            ident.write_text("#!/bin/sh\necho 10207\n")
+            ident.chmod(0o700)
+            env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}")
+            probe = resources.TUN_SMAPS_SHELL.replace("/proc/", f"{proc}/")
+
+            def execute(parent=10, start=88):
+                state = " ".join(["S", str(parent)] + ["0"] * 17 + [str(start)])
+                (pid / "stat").write_text(f"53 (comm with ) spaces) {state}\n")
+                reply = subprocess.run(["/bin/sh", "-c", probe, "sh", "53", "10207", "10", "88"],
+                                       text=True, capture_output=True, check=True, env=env).stdout
+                self.assertNotIn("synthetic mapping header", reply)
+                self.assertNotIn("Shared_Dirty", reply)
+                return resources.parse_tun_smaps(reply, self.identity)["state"]
+
+            self.assertEqual(execute(), "ok")
+            self.assertEqual(execute(parent=11), "identity_unavailable")
+            self.assertEqual(execute(start=89), "identity_unavailable")
+            (pid / "status").write_text(uid_fields.replace("10207", "10208"))
+            self.assertEqual(execute(), "identity_unavailable")
+            (pid / "status").write_text(uid_fields)
+            (pid / "exe").unlink()
+            (pid / "exe").symlink_to(root / "another-executable")
+            self.assertEqual(execute(), "identity_unavailable")
+
+    def test_threshold_checkpoint_failure_backoff_and_new_worker(self):
+        sampler = resources.TunSmapsSampler()
+
+        def capture(now, rss, birth=88):
+            row = resource_row(now, 0, 0)
+            row["workers"]["libtun2socks.so"].update(rss_kib=rss, start_ticks=birth)
+            return sampler.sample(["adb"], row, 10207)
+
+        with patch.object(resources, "read_tun_smaps", side_effect=[
+                {"state": "ok"}, {"state": "denied"}, {"state": "ok"}, {"state": "ok"}]) as read:
+            self.assertEqual(capture(1000, 20000)["trigger"], "start")
+            self.assertIsNone(capture(6000, 28191))
+            event = capture(11000, 28192)
+            self.assertEqual((event["trigger"], event["state"]), ("rss_change", "denied"))
+            self.assertIsNone(capture(16000, 30000))
+            self.assertEqual(capture(71000, 31000)["trigger"], "checkpoint")
+            self.assertEqual(capture(76000, 30000, birth=89)["trigger"], "start")
+            self.assertEqual(read.call_count, 4)
+
+    def test_adb_failure_is_an_optional_sample(self):
+        with patch.object(resources.subprocess, "check_output",
+                          side_effect=subprocess.TimeoutExpired("adb", timeout=1.5)) as adb:
+            result = resources.read_tun_smaps(["adb", "shell"], self.identity)
+        self.assertEqual(result, {"state": "timeout"})
+        self.assertTrue(adb.call_args.args[0][-1].startswith("run-as " + resources.PACKAGE))
+
+
 if __name__ == "__main__":
     unittest.main()

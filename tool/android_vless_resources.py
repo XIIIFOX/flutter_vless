@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read only resource counters of the dedicated Android VPN daemon and its children."""
 import argparse
+from collections import Counter
 import json
 import re
 import shlex
@@ -17,6 +18,10 @@ DAEMON = PACKAGE + ":RunSoLibXrayDaemon"
 WORKERS = (DAEMON, "libxray.so", "libtun2socks.so")
 TUN_FIELDS = ("bytes", "packets", "errors", "dropped")
 TUN_SAMPLE_MAX_OFFSET_MS = 500
+TUN_SMAPS_GROWTH_KIB = 8 * 1024
+TUN_SMAPS_CHECKPOINT_MS = 60_000
+TUN_SMAPS_FIELDS = {"Rss": "rss_kib", "Pss": "pss_kib", "Anonymous": "anonymous_kib",
+                   "Private_Dirty": "private_dirty_kib", "Pss_Anon": "pss_anon_kib"}
 # Guest uptime shares the elapsedRealtime time base used by the device receipt.
 # No cmdline/env or diagnostic contents are read.
 SHELL = r'''
@@ -97,6 +102,106 @@ after=$(owner) || exit 1
 [ "$after" = "$before" ] && [ "$inode_after" = "$inode_before" ] && [ "$index_after" = "$index_before" ] || exit 1
 printf '%s\n%s\n%s\n%s\n%s\n' "$uptime" "$interface" "$inode_before" "$index_before" "$stats"
 '''
+
+# Runs only as the test app UID. Output contains five aggregate counters and
+# the process identity check on each side of the read. No mapping is emitted.
+TUN_SMAPS_SHELL = r'''
+set -f
+pid=$1
+uid=$2
+parent=$3
+start=$4
+identity() {
+    local proc_status proc_stat exe
+    proc_status=$(awk '$1 == "Uid:" {print $2, $3, $4, $5}' "/proc/$pid/status") || return 1
+    [ "$proc_status" = "$uid $uid $uid $uid" ] || return 1
+    proc_stat=$(cat "/proc/$pid/stat") || return 1
+    set -- ${proc_stat##*) }
+    [ "$2" = "$parent" ] && [ "${20}" = "$start" ] || return 1
+    exe=$(readlink "/proc/$pid/exe") || return 1
+    case "$exe" in */libtun2socks.so) ;; *) return 1 ;; esac
+    printf '%s %s %s %s' "$uid" "$pid" "$parent" "$start"
+}
+if [ "$(id -u)" != "$uid" ]; then printf 'identity_unavailable\n'; exit 0; fi
+before=$(identity 2>/dev/null) || { printf 'identity_unavailable\n'; exit 0; }
+if ! counters=$(awk '$1 ~ /^(Rss|Pss|Anonymous|Private_Dirty|Pss_Anon):$/ &&
+                     $2 ~ /^[0-9]+$/ && $3 == "kB" { print $1, $2 }' "/proc/$pid/smaps_rollup" 2>&1); then
+    case "$counters" in
+        *'Permission denied'*|*'Operation not permitted'*) printf 'denied\n' ;;
+        *) printf 'unavailable\n' ;;
+    esac
+    exit 0
+fi
+after=$(identity 2>/dev/null) || { printf 'identity_unavailable\n'; exit 0; }
+printf '%s\n%s\n%s\n' "$before" "$counters" "$after"
+'''
+
+
+def parse_tun_smaps(text, identity):
+    reply = text.strip().splitlines()
+    if len(reply) == 1 and reply[0] in ('denied', 'unavailable', 'identity_unavailable'):
+        return {"state": reply[0]}
+    expected = " ".join(map(str, identity))
+    if len(reply) < 2 or reply[0] != expected or reply[-1] != expected:
+        return {"state": "identity_unavailable"}
+    counters = {}
+    for line in reply[1:-1]:
+        match = re.fullmatch(r"([A-Za-z_]+): ([0-9]+)", line)
+        if not match or match[1] not in TUN_SMAPS_FIELDS or match[1] in counters:
+            return {"state": "incomplete"}
+        counters[match[1]] = int(match[2])
+    if counters.keys() != TUN_SMAPS_FIELDS.keys():
+        return {"state": "incomplete"}
+    return {"state": "ok", **{field: counters[key] for key, field in TUN_SMAPS_FIELDS.items()}}
+
+
+def read_tun_smaps(base, identity):
+    uid, pid, parent, start = identity
+    command = shlex.join(("run-as", PACKAGE, "sh", "-c", TUN_SMAPS_SHELL, "sh",
+                          str(pid), str(uid), str(parent), str(start)))
+    try:
+        raw = subprocess.check_output(base + [command], text=True, timeout=1.5, stderr=subprocess.DEVNULL)
+        return parse_tun_smaps(raw, identity)
+    except subprocess.TimeoutExpired:
+        return {"state": "timeout"}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"state": "run_as_unavailable"}
+
+
+class TunSmapsSampler:
+    def __init__(self):
+        self.identity = None
+        self.last_good_rss = None
+        self.last_attempt = None
+        self.last_failed = False
+
+    def sample(self, base, row, uid):
+        worker = row["workers"].get("libtun2socks.so")
+        daemon = row["workers"].get(DAEMON)
+        if worker is None or daemon is None:
+            return None
+        identity = (uid, worker["pid"], daemon["pid"], worker["start_ticks"])
+        if identity != self.identity:
+            self.identity, self.last_good_rss, self.last_attempt, self.last_failed = identity, None, None, False
+        now = row["guest_uptime_ms"]
+        rss = worker["rss_kib"]
+        age = now - self.last_attempt if self.last_attempt is not None else TUN_SMAPS_CHECKPOINT_MS
+        if self.last_attempt is None:
+            trigger = "start"
+        elif age >= TUN_SMAPS_CHECKPOINT_MS:
+            trigger = "checkpoint"
+        elif not self.last_failed and rss is not None and self.last_good_rss is not None and (
+                abs(rss - self.last_good_rss) >= TUN_SMAPS_GROWTH_KIB):
+            trigger = "rss_change"
+        else:
+            return None
+        self.last_attempt = now
+        sample = read_tun_smaps(base, identity)
+        self.last_failed = sample["state"] != "ok"
+        if not self.last_failed:
+            self.last_good_rss = rss
+        return {"trigger": trigger, "worker_pid": worker["pid"], "worker_start_ticks": worker["start_ticks"],
+                "status_rss_kib": rss, **sample}
 
 
 def snapshot(text, expected_uid):
@@ -246,12 +351,14 @@ def main():
     parser.add_argument("--serial", choices=("emulator-5554",), required=True)
     parser.add_argument("--seconds", type=int, required=True)
     parser.add_argument("--transport", required=True)
+    parser.add_argument("--tun-smaps", action="store_true", help="Sample owned tun2socks memory in the debug diagnostic fixture")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     base = [args.adb, "-s", args.serial, "shell"]
     stopped = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())
     samples = []
+    smaps = TunSmapsSampler() if args.tun_smaps else None
     failed = 0
     deadline = time.monotonic() + args.seconds
     with (args.out / "vless-resources.jsonl").open("x") as stream:
@@ -269,6 +376,8 @@ def main():
                 tun = read_owned_tun(base, row)
                 if tun is not None:
                     row["tun"] = tun
+                if smaps is not None and (sample := smaps.sample(base, row, uid)) is not None:
+                    row["tun_smaps"] = sample
                 if samples:
                     before = samples[-1]
                     elapsed_ms = row["guest_uptime_ms"] - before["guest_uptime_ms"]
@@ -292,6 +401,9 @@ def main():
               "samples_with_owned_worker": sum(bool(row["workers"]) for row in samples),
               "load_workers": load_metrics(samples, receipt),
               "tun": load_tun_metrics(samples, receipt)}
+    if smaps is not None:
+        report["tun_smaps_attempts_by_state"] = dict(Counter(row["tun_smaps"]["state"]
+                                                            for row in samples if "tun_smaps" in row))
     (args.out / "vless-resource-coverage.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

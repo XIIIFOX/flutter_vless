@@ -624,13 +624,15 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   fixture_input="$(cat "$VLESS_INPUT_DIR/input")"
   [[ "$fixture_input" =~ ^[A-Za-z0-9_=-]+$ ]]
   instrumentation_args=(-e durationSeconds "$VLESS_SECONDS" -e ownedVlessFixture "$fixture_input")
+  resource_args=(--adb "$ADB" --serial "$SERIAL" --seconds "$((VLESS_SECONDS + VLESS_IDLE_SECONDS + 120))"
+                 --transport "$VLESS_TRANSPORT" --out "$OUT_DIR")
   if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
     "$ADB" -s "$SERIAL" logcat -v brief -s 'FlutterVlessTunGcTest:I' > "$OUT_DIR/vless-tun-gc.log" 2>&1 &
     VLESS_GC_LOG_PID=$!
     instrumentation_args+=(-e traceTunGc true -e idleAfterSeconds "$VLESS_IDLE_SECONDS")
+    resource_args+=(--tun-smaps)
   fi
-  python3 "$ROOT_DIR/tool/android_vless_resources.py" --adb "$ADB" --serial "$SERIAL" \
-    --seconds "$((VLESS_SECONDS + VLESS_IDLE_SECONDS + 120))" --transport "$VLESS_TRANSPORT" --out "$OUT_DIR" \
+  python3 "$ROOT_DIR/tool/android_vless_resources.py" "${resource_args[@]}" \
     > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &
   VLESS_SAMPLER_PID=$!
   instrument local-vless-soak "$CLASS_PREFIX.SessionRecoveryDeviceTest#positiveSustainedControlledVpnTraffic" 1 0 \

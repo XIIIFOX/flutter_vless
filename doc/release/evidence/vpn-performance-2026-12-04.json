@@ -12456,5 +12456,190 @@
         }
       }
     }
+  },
+  "macos_arm64_signed_131_interface_byte_boundaries": {
+    "scope": "Monotonic utun link counters from one signed 131 process and link identity. Combined bytes are the sum of input and output. CPU is the two-second cumulative process delta.",
+    "cpu_peak": {
+      "sample_start_seconds": 212.0008,
+      "sample_end_seconds": 214.005,
+      "provider_cpu_pct": 430.5931,
+      "provider_rss_mib": 165.453125,
+      "down_bytes": 3360089507,
+      "up_bytes": 2066561019,
+      "combined_bytes": 5426650526
+    },
+    "observed_boundary_crossings": [
+      {
+        "sample_start_seconds": 70.005,
+        "sample_end_seconds": 72.0004,
+        "provider_cpu_pct": 45.1037,
+        "provider_rss_mib": 177.765625,
+        "counter": "combined_bytes",
+        "threshold_bytes": 4294967296,
+        "bytes_before": 4285788624,
+        "bytes_after": 4300593100
+      },
+      {
+        "sample_start_seconds": 274.005,
+        "sample_end_seconds": 276.005,
+        "provider_cpu_pct": 32.0004,
+        "provider_rss_mib": 151.046875,
+        "counter": "up_bytes",
+        "threshold_bytes": 2147483648,
+        "bytes_before": 2146425134,
+        "bytes_after": 2153672041
+      },
+      {
+        "sample_start_seconds": 416.005,
+        "sample_end_seconds": 418.0005,
+        "provider_cpu_pct": 34.5783,
+        "provider_rss_mib": 149.578125,
+        "counter": "down_bytes",
+        "threshold_bytes": 4294967296,
+        "bytes_before": 4286373875,
+        "bytes_after": 4296868163
+      }
+    ]
+  },
+  "android_arm64_owned_tun_memory_40s": {
+    "scope": "owned API 35 arm64 test VPN, default TCP MSS, VLESS REALITY/Vision on local peers",
+    "guest_uid": 10207,
+    "exact_payload_bytes": 209715200,
+    "transport_seconds": 42.072,
+    "goodput_mbit_s": 39.87739113899981,
+    "clock_aligned": true,
+    "resource_samples_count": 20,
+    "first_during_load_time_s": 1.553152084350586,
+    "last_during_load_time_s": 41.160240173339844,
+    "same_uid_pid_start_ticks_own_daemon_parent": true,
+    "exe_sha256_from_apk": "8c6470c5a1f94d27b42f58ff7f2285a4eee8aedd577219ca32ce11bb48d06611",
+    "smaps_rollup_states": [
+      "ok"
+    ],
+    "metrics_kib": {
+      "VmRSS": {
+        "samples": 20,
+        "first": 20608,
+        "last": 33280,
+        "min": 20608,
+        "max": 33280,
+        "median": 28928.0
+      },
+      "RssAnon": {
+        "samples": 20,
+        "first": 9088,
+        "last": 21632,
+        "min": 9088,
+        "max": 21632,
+        "median": 17280.0
+      },
+      "RssFile": {
+        "samples": 20,
+        "first": 11392,
+        "last": 11520,
+        "min": 11392,
+        "max": 11520,
+        "median": 11520.0
+      },
+      "RssShmem": {
+        "samples": 20,
+        "first": 128,
+        "last": 128,
+        "min": 128,
+        "max": 128,
+        "median": 128.0
+      },
+      "VmSwap": {
+        "samples": 20,
+        "first": 0,
+        "last": 0,
+        "min": 0,
+        "max": 0,
+        "median": 0.0
+      },
+      "Rss": {
+        "samples": 20,
+        "first": 21016,
+        "last": 33536,
+        "min": 21016,
+        "max": 33536,
+        "median": 29186.0
+      },
+      "Pss": {
+        "samples": 20,
+        "first": 18363,
+        "last": 30883,
+        "min": 18363,
+        "max": 30883,
+        "median": 26533.0
+      },
+      "Pss_Anon": {
+        "samples": 20,
+        "first": 9272,
+        "last": 21724,
+        "min": 9272,
+        "max": 21724,
+        "median": 17374.0
+      },
+      "Pss_File": {
+        "samples": 20,
+        "first": 9090,
+        "last": 9158,
+        "min": 9090,
+        "max": 9158,
+        "median": 9158.0
+      },
+      "Pss_Shmem": {
+        "samples": 20,
+        "first": 1,
+        "last": 1,
+        "min": 1,
+        "max": 1,
+        "median": 1.0
+      },
+      "Anonymous": {
+        "samples": 20,
+        "first": 9272,
+        "last": 21724,
+        "min": 9272,
+        "max": 21724,
+        "median": 17374.0
+      },
+      "Private_Dirty": {
+        "samples": 20,
+        "first": 9272,
+        "last": 21724,
+        "min": 9272,
+        "max": 21724,
+        "median": 17374.0
+      },
+      "Shared_Clean": {
+        "samples": 20,
+        "first": 2440,
+        "last": 2440,
+        "min": 2440,
+        "max": 2440,
+        "median": 2440.0
+      },
+      "Shared_Dirty": {
+        "samples": 20,
+        "first": 244,
+        "last": 244,
+        "min": 244,
+        "max": 244,
+        "median": 244.0
+      }
+    }
+  },
+  "macos_intel_native_utun_initial_smoke": {
+    "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/47397814925",
+    "tested_commit": "05387adf",
+    "result": "failed",
+    "verified_prefix_bytes": 2555904,
+    "complete_blocks": 39,
+    "block_bytes": 65536,
+    "failure": "Old combined payload guard could signal EOF, timeout, or mismatching data. The exception was rethrown after the route restoration guard.",
+    "completed_five_second_windows": 0,
+    "reconnect_reached": false
   }
 }

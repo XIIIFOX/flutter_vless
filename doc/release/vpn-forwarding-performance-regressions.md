@@ -294,6 +294,12 @@ packet rate in a short matched ARM64 run. The earlier x86_64 event at minute
 42 still lacks evidence that attributes its CPU and RSS rise to packet rate
 or to GC.
 
+The Android instrumentation test accepts `fixtureTcpMaxSeg=0` for the
+default socket and `fixtureTcpMaxSeg=1024` for the smaller MSS. The option
+applies only to the owned Vision test fixture on API 29 or later. A
+ten-second API 35 smoke of the checked-in test verified all 52,428,800
+expected bytes by both content and SHA-256, with one ready generation.
+
 ### Android proxy, routing, and failover
 
 The current-source API 35 test suite passed explicit proxy-only capture

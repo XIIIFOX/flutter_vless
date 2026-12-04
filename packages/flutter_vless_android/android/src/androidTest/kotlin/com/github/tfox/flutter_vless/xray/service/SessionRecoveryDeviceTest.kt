@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.github.tfox.flutter_vless.xray.core.XrayCoreManager
@@ -24,6 +27,7 @@ import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
@@ -31,6 +35,9 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManagerFactory
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
+
+// Linux UAPI linux/tcp.h. Android's public OsConstants does not expose this option.
+private const val LINUX_TCP_MAXSEG: Int = 2
 
 /** Uses tool/android_protection_fixture.py. The optional soak uses --soak. */
 @RunWith(AndroidJUnit4::class)
@@ -261,12 +268,26 @@ class SessionRecoveryDeviceTest {
         await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
         val initialGeneration = snapshot().lineSequence().count { it == "CONNECTED" }
         val initialFailures = snapshot().lineSequence().count(::isProbeFailure)
+        val requestedMss = InstrumentationRegistry.getArguments().getString("fixtureTcpMaxSeg")?.toInt()
+        if (requestedMss != null) {
+            require(android.os.Build.VERSION.SDK_INT >= 29 && fixture?.transport == "vless-raw-reality-vision")
+            require(duration <= 120 && requestedMss in setOf(0, 1024))
+        }
+        val digest = requestedMss?.let { MessageDigest.getInstance("SHA-256") }
         val payload = ByteArray(1024 * 1024) { (it * 17 + it / 257).toByte() }
         val total = 5L * duration * payload.size
         val now = android.os.SystemClock.elapsedRealtime()
         android.util.Log.i("FlutterVlessRecoveryTest", "SustainedStart seconds=$duration startAt=$now transport=${fixture?.transport ?: "socks"}")
         Socket().use { raw ->
             raw.soTimeout = 5000
+            if (requestedMss != null) {
+                raw.bind(InetSocketAddress(0))
+                if (requestedMss != 0) {
+                    ParcelFileDescriptor.fromSocket(raw).use { descriptor ->
+                        Os.setsockoptInt(descriptor.fileDescriptor, OsConstants.IPPROTO_TCP, LINUX_TCP_MAXSEG, requestedMss)
+                    }
+                }
+            }
             raw.connect(InetSocketAddress("10.0.2.2", 18083), 1500)
             (fixture?.secure(raw) ?: raw).use { socket ->
                 socket.outputStream.write("GET /bulkstream/$duration HTTP/1.1\r\nHost: 10.0.2.2:18083\r\nConnection: close\r\n\r\n".toByteArray())
@@ -289,6 +310,7 @@ class SessionRecoveryDeviceTest {
                 val body = DataInputStream(incoming)
                 repeat(5 * duration) { index ->
                     body.readFully(response)
+                    digest?.update(response)
                     val verifiedBytes = (index + 1).toLong() * payload.size
                     assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))
                     assertTrue("VPN capture lost at receipt of $verifiedBytes bytes", captured())
@@ -299,6 +321,10 @@ class SessionRecoveryDeviceTest {
             }
         }
         val elapsed = android.os.SystemClock.elapsedRealtime() - now
+        if (digest != null) {
+            val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            android.util.Log.i("FlutterVlessRecoveryTest", "VisionMssDigest mss=$requestedMss bytes=$total sha256=$hash")
+        }
         val events = snapshot()
         val completed = events.lineSequence().count { it == "CONNECTED" }
         android.util.Log.i("FlutterVlessRecoveryTest",

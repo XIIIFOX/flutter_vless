@@ -40,7 +40,33 @@ paths it runs. The installed VPN and a representative sustained workload
 remain separate acceptance checks where the platform requires installation
 or consent.
 
+## Confirmed mobile findings
+
+On the owned Android API 35 arm64 emulator, suspending the test tun2socks
+child kept the PID alive and stopped forwarding while VPN capture persisted.
+The previous periodic check counted completed telemetry ticks, making its
+deadline drift when a statistics command took longer. After moving the check
+to a monotonic interval, recovery reached the child but did not replace it.
+Android's default graceful signal used by this Process implementation did not
+reap a stopped child. The fixed service checks the launch identity and sends a
+bounded forced signal only to its owned worker after graceful shutdown times
+out. The test received its exact marker again in 42.0 seconds and confirmed
+capture throughout the recovery. The baseline remained stalled at the test's
+51.7-second limit. A separate guest sample measured roughly 8 ms CPU per
+statistics subprocess on a quiet emulator.
+
+iOS provider diagnostics rewrote the whole bounded App Group log after every
+message. A regression now verifies immediate in-memory visibility, burst
+coalescing, shutdown flush behavior and stale scheduled-write invalidation.
+The host Swift suite covered 330 tests with one pre-existing skip. The
+instrumented 30 MiB policy comparison on a standalone ARM client measured
+fewer GC cycles for lean Vision and a small WS profile after increasing GOGC.
+Near or beyond the 30 MiB budget, XHTTP and round robin still collected
+frequently. The iPhone candidate retains the existing Go policy.
+
 ## Runs
 
 - [Intel packet bridge at fixed MSS](https://github.com/XIIIFOX/flutter_vless/actions/runs/47318779001)
-- [Windows 45-minute load and recovery](https://github.com/XIIIFOX/flutter_vless/actions/runs/47318775008)
+- [Windows 45-minute load and recovery](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319065070)
+- [Apple Silicon 45-minute Vision pressure replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319456149)
+- [Windows native Xray configuration matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319682987)

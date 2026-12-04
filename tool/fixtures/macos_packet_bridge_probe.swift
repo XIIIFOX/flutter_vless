@@ -83,7 +83,7 @@ final class ProbeFlow: TunnelPacketFlow {
     }
 }
 
-#if !PACKET_BRIDGE_IOS_APPLICATION && !MACOS_HEV_EMBEDDED_UDP_PROBE
+#if !PACKET_BRIDGE_IOS_APPLICATION && !MACOS_HEV_EMBEDDED_UDP_PROBE && !MACOS_HEV_NATIVE_TCP_UTUN
 @main
 #endif
 struct PacketBridgeProbe {
@@ -408,7 +408,7 @@ struct PacketBridgeProbe {
     private static let ipv6Target: [UInt8] = [0x20, 1, 0x0d, 0xb8, 0, 0x41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x42]
     private static let ipv6Port: UInt16 = 45678
 
-    private static func configure(_ fd: Int32) -> Bool {
+    static func configure(_ fd: Int32) -> Bool {
         var timeout = timeval(tv_sec: 5, tv_usec: 0)
         var enabled: Int32 = 1
         return setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0 &&
@@ -507,7 +507,7 @@ struct PacketBridgeProbe {
         while sum >> 16 != 0 { sum = (sum & 0xffff) + (sum >> 16) }
         return UInt16(truncatingIfNeeded: ~sum)
     }
-    private static func read(_ fd: Int32, _ count: Int) -> Data? {
+    static func read(_ fd: Int32, _ count: Int) -> Data? {
         var bytes = [UInt8](repeating: 0, count: count)
         var offset = 0
         while offset < count {
@@ -517,7 +517,7 @@ struct PacketBridgeProbe {
         }
         return Data(bytes)
     }
-    private static func write(_ fd: Int32, _ data: Data) -> Bool {
+    static func write(_ fd: Int32, _ data: Data) -> Bool {
         var offset = 0
         while offset < data.count {
             let count = data.withUnsafeBytes { send(fd, $0.baseAddress!.advanced(by: offset), $0.count - offset, 0) }
@@ -530,7 +530,7 @@ struct PacketBridgeProbe {
 }
 
 #if os(macOS)
-private extension PacketBridgeProbe {
+extension PacketBridgeProbe {
     enum SoakPolicy: String {
         case bridge = "hev"
         case coreDefault = "xray-default"

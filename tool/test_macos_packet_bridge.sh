@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HEV_DIR="${1:?Pass the directory containing the HEV static library and Headers}"
 MODE="${2:-}"
 XRAY_SLICE="${3:-}"
-case "$MODE" in ''|--compile-only|--compile-embedded-udp) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
+case "$MODE" in ''|--compile-only|--compile-embedded-udp|--compile-native-tcp-utun) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
 XRAY_FLAGS=()
 if [[ -n "$XRAY_SLICE" ]]; then
   [[ -n "$MODE" ]] || { echo 'Pass a compile mode for an embedded Xray probe' >&2; exit 2; }
@@ -21,6 +21,13 @@ if [[ "$MODE" == --compile-embedded-udp ]]; then
   XRAY_FLAGS+=(-D MACOS_HEV_EMBEDDED_UDP_PROBE)
   SOURCES+=("$ROOT/tool/fixtures/macos_embedded_udp_probe.swift")
 fi
+UTUN_FLAGS=()
+if [[ "$MODE" == --compile-native-tcp-utun ]]; then
+  [[ -n "$XRAY_SLICE" ]] || { echo 'The hosted native TCP probe requires an Xray slice' >&2; exit 2; }
+  grep -Fq XRayGetRuntimeMemoryPolicy "$XRAY_SLICE/Headers/XRay.objc.h" || { echo "The hosted native TCP probe requires the prepared Go policy SDK" >&2; exit 2; }
+  UTUN_FLAGS=(-D MACOS_HEV_NATIVE_TCP_UTUN -import-objc-header "$ROOT/tool/fixtures/macos_native_tcp_utun_probe.h")
+  SOURCES+=("$ROOT/tool/fixtures/macos_native_tcp_utun_probe.swift")
+fi
 OUT="${4:-$ROOT/build/macos_packet_bridge_probe}"
 mkdir -p "$OUT"
 MAILBOX_FLAGS=()
@@ -31,6 +38,7 @@ xcrun swiftc -O -parse-as-library \
   -I "$HEV_DIR/Headers" -L "$HEV_DIR" -lhev-socks5-tunnel \
   ${XRAY_FLAGS[@]+"${XRAY_FLAGS[@]}"} \
   ${MAILBOX_FLAGS[@]+"${MAILBOX_FLAGS[@]}"} \
+  ${UTUN_FLAGS[@]+"${UTUN_FLAGS[@]}"} \
   "${SOURCES[@]}" -o "$OUT/probe"
 if [[ -n "$MODE" ]]; then exit 0; fi
 [[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]] || {

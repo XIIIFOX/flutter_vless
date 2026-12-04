@@ -8180,6 +8180,18 @@
         }
       ],
       "longest_checkpoint_interval_seconds": 10.034000000000106
+    },
+    "published_tun_binary": {
+      "android_aar_version": "26.11.9-protect1",
+      "aar_sha256": "bd3aaa2015e4afe4b7e8b4ac0f03cd71a0d6cce2091ef95fee35fac7a5ec6a1d",
+      "libtun2socks_x86_64_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+      "embedded_go_version": "go1.25.4",
+      "embedded_tun2socks_revision": "57550350c847+dirty",
+      "embedded_gvisor_revision": "1f30edfbb5d4"
+    },
+    "vision_xray_to_tun2socks_cpu_ratio": {
+      "median_before_bursts": 0.458,
+      "median_during_four_high_windows": 0.464
     }
   }
 }

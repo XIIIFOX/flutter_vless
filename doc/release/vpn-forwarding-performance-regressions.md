@@ -208,6 +208,15 @@ to its lower range. The longest interval between complete 50 MiB guest
 checkpoints was 10.034 seconds. Forwarding and worker identities persisted
 throughout. The process-level RSS leaves the cause open.
 
+The packaged x86_64 TUN executable matches the published AAR
+`26.11.9-protect1`. Its build metadata reports Go 1.25.4, tun2socks
+`57550350c847+dirty` and gVisor `1f30edfbb5d4`. The shipped local changes
+behind that dirty flag are unknown. The VPN service passes MTU 1500 and an
+authenticated loopback SOCKS endpoint and uses the runtime defaults for TCP
+buffers and Go GC. The median Xray-to-tun2socks CPU ratio was 0.458 before
+the episode and 0.464 across its four high windows. Both native workers
+scaled together while higher tun2socks RSS persisted after the bursts.
+
 A separate repeat uses the same pinned tun2socks executable and portable
 Vision fixture. A disposable instrumentation overlay enables Go GC tracing
 for the TUN worker only and records GC clock/CPU durations, live heap,

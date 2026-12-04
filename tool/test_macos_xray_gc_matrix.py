@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Compare macOS Xray GC pressure across pinned loopback VLESS configurations."""
+"""Compare desktop Xray GC pressure across pinned loopback VLESS configurations."""
 
 import argparse
-from contextlib import suppress
 import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import platform
-import signal
 import subprocess
 import sys
+
+from test_native_dns_context_runtime import stop_owned_process
 
 
 SCENARIOS = {
@@ -63,15 +63,14 @@ def measure(args, case_directory, transport, balancer, *, candidate):
     else:
         command.extend(('--compare-desktop-limit-mib', '192'))
     legs = 1 if candidate else 3
+    creation = ({'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP}
+                if os.name == 'nt' else {'start_new_session': True})
     with stage.with_suffix('.log').open('x') as log:
-        with subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True) as child:
+        with subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, **creation) as child:
             try:
                 status = child.wait(timeout=legs * (args.seconds + 90))
             except (subprocess.TimeoutExpired, KeyboardInterrupt):
-                # The session was created for this invocation and owns its loopback peers.
-                if child.poll() is None:
-                    with suppress(ProcessLookupError):
-                        os.killpg(child.pid, signal.SIGKILL)
+                stop_owned_process(child)
                 raise
     require(status == 0, f'{stage.name} exited with status {status}. See {stage.with_suffix(".log").name}.')
     report = json.loads((stage / 'report.json').read_text())
@@ -145,9 +144,9 @@ def pressure_failures(legs):
 
 def render_report(report):
     lines = [
-        '# macOS loopback Xray GC regression',
+        '# Desktop loopback Xray GC regression',
         '',
-        f"Xray 26.11.9 on {report['host_arch']}. {report['requested_seconds']} seconds per leg. "
+        f"Xray 26.11.9 on {report['host_os']} {report['host_arch']}. {report['requested_seconds']} seconds per leg. "
         '5 MiB/s offered, 16 connections/s, 480,000 synthetic routing domains, GOMAXPROCS 4.',
         '',
         '| Case | Leg | Time, s | Speed, Mbit/s | Verified MiB | CPU mean/peak, % of one core | RSS peak, MiB | GC cycles (per s) |',
@@ -188,7 +187,7 @@ def main():
     args.output = args.output.resolve()
     args.output.mkdir(parents=True)
     report = {
-        'host_arch': platform.machine(), 'requested_seconds': args.seconds,
+        'host_os': platform.system(), 'host_arch': platform.machine(), 'requested_seconds': args.seconds,
         'stock_sha256': stock_sha, 'candidate_sha256': candidate_sha,
         'heap_domains': HEAP_DOMAINS, 'gomaxprocs': PROCESSORS,
         'gates': {

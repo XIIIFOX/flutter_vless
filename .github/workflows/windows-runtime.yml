@@ -6,7 +6,7 @@ on:
       validation:
         description: Validation scope
         type: choice
-        options: [all, numeric-ipv6, typed-profile, soak]
+        options: [all, numeric-ipv6, typed-profile, soak, vision-gc]
         default: all
       soak_minutes:
         description: Sustained Wintun load duration for the soak scope
@@ -30,11 +30,62 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.validation == 'vision-gc' && '-vision-gc' || '' }}
   cancel-in-progress: false
 
 jobs:
+  vision-gc:
+    if: ${{ inputs.validation == 'vision-gc' }}
+    name: Windows x64 GC pressure across VLESS configurations
+    runs-on: ${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          architecture: x64
+          cache-dependency-path: third_party/xray-mobile/go.sum
+      - name: Build and verify the Vision parser against the pinned Windows Core
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Windows x64 runner required' }
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'Could not install the process sampler' }
+          python tool/windows/build_vision_fixture_pair.py --output build/windows-vision-gc/binaries
+          if ($LASTEXITCODE) { throw 'Vision parser build or fixture tests failed' }
+      - name: Compare exact local Vision, WS, XHTTP and round-robin transfers
+        shell: pwsh
+        run: |
+          $base = 'build/windows-vision-gc'
+          python tool/test_macos_xray_gc_matrix.py --core "$base/binaries/legacy/xray.exe" `
+            --candidate-core "$base/binaries/xray-cursor.exe" --seconds 15 --output "$base/matrix"
+          $status = $LASTEXITCODE
+          if (Test-Path "$base/matrix/summary.md") {
+            Get-Content "$base/matrix/summary.md" | Add-Content $env:GITHUB_STEP_SUMMARY
+          }
+          if ($status) { throw 'Windows loopback GC matrix failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-vision-gc
+          retention-days: 30
+          path: |
+            build/windows-vision-gc/binaries/*.txt
+            build/windows-vision-gc/binaries/*.log
+            build/windows-vision-gc/binaries/vision-build-result.json
+            build/windows-vision-gc/binaries/legacy/*.log
+            build/windows-vision-gc/matrix/**/*.log
+            build/windows-vision-gc/matrix/**/report.json
+            build/windows-vision-gc/matrix/summary.md
+
   build-and-proxy:
+    if: ${{ inputs.validation != 'vision-gc' }}
     strategy:
       fail-fast: false
       matrix:

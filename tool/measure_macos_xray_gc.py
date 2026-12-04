@@ -103,6 +103,13 @@ def running_core(core, out, role, config, environment):
 
 
 def process_sample(pid):
+    if os.name == 'nt':
+        import psutil
+
+        process = psutil.Process(pid)
+        with process.oneshot():
+            cpu = process.cpu_times()
+            return cpu.user + cpu.system, process.memory_info().rss / MIB
     cpu, rss = subprocess.check_output(['/bin/ps', '-p', str(pid), '-o', 'time=,rss='], text=True).split()
     return sum(float(part) * 60**i for i, part in enumerate(reversed(cpu.split(':')))), int(rss) / 1024
 

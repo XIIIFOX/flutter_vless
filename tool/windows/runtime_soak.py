@@ -1,11 +1,13 @@
 """Measure protected Wintun forwarding on a disposable GitHub Windows runner."""
 
 import argparse
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import count
 import json
 import os
 from pathlib import Path
@@ -28,39 +30,80 @@ SAMPLE_SECONDS = 5
 RECOVERY_SECONDS = 50
 
 
+class PayloadServer(ThreadingHTTPServer):
+    def __init__(self, address):
+        self.token = os.urandom(16).hex()
+        self.receipts = deque(maxlen=128)
+        self.receipts_lock = threading.Lock()
+        super().__init__(address, PayloadOrigin)
+
+    def transfer_observations(self, request_ids):
+        with self.receipts_lock:
+            return [dict(row) for row in self.receipts if row["request_id"] in request_ids]
+
+
 class PayloadOrigin(BaseHTTPRequestHandler):
     timeout = 5
 
     def do_GET(self):
-        if self.path != "/payload" or self.headers.get("Host") != HOST:
+        request_id = self.headers.get("X-Fixture-Request", "")
+        if self.path != "/payload" or self.headers.get("Host") != HOST or not re.fullmatch(r"[a-z0-9-]{1,60}", request_id):
             self.send_error(404)
             return
-        self.send_response(200)
-        self.send_header("Content-Length", str(PAYLOAD_SIZE))
-        self.send_header("X-Fixture-Token", self.server.token)
-        self.end_headers()
+        receipt = dict(request_id=request_id, accepted_at=time.monotonic(), written_bytes=0)
+        with self.server.receipts_lock:
+            self.server.receipts.append(receipt)
+        written = 0
         try:
-            for _ in range(CHUNKS_PER_TRANSFER):
-                self.wfile.write(CHUNK)
-        except (BrokenPipeError, ConnectionResetError):
-            # The client independently checks the exact body and length.
-            return
+            self.send_response(200)
+            self.send_header("Content-Length", str(PAYLOAD_SIZE))
+            self.send_header("X-Fixture-Token", self.server.token)
+            self.end_headers()
+            for chunk in range(CHUNKS_PER_TRANSFER):
+                written += self.wfile.write(CHUNK)
+                with self.server.receipts_lock:
+                    if chunk == 0:
+                        receipt["started_body_at"] = time.monotonic()
+                    receipt.update(written_bytes=written, last_write_at=time.monotonic())
+        except (BrokenPipeError, ConnectionResetError, TimeoutError) as error:
+            with self.server.receipts_lock:
+                receipt["error"] = type(error).__name__
+        finally:
+            with self.server.receipts_lock:
+                receipt.update(written_bytes=written, completed_at=time.monotonic())
 
     def log_message(self, *_):
         pass
 
 
-def fetch_payload(target, source, token, *, timeout=5):
+def fetch_payload(target, source, token, request_id, receipt, *, timeout=5):
     with socket.create_connection(target, timeout=timeout) as connection:
         assert connection.getsockname()[0] == source, "Payload connection bypassed Wintun"
-        connection.sendall(f"GET /payload HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n".encode("ascii"))
+        receipt["connected_at"] = time.monotonic()
+        connection.sendall(f"GET /payload HTTP/1.1\r\nHost: {HOST}\r\nX-Fixture-Request: {request_id}\r\n"
+                           "Connection: close\r\n\r\n".encode("ascii"))
         with http.client.HTTPResponse(connection) as response:
             response.begin()
             assert response.status == 200 and response.length == PAYLOAD_SIZE, "Unexpected fixture payload"
             assert response.getheader("X-Fixture-Token") == token, "Response came from an unexpected origin"
+            receipt["validated_headers_at"] = time.monotonic()
             for _ in range(CHUNKS_PER_TRANSFER):
-                assert response.read(len(CHUNK)) == CHUNK, "Fixture payload was truncated or corrupt"
+                chunk = response.read(len(CHUNK))
+                receipt["received_bytes"] += len(chunk)
+                receipt["last_read_at"] = time.monotonic()
+                assert chunk == CHUNK, "Fixture payload was truncated or corrupt"
     return PAYLOAD_SIZE
+
+
+def measure_transfer(transfer, request_id):
+    receipt = dict(request_id=request_id, started_at=time.monotonic(), received_bytes=0, verified_bytes=0)
+    try:
+        receipt["verified_bytes"] = transfer(request_id, receipt=receipt)
+    except (OSError, http.client.HTTPException, AssertionError) as error:
+        receipt["error"] = type(error).__name__
+    finally:
+        receipt["finished_at"] = time.monotonic()
+    return receipt
 
 
 def load_profile(address, origin_port, dns_port):
@@ -132,7 +175,8 @@ def summarize(samples):
                 payload_mbps=round(8 * payload_bytes / elapsed / 1_000_000, 2), processes=processes)
 
 
-def run_phase(report, label, duration, workers, start, transfer=None, *, transfers_per_second=TRANSFERS_PER_SECOND):
+def run_phase(report, label, duration, workers, start, transfer=None, *, transfers_per_second=TRANSFERS_PER_SECOND,
+              readiness=None, origins=None):
     baseline = report["payload_bytes"]
     samples = report["samples"][label] = [sample(workers, start, baseline)]
     phase_start = time.monotonic()
@@ -145,7 +189,18 @@ def run_phase(report, label, duration, workers, start, transfer=None, *, transfe
             for offset in range(duration):
                 time.sleep(max(0, phase_start + offset - time.monotonic()))
                 assert time.monotonic() < phase_start + duration, "Payload phase missed its deadline"
-                report["payload_bytes"] += sum(pool.map(transfer, range(transfers_per_second)))
+                snapshot = readiness()
+                started_at = time.monotonic()
+                request_ids = [f"{label.replace('_', '-')}-{offset}-{lane}" for lane in range(transfers_per_second)]
+                receipts = list(pool.map(lambda request_id: measure_transfer(transfer, request_id), request_ids))
+                report["payload_bytes"] += sum(row["verified_bytes"] for row in receipts)
+                if any("error" in row for row in receipts):
+                    report["transfer_failure"] = dict(
+                        phase=label, offered_second=offset,
+                        before=dict(time=started_at, state=snapshot),
+                        after=dict(time=time.monotonic(), state=readiness()),
+                        client=receipts, origin=origins(set(request_ids)))
+                    raise AssertionError("A scheduled Wintun payload failed; see transfer_failure in soak-results.json")
                 if (offset + 1) % SAMPLE_SECONDS == 0:
                     time.sleep(max(0, phase_start + offset + 1 - time.monotonic()))
                     samples.append(sample(workers, start, report["payload_bytes"]))
@@ -260,8 +315,7 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
     # Preserve the disposable runner's ordinary DNS through the existing relay.
     smoke.REAL_DNS = True
     with ExitStack() as servers:
-        origin = smoke.start_profile_server(servers, ThreadingHTTPServer((address, 0), PayloadOrigin))
-        origin.token = os.urandom(16).hex()
+        origin = smoke.start_profile_server(servers, PayloadServer((address, 0)))
         dns = smoke.Server((address, 0), smoke.DirectDns)
         dns.questions, dns.questions_lock = [], threading.Lock()
         smoke.start_profile_server(servers, dns)
@@ -281,8 +335,16 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 workers = workers_for(psutil, process.pid)
                 target = (smoke.PROFILE_TUN_TARGET, origin_port)
 
-                def transfer(_=None, *, timeout=5):
-                    return fetch_payload(target, "10.0.85.2", origin.token, timeout=timeout)
+                probe_sequence = count()
+
+                def transfer(request_id=None, *, timeout=5, receipt=None):
+                    request_id = request_id if request_id is not None else f"check-{next(probe_sequence)}"
+                    receipt = receipt if receipt is not None else {"received_bytes": 0}
+                    return fetch_payload(target, "10.0.85.2", origin.token, request_id, receipt, timeout=timeout)
+
+                traffic_options = dict(
+                    transfers_per_second=transfers_per_second,
+                    readiness=lambda: smoke.read_traffic_state(state), origins=origin.transfer_observations)
 
                 # Qualify the exact path and counters before starting the timed workload.
                 transfer(0)
@@ -291,8 +353,7 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 run_phase(report, "idle", 10, workers, start)
                 before = smoke.await_traffic_baseline(state, True)
                 for label in ("early_load", "middle_load", "late_load"):
-                    run_phase(report, label, load_seconds // 3, workers, start, transfer,
-                              transfers_per_second=transfers_per_second)
+                    run_phase(report, label, load_seconds // 3, workers, start, transfer, **traffic_options)
                 run_phase(report, "post_load_idle", 15, workers, start)
                 after = smoke.await_traffic_counters(state, before, True, True)
                 report["tunnel_downlink_bytes"] = after["download"] - before["download"]
@@ -302,8 +363,7 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                     for worker in ("tun2socks", "xray"):
                         workers = exercise_stall(probe, process, state, workers, report, worker, transfer, psutil)
                     # Prove byte integrity and sustained progress after both generations changed.
-                    run_phase(report, "after_recovery", 15, workers, start, transfer,
-                              transfers_per_second=transfers_per_second)
+                    run_phase(report, "after_recovery", 15, workers, start, transfer, **traffic_options)
                 stop.touch()
                 assert process.wait(timeout=18) == 0, "VPN Stop failed"
                 report["cleanup"] = dict(policy_filters=int(smoke.native(probe, "policy-count")),

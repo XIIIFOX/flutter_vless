@@ -2,6 +2,7 @@
 import unittest
 import ast
 import base64
+from contextlib import ExitStack
 import hashlib
 import json
 import io
@@ -62,6 +63,51 @@ class WintunSoakRecoveryFixtureTest(unittest.TestCase):
                 actual.write_bytes(b"different image")
                 with self.assertRaisesRegex(AssertionError, "differs"):
                     soak.require_owned_worker(probe, 41, worker, "xray")
+
+    def test_payload_observations_correlate_the_verified_client_and_origin(self):
+        with ExitStack() as servers:
+            origin = runtime.start_profile_server(servers, soak.PayloadServer(("127.0.0.1", 0)))
+
+            def transfer(request_id, receipt):
+                return soak.fetch_payload(origin.server_address, "127.0.0.1", origin.token, request_id, receipt)
+
+            client = soak.measure_transfer(transfer, "loopback-receipt")
+        origin_receipt, = origin.transfer_observations({"loopback-receipt"})
+        self.assertEqual(soak.PAYLOAD_SIZE, client["verified_bytes"])
+        self.assertEqual(client["verified_bytes"], origin_receipt["written_bytes"])
+        self.assertLessEqual(client["started_at"], client["validated_headers_at"])
+        self.assertLessEqual(origin_receipt["accepted_at"], client["validated_headers_at"])
+        self.assertLessEqual(origin_receipt["accepted_at"], origin_receipt["last_write_at"])
+
+    def test_timeout_preserves_other_transfers_and_readiness_with_no_retry(self):
+        report = {"payload_bytes": 0, "samples": {}, "phases": {}}
+        state = dict(running=True, protecting=True, tick=23)
+        sample = dict(seconds=0, payload_bytes=0, processes={})
+        began = set()
+
+        def transfer(request_id, receipt):
+            began.add(request_id)
+            receipt["validated_headers_at"] = soak.time.monotonic()
+            if request_id.endswith("-1"):
+                receipt["received_bytes"] = len(soak.CHUNK)
+                raise TimeoutError("synthetic transfer")
+            receipt["received_bytes"] = soak.PAYLOAD_SIZE
+            return soak.PAYLOAD_SIZE
+
+        with patch.object(soak, "sample", return_value=sample), \
+                self.assertRaisesRegex(AssertionError, "scheduled Wintun payload failed"):
+            soak.run_phase(report, "middle_load", 5, {}, soak.time.monotonic(), transfer,
+                           transfers_per_second=3, readiness=lambda: state,
+                           origins=lambda request_ids: [dict(request_id=entry) for entry in sorted(request_ids)])
+        failure = report["transfer_failure"]
+        self.assertEqual(2 * soak.PAYLOAD_SIZE, report["payload_bytes"])
+        self.assertEqual(3, len(began))
+        self.assertEqual(state, failure["before"]["state"])
+        self.assertEqual(state, failure["after"]["state"])
+        self.assertEqual("TimeoutError", failure["client"][1]["error"])
+        self.assertEqual(len(soak.CHUNK), failure["client"][1]["received_bytes"])
+        self.assertEqual(["middle-load-0-0", "middle-load-0-1", "middle-load-0-2"],
+                         [entry["request_id"] for entry in failure["origin"]])
 
     def test_running_sample_alone_does_not_count_as_recovery(self):
         old = dict(tick=20, running=False, protecting=True)

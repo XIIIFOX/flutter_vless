@@ -126,7 +126,10 @@ class PublishedWorkflow(unittest.TestCase):
         text = (Path(__file__).resolve().parents[2]/'.github/workflows/windows-runtime.yml').read_text()
         self.assertIn('options: [build, published]', text)
         self.assertIn('default: build', text)
-        steps = text.split('\n      - ')
+        # Published input applies to the managed runtime job. The separate
+        # Vision GC matrix always builds its two isolated benchmark binaries.
+        managed_job = text.split('\n  build-and-proxy:', 1)[1].split('\n  example-build:', 1)[0]
+        steps = managed_job.split('\n      - ')
         for marker in ['uses: actions/setup-go@v6', 'name: Build unpublished routing runtime',
                        'name: Package the exact managed Core', 'name: Upload the newly built managed runtime']:
             matching = [step for step in steps if step.startswith(marker)]

@@ -10382,5 +10382,307 @@
         }
       }
     }
+  },
+  "macos_arm64_xray_vision_160_vs_192_2700_seconds": {
+    "reference_run_id": 47319456149,
+    "candidate_run_id": 47371943492,
+    "candidate_source": "f170f7fe",
+    "scope": "Standalone Xray client, separate hosted Apple Silicon runners, matching executable hashes, Go GC percent and synthetic routing pressure",
+    "client_binary": {
+      "version": "Xray 26.11.9 (Xray, Penetrates Everything.) Custom (go1.27.3 darwin/arm64)",
+      "sha256": "b35502eb627217c74827ab3d197aa72e21831c77379dfadd41ccd4523429dc6d"
+    },
+    "peer_binary": {
+      "version": "Xray 26.11.9 (Xray, Penetrates Everything.) Custom (go1.27.3 darwin/arm64)",
+      "sha256": "3291e69ea9078f6c150c20ef6a7ffa98d9e8c4e2a02528b81639c0532bc91cda"
+    },
+    "reference": {
+      "host": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.2",
+        "BuildVersion:\t\t25G332",
+        "9fc6ccb6deb1ce5dd9a31e72d49fb2f801e13862",
+        "go version go1.27.3 darwin/arm64",
+        "Python 3.13.17"
+      ],
+      "memory_limit": "192MiB",
+      "whole": {
+        "seconds": 2700.0849035839997,
+        "verified_bytes": 14155776000,
+        "mbit_s": 41.9417211102069,
+        "cpu_mean_one_core_pct": 6.792008642268052,
+        "cpu_peak_5s_one_core_pct": 13.958725792672231,
+        "rss_start_mib": 320.78125,
+        "rss_end_mib": 194.046875,
+        "rss_peak_mib": 324.578125,
+        "lowest_window_bytes": 25231360,
+        "highest_window_bytes": 27197440,
+        "positive_windows": 540
+      },
+      "connections": 43200,
+      "peer_accesses_match": true,
+      "post_gc_live_heap": {
+        "median_mib": 133.0,
+        "min_mib": 131,
+        "max_mib": 133,
+        "last_mib": 133,
+        "parseable_events": 190,
+        "interleaved_or_unparsed_events": 1
+      },
+      "gc_events": 191,
+      "sections": [
+        {
+          "seconds": 900.1005085840001,
+          "verified_bytes": 4718919680,
+          "mbit_s": 41.94126886939419,
+          "cpu_mean_one_core_pct": 6.543713667339104,
+          "cpu_peak_5s_one_core_pct": 13.155660052850378,
+          "rss_start_mib": 320.78125,
+          "rss_end_mib": 193.59375,
+          "rss_peak_mib": 324.578125,
+          "lowest_window_bytes": 25559040,
+          "highest_window_bytes": 27197440,
+          "positive_windows": 180
+        },
+        {
+          "seconds": 900.0439316659997,
+          "verified_bytes": 4718264320,
+          "mbit_s": 41.93808016696604,
+          "cpu_mean_one_core_pct": 6.400798669167478,
+          "cpu_peak_5s_one_core_pct": 13.958725792672231,
+          "rss_start_mib": 193.59375,
+          "rss_end_mib": 193.875,
+          "rss_peak_mib": 193.875,
+          "lowest_window_bytes": 25231360,
+          "highest_window_bytes": 27197440,
+          "positive_windows": 180
+        },
+        {
+          "seconds": 899.940463334,
+          "verified_bytes": 4718592000,
+          "mbit_s": 41.945814793294936,
+          "cpu_mean_one_core_pct": 7.431602725388112,
+          "cpu_peak_5s_one_core_pct": 13.833142412781868,
+          "rss_start_mib": 193.875,
+          "rss_end_mib": 194.046875,
+          "rss_peak_mib": 194.046875,
+          "lowest_window_bytes": 25231360,
+          "highest_window_bytes": 27197440,
+          "positive_windows": 180
+        }
+      ],
+      "minutes_near_42_and_final": [
+        {
+          "minute": 41,
+          "elapsed_s": 2460.004610209,
+          "seconds": 59.99553983400028,
+          "verified_bytes": 314572800,
+          "download_mbit_s": 41.94615811380396,
+          "cpu_mean_percent_one_core": 7.317210599565507,
+          "cpu_peak_percent_one_core": 10.822927920401243,
+          "rss_start_mib": 194.015625,
+          "rss_end_mib": 194.03125,
+          "rss_peak_mib": 194.03125,
+          "zero_payload_windows": 0
+        },
+        {
+          "minute": 42,
+          "elapsed_s": 2520.1232164999997,
+          "seconds": 60.11860629099965,
+          "verified_bytes": 314572800,
+          "download_mbit_s": 41.860291767554784,
+          "cpu_mean_percent_one_core": 7.817879172464537,
+          "cpu_peak_percent_one_core": 13.15989314112515,
+          "rss_start_mib": 194.03125,
+          "rss_end_mib": 194.03125,
+          "rss_peak_mib": 194.03125,
+          "zero_payload_windows": 0
+        },
+        {
+          "minute": 43,
+          "elapsed_s": 2580.120712375,
+          "seconds": 59.99749587500037,
+          "verified_bytes": 314900480,
+          "download_mbit_s": 41.988483073502685,
+          "cpu_mean_percent_one_core": 7.58364984011919,
+          "cpu_peak_percent_one_core": 11.261337312880304,
+          "rss_start_mib": 194.03125,
+          "rss_end_mib": 194.03125,
+          "rss_peak_mib": 194.03125,
+          "zero_payload_windows": 0
+        },
+        {
+          "minute": 44,
+          "elapsed_s": 2640.147924209,
+          "seconds": 60.0272118339999,
+          "verified_bytes": 314245120,
+          "download_mbit_s": 41.88035531205652,
+          "cpu_mean_percent_one_core": 7.33000895022049,
+          "cpu_peak_percent_one_core": 10.55251631471275,
+          "rss_start_mib": 194.03125,
+          "rss_end_mib": 194.03125,
+          "rss_peak_mib": 194.03125,
+          "zero_payload_windows": 0
+        },
+        {
+          "minute": 45,
+          "elapsed_s": 2700.0849035839997,
+          "seconds": 59.93697937499974,
+          "verified_bytes": 314572800,
+          "download_mbit_s": 41.98714093105749,
+          "cpu_mean_percent_one_core": 7.374412334572219,
+          "cpu_peak_percent_one_core": 9.749536604372688,
+          "rss_start_mib": 194.03125,
+          "rss_end_mib": 194.046875,
+          "rss_peak_mib": 194.046875,
+          "zero_payload_windows": 0
+        }
+      ]
+    },
+    "candidate": {
+      "host": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.2",
+        "BuildVersion:\t\t25G332",
+        "f170f7fe80ec548873210d9d3c5a136916aa27c7",
+        "go version go1.27.3 darwin/arm64",
+        "Python 3.13.17"
+      ],
+      "memory_limit": "160MiB",
+      "whole": {
+        "seconds": 2700.0744101669998,
+        "verified_bytes": 14155776000,
+        "mbit_s": 41.941884110147804,
+        "cpu_mean_one_core_pct": 11.615976167879067,
+        "cpu_peak_5s_one_core_pct": 15.716291626647742,
+        "rss_start_mib": 312.421875,
+        "rss_end_mib": 158.078125,
+        "rss_peak_mib": 315.25,
+        "lowest_window_bytes": 24903680,
+        "highest_window_bytes": 27525120,
+        "positive_windows": 540
+      },
+      "connections": 43200,
+      "peer_accesses_match": true,
+      "post_gc_live_heap": {
+        "median_mib": 132.0,
+        "min_mib": 131,
+        "max_mib": 134,
+        "last_mib": 132,
+        "parseable_events": 2256,
+        "interleaved_or_unparsed_events": 5
+      },
+      "gc_events": 2261,
+      "sections": [
+        {
+          "seconds": 900.0234399170001,
+          "verified_bytes": 4718592000,
+          "mbit_s": 41.94194764914253,
+          "cpu_mean_one_core_pct": 11.015268670018491,
+          "cpu_peak_5s_one_core_pct": 15.716291626647742,
+          "rss_start_mib": 312.421875,
+          "rss_end_mib": 157.171875,
+          "rss_peak_mib": 315.25,
+          "lowest_window_bytes": 24903680,
+          "highest_window_bytes": 27525120,
+          "positive_windows": 180
+        },
+        {
+          "seconds": 900.0782705420002,
+          "verified_bytes": 4718592000,
+          "mbit_s": 41.93939264556275,
+          "cpu_mean_one_core_pct": 12.232269526260312,
+          "cpu_peak_5s_one_core_pct": 15.116432455300775,
+          "rss_start_mib": 157.171875,
+          "rss_end_mib": 157.875,
+          "rss_peak_mib": 157.875,
+          "lowest_window_bytes": 25231360,
+          "highest_window_bytes": 27525120,
+          "positive_windows": 180
+        },
+        {
+          "seconds": 899.9726997079997,
+          "verified_bytes": 4718592000,
+          "mbit_s": 41.94431232441578,
+          "cpu_mean_one_core_pct": 11.600351881104068,
+          "cpu_peak_5s_one_core_pct": 14.907413409481732,
+          "rss_start_mib": 157.875,
+          "rss_end_mib": 158.078125,
+          "rss_peak_mib": 158.078125,
+          "lowest_window_bytes": 24903680,
+          "highest_window_bytes": 27525120,
+          "positive_windows": 180
+        }
+      ],
+      "minutes_near_42_and_final": [
+        {
+          "minute": 41,
+          "elapsed_s": 2460.110727625,
+          "seconds": 60.04145745799997,
+          "verified_bytes": 314572800,
+          "download_mbit_s": 41.914079147069216,
+          "cpu_mean_percent_one_core": 11.591990425729882,
+          "cpu_peak_percent_one_core": 13.961568798109266,
+          "rss_start_mib": 158.03125,
+          "rss_end_mib": 158.046875,
+          "rss_peak_mib": 158.046875,
+          "zero_payload_windows": 0
+        },
+        {
+          "minute": 42,
+          "elapsed_s": 2520.068881459,
+          "seconds": 59.95815383399986,
+          "verified_bytes": 314572800,
+          "download_mbit_s": 41.97231300629118,
+          "cpu_mean_percent_one_core": 11.191138437279582,
+          "cpu_peak_percent_one_core": 13.646735944488894,
+          "rss_start_mib": 158.046875,
+          "rss_end_mib": 158.046875,
+          "rss_peak_mib": 158.046875,
+          "zero_payload_windows": 0
+        },
+        {
+          "minute": 43,
+          "elapsed_s": 2580.072829875,
+          "seconds": 60.003948416000185,
+          "verified_bytes": 314572800,
+          "download_mbit_s": 41.94028003878737,
+          "cpu_mean_percent_one_core": 12.015875938719754,
+          "cpu_peak_percent_one_core": 14.088910654592764,
+          "rss_start_mib": 158.046875,
+          "rss_end_mib": 158.0625,
+          "rss_peak_mib": 158.0625,
+          "zero_payload_windows": 0
+        },
+        {
+          "minute": 44,
+          "elapsed_s": 2640.149647709,
+          "seconds": 60.07681783399994,
+          "verified_bytes": 314572800,
+          "download_mbit_s": 41.889409105416405,
+          "cpu_mean_percent_one_core": 11.135742939123936,
+          "cpu_peak_percent_one_core": 13.01111300926092,
+          "rss_start_mib": 158.0625,
+          "rss_end_mib": 158.0625,
+          "rss_peak_mib": 158.0625,
+          "zero_payload_windows": 0
+        },
+        {
+          "minute": 45,
+          "elapsed_s": 2700.0744101669998,
+          "seconds": 59.924762457999805,
+          "verified_bytes": 314572800,
+          "download_mbit_s": 41.99570088849042,
+          "cpu_mean_percent_one_core": 11.531126226563051,
+          "cpu_peak_percent_one_core": 13.857274232586459,
+          "rss_start_mib": 158.0625,
+          "rss_end_mib": 158.078125,
+          "rss_peak_mib": 158.078125,
+          "zero_payload_windows": 0
+        }
+      ]
+    }
   }
 }

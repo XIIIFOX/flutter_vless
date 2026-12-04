@@ -643,6 +643,23 @@ than either 192 MiB control and ended with lower RSS. The original
 45-minute 192 MiB run had already settled near 194 MiB. A separate
 sustained replay measures the RSS of the 160 MiB candidate.
 
+### Vision at 160 MiB for 45 minutes on Apple Silicon
+
+The 160 and 192 MiB runs used bit-identical Xray client and server
+executables on the same macOS build. Both verified 14,155,776,000
+bytes at 41.94 Mbit/s across 43,200 connections and 540 five-second load
+windows. The median live heap during collection was 132–133 MiB.
+
+| Go budget | CPU mean / five-second peak | Minute 42 CPU | GC events | RSS peak / final |
+| --- | ---: | ---: | ---: | ---: |
+| 192 MiB | 6.79% / 13.96% | 7.82% | 191 | 324.58 / 194.05 MiB |
+| 160 MiB | 11.62% / 15.72% | 11.19% | 2,261 | 315.25 / 158.08 MiB |
+
+The 160 MiB budget reached about 36 MiB lower final RSS with 4.82
+percentage points more mean CPU and 11.84 times as many collections.
+The Vision runs used the same synthetic load and separate hosted runners.
+The 192 MiB policy remains the candidate for the signed provider check.
+
 ### WebSocket, XHTTP and round-robin at 192 MiB on Apple Silicon
 
 The same cursor client used the 192 MiB budget for each 45-minute

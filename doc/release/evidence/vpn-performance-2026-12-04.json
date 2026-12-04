@@ -2208,5 +2208,178 @@
         "physical_dns_jobs_at_handoff_rejection": 8
       }
     ]
+  },
+  "macos_intel_published_hev_short_pair_and_legacy_mss": {
+    "run_id": 47326958957,
+    "scope": "older bridge reference a17f989d and candidate on the same published HEV and Xray",
+    "matched_legs": {
+      "baseline": {
+        "seconds": 60.02202965499998,
+        "mbit_s": 41.92764580713179,
+        "fixture_mss": 1460,
+        "payload_packets_per_second": 3602.375052694305,
+        "verified_bytes": 314572800,
+        "process_cpu": {
+          "median": 67.63203425870185,
+          "early": 69.2130697913262,
+          "late": 67.38220172731498,
+          "peak": 84.55661661510192
+        },
+        "client_cpu": {
+          "median": 18.37186807522766,
+          "early": 18.747462517066175,
+          "late": 18.311948261114086,
+          "peak": 23.428603398381533
+        },
+        "origin_cpu": {
+          "median": 0.42602037025878225,
+          "early": 0.5167257279549186,
+          "late": 0.42434326425746455,
+          "peak": 0.5635771164831739
+        },
+        "remaining_cpu": {
+          "median": 48.83414581321542,
+          "early": 49.948881546305095,
+          "late": 48.522716361713655,
+          "peak": 60.56443610023722
+        },
+        "rss_bytes": {
+          "median": 26210304.0,
+          "early": 26210304,
+          "late": 26226688,
+          "peak": 26247168
+        },
+        "idle_cpu_percent": 0.018334017644746556,
+        "restart_mbit_s": 41.88935147382775
+      },
+      "candidate": {
+        "seconds": 60.07096815299997,
+        "mbit_s": 41.89348827523967,
+        "fixture_mss": 1460,
+        "payload_packets_per_second": 3601.479840745013,
+        "verified_bytes": 314572800,
+        "process_cpu": {
+          "median": 62.58166320797382,
+          "early": 62.69640982262972,
+          "late": 62.466916593317926,
+          "peak": 69.31067169249813
+        },
+        "client_cpu": {
+          "median": 16.95334334019612,
+          "early": 16.987025746604303,
+          "late": 16.919660933787934,
+          "peak": 19.12081015769452
+        },
+        "origin_cpu": {
+          "median": 0.36681524582207614,
+          "early": 0.3663249240651559,
+          "late": 0.3663249240651559,
+          "peak": 0.4401650956607977
+        },
+        "remaining_cpu": {
+          "median": 45.25890776483048,
+          "early": 45.35511955681343,
+          "late": 45.16269597284753,
+          "peak": 49.74969643914282
+        },
+        "rss_bytes": {
+          "median": 27189248.0,
+          "early": 27181056,
+          "late": 27209728,
+          "peak": 27226112
+        },
+        "idle_cpu_percent": 0.013136577752176084,
+        "restart_mbit_s": 41.892044307570465
+      }
+    },
+    "legacy_without_advertised_mss": {
+      "elapsed_seconds": 89.80980934800004,
+      "verified_bytes": 314572800,
+      "mbit_s": 28.021241980913313,
+      "down_packets_per_second": 6574.537951773848,
+      "tunnel_mean_cpu_pct": 103.3337857787877,
+      "whole_process_mean_system_cpu_pct": 106.04296422785005,
+      "peak_rss_bytes": 26419200,
+      "status": "sustained load completed; restart timed out"
+    }
+  },
+  "android_api35_dns_isolation_600_seconds": {
+    "scope": "owned API35 arm64 emulator and signed test APK with numeric Xray samples",
+    "target_mbit_s": 41.94304,
+    "offered_seconds": 600,
+    "elapsed_seconds_with_eof": 601.03,
+    "verified_bytes": 3145728000,
+    "generation_begin_end": [
+      1,
+      1
+    ],
+    "readiness_checks_passed": 40,
+    "readiness_failures": 0,
+    "observed_recoveries": 0,
+    "protection_admission_rejections": 0,
+    "dns_admission_rejections": 208,
+    "cpu_and_rss_scope": "contiguous five-second samples, roughly 596 measured seconds; early and late mean over 50s",
+    "processes": {
+      "vpn_service": {
+        "cpu_mean_peak_pct": [
+          0.13,
+          0.4
+        ],
+        "cpu_early_late_mean_pct": [
+          0.18,
+          0.12
+        ],
+        "rss_first_last_peak_mib": [
+          115.04,
+          114.55,
+          116.17
+        ],
+        "threads_first_last_peak": [
+          27,
+          28,
+          35
+        ]
+      },
+      "xray": {
+        "cpu_mean_peak_pct": [
+          1.62,
+          2.78
+        ],
+        "cpu_early_late_mean_pct": [
+          1.31,
+          2.14
+        ],
+        "rss_first_last_peak_mib": [
+          37.88,
+          45.12,
+          45.12
+        ],
+        "threads_first_last_peak": [
+          7,
+          8,
+          8
+        ]
+      },
+      "tun2socks": {
+        "cpu_mean_peak_pct": [
+          4.54,
+          5.73
+        ],
+        "cpu_early_late_mean_pct": [
+          4.15,
+          4.44
+        ],
+        "rss_first_last_peak_mib": [
+          19.25,
+          34.38,
+          34.38
+        ],
+        "threads_first_last_peak": [
+          9,
+          9,
+          9
+        ]
+      }
+    }
   }
 }

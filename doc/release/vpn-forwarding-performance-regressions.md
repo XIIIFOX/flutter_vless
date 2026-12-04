@@ -93,6 +93,31 @@ original direct-handoff executor closed incoming protection connections when
 its threads were busy. Readiness then restarted both workers and interrupted
 the established download.
 
+The fix keeps frame validation, UID checks, descriptor validation and
+protection on the original executor. A complete DNS request transfers to a
+separate bounded executor. A device regression holds eight DNS jobs in
+resolution and verifies protection ACKs for real UDP and TCP descriptors
+before releasing DNS. The old broker returned EOF in the same test. A DNS
+job that fails admission still closes its own request.
+
+The candidate replay checked every one of 3,145,728,000 bytes offered over
+600 seconds at 41.94 Mbit/s. From request start through EOF it took 601.030
+seconds. The worker generation stayed at one, all 40 private and captured
+probe attempts succeeded, and the socket-protection executor rejected no
+admissions while the DNS executor rejected 208 requests at capacity. The
+diagnostic device APK used a test-only Core trace for that verification.
+
+| Android API 35 process | Mean / peak CPU | RSS first / last / peak | Peak threads |
+| --- | ---: | ---: | ---: |
+| VPN service | 0.13% / 0.40% | 115.04 / 114.55 / 116.17 MiB | 35 |
+| Xray | 1.62% / 2.78% | 37.88 / 45.12 / 45.12 MiB | 8 |
+| Tun2socks | 4.54% / 5.73% | 19.25 / 34.38 / 34.38 MiB | 9 |
+
+The table uses about 596 seconds of qualified sample intervals. Both native
+workers grew in RSS over those intervals. Their late 50-second CPU means were
+2.14% and 4.44%, respectively. The earlier failed replay has gaps in its
+resource monitor, so it remains a separate measurement.
+
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst
 coalescing, shutdown flush behavior and stale scheduled-write invalidation.
@@ -160,6 +185,15 @@ ten-second window. Reference measurements vary by 13.77 percentage points,
 so this run shows preserved throughput and leaves the CPU benefit and the
 under-50% target unproven. The installed Network Extension requires a
 separate check.
+
+A separate one-minute Intel pair with the published HEV and the earlier
+bridge reference `a17f989d` measured 48.83% versus 45.26% median estimated
+tunnel CPU at 41.93 and 41.89 Mbit/s. Each leg delivered 314,572,800 exact
+bytes. In that run the separate legacy fixture omitted the MSS, averaged
+6,575 downlink packets/s instead of about 3,600, and used 103.33% estimated
+tunnel CPU while achieving 28.02 Mbit/s before restart hit its wall-time limit.
+The legacy and matched cases differ in packet workload. The one-minute
+result is a separate checkpoint from the longer matched comparison.
 
 A short Apple Silicon loopback tested `writev` on the uplink using the same
 packet rate and four 20-second alternating reference/candidate legs. The
@@ -265,3 +299,5 @@ planned worker-suspension cases. The scope of the stall remains open.
 - [Windows worker-stall regression](https://github.com/XIIIFOX/flutter_vless/actions/runs/47324005299)
 - [Windows 45-minute rerun with correlated flow receipts](https://github.com/XIIIFOX/flutter_vless/actions/runs/47324042862)
 - [Proxy routes and four balancing strategies on Windows and Apple Silicon](https://github.com/XIIIFOX/flutter_vless/actions/runs/47325535691)
+- [Intel one-minute matched runs and the separate legacy MSS case](https://github.com/XIIIFOX/flutter_vless/actions/runs/47326958957)
+- [Intel matched-MSS stack capture](https://github.com/XIIIFOX/flutter_vless/actions/runs/47328693853)

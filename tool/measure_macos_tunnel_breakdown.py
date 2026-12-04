@@ -68,7 +68,7 @@ def numeric(row, name):
 
 
 def read_windows(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False,
-                 advertised_mss=None, verify_memory_policy=False):
+                 advertised_mss=None, verify_memory_policy=False, verify_tcp_ack=False):
     lines = log_path.read_text(encoding='utf-8').splitlines()
     for name, value in (('SOAK_POLICY', policy), ('FIXTURE_MSS', fixture_mss(mtu, advertised_mss)), ('FIXTURE_SEGMENTS_PER_ACK', segments)):
         prefix = f'MACOS_HEV_{name}='
@@ -120,6 +120,11 @@ def read_windows(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_m
             require(type(row.get(field)) is int and row[field] >= 0, f'Invalid counter: {field}')
         require(row['rss_bytes'] > 0, 'Missing resident memory sample')
         require(row['phase'] == 'idle_after_stop' or row['verified_bytes'] > 0, 'No verified progress during a download window')
+        if verify_tcp_ack and row['phase'] != 'idle_after_stop':
+            for name in ('tcp_data_ack_packets', 'tcp_verified_progress_checkpoints'):
+                require(type(row.get(name)) is int and row[name] > 0, f'Missing positive {name}')
+            require(0 < numeric(row, 'tcp_max_verified_progress_gap_s') < 10,
+                    'At least ten seconds elapsed between verified byte checkpoints')
         rate = row['verified_bytes'] * 8 / duration / 1_000_000
         require(math.isclose(numeric(row, 'mbit_s'), rate, rel_tol=0.001), 'Reported throughput differs from captured bytes and time')
         cpu = {role: numeric(row, field) for role, field in CPU_FIELDS.items()}
@@ -170,6 +175,12 @@ def aggregate(rows):
     if all('cpu_calibration' in row for row in rows):
         fields = ('thread_ns', 'wall_ns', 'socket_thread_ns', 'socket_wall_ns')
         result['median_calibration_ns'] = {field: median(row['cpu_calibration'][field] for row in rows) for field in fields}
+    if all('tcp_data_ack_packets' in row for row in rows):
+        ack_packets = sum(row['tcp_data_ack_packets'] for row in rows)
+        result['tcp_data_ack_packets'] = ack_packets
+        result['tcp_data_ack_packets_per_second'] = ack_packets / duration
+        result['tcp_verified_progress_checkpoints'] = sum(row['tcp_verified_progress_checkpoints'] for row in rows)
+        result['tcp_max_verified_progress_gap_s'] = max(row['tcp_max_verified_progress_gap_s'] for row in rows)
     has_instruction_data = all(row.get('process_hardware_counters', {}).get('instructions', 0) > 0 for row in rows)
     if verified and has_instruction_data and cpu_seconds['process'] > 0:
         mib = verified / MIB
@@ -185,9 +196,10 @@ def aggregate(rows):
 
 
 def summarize(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False,
-              advertised_mss=None, verify_memory_policy=False):
+              advertised_mss=None, verify_memory_policy=False, verify_tcp_ack=False):
     rows, first_packets, memory_markers = read_windows(log_path, policy, segments, seconds, mtu=mtu,
-        rate_mib=rate_mib, calibrate=calibrate, advertised_mss=advertised_mss, verify_memory_policy=verify_memory_policy)
+        rate_mib=rate_mib, calibrate=calibrate, advertised_mss=advertised_mss, verify_memory_policy=verify_memory_policy,
+        verify_tcp_ack=verify_tcp_ack)
     mss = fixture_mss(mtu, advertised_mss)
     steady_rows = rows[:-2]
     # Use one minute on each end of a long run, with a shorter warm-up and
@@ -204,6 +216,9 @@ def summarize(log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=
     for phase, expected_bytes in (('steady', seconds * rate_mib * MIB), ('restart', 10 * rate_mib * MIB)):
         require(groups[phase]['verified_bytes'] == expected_bytes, f'{phase} did not verify the required {expected_bytes} bytes')
         require(groups[phase]['down_packets'] * mss >= expected_bytes, f'{phase} packet counter cannot account for the verified bytes')
+        if verify_tcp_ack:
+            require(groups[phase]['tcp_verified_progress_checkpoints'] * 64 * 1024 == expected_bytes,
+                    f'{phase} TCP progress checkpoints do not cover the expected bytes')
         groups[phase]['expected_bytes'] = expected_bytes
         groups[phase]['unverified_bytes'] = expected_bytes - groups[phase]['verified_bytes']
     require(groups['idle']['verified_bytes'] == 0 and 14 <= groups['idle']['seconds'] <= 18, 'Missing 15-second idle interval after stopping')
@@ -253,13 +268,14 @@ def read_kqueue_profiles(log_path, stride):
 
 
 def run_probe(binary, log_path, policy, segments, seconds, *, mtu=DEFAULT_MTU, rate_mib=RATE_MIB, calibrate=False,
-              advertised_mss=None, kqueue_sample_stride=None):
+              advertised_mss=None, kqueue_sample_stride=None, verify_tcp_ack=False):
     environment = dict(os.environ, GODEBUG='gctrace=1')
     for key in ('GOGC', 'GOMEMLIMIT', 'FV_HEV_KQUEUE_PROFILE'):
         environment.pop(key, None)
     if kqueue_sample_stride:
         environment['FV_HEV_KQUEUE_PROFILE'] = str(kqueue_sample_stride)
     environment['FLVLESS_CPU_CALIBRATION'] = '1' if calibrate else '0'
+    environment['FLVLESS_TCP_ACK_MODE_DIAGNOSTICS'] = '1' if verify_tcp_ack else '0'
     command = [str(binary), '--sustained-seconds', str(seconds), policy, str(rate_mib),
                str(fixture_mss(mtu, advertised_mss)), str(segments), str(mtu)]
     with log_path.open('x') as log:
@@ -321,6 +337,17 @@ def markdown(report):
                 lines.append(f'- Case {run["index"]} verified {run["steady"]["verified_bytes"]:,} bytes at load '
                              f'and {run["restart"]["verified_bytes"]:,} bytes after restart. '
                              f'Go reported `{policy["startup"]}` at both starts.')
+    if report.get('tcp_ack_mode'):
+        lines += ['', '### Synthetic TCP receiver ACK cadence', '',
+                  'ACKs emitted for data are counted separately from all uplink packets. Verified payload checkpoints are 64 KiB apart.', '',
+                  '| Case | ACK after segments | ACKs sent | ACKs/s | Uplink packets/s | Downlink packets/s | Largest verified progress gap (s) |',
+                  '|---|---:|---:|---:|---:|---:|---:|']
+        for run in successful:
+            phase = run['steady']
+            elapsed = phase['seconds']
+            lines.append(f'| {run["index"]} | {run["segments_per_ack"]} | {phase["tcp_data_ack_packets"]:,} | '
+                         f'{phase["tcp_data_ack_packets_per_second"]:.1f} | {phase["up_packets"] / elapsed:.1f} | '
+                         f'{phase["down_packets"] / elapsed:.1f} | {phase["tcp_max_verified_progress_gap_s"]:.3f} |')
     for run in successful:
         if 'median_calibration_ns' not in run['steady']:
             continue
@@ -380,6 +407,8 @@ def main(argv=None):
                         help='Measure the middle xray-desktop case for --seconds and run shorter matched xray-limited controls')
     parser.add_argument('--bridge-controls-seconds', type=int,
                         help='Use the same policy and MTU for a shorter A/B/A Swift bridge comparison')
+    parser.add_argument('--ack-controls-seconds', type=int,
+                        help='Use shorter ACK:1 controls around a sustained ACK:2 case in the same binary')
     parser.add_argument('--fixture-mss', type=int, help='Use this TCP MSS with each case MTU')
     parser.add_argument('--rate-mib-per-second', type=int, default=RATE_MIB, help='Offered download rate from 2 to 20 MiB/s')
     parser.add_argument('--calibrate-cpu', action='store_true', help='Record fixed-work CPU and wall time in each steady sample')
@@ -392,9 +421,11 @@ def main(argv=None):
         parser.error('--seconds must be a multiple of 10 between 60 and 1200')
     memory_controls = args.memory_policy_controls_seconds
     bridge_controls = args.bridge_controls_seconds
-    controls = memory_controls if memory_controls is not None else bridge_controls
-    if memory_controls is not None and bridge_controls is not None:
-        parser.error('Choose the bridge comparison or the memory policy comparison')
+    ack_controls = args.ack_controls_seconds
+    requested_controls = [value for value in (memory_controls, bridge_controls, ack_controls) if value is not None]
+    if len(requested_controls) > 1:
+        parser.error('Choose one of the bridge, memory policy or TCP ACK comparisons')
+    controls = requested_controls[0] if requested_controls else None
     if bridge_controls is not None:
         if not 60 <= bridge_controls <= args.seconds or bridge_controls % 10:
             parser.error('--bridge-controls-seconds must be a multiple of 10 from 60 through --seconds')
@@ -407,6 +438,12 @@ def main(argv=None):
         expected_cases = [(policy, 1, 4000) for policy in ('xray-limited', 'xray-desktop', 'xray-limited')]
         if args.candidate_binary or args.cases != expected_cases:
             parser.error('A memory policy comparison requires xray-limited:1:4000,xray-desktop:1:4000,xray-limited:1:4000 and one binary')
+    if ack_controls is not None:
+        if not 60 <= ack_controls <= args.seconds or ack_controls % 10:
+            parser.error('--ack-controls-seconds must be a multiple of 10 from 60 through --seconds')
+        expected_cases = [('xray-limited', segments, 4000) for segments in (1, 2, 1)]
+        if args.candidate_binary or args.cases != expected_cases or args.fixture_mss != 1460 or args.rate_mib_per_second != RATE_MIB:
+            parser.error('A TCP ACK comparison requires one binary, cases xray-limited:1:4000,xray-limited:2:4000,xray-limited:1:4000, MSS 1460 and 5 MiB/s')
     if not 2 <= args.rate_mib_per_second <= 20:
         parser.error('--rate-mib-per-second must be between 2 and 20')
     try:
@@ -438,8 +475,12 @@ def main(argv=None):
     if args.hev_kqueue_sample_stride:
         report['hev_kqueue_sample_stride'] = args.hev_kqueue_sample_stride
     if controls is not None:
-        key = 'bridge_comparison' if bridge_controls is not None else 'memory_policy_comparison'
+        key = 'tcp_ack_mode' if ack_controls is not None else (
+            'bridge_comparison' if bridge_controls is not None else 'memory_policy_comparison')
         report[key] = {'control_steady_seconds': controls, 'candidate_steady_seconds': args.seconds}
+    if ack_controls is not None:
+        report['tcp_ack_mode'].update(target_mbit_s=RATE_MIB * MIB * 8 / 1_000_000,
+                                      minimum_steady_mbit_s=41.52, maximum_steady_rate_error=0.01)
     previous_handler = signal.signal(signal.SIGTERM, interrupted)
     try:
         for index, (policy, segments, mtu) in enumerate(args.cases, 1):
@@ -456,10 +497,12 @@ def main(argv=None):
             report['runs'].append(run)
             print(f'Running case {index}/{len(args.cases)} {policy}:{segments}:{mtu} for {seconds}s', flush=True)
             try:
-                settings = dict(mtu=mtu, rate_mib=rate_mib, calibrate=args.calibrate_cpu, advertised_mss=args.fixture_mss)
+                settings = dict(mtu=mtu, rate_mib=rate_mib, calibrate=args.calibrate_cpu,
+                                advertised_mss=args.fixture_mss, verify_tcp_ack=ack_controls is not None)
                 run_probe(candidate_binary if candidate_binary and candidate_case else binary, log_path, policy, segments,
                           seconds, kqueue_sample_stride=args.hev_kqueue_sample_stride, **settings)
-                verify_policy = memory_controls is not None or (bridge_controls is not None and policy == 'xray-desktop')
+                verify_policy = (memory_controls is not None or ack_controls is not None or
+                                 (bridge_controls is not None and policy == 'xray-desktop'))
                 run.update(summarize(log_path, policy, segments, seconds, verify_memory_policy=verify_policy, **settings))
                 if args.hev_kqueue_sample_stride:
                     run['hev_kqueue_profiles'] = read_kqueue_profiles(log_path, args.hev_kqueue_sample_stride)
@@ -469,6 +512,14 @@ def main(argv=None):
                 print(f'Case {index} failed. {error}', file=sys.stderr, flush=True)
         if (candidate_binary or controls is not None) and all(run['status'] == 'success' for run in report['runs']):
             report['candidate_comparison'] = compare_candidate(report['runs'])
+        if ack_controls is not None:
+            ack_mode = report['tcp_ack_mode']
+            ack_mode['integrity_verified'] = all(run['status'] == 'success' for run in report['runs'])
+            ack_mode['fixed_rate_verified'] = ack_mode['integrity_verified'] and all(
+                run['steady']['mbit_s'] >= ack_mode['minimum_steady_mbit_s'] and
+                abs(run['steady']['mbit_s'] - ack_mode['target_mbit_s']) <=
+                ack_mode['target_mbit_s'] * ack_mode['maximum_steady_rate_error']
+                for run in report['runs'])
     except KeyboardInterrupt:
         return 130
     finally:

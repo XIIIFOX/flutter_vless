@@ -676,7 +676,7 @@ private extension PacketBridgeProbe {
         }
 
         func report(after previous: Self, phase: String, verifiedBytes: Int, elapsed: Double,
-                    bridge: TunnelPacketBridge) throws {
+                    bridge: TunnelPacketBridge, tcpAck: TCPAckSample? = nil) throws {
             let duration = uptime - previous.uptime
             guard duration > 0 else { throw POSIXError(.EIO) }
             let stats = bridge.statistics()
@@ -696,6 +696,11 @@ private extension PacketBridgeProbe {
                 "rss_bytes": rssBytes, "bridge_queued_bytes": stats.queuedBytes,
                 "bridge_peak_queued_bytes": stats.peakQueuedBytes, "bridge_backpressure_waits_total": stats.backpressureWaits
             ]
+            if let tcpAck {
+                row["tcp_data_ack_packets"] = tcpAck.packets
+                row["tcp_verified_progress_checkpoints"] = tcpAck.progressCheckpoints
+                row["tcp_max_verified_progress_gap_s"] = tcpAck.maxProgressGap
+            }
             #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
             row["ingress_notifies"] = stats.ingressNotifications
             row["egress_notifies"] = stats.egressNotifications
@@ -720,6 +725,12 @@ private extension PacketBridgeProbe {
     }
 
     static let sustainedBlock = Data(repeating: 0x7b, count: 64 * 1024)
+
+    struct TCPAckSample {
+        var packets = 0
+        var progressCheckpoints = 0
+        var maxProgressGap = 0.0
+    }
 
     static func openLoopbackListener() throws -> (fd: Int32, port: UInt16) {
         let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
@@ -876,6 +887,10 @@ private extension PacketBridgeProbe {
         var previousBytes = 0
         var receivedBytes = 0
         var unacknowledgedSegments = 0
+        let recordTCPAck = ProcessInfo.processInfo.environment["FLVLESS_TCP_ACK_MODE_DIAGNOSTICS"] == "1"
+        var tcpAck = TCPAckSample()
+        var lastProgressCheckpoint = beginning.uptime
+        var nextProgressCheckpoint = sustainedBlock.count
         // ACK every other segment while data arrives in a burst. Flush before
         // waiting for an isolated segment, the final segment or a retransmit.
         let ackDelay: TimeInterval = 0.002
@@ -888,6 +903,7 @@ private extension PacketBridgeProbe {
                         packet = nextPacket
                     } else {
                         try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
+                        if recordTCPAck { tcpAck.packets += 1 }
                         unacknowledgedSegments = 0
                         continue
                     }
@@ -906,15 +922,25 @@ private extension PacketBridgeProbe {
                 receivedBytes += content.count
                 ack &+= UInt32(content.count)
                 unacknowledgedSegments += 1
+                if recordTCPAck && receivedBytes >= nextProgressCheckpoint {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    tcpAck.maxProgressGap = max(tcpAck.maxProgressGap, now - lastProgressCheckpoint)
+                    tcpAck.progressCheckpoints += 1
+                    lastProgressCheckpoint = now
+                    nextProgressCheckpoint += sustainedBlock.count
+                }
             }
             if !inOrder || unacknowledgedSegments == segmentsPerAck || receivedBytes == totalBytes {
                 try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
+                if recordTCPAck { tcpAck.packets += 1 }
                 unacknowledgedSegments = 0
             }
             if receivedBytes - previousBytes >= windowBytes || receivedBytes == totalBytes {
                 let sample = try ProcessSample(origin: originCPU, hev: hevCPU)
                 try sample.report(after: previous, phase: phase, verifiedBytes: receivedBytes - previousBytes,
-                                  elapsed: sample.uptime - started.uptime, bridge: bridge)
+                                  elapsed: sample.uptime - started.uptime, bridge: bridge,
+                                  tcpAck: recordTCPAck ? tcpAck : nil)
+                tcpAck = TCPAckSample()
                 previous = sample
                 previousBytes = receivedBytes
             }

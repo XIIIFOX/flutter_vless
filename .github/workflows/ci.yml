@@ -22,6 +22,7 @@ on:
           - macos-intel-desktop-vpn-soak
           - macos-intel-bridge-cpu
           - macos-intel-packet-rate
+          - macos-intel-tcp-ack-mode
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
@@ -217,8 +218,8 @@ jobs:
             build/macos-xray-gc-matrix/budget-*/desktop-single/*.log
 
   macos-intel-desktop-vpn-soak:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-intel-egress-dispatch' && 'macOS Intel Dispatch egress notifications at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-tcp-ack-mode","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-intel-tcp-ack-mode' && 'macOS Intel TCP ACK cadence at 41.94 Mbit/s' || inputs.validation == 'macos-intel-egress-dispatch' && 'macOS Intel Dispatch egress notifications at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
     runs-on: macos-26-intel
     timeout-minutes: 50
     permissions:
@@ -243,7 +244,7 @@ jobs:
           path: build/apple-published-producer
           persist-credentials: false
       - uses: actions/setup-go@v6
-        if: inputs.validation == 'macos-intel-desktop-vpn-soak'
+        if: contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-tcp-ack-mode"]'), inputs.validation)
         with:
           go-version: '1.27.3'
           architecture: x64
@@ -255,14 +256,14 @@ jobs:
           path: build/macos-bridge-reference
           persist-credentials: false
       - name: Build and verify the same Xray policy as Example 131
-        if: inputs.validation == 'macos-intel-desktop-vpn-soak'
+        if: contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-tcp-ack-mode"]'), inputs.validation)
         run: |
           set -euo pipefail
           output=build/macos-intel-desktop-vpn-soak
           bash tool/build_macos_desktop_gc_sdk.sh build/apple-published-producer "$output/xray" \
             2>&1 | tee "$output/build-xray.log"
       - name: Install the pinned public Xray for packet bridge tests
-        if: inputs.validation != 'macos-intel-desktop-vpn-soak'
+        if: ${{ !contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-tcp-ack-mode"]'), inputs.validation) }}
         run: python3 tool/install_published_apple_runtime.py --platform macos
       - name: Build hardened HEV, the Release provider target and both traffic probes
         env:
@@ -281,7 +282,7 @@ jobs:
             mailbox=1
             set -- --profile-kqueue
           fi
-          if [[ "$PERF_SCOPE" == macos-intel-desktop-vpn-soak ]]; then
+          if [[ "$PERF_SCOPE" == macos-intel-desktop-vpn-soak || "$PERF_SCOPE" == macos-intel-tcp-ack-mode ]]; then
             ditto "$sdk" "$native/XRay.xcframework"
             desktop_policy=1
           fi
@@ -438,6 +439,25 @@ jobs:
               --seconds 60 --fixture-mss "$mss" --calibrate-cpu --cases xray-limited:1:4000 --output "$output/measurement/$name"
             cat "$output/measurement/$name/summary.md" >> "$GITHUB_STEP_SUMMARY"
           done
+      - name: Verify fixed-MSS TCP traffic during the ACK 1/2/1 comparison
+        if: inputs.validation == 'macos-intel-tcp-ack-mode'
+        env:
+          FLUTTER_VLESS_PACKET_MAILBOX: '0'
+        run: |
+          set -euo pipefail
+          output=build/macos-intel-desktop-vpn-soak
+          status=0
+          python3 tool/measure_macos_tunnel_breakdown.py --binary "$output/probe/probe" \
+            --seconds 1200 --ack-controls-seconds 120 --fixture-mss 1460 --calibrate-cpu \
+            --cases xray-limited:1:4000,xray-limited:2:4000,xray-limited:1:4000 \
+            --output "$output/measurement" || status=1
+          cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY" || status=1
+          jq -e '.tcp_ack_mode.integrity_verified and .tcp_ack_mode.fixed_rate_verified and .candidate_comparison.matched_rate' \
+            "$output/measurement/report.json" || status=1
+          exit "$status"
+      - name: Check the sustained TCP ACK comparison against the CPU target
+        if: inputs.validation == 'macos-intel-tcp-ack-mode'
+        run: jq -e '.candidate_comparison.below_sustained_cpu_target' build/macos-intel-desktop-vpn-soak/measurement/report.json
       - name: Measure HEV kqueue polls on socket and shared queue paths
         if: inputs.validation == 'macos-intel-hev-kqueue'
         run: |
@@ -492,7 +512,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
+          name: ${{ inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-mode' && format('macos-intel-desktop-vpn-soak-tcp-ack-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
           retention-days: 30
           path: |
             build/macos-intel-desktop-vpn-soak/*.txt

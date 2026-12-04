@@ -526,5 +526,368 @@
     "candidate_tun2socks_recheck_seconds": 38.916,
     "candidate_vpn_capture_retained": true,
     "scope": "ordinary published Android Core in a controlled emulator VPN"
+  },
+  "windows_x64_wintun_owned_worker_stalls": {
+    "run_id": 47324005299,
+    "load_verified_bytes": 943718400,
+    "total_scheduled_verified_bytes": 1022361600,
+    "phases": {
+      "early_load": {
+        "seconds": 60.01600000000002,
+        "bytes": 314572800,
+        "mbit_s": 41.93185817115434,
+        "workers": {
+          "runtime_probe": {
+            "cpu_mean": 0.1,
+            "cpu_peak_5s": 0.31,
+            "rss_bytes": {
+              "first": 8835072,
+              "last": 8781824,
+              "peak": 8835072
+            },
+            "private_bytes": {
+              "first": 2433024,
+              "last": 2338816,
+              "peak": 2433024
+            },
+            "handles": {
+              "first": 153,
+              "last": 153,
+              "peak": 157
+            },
+            "threads": {
+              "first": 7,
+              "last": 4,
+              "peak": 7
+            }
+          },
+          "xray": {
+            "cpu_mean": 1.87,
+            "cpu_peak_5s": 4.69,
+            "rss_bytes": {
+              "first": 26759168,
+              "last": 31678464,
+              "peak": 31723520
+            },
+            "private_bytes": {
+              "first": 57397248,
+              "last": 62087168,
+              "peak": 62177280
+            },
+            "handles": {
+              "first": 191,
+              "last": 227,
+              "peak": 227
+            },
+            "threads": {
+              "first": 10,
+              "last": 11,
+              "peak": 12
+            }
+          },
+          "tun2socks": {
+            "cpu_mean": 8.85,
+            "cpu_peak_5s": 10.94,
+            "rss_bytes": {
+              "first": 38408192,
+              "last": 49610752,
+              "peak": 55832576
+            },
+            "private_bytes": {
+              "first": 37638144,
+              "last": 47919104,
+              "peak": 54390784
+            },
+            "handles": {
+              "first": 278,
+              "last": 285,
+              "peak": 292
+            },
+            "threads": {
+              "first": 15,
+              "last": 13,
+              "peak": 16
+            }
+          }
+        },
+        "maximum_combined_rss": 96174080,
+        "maximum_tunnel_rss": 87375872
+      },
+      "middle_load": {
+        "seconds": 60.0,
+        "bytes": 314572800,
+        "mbit_s": 41.943039999999996,
+        "workers": {
+          "runtime_probe": {
+            "cpu_mean": 0.16,
+            "cpu_peak_5s": 0.62,
+            "rss_bytes": {
+              "first": 8781824,
+              "last": 8826880,
+              "peak": 8826880
+            },
+            "private_bytes": {
+              "first": 2338816,
+              "last": 2404352,
+              "peak": 2404352
+            },
+            "handles": {
+              "first": 153,
+              "last": 158,
+              "peak": 158
+            },
+            "threads": {
+              "first": 4,
+              "last": 6,
+              "peak": 6
+            }
+          },
+          "xray": {
+            "cpu_mean": 1.48,
+            "cpu_peak_5s": 2.5,
+            "rss_bytes": {
+              "first": 31678464,
+              "last": 30576640,
+              "peak": 31825920
+            },
+            "private_bytes": {
+              "first": 62087168,
+              "last": 62283776,
+              "peak": 62283776
+            },
+            "handles": {
+              "first": 227,
+              "last": 224,
+              "peak": 228
+            },
+            "threads": {
+              "first": 11,
+              "last": 13,
+              "peak": 13
+            }
+          },
+          "tun2socks": {
+            "cpu_mean": 8.15,
+            "cpu_peak_5s": 10.62,
+            "rss_bytes": {
+              "first": 49610752,
+              "last": 49881088,
+              "peak": 56143872
+            },
+            "private_bytes": {
+              "first": 47919104,
+              "last": 51113984,
+              "peak": 55963648
+            },
+            "handles": {
+              "first": 285,
+              "last": 282,
+              "peak": 285
+            },
+            "threads": {
+              "first": 13,
+              "last": 13,
+              "peak": 13
+            }
+          }
+        },
+        "maximum_combined_rss": 96747520,
+        "maximum_tunnel_rss": 87932928
+      },
+      "late_load": {
+        "seconds": 60.0,
+        "bytes": 314572800,
+        "mbit_s": 41.943039999999996,
+        "workers": {
+          "runtime_probe": {
+            "cpu_mean": 0.18,
+            "cpu_peak_5s": 0.62,
+            "rss_bytes": {
+              "first": 8826880,
+              "last": 8810496,
+              "peak": 8826880
+            },
+            "private_bytes": {
+              "first": 2404352,
+              "last": 2117632,
+              "peak": 2416640
+            },
+            "handles": {
+              "first": 158,
+              "last": 155,
+              "peak": 159
+            },
+            "threads": {
+              "first": 6,
+              "last": 6,
+              "peak": 6
+            }
+          },
+          "xray": {
+            "cpu_mean": 1.93,
+            "cpu_peak_5s": 5.94,
+            "rss_bytes": {
+              "first": 30576640,
+              "last": 26243072,
+              "peak": 30814208
+            },
+            "private_bytes": {
+              "first": 62283776,
+              "last": 63029248,
+              "peak": 63029248
+            },
+            "handles": {
+              "first": 224,
+              "last": 245,
+              "peak": 254
+            },
+            "threads": {
+              "first": 13,
+              "last": 13,
+              "peak": 13
+            }
+          },
+          "tun2socks": {
+            "cpu_mean": 8.46,
+            "cpu_peak_5s": 10.94,
+            "rss_bytes": {
+              "first": 49881088,
+              "last": 58671104,
+              "peak": 58671104
+            },
+            "private_bytes": {
+              "first": 51113984,
+              "last": 61067264,
+              "peak": 61067264
+            },
+            "handles": {
+              "first": 282,
+              "last": 299,
+              "peak": 302
+            },
+            "threads": {
+              "first": 13,
+              "last": 13,
+              "peak": 13
+            }
+          }
+        },
+        "maximum_combined_rss": 97595392,
+        "maximum_tunnel_rss": 88788992
+      },
+      "after_recovery": {
+        "seconds": 15.0,
+        "bytes": 78643200,
+        "mbit_s": 41.943039999999996,
+        "workers": {
+          "runtime_probe": {
+            "cpu_mean": 0.1,
+            "cpu_peak_5s": 0.31,
+            "rss_bytes": {
+              "first": 8880128,
+              "last": 8867840,
+              "peak": 8921088
+            },
+            "private_bytes": {
+              "first": 2379776,
+              "last": 2162688,
+              "peak": 2392064
+            },
+            "handles": {
+              "first": 154,
+              "last": 154,
+              "peak": 154
+            },
+            "threads": {
+              "first": 5,
+              "last": 5,
+              "peak": 5
+            }
+          },
+          "xray": {
+            "cpu_mean": 2.29,
+            "cpu_peak_5s": 4.38,
+            "rss_bytes": {
+              "first": 25059328,
+              "last": 29245440,
+              "peak": 29245440
+            },
+            "private_bytes": {
+              "first": 56279040,
+              "last": 60035072,
+              "peak": 60035072
+            },
+            "handles": {
+              "first": 179,
+              "last": 205,
+              "peak": 208
+            },
+            "threads": {
+              "first": 10,
+              "last": 12,
+              "peak": 12
+            }
+          },
+          "tun2socks": {
+            "cpu_mean": 7.19,
+            "cpu_peak_5s": 10.31,
+            "rss_bytes": {
+              "first": 39059456,
+              "last": 51478528,
+              "peak": 51478528
+            },
+            "private_bytes": {
+              "first": 38920192,
+              "last": 50749440,
+              "peak": 50749440
+            },
+            "handles": {
+              "first": 244,
+              "last": 248,
+              "peak": 249
+            },
+            "threads": {
+              "first": 14,
+              "last": 14,
+              "peak": 14
+            }
+          }
+        },
+        "maximum_combined_rss": 89591808,
+        "maximum_tunnel_rss": 80723968
+      }
+    },
+    "recovery": [
+      {
+        "worker": "tun2socks",
+        "stalled_transfer_ms": 516,
+        "first_nonready_ms": 2328,
+        "ready_ms": 4328,
+        "first_verified_after_ms": 5359,
+        "verified_bytes_before_stall": 1048576,
+        "verified_bytes_after_restart": 1048576,
+        "workers_alive_at_stall": true,
+        "protection_retained_in_all_samples": true,
+        "same_manager": true,
+        "workers_replaced": true
+      },
+      {
+        "worker": "xray",
+        "stalled_transfer_ms": 515,
+        "first_nonready_ms": 5922,
+        "ready_ms": 7953,
+        "first_verified_after_ms": 7984,
+        "verified_bytes_before_stall": 1048576,
+        "verified_bytes_after_restart": 1048576,
+        "workers_alive_at_stall": true,
+        "protection_retained_in_all_samples": true,
+        "same_manager": true,
+        "workers_replaced": true
+      }
+    ],
+    "cleanup": {
+      "policy_filters": 0,
+      "workers_remaining": []
+    }
   }
 }

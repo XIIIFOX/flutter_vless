@@ -118,10 +118,16 @@ class StartupReadinessServiceTest {
         }
     }
 
-    @Test(timeout = 15000) fun challengeEofIsPermanent() = withFixture { fixture ->
-        sockets(response = { ByteArrayInputStream(accepted) }) { connections ->
-            assertThrows(Exception::class.java, fixture::probe)
-            assertEquals(1, connections.size); Mockito.verify(connections.single()).close()
+    @Test(timeout = 15000) fun authenticatedConnectReplyFollowedByEofFailsThePrivateChallenge() = withFixture { fixture ->
+        val profile = XrayVPNService::class.java.getDeclaredField("config").apply { isAccessible = true }
+            .get(fixture.service) as XrayConfig
+        profile.BLOCKED_APPS.clear()
+        sockets(response = { index -> ByteArrayInputStream(if (index == 0) accepted else token) }) { connections ->
+            val failure = assertThrows(ReadinessFailure::class.java, fixture::probe)
+            assertEquals(ReadinessStage.PRIVATE_CHALLENGE, failure.stage)
+            assertEquals((5L shl 32) or (1L shl 16), failure.diagnosticValue)
+            assertEquals("Private EOF must prevent the later packet challenge", 1, connections.size)
+            Mockito.verify(connections.single()).close()
         }
     }
 

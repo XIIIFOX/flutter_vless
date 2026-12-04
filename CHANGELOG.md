@@ -4,6 +4,8 @@
 * On macOS, collect the provider diagnostic snapshot automatically at startup and keep full snapshots available on request.
 * Close each one-shot HTTP probe connection in the managed Xray build for leastPing balancing.
 * Add sustained proxy and tunnel tests that record throughput, CPU and memory.
+* Recover an unresponsive Android VPN Core or tun2socks worker while keeping traffic protected by the VPN.
+* Coalesce iOS tunnel diagnostic writes while keeping new entries immediately visible in diagnostic snapshots.
 
 ## 1.1.8+1
 

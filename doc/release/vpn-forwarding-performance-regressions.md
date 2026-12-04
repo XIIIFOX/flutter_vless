@@ -111,6 +111,27 @@ binaries at the same budget had mixed CPU differences. These are explicit
 fixture budgets. The regular Windows VPN launches its own Xray process
 without the macOS provider's memory setter.
 
+## Windows Wintun worker recovery
+
+The live Windows fixture delivered 314,572,800 exact bytes in each of three
+60-second load phases. Between phases it deliberately suspended one owned
+worker. The same manager PID retained WFP protection throughout both recoveries.
+Each recovery replaced both worker PIDs and delivered a new exact 1 MiB response.
+
+| Phase | Throughput, Mbit/s | Xray mean / peak CPU | Tun2socks mean / peak CPU | Combined peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| First connection | 41.93 | 1.87% / 4.69% | 8.85% / 10.94% | 83.33 MiB |
+| Connected after a tun2socks stall | 41.94 | 1.48% / 2.50% | 8.15% / 10.62% | 83.86 MiB |
+| Connected after an Xray stall | 41.94 | 1.93% / 5.94% | 8.46% / 10.94% | 84.68 MiB |
+| Final 15-second load | 41.94 | 2.29% | 7.19% | 76.98 MiB |
+
+After suspending tun2socks, the first test transfer failed after 516 ms, the
+status reported unavailable after 2.328 seconds, and a new exact transfer
+arrived after 5.359 seconds. The corresponding Xray durations were 515 ms,
+5.922 seconds and 7.984 seconds. The intentional stalls interrupted their test
+flows. Scheduled load phases completed in full. CPU samples cover the two
+persistent workers. The check verified cleanup of owned workers and WFP filters.
+
 ## Long Windows Wintun observation
 
 During the first 15 minutes at 41.94 Mbit/s, the published-runtime profile
@@ -131,3 +152,4 @@ planned worker-suspension cases. The scope of the stall remains open.
 - [Windows native Xray configuration matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319682987)
 - [Windows worker-stall regression](https://github.com/XIIIFOX/flutter_vless/actions/runs/47324005299)
 - [Windows 45-minute rerun with correlated flow receipts](https://github.com/XIIIFOX/flutter_vless/actions/runs/47324042862)
+- [Proxy routes and four balancing strategies on Windows and Apple Silicon](https://github.com/XIIIFOX/flutter_vless/actions/runs/47325535691)

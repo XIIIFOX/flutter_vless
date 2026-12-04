@@ -343,8 +343,9 @@ def main(argv=None):
     if bridge_controls is not None:
         if not 60 <= bridge_controls <= args.seconds or bridge_controls % 10:
             parser.error('--bridge-controls-seconds must be a multiple of 10 from 60 through --seconds')
-        if not args.candidate_binary or args.cases != [('xray-desktop', 1, 4000)] * 3:
-            parser.error('The bridge comparison requires two binaries and three xray-desktop:1:4000 cases')
+        bridge_cases = [[(policy, 1, 4000)] * 3 for policy in ('xray-limited', 'xray-desktop')]
+        if not args.candidate_binary or args.cases not in bridge_cases:
+            parser.error('The bridge comparison requires two binaries and three identical Xray cases at MTU 4000')
     if memory_controls is not None:
         if not 60 <= controls <= args.seconds or controls % 10:
             parser.error('--memory-policy-controls-seconds must be a multiple of 10 from 60 through --seconds')
@@ -400,7 +401,8 @@ def main(argv=None):
             try:
                 settings = dict(mtu=mtu, rate_mib=rate_mib, calibrate=args.calibrate_cpu, advertised_mss=args.fixture_mss)
                 run_probe(candidate_binary if candidate_binary and candidate_case else binary, log_path, policy, segments, seconds, **settings)
-                run.update(summarize(log_path, policy, segments, seconds, verify_memory_policy=controls is not None, **settings), status='success')
+                verify_policy = memory_controls is not None or (bridge_controls is not None and policy == 'xray-desktop')
+                run.update(summarize(log_path, policy, segments, seconds, verify_memory_policy=verify_policy, **settings), status='success')
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 run['error'] = str(error)
                 print(f'Case {index} failed. {error}', file=sys.stderr, flush=True)

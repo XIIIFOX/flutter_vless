@@ -177,6 +177,7 @@ jobs:
           path: build/apple-published-producer
           persist-credentials: false
       - uses: actions/setup-go@v6
+        if: inputs.validation == 'macos-intel-desktop-vpn-soak'
         with:
           go-version: '1.27.3'
           architecture: x64
@@ -188,20 +189,30 @@ jobs:
           path: build/macos-bridge-reference
           persist-credentials: false
       - name: Build and verify the same Xray policy as Example 131
+        if: inputs.validation == 'macos-intel-desktop-vpn-soak'
         run: |
           set -euo pipefail
           output=build/macos-intel-desktop-vpn-soak
           bash tool/build_macos_desktop_gc_sdk.sh build/apple-published-producer "$output/xray" \
             2>&1 | tee "$output/build-xray.log"
+      - name: Install the same pinned public Xray for both bridge variants
+        if: inputs.validation == 'macos-intel-bridge-cpu'
+        run: python3 tool/install_published_apple_runtime.py --platform macos
       - name: Build hardened HEV, the Release provider target and both traffic probes
+        env:
+          PERF_SCOPE: ${{ inputs.validation }}
         run: |
           set -euo pipefail
           output="$PWD/build/macos-intel-desktop-vpn-soak"
           native="$PWD/packages/flutter_vless_macos/macos"
           package="$native/flutter_vless_macos"
           sdk="$output/xray/sdk/XRay.xcframework"
-          xray="$sdk/macos-arm64_x86_64"
-          ditto "$sdk" "$native/XRay.xcframework"
+          desktop_policy=0
+          if [[ "$PERF_SCOPE" == macos-intel-desktop-vpn-soak ]]; then
+            ditto "$sdk" "$native/XRay.xcframework"
+            desktop_policy=1
+          fi
+          xray="$native/XRay.xcframework/macos-arm64_x86_64"
           swift package --package-path "$package" resolve
           headers="$package/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework/macos-arm64_x86_64/Headers"
           bash tool/build_macos_hev_candidate.sh "$output/hev" "$headers"
@@ -209,7 +220,7 @@ jobs:
           mkdir -p "$package/CandidateHEV"
           xcodebuild -create-xcframework -library "$hardened/libhev-socks5-tunnel.a" -headers "$hardened/Headers" \
             -output "$package/CandidateHEV/HevSocks5Tunnel.xcframework"
-          FLUTTER_VLESS_MACOS_HARDENED_HEV=1 FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY=1 swift build \
+          FLUTTER_VLESS_MACOS_HARDENED_HEV=1 FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY="$desktop_policy" swift build \
             --package-path "$package" --scratch-path "$output/provider" -c release \
             --target flutter_vless_macos_tunnel_support 2>&1 | tee "$output/provider-build.log"
           bash tool/test_macos_packet_bridge.sh "$hardened" --compile-only "$xray" "$output/probe"
@@ -222,7 +233,7 @@ jobs:
           set -euo pipefail
           output="$PWD/build/macos-intel-desktop-vpn-soak"
           reference=build/macos-bridge-reference/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift
-          xray="$output/xray/sdk/XRay.xcframework/macos-arm64_x86_64"
+          xray="$PWD/packages/flutter_vless_macos/macos/XRay.xcframework/macos-arm64_x86_64"
           bash tool/test_macos_packet_bridge.sh "$output/hev/slice" --compile-only "$xray" "$output/bridge-reference" "$reference"
           shasum -a 256 "$reference" "$output/bridge-reference/probe" >> "$output/input-checksums.txt"
       - name: Verify the packet read handoff and IPv4, IPv6 and FakeDNS UDP
@@ -255,7 +266,7 @@ jobs:
           output=build/macos-intel-desktop-vpn-soak
           python3 tool/measure_macos_tunnel_breakdown.py --binary "$output/bridge-reference/probe" \
             --candidate-binary "$output/probe/probe" --seconds 600 --bridge-controls-seconds 120 \
-            --fixture-mss 1460 --cases xray-desktop:1:4000,xray-desktop:1:4000,xray-desktop:1:4000 \
+            --fixture-mss 1460 --cases xray-limited:1:4000,xray-limited:1:4000,xray-limited:1:4000 \
             --output "$output/measurement"
           cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY"
           jq -e '.candidate_comparison.matched_rate' "$output/measurement/report.json"
@@ -271,6 +282,7 @@ jobs:
             build/macos-intel-desktop-vpn-soak/hev/build-info.txt
             build/macos-intel-desktop-vpn-soak/xray/sdk-provenance.txt
             build/macos-intel-desktop-vpn-soak/xray/verify-policy.log
+            build/published_apple_runtime/macos/result.json
             build/macos-intel-desktop-vpn-soak/measurement/
 
   macos-live-vpn-preflight:

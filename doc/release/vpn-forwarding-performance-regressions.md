@@ -543,6 +543,43 @@ one core and the peak was 24.36%. Physical footprint rose from 9.66 to
 13.44 MiB. The one five-second window wholly inside payload verification
 averaged 23.25% CPU. The short run missed the offered 41.94 Mbit/s.
 
+#### Reproducing the iPhone run
+
+The [device overlay](../../tool/fixtures/ios-owned-profile-142.patch)
+recreates the five changed files for the build 142 fixture on test commit
+`c1450dd94948b3aa8e50b2f238b922cdaee33bde`. The sixth source, the log
+store, is already identical on that commit. In a separate checkout apply
+the overlay and build the signed device Release with the existing Packet
+Tunnel, Keychain and App Group entitlements. The two Swift conditions for
+the measurement build are `FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS` and
+`FLUTTER_VLESS_IOS_OWNED_PERF_RUNNER`. The standard restoration build
+uses only the first condition.
+
+1. Launch the signed Example with `--flutter-vless-owned-perf=preflight`.
+   Copy its receipt from `tmp/fv-ios-owned-perf-result.json` in the
+   Example app container via USB. The receipt contains its Wi-Fi address.
+2. Run the [local peer](../../tool/fixtures/ios_owned_profile/ios_owned_traffic.py)
+   in `prepare` mode with the host's existing en0 IPv4 address, the
+   phone's Wi-Fi IPv4 address, and a new private state directory. Copy
+   only its private `phone-input.json` to `tmp/fv-ios-owned-perf-input.json`
+   in the Example container. Launch the `create` phase and verify the
+   saved manager. Keep the peer state outside Git for repeat runs.
+3. Start the peer in `serve --mode smoke` with that state directory and
+   the local Xray executable. Run the phone phase `smoke`. The transfer
+   phases take the additional launch argument
+   `--flutter-vless-owned-perf-exclusive-vpn-confirmed`. For a full
+   test, use `serve --mode soak` followed by the phone phases `first`
+   and `reconnect`. The peer's help lists the bind and executable
+   arguments. Each phase streams ordered 64 KiB blocks and checks EOF.
+4. Save the phone's JSON receipt and the numeric resource snapshot from
+   `tmp/fv-ios-owned-perf-provider.csv` before the next phase. The
+   `collect` phase can export a saved snapshot after stopping. Compare
+   phone and sender results with the
+   [receipt checker](../../tool/fixtures/ios_owned_profile/audit_owned_traffic.py).
+   Stop the local peer and restore the standard signed Example after the
+   test provider has stopped. The saved test manager can be reused with
+   the same peer address, credentials and port.
+
 ### Capture the lead-up to a late Go CPU spike
 
 A scratch [Go flight recorder](https://go.dev/blog/flight-recorder) on

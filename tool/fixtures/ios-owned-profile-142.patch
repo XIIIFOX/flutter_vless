@@ -1,0 +1,768 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+index b0b99a5..39d1a3d 100644
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -1,5 +1,10 @@
+ import Flutter
+ import UIKit
++#if FLUTTER_VLESS_IOS_OWNED_PERF_RUNNER
++import Network
++import NetworkExtension
++import flutter_vless_privacy
++#endif
+ #if FLUTTER_VLESS_ACCEPTANCE_TESTING
+ import NetworkExtension
+ #endif
+@@ -22,11 +27,19 @@ import NetworkExtension
+ #if FLUTTER_VLESS_ACCEPTANCE_TESTING
+     // Also clear a receipt left by an interrupted, explicitly opted-in launch.
+     clearAcceptanceVMReceipt()
++#endif
++#if FLUTTER_VLESS_IOS_OWNED_PERF_RUNNER
++    if let phase = OwnedPerformanceRunner.launchPhase {
++      DispatchQueue.main.async { Task { @MainActor in await OwnedPerformanceRunner.run(phase) } }
++    }
+ #endif
+     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+   }
+
+   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
++#if FLUTTER_VLESS_IOS_OWNED_PERF_RUNNER
++    if OwnedPerformanceRunner.launchPhase != nil { return }
++#endif
+     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+ #if FLUTTER_VLESS_ACCEPTANCE_TESTING
+     startAcceptanceVMReceipt(registry: engineBridge.pluginRegistry)
+@@ -209,3 +222,484 @@ import NetworkExtension
+   }
+ #endif
+ }
++
++#if FLUTTER_VLESS_IOS_OWNED_PERF_RUNNER
++private enum OwnedPerformanceRunner {
++  enum Phase: String {
++    case preflight, create, smoke, first, reconnect, collect
++    var seconds: Int { self == .first ? 2700 : 10 }
++    var bytes: Int { seconds * 5 * 1024 * 1024 }
++  }
++  enum Failure: String, Error {
++    case input, otherProfileActive, ambiguousProfile, unverifiedProfile, activationConfirmation, start, stop, timeout, transport, response, payload
++  }
++  struct Input: Decodable {
++    let host: String
++    let port: Int
++    let uuid: String
++    let bearer: String
++
++    func core() throws -> Data {
++      let address = host.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
++      guard address.count == 4, address.map(String.init).joined(separator: ".") == host,
++            address[0] == 10 || (address[0] == 172 && (16...31).contains(address[1])) || (address[0] == 192 && address[1] == 168),
++            (1024...65535).contains(port), UUID(uuidString: uuid) != nil,
++            bearer.range(of: #"^[A-Za-z0-9_-]{20,128}$"#, options: .regularExpression) != nil else { throw Failure.input }
++      let user = ["id": uuid, "encryption": "none"]
++      let server: [String: Any] = ["address": host, "port": port, "users": [user]]
++      let outbound: [String: Any] = ["protocol": "vless", "tag": "owned-peer",
++        "settings": ["vnext": [server]], "streamSettings": ["network": "raw", "security": "none"]]
++      let rule: [String: Any] = ["type": "field", "network": "tcp", "ip": [OwnedPerformanceProfile.destination + "/32"],
++        "port": "18080", "outboundTag": "owned-peer"]
++      return try JSONSerialization.data(withJSONObject: ["log": ["loglevel": "warning"],
++        "inbounds": [["listen": "127.0.0.1", "port": 10808, "protocol": "socks", "settings": ["udp": false]]],
++        "outbounds": [["protocol": "blackhole", "tag": "blocked"], outbound],
++        "routing": ["domainStrategy": "AsIs", "rules": [rule]]], options: .sortedKeys)
++    }
++  }
++
++  static var launchPhase: Phase? {
++    guard Bundle.main.bundleIdentifier == "dev.tfox.flutterXrayExample" else { return nil }
++    let flag = "--flutter-vless-owned-perf="
++    let values = ProcessInfo.processInfo.arguments.filter { $0.hasPrefix(flag) }
++    guard values.count == 1, let value = values.first else { return nil }
++    return Phase(rawValue: String(value.dropFirst(flag.count)))
++  }
++
++  private static func write(_ stage: String, phase: Phase, fields: [String: Any] = [:]) {
++    let entry = fields.merging(["stage": stage, "phase": phase.rawValue, "uptime": ProcessInfo.processInfo.systemUptime]) { earlier, _ in earlier }
++    guard let data = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]) else { return }
++    let destination = FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-perf-result.json")
++    try? data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++  }
++
++  private static func matches(_ manager: NETunnelProviderManager) -> Bool {
++    guard let settings = manager.protocolConfiguration as? NETunnelProviderProtocol else { return false }
++    return OwnedPerformanceProfile.matches(settings)
++  }
++
++  private static func active(_ status: NEVPNStatus) -> Bool {
++    status != .invalid && status != .disconnected
++  }
++
++  private static func profileFlags(_ manager: NETunnelProviderManager) -> [String: Any] {
++    guard let settings = manager.protocolConfiguration as? NETunnelProviderProtocol else { return [:] }
++    var result: [String: Any] = ["includeAll": settings.includeAllNetworks, "excludeLocal": settings.excludeLocalNetworks,
++        "enforceRoutes": settings.enforceRoutes, "disconnectOnSleep": settings.disconnectOnSleep,
++        "enabled": manager.isEnabled, "onDemand": manager.isOnDemandEnabled]
++    if #available(iOS 16.4, *) {
++      result["excludeAPNs"] = settings.excludeAPNs
++      result["excludeCellular"] = settings.excludeCellularServices
++    }
++    return result
++  }
++
++  private static func correctProfileFlags(_ settings: NETunnelProviderProtocol) {
++    settings.disconnectOnSleep = false
++    if #available(iOS 16.4, *) {
++      settings.excludeAPNs = false
++      settings.excludeCellularServices = false
++    }
++  }
++
++  private static func otherManagerState(_ managers: [NETunnelProviderManager]) -> [String] {
++    managers.filter { !matches($0) }.map {
++      "\($0.isEnabled):\($0.isOnDemandEnabled):\($0.connection.status.rawValue)"
++    }.sorted()
++  }
++
++  @MainActor private static func provision(_ config: Data, phase: Phase) async throws -> NETunnelProviderManager {
++    let managers = try await NETunnelProviderManager.loadAllFromPreferences()
++    let owned = managers.filter(matches)
++    guard owned.count <= 1,
++          !managers.contains(where: { $0.localizedDescription == OwnedPerformanceProfile.name && !matches($0) }) else { throw Failure.ambiguousProfile }
++    guard let keychainGroup = Bundle.main.object(forInfoDictionaryKey: "FlutterVlessKeychainAccessGroup") as? String else { throw Failure.unverifiedProfile }
++    let store = try TunnelSecretStore(accessGroup: keychainGroup, providerBundleIdentifier: OwnedPerformanceProfile.secretProvider)
++    if let manager = owned.first {
++      guard let settings = manager.protocolConfiguration as? NETunnelProviderProtocol,
++            let metadata = settings.providerConfiguration, !manager.isOnDemandEnabled,
++            !settings.includeAllNetworks, settings.enforceRoutes, !settings.excludeLocalNetworks,
++            try store.read(TunnelSecretProfile.reference(in: metadata)) == config else { throw Failure.unverifiedProfile }
++      return manager
++    }
++    let manager = NETunnelProviderManager()
++    let settings = NETunnelProviderProtocol()
++    settings.providerBundleIdentifier = OwnedPerformanceProfile.provider
++    settings.serverAddress = "Example performance fixture"
++    settings.includeAllNetworks = false
++    settings.enforceRoutes = true
++    settings.excludeLocalNetworks = false
++    correctProfileFlags(settings)
++    let reference = try store.insert(config)
++    var saveMayHaveStarted = false
++    defer { if !saveMayHaveStarted { try? store.remove(reference) } }
++    guard try store.read(reference) == config else { throw Failure.unverifiedProfile }
++    let options = try VlessNativeOptions(["reconnect": ["enabled": false], "protection": ["onDemand": "disabled"],
++      "quickAccess": ["enabled": false], "diagnostics": ["enabled": false]])
++    settings.providerConfiguration = [OwnedPerformanceProfile.key: OwnedPerformanceProfile.identity,
++      "groupIdentifier": OwnedPerformanceProfile.group, "configSchemaVersion": TunnelSecretProfile.schemaVersion,
++      "keychainAccessGroup": store.accessGroup, "xrayConfigReference": reference, "options": options.dictionary]
++    manager.protocolConfiguration = settings
++    manager.localizedDescription = OwnedPerformanceProfile.name
++    // iOS allows only one enabled enterprise VPN. Saving disabled creates the
++    // separate profile without changing the existing enterprise selection.
++    manager.isEnabled = false
++    manager.isOnDemandEnabled = false
++    write("awaiting-profile-save", phase: phase)
++    saveMayHaveStarted = true
++    try await manager.saveToPreferences()
++    try await manager.loadFromPreferences()
++    let saved = try await NETunnelProviderManager.loadAllFromPreferences()
++    let readback = saved.filter(matches)
++    guard otherManagerState(saved) == otherManagerState(managers),
++          readback.count == 1, let stored = readback.first, matches(manager), !stored.isEnabled, !stored.isOnDemandEnabled,
++          let loaded = stored.protocolConfiguration as? NETunnelProviderProtocol,
++          !loaded.includeAllNetworks, loaded.enforceRoutes, !loaded.excludeLocalNetworks,
++          let metadata = loaded.providerConfiguration, try TunnelSecretProfile.reference(in: metadata) == reference,
++          stored.localizedDescription == OwnedPerformanceProfile.name else { throw Failure.unverifiedProfile }
++    return stored
++  }
++
++  @MainActor private static func setEnabled(_ enabled: Bool, manager: NETunnelProviderManager) async throws {
++    guard matches(manager), !active(manager.connection.status), !manager.isOnDemandEnabled else { throw Failure.unverifiedProfile }
++    let before = try await NETunnelProviderManager.loadAllFromPreferences()
++    if enabled {
++      guard ProcessInfo.processInfo.arguments.contains("--flutter-vless-owned-perf-exclusive-vpn-confirmed") else {
++        throw Failure.activationConfirmation
++      }
++      guard !before.contains(where: { !matches($0) && active($0.connection.status) }) else { throw Failure.otherProfileActive }
++    }
++    guard manager.isEnabled != enabled else { return }
++    if enabled, let settings = manager.protocolConfiguration as? NETunnelProviderProtocol {
++      correctProfileFlags(settings)
++      manager.protocolConfiguration = settings
++    }
++    manager.isEnabled = enabled
++    try await manager.saveToPreferences()
++    try await manager.loadFromPreferences()
++    let after = try await NETunnelProviderManager.loadAllFromPreferences()
++    guard matches(manager), manager.isEnabled == enabled, !manager.isOnDemandEnabled,
++          after.filter(matches).count == 1,
++          !after.contains(where: { !matches($0) && active($0.connection.status) }) else { throw Failure.unverifiedProfile }
++  }
++
++  @MainActor private static func stop(_ manager: NETunnelProviderManager) async throws {
++    guard matches(manager) else { throw Failure.unverifiedProfile }
++    manager.connection.stopVPNTunnel()
++    let deadline = ProcessInfo.processInfo.systemUptime + 20
++    while active(manager.connection.status), ProcessInfo.processInfo.systemUptime < deadline {
++      try await Task.sleep(nanoseconds: 200_000_000)
++    }
++    guard !active(manager.connection.status) else { throw Failure.stop }
++  }
++
++  @MainActor private static func lastDisconnect(_ connection: NEVPNConnection) async -> [String: Any] {
++    guard #available(iOS 16.0, *) else { return [:] }
++    return await withCheckedContinuation { result in
++      var complete = false
++      func finish(_ error: Error?) {
++        guard !complete else { return }
++        complete = true
++        if let error = error as NSError? {
++          let domain = error.domain
++          let known = domain == NEVPNErrorDomain || domain.hasPrefix("NEProviderError") || domain.hasPrefix("NEConfiguration")
++          result.resume(returning: ["disconnectDomain": known ? domain : "other", "disconnectCode": error.code])
++        } else { result.resume(returning: [:]) }
++      }
++      connection.fetchLastDisconnectError { error in DispatchQueue.main.async { finish(error) } }
++      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(nil) }
++    }
++  }
++
++  @MainActor static func run(_ phase: Phase) async {
++    write("started", phase: phase)
++    var startDiagnostics: [String: Any] = [:]
++    do {
++      if phase == .collect {
++        let count = copyOwnedResources()
++        write("collected", phase: phase, fields: ["files": count])
++        return
++      }
++      if phase == .preflight {
++        let managers = try await NETunnelProviderManager.loadAllFromPreferences()
++        guard !managers.contains(where: { active($0.connection.status) && !matches($0) }) else { throw Failure.otherProfileActive }
++        write("preflight", phase: phase, fields: ["wifiIPv4": try wifiAddress(), "ownedProfiles": managers.filter(matches).count,
++          "enabledOrdinaryManagers": managers.filter { !matches($0) && $0.isEnabled }.count])
++        return
++      }
++      let path = FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-perf-input.json")
++      let data = try Data(contentsOf: path)
++      guard data.count <= 2048 else { throw Failure.input }
++      let input = try JSONDecoder().decode(Input.self, from: data)
++      let manager = try await provision(input.core(), phase: phase)
++      write("profile-ready", phase: phase, fields: profileFlags(manager))
++      guard phase != .create else { return }
++      guard matches(manager), !active(manager.connection.status) else { throw Failure.otherProfileActive }
++      let wasIdleDisabled = UIApplication.shared.isIdleTimerDisabled
++      UIApplication.shared.isIdleTimerDisabled = true
++      defer { UIApplication.shared.isIdleTimerDisabled = wasIdleDisabled }
++      do {
++        try await setEnabled(true, manager: manager)
++        startDiagnostics["profileFlags"] = profileFlags(manager)
++        let requestedAt = ProcessInfo.processInfo.systemUptime
++        try manager.connection.startVPNTunnel()
++        let deadline = requestedAt + 40
++        var statuses = [manager.connection.status.rawValue]
++        while manager.connection.status != .connected, ProcessInfo.processInfo.systemUptime < deadline {
++          try await Task.sleep(nanoseconds: 100_000_000)
++          let status = manager.connection.status.rawValue
++          if statuses.last != status { statuses.append(status) }
++          if statuses.contains(NEVPNStatus.connecting.rawValue), manager.connection.status == .disconnected { break }
++        }
++        if manager.connection.status != .connected {
++          startDiagnostics["statuses"] = statuses
++          startDiagnostics.merge(await lastDisconnect(manager.connection)) { older, _ in older }
++          throw Failure.start
++        }
++        let readyAt = ProcessInfo.processInfo.systemUptime
++        startDiagnostics["requestedAt"] = requestedAt
++        startDiagnostics["connectedAt"] = readyAt
++        write("tunnel-connected", phase: phase, fields: ["requestedAt": requestedAt, "connectedAt": readyAt])
++        let receipt = try await OwnedPerformanceTransfer(phase: phase, bearer: input.bearer).run()
++        let copied = copyOwnedResources()
++        let message = await collectFromProvider(manager)
++        try await stop(manager)
++        try await setEnabled(false, manager: manager)
++        write("complete", phase: phase, fields: receipt.merging(["requestedAt": requestedAt, "connectedAt": readyAt,
++          "disconnected": true, "appGroupFiles": copied, "providerMessageCSV": message]) { value, _ in value })
++      } catch {
++        if let transfer = error as? OwnedPerformanceTransfer.Incomplete {
++          startDiagnostics.merge(transfer.receipt) { _, reported in reported }
++          startDiagnostics["appGroupFiles"] = copyOwnedResources()
++          startDiagnostics["providerMessageCSV"] = await collectFromProvider(manager)
++        }
++        if (error as? Failure) != .activationConfirmation, (error as? Failure) != .otherProfileActive {
++          try? await stop(manager)
++          try? await setEnabled(false, manager: manager)
++          startDiagnostics["disconnected"] = !active(manager.connection.status)
++          startDiagnostics["enabledAfterCleanup"] = manager.isEnabled
++        }
++        throw (error as? OwnedPerformanceTransfer.Incomplete)?.cause ?? error
++      }
++    } catch {
++      // Do not export arbitrary Core/OS descriptions or user configuration.
++      let ns = error as NSError
++      startDiagnostics["reason"] = (error as? Failure)?.rawValue ?? "system"
++      startDiagnostics["code"] = ns.code
++      write("failed", phase: phase, fields: startDiagnostics)
++    }
++  }
++
++  private static let csvHeader = "uptime_ns,pid,cpu_us,footprint_bytes,generation,ready,hev_running,up_packets,up_bytes,down_packets,down_bytes\n"
++
++  private static func storeResourceCSV(_ data: Data?) -> Bool {
++    guard let data, data.count <= 512_000, data.starts(with: csvHeader.utf8),
++          data.dropFirst(csvHeader.utf8.count).allSatisfy({ (48...57).contains($0) || $0 == 44 || $0 == 10 }) else { return false }
++    let destination = FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-perf-provider.csv")
++    do { try data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return true }
++    catch { return false }
++  }
++
++  private static func copyOwnedResources() -> Int {
++    guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: OwnedPerformanceProfile.group) else { return 0 }
++    let owned = group.appendingPathComponent(OwnedPerformanceProfile.diagnosticsDirectory, isDirectory: true)
++    var result = storeResourceCSV(try? Data(contentsOf: owned.appendingPathComponent("fv-ios-provider-resources-v1.csv"))) ? 1 : 0
++    if let stage = try? Data(contentsOf: owned.appendingPathComponent("provider-start.json")), stage.count <= 256,
++       let object = (try? JSONSerialization.jsonObject(with: stage)) as? [String: Any],
++       let name = object["stage"] as? String, ["entered", "route-policy", "keychain", "physical-path", "prepared"].contains(name),
++       object["uptime"] is Double,
++       (try? stage.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-perf-provider-start.json"),
++                         options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { result += 1 }
++    return result
++  }
++
++  @MainActor private static func collectFromProvider(_ manager: NETunnelProviderManager) async -> Bool {
++    guard matches(manager), let session = manager.connection as? NETunnelProviderSession else { return false }
++    return await withCheckedContinuation { result in
++      var complete = false
++      func finish(_ bytes: Data?) {
++        guard !complete else { return }
++        complete = true
++        result.resume(returning: storeResourceCSV(bytes))
++      }
++      do {
++        try session.sendProviderMessage(Data("owned-performance-resources-v1".utf8)) { response in
++          DispatchQueue.main.async { finish(response) }
++        }
++        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(nil) }
++      } catch { finish(nil) }
++    }
++  }
++
++  private static func wifiAddress() throws -> String {
++    var addresses: UnsafeMutablePointer<ifaddrs>?
++    guard getifaddrs(&addresses) == 0 else { throw Failure.input }
++    defer { freeifaddrs(addresses) }
++    var current = addresses
++    while let record = current {
++      let address = record.pointee
++      current = address.ifa_next
++      guard String(cString: address.ifa_name) == "en0", let sockaddr = address.ifa_addr,
++            sockaddr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
++      var number = [CChar](repeating: 0, count: Int(NI_MAXHOST))
++      if getnameinfo(sockaddr, socklen_t(sockaddr.pointee.sa_len), &number, socklen_t(number.count), nil, 0, NI_NUMERICHOST) == 0 {
++        return String(cString: number)
++      }
++    }
++    throw Failure.input
++  }
++
++  static func progress(phase: Phase, bytes: Int) {
++    if bytes / (100 * 1024 * 1024) % 3 == 0 { _ = copyOwnedResources() }
++    write("transferring", phase: phase, fields: ["verifiedBytes": bytes])
++  }
++}
++
++/// One bounded TCP connection to the sole routed test destination. Verify the
++/// origin response in memory independently of packet tunnel byte counters.
++private final class OwnedPerformanceTransfer {
++  struct Incomplete: Error {
++    let cause: Error
++    let receipt: [String: Any]
++  }
++
++  private let phase: OwnedPerformanceRunner.Phase
++  private let bearer: String
++  private let worker = DispatchQueue(label: "owned-ios-perf-http")
++  private let connection = NWConnection(host: NWEndpoint.Host(OwnedPerformanceProfile.destination), port: 18080, using: .tcp)
++  private let pattern = Data((0..<65536).map { UInt8(($0 * 29 + 17) % 251) })
++  private var result: CheckedContinuation<[String: Any], Error>?
++  private var timeout: DispatchWorkItem?
++  private var headers = Data()
++  private var checkedHeader = false
++  private var verified = 0
++  private var nextProgress = 100 * 1024 * 1024
++  private var start: TimeInterval = 0
++  private var firstBodyAt: TimeInterval?
++  private var lastBodyAt: TimeInterval?
++  private var maximumBodyGap: TimeInterval = 0
++
++  init(phase: OwnedPerformanceRunner.Phase, bearer: String) {
++    self.phase = phase
++    self.bearer = bearer
++  }
++
++  func run() async throws -> [String: Any] {
++    try await withCheckedThrowingContinuation { result in
++      worker.async {
++        self.result = result
++        self.start = ProcessInfo.processInfo.systemUptime
++        self.connection.stateUpdateHandler = { [weak self] state in
++          switch state {
++          case .ready: self?.sendRequest()
++          case .failed, .cancelled: self?.finish(.failure(OwnedPerformanceRunner.Failure.transport))
++          default: break
++          }
++        }
++        let timeout = DispatchWorkItem { [weak self] in self?.finish(.failure(OwnedPerformanceRunner.Failure.timeout)) }
++        self.timeout = timeout
++        self.worker.asyncAfter(deadline: .now() + Double(self.phase.seconds + 25), execute: timeout)
++        self.connection.start(queue: self.worker)
++      }
++    }
++  }
++
++  private func sendRequest() {
++    guard result != nil else { return }
++    let request = "GET /fv/\(phase.rawValue) HTTP/1.1\r\nHost: \(OwnedPerformanceProfile.destination):18080\r\nAuthorization: Bearer \(bearer)\r\nConnection: close\r\n\r\n"
++    connection.send(content: Data(request.utf8), completion: .contentProcessed { [weak self] error in
++      if error != nil { self?.finish(.failure(OwnedPerformanceRunner.Failure.transport)) }
++      else { self?.receive() }
++    })
++  }
++
++  private func receive() {
++    guard result != nil else { return }
++    connection.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { [weak self] bytes, _, end, error in
++      guard let self else { return }
++      do {
++        if let bytes { try self.consume(bytes) }
++        if error != nil { throw OwnedPerformanceRunner.Failure.transport }
++        if end {
++          guard self.verified == self.phase.bytes, let first = self.firstBodyAt else { throw OwnedPerformanceRunner.Failure.payload }
++          self.finish(.success(["verifiedBytes": self.verified, "firstBodyAt": first, "transferStartedAt": self.start,
++                                "transferEndedAt": ProcessInfo.processInfo.systemUptime, "maximumBodyGap": self.maximumBodyGap]))
++        } else { self.receive() }
++      } catch { self.finish(.failure(error)) }
++    }
++  }
++
++  private func consume(_ data: Data) throws {
++    if checkedHeader { try checkBody(data); return }
++    headers.append(data)
++    guard let split = headers.range(of: Data([13, 10, 13, 10])) else {
++      guard headers.count <= 4096 else { throw OwnedPerformanceRunner.Failure.response }
++      return
++    }
++    guard split.lowerBound <= 4096, let header = String(data: headers[..<split.lowerBound], encoding: .ascii) else {
++      throw OwnedPerformanceRunner.Failure.response
++    }
++    let lines = header.components(separatedBy: "\r\n")
++    guard lines.first?.hasPrefix("HTTP/1.1 200 ") == true,
++          lines.contains(where: { $0.lowercased() == "content-length: \(phase.bytes)" }),
++          lines.contains(where: { $0.lowercased() == "x-fv-phase: \(phase.rawValue)" }) else {
++      throw OwnedPerformanceRunner.Failure.response
++    }
++    checkedHeader = true
++    let tail = headers[split.upperBound...]
++    headers = Data()
++    try checkBody(tail)
++  }
++
++  private func checkBody(_ data: Data) throws {
++    guard !data.isEmpty else { return }
++    guard verified + data.count <= phase.bytes else { throw OwnedPerformanceRunner.Failure.payload }
++    let arrived = ProcessInfo.processInfo.systemUptime
++    if firstBodyAt == nil { firstBodyAt = arrived }
++    if let lastBodyAt { maximumBodyGap = max(maximumBodyGap, arrived - lastBodyAt) }
++    lastBodyAt = arrived
++    try data.withUnsafeBytes { bytes in
++      try pattern.withUnsafeBytes { expected in
++        var position = 0
++        while position < bytes.count {
++          let cursor = verified + position
++          let index = cursor % 65536
++          let count = min(bytes.count - position, 65536 - index)
++          let prefixCount = min(count, max(0, 8 - index))
++          let sequence = UInt64(cursor / 65536)
++          for i in 0..<prefixCount where bytes[position + i] != UInt8(truncatingIfNeeded: sequence >> (8 * (7 - index - i))) {
++            throw OwnedPerformanceRunner.Failure.payload
++          }
++          if count > prefixCount,
++             memcmp(bytes.baseAddress!.advanced(by: position + prefixCount), expected.baseAddress!.advanced(by: index + prefixCount), count - prefixCount) != 0 {
++            throw OwnedPerformanceRunner.Failure.payload
++          }
++          position += count
++        }
++      }
++    }
++    verified += data.count
++    if verified >= nextProgress {
++      OwnedPerformanceRunner.progress(phase: phase, bytes: verified)
++      nextProgress += 100 * 1024 * 1024
++    }
++  }
++
++  private func finish(_ value: Result<[String: Any], Error>) {
++    guard let result else { return }
++    self.result = nil
++    timeout?.cancel()
++    timeout = nil
++    connection.stateUpdateHandler = nil
++    connection.cancel()
++    switch value {
++    case .success: result.resume(with: value)
++    case .failure(let cause):
++      var coverage: [String: Any] = ["verifiedBytes": verified, "expectedBytes": phase.bytes, "transferStartedAt": start,
++        "transferEndedAt": ProcessInfo.processInfo.systemUptime, "maximumBodyGap": maximumBodyGap]
++      if let firstBodyAt { coverage["firstBodyAt"] = firstBodyAt }
++      result.resume(throwing: Incomplete(cause: cause, receipt: coverage))
++    }
++  }
++}
++#endif
+diff --git a/ios/flutter_vless/Sources/flutter_vless/FlutterVlessPlugin.swift b/ios/flutter_vless/Sources/flutter_vless/FlutterVlessPlugin.swift
+index 2324b57..c4b7faa 100644
+--- a/ios/flutter_vless/Sources/flutter_vless/FlutterVlessPlugin.swift
++++ b/ios/flutter_vless/Sources/flutter_vless/FlutterVlessPlugin.swift
+@@ -1631,6 +1631,7 @@ final class PacketTunnelManager: ObservableObject {
+                     return false
+                 }
+                 return configuration.providerBundleIdentifier == providerBundleIdentifier
++                    && !OwnedPerformanceProfile.matches(configuration)
+             }) else {
+                 pluginLog.warning("No tunnel manager found for provider=\(self.providerBundleIdentifier ?? "nil", privacy: .public)")
+                 return nil
+diff --git a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+new file mode 100644
+index 0000000..8b0b4e5
+--- /dev/null
++++ b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+@@ -0,0 +1,20 @@
++import Foundation
++import NetworkExtension
++
++/// Identity boundary for the explicitly provisioned Example test profile.
++public enum OwnedPerformanceProfile {
++    public static let identity = "E5D00F2F-D168-4290-8A51-062A4DDFC4E4"
++    public static let key = "flutterVlessOwnedPerformanceProfile"
++    public static let name = "Example · тест производительности"
++    public static let provider = "dev.tfox.flutterXrayExample.XrayTunnel"
++    public static let group = "group.dev.tfox.flutterXray"
++    public static let secretProvider = provider + ".owned-performance." + identity
++    public static let destination = "198.18.0.10"
++    public static let diagnosticsDirectory = "owned-performance-" + identity
++
++    public static func matches(_ configuration: NETunnelProviderProtocol) -> Bool {
++        configuration.providerBundleIdentifier == provider
++            && configuration.providerConfiguration?["groupIdentifier"] as? String == group
++            && configuration.providerConfiguration?[key] as? String == identity
++    }
++}
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+index 3359652..7f5f665 100644
+--- a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+@@ -40,9 +40,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+     private var hevLogURL: URL?
+     private var watchdogTimer: DispatchSourceTimer?
+     #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+-    // Both belong to watchdogQueue.
+     private var resourceTimer: DispatchSourceTimer?
+-    private var resourceSamplingEpoch: TunnelSessionAdmission.Epoch?
+     #endif
+     private var pathObserver: TunnelPhysicalPathObserver?
+     private let endpointAdmission = TunnelEndpointPlanAdmission()
+@@ -278,6 +276,15 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+         return forwardingReady && hevLifecycle.isRunning
+     }
+
++    private func ownedPerformanceStage(_ stage: String, configuration: NETunnelProviderProtocol) {
++        guard OwnedPerformanceProfile.matches(configuration),
++              let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: OwnedPerformanceProfile.group) else { return }
++        let directory = group.appendingPathComponent(OwnedPerformanceProfile.diagnosticsDirectory, isDirectory: true)
++        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
++        guard let data = try? JSONSerialization.data(withJSONObject: ["stage": stage, "uptime": ProcessInfo.processInfo.systemUptime]) else { return }
++        try? data.write(to: directory.appendingPathComponent("provider-start.json"), options: .atomic)
++    }
++
+     open override func startTunnel(options: [String : NSObject]? = nil) async throws {
+         let startupTiming = NativeDiagnosticTimer()
+         guard let configuration = protocolConfiguration as? NETunnelProviderProtocol else {
+@@ -286,12 +293,17 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+         let providerConfiguration = configuration.providerConfiguration ?? [:]
+         // An old system profile cannot provide the required OS routing policy.
+         // Restart from the host app to save the current protected configuration.
+-        guard configuration.includeAllNetworks && !configuration.excludeLocalNetworks else {
++        let ownedPerformance = OwnedPerformanceProfile.matches(configuration)
++        ownedPerformanceStage("entered", configuration: configuration)
++        guard ownedPerformance
++            ? (!configuration.includeAllNetworks && configuration.enforceRoutes && !configuration.excludeLocalNetworks)
++            : (configuration.includeAllNetworks && !configuration.excludeLocalNetworks) else {
+             throw tunnelError("VPN profile requires traffic protection; reconnect from the app")
+         }
+         if #available(iOS 16.4, *), configuration.excludeAPNs || configuration.excludeCellularServices {
+             throw tunnelError("VPN profile has unsupported service exclusions; reconnect from the app")
+         }
++        ownedPerformanceStage("route-policy", configuration: configuration)
+         let bypassArgument = providerConfiguration["bypassSubnets"]
+         guard bypassArgument == nil || bypassArgument is NSNull || (bypassArgument as? [String])?.isEmpty == true else {
+             throw tunnelError("System route exclusions are unsupported; use Xray direct rules")
+@@ -300,12 +312,23 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+         // an established protective tunnel. Legacy plaintext never becomes a
+         // fallback; opening the app performs its transactional migration.
+         let config = try TunnelSecretProfile.load(providerConfiguration,
+-            providerBundleIdentifier: configuration.providerBundleIdentifier ?? "")
++            providerBundleIdentifier: ownedPerformance ? OwnedPerformanceProfile.secretProvider : (configuration.providerBundleIdentifier ?? ""))
++        ownedPerformanceStage("keychain", configuration: configuration)
+         let routingIntent = try NativeRoutingIntent.parse(providerConfiguration["vpnRouting"])
+         if routingIntent != nil { try NativeRoutingSpec.requireRuntime(FLVlessCoreRoutingCapability()) }
+         try NativeRoutingSpec.validateSource(config, intent: routingIntent)
+         let options = try VlessNativeOptions(providerConfiguration["options"] as? [String: Any])
+-        TunnelDebugStore.shared.configure(groupIdentifier: providerConfiguration["groupIdentifier"] as? String, options: options)
++        if ownedPerformance {
++            guard !options.reconnectEnabled, !options.enableOnDemand, !options.quickAccessEnabled,
++                  let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: OwnedPerformanceProfile.group) else {
++                throw tunnelError("Invalid owned performance options")
++            }
++            let directory = group.appendingPathComponent(OwnedPerformanceProfile.diagnosticsDirectory, isDirectory: true)
++            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
++            TunnelDebugStore.shared.configure(directory: directory, options: options)
++        } else {
++            TunnelDebugStore.shared.configure(groupIdentifier: providerConfiguration["groupIdentifier"] as? String, options: options)
++        }
+         rememberTunnelLog("Startup timing phase=keychain-setup elapsedMs=\(startupTiming.elapsedMilliseconds())")
+         defer { rememberTunnelLog("Startup timing phase=provider-admission elapsedMs=\(startupTiming.elapsedMilliseconds())") }
+         #if FLUTTER_VLESS_ACCEPTANCE_TESTING && FLUTTER_VLESS_ACCEPTANCE_SESSION_DEADLINE
+@@ -333,6 +356,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+         observer.start { [weak self] path in
+             self?.watchdogQueue.async { [weak self] in self?.physicalPathChanged(path, epoch: epoch) }
+         }
++        ownedPerformanceStage("physical-path", configuration: configuration)
+         let snapshot = try await observer.initialSnapshot(deadline: ProcessInfo.processInfo.systemUptime + 5, onTimeout: { evidence in
+             rememberTunnelLog("Physical network path timed out before VPN routes: preference=\(evidence.preferenceObserved) scoped=\(evidence.scopedObservations) satisfied=\(evidence.satisfiedObservations) ownershipKnown=\(evidence.ownershipKnown) selectable=\(evidence.selectablePath)")
+         })
+@@ -361,6 +385,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+             default: throw error
+             }
+         }
++        ownedPerformanceStage("prepared", configuration: configuration)
+         let armingToken = spec.token
+         let fastArming = spec.discovery != nil
+         rememberTunnelLog("Protected tunnel routes and virtual DNS installed")
+@@ -1021,6 +1046,13 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+     private func protectedNetworkSettings(_ spec: RuntimeSpec) -> NEPacketTunnelNetworkSettings {
+         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "254.1.1.1")
+         settings.mtu = NSNumber(value: tunnelMTU)
++        if let configuration = protocolConfiguration as? NETunnelProviderProtocol,
++           OwnedPerformanceProfile.matches(configuration) {
++            let ipv4 = NEIPv4Settings(addresses: ["10.0.85.2"], subnetMasks: ["255.255.255.255"])
++            ipv4.includedRoutes = [NEIPv4Route(destinationAddress: OwnedPerformanceProfile.destination, subnetMask: "255.255.255.255")]
++            settings.ipv4Settings = ipv4
++            return settings
++        }
+         let ipv4 = NEIPv4Settings(addresses: ["10.0.85.2"], subnetMasks: ["255.255.255.0"])
+         ipv4.includedRoutes = [NEIPv4Route.default(), NEIPv4Route(destinationAddress: TunnelDNSPolicy.virtualServer, subnetMask: "255.255.255.255")]
+         ipv4.excludedRoutes = buildIPv4ExcludedRoutes(serverAddresses: spec.bootstrapAddresses.filter { isIPv4Literal($0) })
+@@ -1291,6 +1323,16 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+     #endif
+
+     open override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
++        #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
++        if messageData == Data("owned-performance-resources-v1".utf8) {
++            guard let configuration = protocolConfiguration as? NETunnelProviderProtocol,
++                  OwnedPerformanceProfile.matches(configuration), let directory = TunnelDebugStore.shared.logDirectoryURL(),
++                  let resource = try? Data(contentsOf: directory.appendingPathComponent(IOSProviderResourceRecorder.filename)),
++                  resource.count <= 512_000 else { completionHandler?(nil); return }
++            completionHandler?(resource)
++            return
++        }
++        #endif
+         #if FLUTTER_VLESS_ACCEPTANCE_TESTING
+         if messageData == Data("acceptance-stop-core".utf8) {
+             acceptanceStopCore(completionHandler: completionHandler)
+@@ -1590,28 +1632,25 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+     }
+
+     #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
++    /// The same serial queue owns the endpoint generation and the recorder.
+     private func startResourceSampling(epoch: TunnelSessionAdmission.Epoch) {
+-        guard resourceSamplingEpoch != epoch else { return }
+         resourceTimer?.cancel()
+         resourceTimer = nil
+-        resourceSamplingEpoch = nil
+         guard let directory = TunnelDebugStore.shared.logDirectoryURL(),
+               let recorder = try? IOSProviderResourceRecorder(directory: directory) else { return }
+-
+         let timer = DispatchSource.makeTimerSource(queue: watchdogQueue)
+         timer.schedule(deadline: .now(), repeating: .seconds(5), leeway: .milliseconds(500))
+         timer.setEventHandler { [weak self] in
+             guard let self, self.sessionAdmission.isCurrent(epoch), let spec = self.runtimeSpec,
+                   spec.epoch == epoch else { return }
+-            recorder.append(
+-                generation: spec.token.generation,
+-                ready: self.isForwardingReady(),
+-                hevRunning: self.hevLifecycle.isRunning,
+-                stats: Socks5Tunnel.stats
+-            )
++            let running = self.hevLifecycle.isRunning
++            let stats = Socks5Tunnel.stats
++            recorder.append(generation: spec.token.generation, ready: self.isForwardingReady(),
++                            hevRunning: running, upPackets: stats.up.packets,
++                            upBytes: stats.up.bytes, downPackets: stats.down.packets,
++                            downBytes: stats.down.bytes)
+         }
+         resourceTimer = timer
+-        resourceSamplingEpoch = epoch
+         timer.resume()
+     }
+     #endif
+@@ -1632,7 +1671,6 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+             #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+             resourceTimer?.cancel()
+             resourceTimer = nil
+-            resourceSamplingEpoch = nil
+             #endif
+             pathObserver?.cancel()
+             pathObserver = nil
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/IOSProviderResourceRecorder.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/IOSProviderResourceRecorder.swift
+index 275aa6b..b2ab4d4 100644
+--- a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/IOSProviderResourceRecorder.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/IOSProviderResourceRecorder.swift
+@@ -1,10 +1,9 @@
+ #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+ import Darwin
+ import Foundation
+-import Tun2SocksKit
+
+-/// Stores two hours of numeric samples from this extension for USB retrieval.
+-/// The watchdog queue owns the file and is the only writer.
++/// CPU and physical footprint from this extension process only. The optional
++/// local test build appends bounded numeric samples for retrieval over USB.
+ final class IOSProviderResourceRecorder {
+     static let filename = "fv-ios-provider-resources-v1.csv"
+     private static let header = "uptime_ns,pid,cpu_us,footprint_bytes,generation,ready,hev_running,up_packets,up_bytes,down_packets,down_bytes\n"
+@@ -21,14 +20,14 @@ final class IOSProviderResourceRecorder {
+
+     deinit { try? file.close() }
+
+-    func append(generation: UInt64, ready: Bool, hevRunning: Bool, stats: Socks5Tunnel.Stats) {
++    /// The caller owns a single serial queue and samples at five-second cadence.
++    func append(generation: UInt64, ready: Bool, hevRunning: Bool, upPackets: Int, upBytes: Int, downPackets: Int, downBytes: Int) {
+         guard rows < Self.maxRows else { return }
+         let uptime = DispatchTime.now().uptimeNanoseconds
+         var usage = rusage()
+         guard getrusage(RUSAGE_SELF, &usage) == 0 else { return }
+         let user = Int64(usage.ru_utime.tv_sec) * 1_000_000 + Int64(usage.ru_utime.tv_usec)
+         let system = Int64(usage.ru_stime.tv_sec) * 1_000_000 + Int64(usage.ru_stime.tv_usec)
+-
+         var memory = task_vm_info_data_t()
+         let capacity = MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size
+         var count = mach_msg_type_number_t(capacity)
+@@ -38,8 +37,7 @@ final class IOSProviderResourceRecorder {
+             }
+         }
+         guard result == KERN_SUCCESS else { return }
+-
+-        let line = "\(uptime),\(getpid()),\(user + system),\(memory.phys_footprint),\(generation),\(ready ? 1 : 0),\(hevRunning ? 1 : 0),\(stats.up.packets),\(stats.up.bytes),\(stats.down.packets),\(stats.down.bytes)\n"
++        let line = "\(uptime),\(getpid()),\(user + system),\(memory.phys_footprint),\(generation),\(ready ? 1 : 0),\(hevRunning ? 1 : 0),\(upPackets),\(upBytes),\(downPackets),\(downBytes)\n"
+         do {
+             try file.write(contentsOf: Data(line.utf8))
+             rows += 1

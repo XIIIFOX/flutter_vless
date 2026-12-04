@@ -89,6 +89,18 @@ binaries at the same budget had mixed CPU differences. These are explicit
 fixture budgets. The regular Windows VPN launches its own Xray process
 without the macOS provider's memory setter.
 
+## Long Windows Wintun observation
+
+During the first 15 minutes at 41.94 Mbit/s, the published-runtime profile
+verified 4,718,592,000 bytes. Xray used 2.66% mean CPU and reached 30.18 MiB
+RSS. Tun2socks used 13.64% mean CPU and reached 56.35 MiB RSS. The candidate
+progressed to 6,768,558,080 exact bytes before one HTTP body stalled with a
+five-second read timeout, around 21 minutes 31 seconds into loading. The
+request had already received valid headers and the origin token. The last
+resource samples retained both worker PIDs, and the runtime continuously
+reported Running through the observed segment. This run ended before the
+planned worker-suspension cases. The scope of the stall remains open.
+
 ## Runs
 
 - [Intel packet bridge at fixed MSS](https://github.com/XIIIFOX/flutter_vless/actions/runs/47322200141)

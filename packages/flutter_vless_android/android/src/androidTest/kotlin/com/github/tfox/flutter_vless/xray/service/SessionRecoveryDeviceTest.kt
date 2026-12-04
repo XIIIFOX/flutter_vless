@@ -13,6 +13,7 @@ import com.github.tfox.flutter_vless.xray.utils.AppConfigs
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
+import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.BufferedInputStream
@@ -153,9 +154,9 @@ class SessionRecoveryDeviceTest {
     }
 
     @Test fun positiveSustainedControlledVpnTraffic() {
-        val duration = requireNotNull(InstrumentationRegistry.getArguments().getString("durationSeconds")) {
-            "Pass -e durationSeconds 600 for the opt-in loopback soak"
-        }.toInt()
+        val requestedDuration = InstrumentationRegistry.getArguments().getString("durationSeconds")
+        assumeNotNull(requestedDuration)
+        val duration = requireNotNull(requestedDuration).toInt()
         require(duration in 10..600)
         start()
         await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }

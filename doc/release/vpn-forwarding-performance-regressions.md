@@ -57,6 +57,15 @@ capture throughout the recovery. The baseline remained stalled at the test's
 51.7-second limit. A separate guest sample measured roughly 8 ms CPU per
 statistics subprocess on a quiet emulator.
 
+The same emulator reproduced a separate stuck Xray process. The old VPN
+could not reap the stopped-but-live Core and never resumed delivery in the
+test window. The ordinary VPN launcher now uses the same process-identity
+receipt and bounded reap for both children. The new Core restored the exact
+test response in 38.106 seconds with capture preserved. The re-run for
+paused tun2socks recovered in 38.916 seconds. Quick Start and proxy-only keep
+their existing launch path. The device run used the published Android
+runtime and covered the standard VPN path.
+
 A separate fixed-rate Android stream verified 2,936,012,800 bytes and passed
 18 pairs of private and routed health checks, then stopped at 9 minutes 24
 seconds. The private read got EOF before the owned listener accepted it.
@@ -120,3 +129,5 @@ planned worker-suspension cases. The scope of the stall remains open.
 - [Windows 45-minute load and recovery](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319065070)
 - [Apple Silicon 45-minute Vision pressure replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319456149)
 - [Windows native Xray configuration matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319682987)
+- [Windows worker-stall regression](https://github.com/XIIIFOX/flutter_vless/actions/runs/47324005299)
+- [Windows 45-minute rerun with correlated flow receipts](https://github.com/XIIIFOX/flutter_vless/actions/runs/47324042862)

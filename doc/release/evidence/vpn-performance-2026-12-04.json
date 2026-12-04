@@ -518,5 +518,13 @@
       "worker_recoveries": 0,
       "test_passed": true
     }
+  },
+  "android_api35_owned_paused_xray": {
+    "baseline_recovered": false,
+    "candidate_recovered": true,
+    "candidate_recovery_seconds": 38.106,
+    "candidate_tun2socks_recheck_seconds": 38.916,
+    "candidate_vpn_capture_retained": true,
+    "scope": "ordinary published Android Core in a controlled emulator VPN"
   }
 }

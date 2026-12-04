@@ -19,6 +19,7 @@ import threading
 import time
 
 import runtime_smoke as smoke
+import runtime_transport_fixture as protocols
 
 
 HOST = "steady-load.invalid"
@@ -40,6 +41,21 @@ class PayloadServer(ThreadingHTTPServer):
     def transfer_observations(self, request_ids):
         with self.receipts_lock:
             return [dict(row) for row in self.receipts if row["request_id"] in request_ids]
+
+
+class TlsPayloadServer(PayloadServer):
+    def __init__(self, address, tls):
+        self.tls = tls
+        super().__init__(address)
+
+    def finish_request(self, request, client_address):
+        request.settimeout(5)
+        try:
+            with self.tls.wrap_socket(request, server_side=True) as secured:
+                super().finish_request(secured, client_address)
+        except OSError:
+            # This was an incomplete TLS exchange; it cannot produce a receipt.
+            pass
 
 
 class PayloadOrigin(BaseHTTPRequestHandler):
@@ -76,10 +92,14 @@ class PayloadOrigin(BaseHTTPRequestHandler):
         pass
 
 
-def fetch_payload(target, source, token, request_id, receipt, *, timeout=5):
-    with socket.create_connection(target, timeout=timeout) as connection:
+def fetch_payload(target, source, token, request_id, receipt, *, timeout=5, origin_tls=None):
+    with ExitStack() as owned:
+        connection = owned.enter_context(socket.create_connection(target, timeout=timeout))
         assert connection.getsockname()[0] == source, "Payload connection bypassed Wintun"
         receipt["connected_at"] = time.monotonic()
+        if origin_tls is not None:
+            connection = owned.enter_context(origin_tls.wrap_socket(connection, server_hostname=protocols.SERVER_NAME))
+            receipt["tls_validated_at"] = time.monotonic()
         connection.sendall(f"GET /payload HTTP/1.1\r\nHost: {HOST}\r\nX-Fixture-Request: {request_id}\r\n"
                            "Connection: close\r\n\r\n".encode("ascii"))
         with http.client.HTTPResponse(connection) as response:
@@ -106,15 +126,19 @@ def measure_transfer(transfer, request_id):
     return receipt
 
 
-def load_profile(address, origin_port, dns_port):
+def load_profile(address, origin_port, dns_port, transport_outbound=None):
+    payload = (transport_outbound if transport_outbound is not None else
+               {"protocol": "freedom", "tag": "payload", "settings": {"redirect": f"{address}:{origin_port}"}})
+    destination = {"domain": [f"full:{HOST}"]} if transport_outbound is None else {
+        "domain": [f"full:{protocols.SERVER_NAME}"]}
     return {
         "dns": {"servers": [f"tcp://{address}:{dns_port}"]},
         "outbounds": [
             {"protocol": "freedom", "tag": "runner-direct"},
-            {"protocol": "freedom", "tag": "payload", "settings": {"redirect": f"{address}:{origin_port}"}},
+            payload,
         ],
         "routing": {"domainStrategy": "AsIs", "rules": [
-            {"type": "field", "domain": [f"full:{HOST}"], "outboundTag": "payload"},
+            {"type": "field", **destination, "outboundTag": "payload"},
         ]},
     }
 
@@ -303,7 +327,7 @@ def stop_owned(child, stop_path, timeout):
             child.wait(timeout=5)
 
 
-def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls):
+def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport):
     # Select the same underlay as the native fixture without sending a packet.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         route.connect(("192.0.2.1", 9))
@@ -315,12 +339,18 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
     # Preserve the disposable runner's ordinary DNS through the existing relay.
     smoke.REAL_DNS = True
     with ExitStack() as servers:
-        origin = smoke.start_profile_server(servers, PayloadServer((address, 0)))
+        if transport is None:
+            origin = smoke.start_profile_server(servers, PayloadServer((address, 0)))
+            origin_tls, transport_outbound = None, None
+        else:
+            origin, origin_tls, transport_outbound = servers.enter_context(
+                protocols.start(probe.with_name("xray.exe"), address, transport, TlsPayloadServer))
         dns = smoke.Server((address, 0), smoke.DirectDns)
         dns.questions, dns.questions_lock = [], threading.Lock()
         smoke.start_profile_server(servers, dns)
         origin_port, dns_port = origin.server_address[1], dns.server_address[1]
-        profile.write_text(json.dumps(load_profile(address, origin_port, dns_port)), encoding="utf-8")
+        profile.write_text(json.dumps(load_profile(address, origin_port, dns_port, transport_outbound)),
+                           encoding="utf-8")
         load_seconds = load_minutes * 60
         worker_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 45)
         guard_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 90)
@@ -340,7 +370,8 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 def transfer(request_id=None, *, timeout=5, receipt=None):
                     request_id = request_id if request_id is not None else f"check-{next(probe_sequence)}"
                     receipt = receipt if receipt is not None else {"received_bytes": 0}
-                    return fetch_payload(target, "10.0.85.2", origin.token, request_id, receipt, timeout=timeout)
+                    return fetch_payload(target, "10.0.85.2", origin.token, request_id, receipt,
+                                         timeout=timeout, origin_tls=origin_tls)
 
                 traffic_options = dict(
                     transfers_per_second=transfers_per_second,
@@ -383,6 +414,7 @@ def main():
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--load-minutes", type=int, choices=(3, 10, 45), default=3)
     parser.add_argument("--transfers-per-second", type=int, choices=(4, 5), default=TRANSFERS_PER_SECOND)
+    parser.add_argument("--transport", choices=protocols.TRANSPORTS)
     parser.add_argument("--exercise-stalls", action="store_true", help="Suspend each owned worker after the short soak")
     args = parser.parse_args()
     if args.exercise_stalls and args.load_minutes != 3:
@@ -395,11 +427,11 @@ def main():
     directory = args.directory.resolve()
     report = dict(head=os.environ.get("GITHUB_SHA"), load_minutes=args.load_minutes,
                   transfers_per_second=args.transfers_per_second, payload_bytes=0, samples={}, phases={},
-                  recovery=[], planned_worker_stalls=args.exercise_stalls, passed=False,
+                  recovery=[], planned_worker_stalls=args.exercise_stalls, transport=args.transport, passed=False,
                   cpu_scope="Owned long-lived workers only; one-shot stats queries are separate processes.")
     try:
         run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes,
-            args.transfers_per_second, args.exercise_stalls)
+            args.transfers_per_second, args.exercise_stalls, args.transport)
         report["passed"] = True
     finally:
         (directory / "soak-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -79,6 +79,15 @@ class WintunSoakRecoveryFixtureTest(unittest.TestCase):
         self.assertLessEqual(origin_receipt["accepted_at"], client["validated_headers_at"])
         self.assertLessEqual(origin_receipt["accepted_at"], origin_receipt["last_write_at"])
 
+    def test_transport_profile_requires_the_restricted_tls_origin_route(self):
+        outbound = {"protocol": "vless", "tag": "payload", "settings": {"address": "192.0.2.1"}}
+        profile = soak.load_profile("192.0.2.1", 8443, 53, outbound)
+        default_profile = soak.load_profile("192.0.2.1", 8443, 53)
+        self.assertEqual(profile["outbounds"], [default_profile["outbounds"][0], outbound])
+        self.assertEqual(profile["routing"]["rules"], [{"type": "field",
+            "domain": ["full:" + soak.protocols.SERVER_NAME], "outboundTag": "payload"}])
+        self.assertEqual(default_profile["routing"]["rules"][0]["domain"], ["full:" + soak.HOST])
+
     def test_timeout_preserves_other_transfers_and_readiness_with_no_retry(self):
         report = {"payload_bytes": 0, "samples": {}, "phases": {}}
         state = dict(running=True, protecting=True, tick=23)

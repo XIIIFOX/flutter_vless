@@ -6,7 +6,7 @@ on:
       validation:
         description: Validation scope
         type: choice
-        options: [all, numeric-ipv6, typed-profile, soak, stall-recovery, vision-gc]
+        options: [all, numeric-ipv6, typed-profile, soak, stall-recovery, vision-gc, wintun-transports]
         default: all
       soak_minutes:
         description: Sustained Wintun load duration for the soak scope
@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}${{ inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -85,7 +85,10 @@ jobs:
             build/windows-vision-gc/matrix/summary.md
 
   build-and-proxy:
-    if: ${{ inputs.validation != 'vision-gc' }}
+    if: >-
+      ${{ inputs.validation != 'vision-gc' && (inputs.validation != 'wintun-transports' ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' &&
+           inputs.runtime_source == 'build')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -264,7 +267,7 @@ jobs:
 
   example-build:
     needs: build-and-proxy
-    if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'soak' && inputs.validation != 'stall-recovery' }}
+    if: ${{ inputs.validation != 'numeric-ipv6' && inputs.validation != 'soak' && inputs.validation != 'stall-recovery' && inputs.validation != 'wintun-transports' }}
     strategy:
       fail-fast: false
       matrix:
@@ -345,6 +348,7 @@ jobs:
 
   vpn-routing:
     needs: build-and-proxy
+    if: ${{ inputs.validation != 'wintun-transports' }}
     strategy:
       fail-fast: false
       matrix:
@@ -481,4 +485,97 @@ jobs:
             build/windows-runtime/numeric-ipv6-*/service.log
             build/windows-runtime/numeric-ipv6-official/numeric-ipv6-*/peer.log
             build/windows-runtime/numeric-ipv6-official/numeric-ipv6-*/service.log
+          retention-days: 7
+
+  wintun-transport-admission:
+    if: ${{ inputs.validation == 'wintun-transports' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
+    steps:
+      - run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/fr/macos-connected-progress-cpu || "$VLESS_FIXTURE_RUNTIME_SOURCE" != build ]]; then
+            echo 'Dispatch the current-source transport fixtures from fr/macos-connected-progress-cpu.' >&2
+            exit 1
+          fi
+
+  wintun-transports:
+    needs: [build-and-proxy, wintun-transport-admission]
+    if: >-
+      ${{ inputs.validation == 'wintun-transports' && github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/fr/macos-connected-progress-cpu' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        transport: [vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
+    runs-on: ${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-runtime-${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
+          path: build/windows-transport
+      - name: Measure exact payload through Wintun and the owned VLESS peer
+        shell: pwsh
+        env:
+          VLESS_FIXTURE_TRANSPORT: ${{ matrix.transport }}
+          VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
+          VLESS_FIXTURE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -ne 'build') { throw 'Select the current runtime source build' }
+          if ($env:VLESS_FIXTURE_RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable GitHub-hosted runner required' }
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Windows x64 runner required' }
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'Could not install the process sampler' }
+          Get-NetRoute | Format-Table | Out-File build/windows-transport/routes-before.log
+          $policyCount = & build/windows-transport/runtime_probe.exe policy-count
+          if ($LASTEXITCODE -or "$policyCount" -ne '0') { throw 'An existing WFP policy belongs to another runtime' }
+          if (@(Get-NetAdapter -Name flutter_vless_tun -IncludeHidden -ErrorAction SilentlyContinue).Count -or
+              @(Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue).Count) {
+            throw 'The fixture Wintun identity is already owned'
+          }
+          New-Item -ItemType File build/windows-transport/fixture-admitted | Out-Null
+          python tool/windows/runtime_soak.py --directory build/windows-transport --load-minutes 3 `
+            --transfers-per-second 5 --transport $env:VLESS_FIXTURE_TRANSPORT 2>&1 |
+            Tee-Object -FilePath build/windows-transport/transport-console.log
+          if ($LASTEXITCODE) { throw 'Wintun VLESS transport validation failed' }
+          $results = Get-Content build/windows-transport/soak-results.json -Raw | ConvertFrom-Json
+          if ($results.head -ne $env:GITHUB_SHA -or $results.transport -ne $env:VLESS_FIXTURE_TRANSPORT -or
+              !$results.passed -or $results.payload_bytes -ne 943718400 -or
+              $results.cleanup.policy_filters -ne 0 -or @($results.cleanup.workers_remaining).Count -ne 0) {
+            throw 'Wintun VLESS result identity, exact payload or cleanup proof is incomplete'
+          }
+          "$($results.transport) transferred $($results.payload_bytes) exact bytes over three minutes." |
+            Add-Content $env:GITHUB_STEP_SUMMARY
+      - name: Verify the disposable runner released its Wintun policy
+        if: always()
+        shell: pwsh
+        env:
+          VLESS_FIXTURE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          $probe = 'build/windows-transport/runtime_probe.exe'
+          if ($env:VLESS_FIXTURE_RUNNER_ENVIRONMENT -ne 'github-hosted' -or
+              !(Test-Path build/windows-transport/fixture-admitted)) { exit 0 }
+          & $probe release-protection
+          if ($LASTEXITCODE) { throw 'Unable to release the fixture WFP policy' }
+          $count = & $probe policy-count
+          if ($LASTEXITCODE -or "$count" -ne '0') { throw 'Fixture left WFP filters after cleanup' }
+          Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue |
+            Remove-NetRoute -Confirm:$false -ErrorAction Continue
+          Get-NetRoute | Format-Table | Out-File build/windows-transport/routes-after.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-wintun-${{ matrix.transport }}
+          path: |
+            build/windows-transport/*.log
+            build/windows-transport/*results.json
           retention-days: 7

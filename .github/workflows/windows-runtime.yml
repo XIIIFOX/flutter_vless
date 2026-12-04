@@ -569,8 +569,12 @@ jobs:
           $count = & $probe policy-count
           if ($LASTEXITCODE -or "$count" -ne '0') { throw 'Fixture left WFP filters after cleanup' }
           Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue |
-            Remove-NetRoute -Confirm:$false -ErrorAction Continue
+            Remove-NetRoute -Confirm:$false -ErrorAction Stop
           Get-NetRoute | Format-Table | Out-File build/windows-transport/routes-after.log
+          if (@(Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue).Count -or
+              @(Get-NetIPAddress -InterfaceAlias flutter_vless_tun -IPAddress '10.0.85.2' -ErrorAction SilentlyContinue).Count) {
+            throw 'The fixture left a capture route or its assigned address'
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

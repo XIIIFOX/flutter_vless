@@ -33,10 +33,11 @@ def exact(sock, count):
         data += chunk
     return data
 
-def send_sustained(sock, duration, payload):
+def send_sustained(sock, duration, payload, *, token=None):
     total = duration * 5 * len(payload)
+    witness = b"" if token is None else b"X-Fixture-Token: " + token.encode("ascii") + b"\r\n"
     sock.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
-                 str(total).encode() + b"\r\n\r\n")
+                 str(total).encode() + b"\r\n" + witness + b"\r\n")
     start = time.monotonic()
     for index in range(1, duration * 5 + 1):
         time.sleep(max(0, start + index / 5 - time.monotonic()))

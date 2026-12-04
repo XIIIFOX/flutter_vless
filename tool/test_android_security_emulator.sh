@@ -11,10 +11,16 @@ NATIVE_TUN_PREVIEW=""
 NATIVE_TUN_PREVIEW_SHA=""
 NATIVE_ROUTING_PREVIEW=""
 NATIVE_ROUTING_PREVIEW_SHA=""
+VLESS_TRANSPORT=""
+VLESS_CORE=""
+VLESS_INPUT_DIR=""
+VLESS_SAMPLER_PID=""
+VLESS_SECONDS="${ANDROID_VLESS_SOAK_SECONDS:-600}"
 usage() {
   cat <<'USAGE'
 Usage: tool/test_android_security_emulator.sh [--no-capture] [--native-dns-preview BUILD_DIRECTORY] [--native-tun-preview BUILD_DIRECTORY] [--native-routing-preview BUILD_DIRECTORY]
 
+The hosted-only soak accepts --local-vless-transport NAME --vless-fixture-core PATH.
 Use an already booted, dedicated emulator. ANDROID_SERIAL selects it explicitly;
 otherwise exactly one online emulator must be present. Physical devices are refused.
 Requires Flutter, Python 3, Android SDK, and JDK 17+; runs flutter pub get itself.
@@ -50,11 +56,35 @@ while [ "$#" -gt 0 ]; do
       if [ "$#" -eq 0 ] || [ -z "$1" ]; then usage >&2; exit 2; fi
       NATIVE_ROUTING_PREVIEW="$1"
       ;;
+    --local-vless-transport|--vless-fixture-core)
+      option="$1"
+      shift
+      if [ "$#" -eq 0 ] || [ -z "$1" ]; then usage >&2; exit 2; fi
+      if [ "$option" = --local-vless-transport ]; then VLESS_TRANSPORT="$1"; else VLESS_CORE="$1"; fi
+      ;;
     --help|-h) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
+if [ -n "$VLESS_TRANSPORT" ] || [ -n "$VLESS_CORE" ]; then
+  if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
+        "${RUNNER_OS:-}" != Linux || "${GITHUB_REF:-}" != refs/heads/fr/macos-connected-progress-cpu ||
+        "${ANDROID_SERIAL:-}" != emulator-5554 || ! -x "$VLESS_CORE" ||
+        -n "$NATIVE_DNS_PREVIEW$NATIVE_TUN_PREVIEW$NATIVE_ROUTING_PREVIEW" ]]; then
+    echo "The local VLESS soak requires the approved test branch and an owned GitHub-hosted Linux emulator." >&2
+    exit 2
+  fi
+  case "$VLESS_TRANSPORT" in
+    vless-raw-reality-vision|vless-websocket-tls|vless-xhttp-h2-tls) ;;
+    *) echo "Unsupported local VLESS transport." >&2; exit 2 ;;
+  esac
+  case "$VLESS_SECONDS" in
+    10|600) ;;
+    *) echo "Select a 10- or 600-second local VLESS soak." >&2; exit 2 ;;
+  esac
+  CAPTURE_DNS=0
+fi
 if [ -n "$NATIVE_TUN_PREVIEW" ] && [ -z "$NATIVE_DNS_PREVIEW" ]; then
   echo "Native TUN preview requires --native-dns-preview." >&2
   exit 2
@@ -261,6 +291,13 @@ PY
   if [ "$TEST_INSTALLED" -eq 1 ]; then
     bounded 20 "$OUT_DIR/cleanup-vpn-permission.log" "$ADB" -s "$SERIAL" shell appops set "$PACKAGE" ACTIVATE_VPN default
     [ "$?" -eq 0 ] || result=1
+    if [ -n "$VLESS_TRANSPORT" ]; then
+      bounded 30 "$OUT_DIR/cleanup-owned-vless-apk.log" "$ADB" -s "$SERIAL" uninstall "$PACKAGE"
+      [ "$?" -eq 0 ] || result=1
+      bounded 20 "$OUT_DIR/cleanup-owned-vless-readback.log" "$ADB" -s "$SERIAL" shell pm list packages "$PACKAGE"
+      [ "$?" -eq 0 ] || result=1
+      if grep -Fq "package:$PACKAGE" "$OUT_DIR/cleanup-owned-vless-readback.log"; then result=1; fi
+    fi
   fi
   if [ "$TUN_BROWSER_OWNED" -eq 1 ]; then
     # The dedicated fixture proved Chrome had no process before its suite.
@@ -285,9 +322,26 @@ PY
   for fixture in "$FIXTURE_PID" "$DNS_PID"; do
     if [ -n "$fixture" ] && kill -0 "$fixture" 2>/dev/null; then
       kill "$fixture" 2>/dev/null
+    fi
+    if [ -n "$fixture" ]; then
       wait "$fixture" 2>/dev/null
+      if [ "$?" -ne 0 ] && [ -n "$VLESS_TRANSPORT" ]; then result=1; fi
     fi
   done
+  if [ -n "$VLESS_SAMPLER_PID" ]; then
+    if kill -0 "$VLESS_SAMPLER_PID" 2>/dev/null; then kill "$VLESS_SAMPLER_PID" 2>/dev/null; fi
+    wait "$VLESS_SAMPLER_PID" 2>/dev/null
+    local sampler_status=$?
+    if [ ! -s "$OUT_DIR/vless-resource-coverage.json" ]; then
+      printf '{"sampler_exit":%d,"samples":0}\n' "$sampler_status" > "$OUT_DIR/vless-resource-coverage.json"
+    fi
+  fi
+  if [ -n "$VLESS_INPUT_DIR" ]; then
+    rm -f -- "$VLESS_INPUT_DIR/input"
+    [ "$?" -eq 0 ] || result=1
+    rmdir "$VLESS_INPUT_DIR"
+    [ "$?" -eq 0 ] || result=1
+  fi
   # An interrupted/incomplete script must never become a successful report,
   # even when a shell parser error leaves EXIT with a stale zero status.
   if [ "$result" -eq 0 ] && [ "$PHASE" != complete ]; then result=1; fi
@@ -346,6 +400,16 @@ if '[sys.boot_completed]: [1]' not in text:
     raise SystemExit('Selected emulator has not completed boot.')
 PY
 EMULATOR_VALIDATED=1
+if [ -n "$VLESS_TRANSPORT" ]; then
+  bounded 20 "$OUT_DIR/vless-package-baseline.log" "$ADB" -s "$SERIAL" shell pm list packages "$PACKAGE"
+  bounded 20 "$OUT_DIR/vless-owner-baseline.log" "$ADB" -s "$SERIAL" shell settings --user 0 get secure always_on_vpn_app
+  if grep -Fq "package:$PACKAGE" "$OUT_DIR/vless-package-baseline.log" ||
+     ! grep -Fxq null "$OUT_DIR/vless-owner-baseline.log" ||
+     ! grep -Fxq '[ro.build.version.sdk]: [35]' "$OUT_DIR/emulator-properties.log"; then
+    echo "The VLESS soak requires a fresh API 35 emulator without the test package or an always-on VPN." >&2
+    exit 2
+  fi
+fi
 
 # Connect only the dedicated emulator to its standard virtual access point.
 # Physical resolver and handover tests must not inherit a disconnected Wi-Fi
@@ -442,6 +506,7 @@ if not re.search(r'ACTIVATE_VPN:\s*allow\b', pathlib.Path(sys.argv[1]).read_text
     raise SystemExit('ACTIVATE_VPN was not granted to the test APK.')
 PY
 
+if [ -z "$VLESS_TRANSPORT" ]; then
 PHASE=fixtures
 # Refuse occupied fixture ports instead of reusing, replacing, or killing any
 # existing listener. Bind checks include the UDP socket used by the native test.
@@ -490,12 +555,16 @@ else:
     raise SystemExit('Loopback fixture readiness timed out.')
 PY
 
+fi
+
 instrument() {
   local label="$1" selection="$2" expected="$3" allow_skips="$4"
   shift 4
   PHASE="$label"
   echo "Running $label..."
-  bounded 600 "$OUT_DIR/$label.log" "$ADB" -s "$SERIAL" shell am instrument -w -r \
+  local timeout=600
+  if [ "$label" = local-vless-soak ]; then timeout=$((VLESS_SECONDS + 120)); fi
+  bounded "$timeout" "$OUT_DIR/$label.log" "$ADB" -s "$SERIAL" shell am instrument -w -r \
     -e class "$selection" "$@" "$RUNNER"
   # ADB often exits zero for failed tests or an instrumentation crash. Require
   # every expected test to finish successfully, plus the final JUnit summary.
@@ -524,6 +593,54 @@ PY
   # before starting another suite without touching another application.
   bounded 20 "$OUT_DIR/$label-force-stop.log" "$ADB" -s "$SERIAL" shell am force-stop "$PACKAGE"
 }
+
+if [ -n "$VLESS_TRANSPORT" ]; then
+  PHASE=local-vless-fixture
+  VLESS_INPUT_DIR="$(mktemp -d "${RUNNER_TEMP:?}/android-vless-input.XXXXXXXX")"
+  python3 "$ROOT_DIR/tool/android_vless_soak_fixture.py" --core "$VLESS_CORE" \
+    --transport "$VLESS_TRANSPORT" --manifest "$VLESS_INPUT_DIR/input" > "$OUT_DIR/vless-peer.log" 2>&1 &
+  FIXTURE_PID=$!
+  for ((attempt=0; attempt<40; attempt++)); do
+    kill -0 "$FIXTURE_PID" 2>/dev/null || { echo "Owned VLESS fixture did not start." >&2; exit 1; }
+    if [ -s "$VLESS_INPUT_DIR/input" ] && grep -q '^Android VLESS fixture ready:' "$OUT_DIR/vless-peer.log"; then break; fi
+    sleep 0.5
+  done
+  grep -q '^Android VLESS fixture ready:' "$OUT_DIR/vless-peer.log"
+  fixture_input="$(cat "$VLESS_INPUT_DIR/input")"
+  [[ "$fixture_input" =~ ^[A-Za-z0-9_=-]+$ ]]
+  python3 "$ROOT_DIR/tool/android_vless_resources.py" --adb "$ADB" --serial "$SERIAL" \
+    --seconds "$((VLESS_SECONDS + 120))" --transport "$VLESS_TRANSPORT" --out "$OUT_DIR" \
+    > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &
+  VLESS_SAMPLER_PID=$!
+  instrument local-vless-soak "$CLASS_PREFIX.SessionRecoveryDeviceTest#positiveSustainedControlledVpnTraffic" 1 0 \
+    -e durationSeconds "$VLESS_SECONDS" -e ownedVlessFixture "$fixture_input"
+  bounded 20 "$OUT_DIR/vless-device.log" "$ADB" -s "$SERIAL" logcat -d -s 'FlutterVlessRecoveryTest:I'
+  python3 - "$OUT_DIR" "$VLESS_TRANSPORT" "$VLESS_SECONDS" <<'PYRUN'
+import json, os, re, sys
+from pathlib import Path
+
+output, expected_transport, expected_duration = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+text = (output / "vless-device.log").read_text()
+rows = re.findall(r"OwnedVlessDone transport=([a-z0-9-]+) seconds=(\d+) bytes=(\d+) elapsedMs=(\d+)", text)
+expected_bytes = 5 * 1024 * 1024 * expected_duration
+if len(rows) != 1 or rows[0][:3] != (expected_transport, str(expected_duration), str(expected_bytes)):
+    raise SystemExit("Expected one exact successful VLESS fixture receipt.")
+started = re.findall(r"SustainedStart seconds=(\d+) startAt=(\d+) transport=([a-z0-9-]+)", text)
+if len(started) != 1 or started[0][0] != str(expected_duration) or started[0][2] != expected_transport:
+    raise SystemExit("Expected one matching VLESS duration start time.")
+elapsed_ms = int(rows[0][3])
+if not expected_duration * 1000 - 1000 <= elapsed_ms <= expected_duration * 1000 + 5000:
+    raise SystemExit("Owned VLESS fixture missed the sustained transfer duration.")
+(output / "vless-receipt.json").write_text(json.dumps({
+    "head": os.environ["GITHUB_SHA"], "transport": expected_transport, "seconds": expected_duration,
+    "verified_bytes": expected_bytes, "elapsed_ms": elapsed_ms, "started_ms": int(started[0][1]),
+    "mbit_s": 8 * expected_bytes / elapsed_ms / 1000,
+}, indent=2) + "\n")
+PYRUN
+  kill -0 "$FIXTURE_PID"
+  PHASE=complete
+  exit 0
+fi
 
 install_os_adversary() {
   PHASE=install-os-adversary

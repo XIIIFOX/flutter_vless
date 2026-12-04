@@ -10,6 +10,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.github.tfox.flutter_vless.xray.core.XrayCoreManager
 import com.github.tfox.flutter_vless.xray.dto.XrayConfig
 import com.github.tfox.flutter_vless.xray.utils.AppConfigs
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.*
@@ -17,9 +19,16 @@ import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManagerFactory
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 
@@ -168,44 +177,126 @@ class SessionRecoveryDeviceTest {
         assertFalse("Control traffic escaped the VPN during recovery", escaped.get())
     }
 
+    private class LocalVlessFixture(encoded: String) {
+        private val data = JSONObject(String(android.util.Base64.decode(encoded, android.util.Base64.URL_SAFE), Charsets.UTF_8))
+        val transport = data.getString("transport")
+        val token = data.getString("token")
+        private val peer = data.getJSONObject("outbound")
+        private val settings = peer.getJSONObject("settings")
+        private val stream = peer.getJSONObject("streamSettings")
+        private val host = "protocol-fixture.invalid"
+
+        init {
+            val (network, security) = when (transport) {
+                "vless-raw-reality-vision" -> "raw" to "reality"
+                "vless-websocket-tls" -> "ws" to "tls"
+                "vless-xhttp-h2-tls" -> "xhttp" to "tls"
+                else -> error("Invalid local VLESS transport")
+            }
+            require(peer.getString("protocol") == "vless" && settings.getString("address") == "10.0.2.2")
+            val settingKeys = setOf("address", "port", "id", "encryption") +
+                (if (security == "reality") setOf("flow") else emptySet())
+            require(settings.keys().asSequence().toSet() == settingKeys && settings.getString("encryption") == "none")
+            require(settings.getInt("port") in 1024..65535 && settings.getInt("port") != 18083)
+            val securityKey = security + "Settings"
+            val streamKeys = setOf("network", "security", securityKey) +
+                (if (network == "raw") emptySet() else setOf(network + "Settings"))
+            require(peer.keys().asSequence().toSet() == setOf("protocol", "settings", "streamSettings"))
+            require(stream.keys().asSequence().toSet() == streamKeys)
+            require(stream.getString("network") == network && stream.getString("security") == security)
+            require(stream.getJSONObject(securityKey).getString("serverName") == host)
+            require(settings.optString("flow") == if (security == "reality") "xtls-rprx-vision" else "")
+            if (network != "raw") {
+                val expected = if (network == "xhttp") setOf("path", "mode") else setOf("path")
+                require(stream.getJSONObject(network + "Settings").keys().asSequence().toSet() == expected)
+            }
+            require(token.matches(Regex("[0-9a-f]{32}")))
+        }
+
+        fun config(): XrayConfig {
+            val outbound = JSONObject(peer.toString()).put("tag", "owned-vless")
+            val route = JSONObject().put("type", "field").put("ip", JSONArray().put("10.0.2.2/32"))
+                .put("port", "18083").put("network", "tcp").put("outboundTag", "owned-vless")
+            val config = JSONObject().put("inbounds", JSONArray())
+                .put("outbounds", JSONArray().put(JSONObject().put("protocol", "blackhole")).put(outbound))
+                .put("routing", JSONObject().put("domainStrategy", "AsIs").put("rules", JSONArray().put(route)))
+            return XrayConfig(REMARK = "Owned VLESS test", V2RAY_FULL_JSON_CONFIG = config.toString())
+        }
+
+        fun secure(connected: Socket): SSLSocket {
+            val der = android.util.Base64.decode(data.getString("certificate"), android.util.Base64.DEFAULT)
+            val cert = CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(der))
+            val anchors = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+                load(null, null)
+                setCertificateEntry("origin", cert)
+            }
+            val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
+                init(anchors)
+            }
+            val context = SSLContext.getInstance("TLS").apply { init(null, trust.trustManagers, null) }
+            val tls = context.socketFactory.createSocket(connected, host, 18083, true) as SSLSocket
+            tls.enabledProtocols = arrayOf("TLSv1.3")
+            tls.sslParameters = tls.sslParameters.apply {
+                endpointIdentificationAlgorithm = "HTTPS"
+                serverNames = listOf(SNIHostName(host))
+            }
+            tls.soTimeout = 5000
+            return tls
+        }
+    }
+
     @Test fun positiveSustainedControlledVpnTraffic() {
         val requestedDuration = InstrumentationRegistry.getArguments().getString("durationSeconds")
         assumeNotNull(requestedDuration)
         val duration = requireNotNull(requestedDuration).toInt()
         require(duration in 10..600)
-        start()
+        val encoded = InstrumentationRegistry.getArguments().getString("ownedVlessFixture")
+        val fixture = encoded?.let(::LocalVlessFixture)
+        if (fixture != null) {
+            assertFalse("Expected an idle owned emulator", captured())
+            assertTrue("The physical control must not serve the tunneled body",
+                directProbe().contains("flutter-vless-direct-bypass"))
+        }
+        start(fixture?.config() ?: profile())
         await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
         val initialGeneration = snapshot().lineSequence().count { it == "CONNECTED" }
         val initialFailures = snapshot().lineSequence().count(::isProbeFailure)
         val payload = ByteArray(1024 * 1024) { (it * 17 + it / 257).toByte() }
         val total = 5L * duration * payload.size
         val now = android.os.SystemClock.elapsedRealtime()
-        android.util.Log.i("FlutterVlessRecoveryTest", "SustainedStart seconds=$duration startAt=$now")
-        Socket().use { socket ->
-            socket.soTimeout = 5000
-            socket.connect(InetSocketAddress("10.0.2.2", 18083), 1500)
-            socket.outputStream.write("GET /bulkstream/$duration HTTP/1.1\r\nHost: 10.0.2.2:18083\r\nConnection: close\r\n\r\n".toByteArray())
-            val incoming = BufferedInputStream(socket.inputStream)
-            val header = StringBuilder()
-            while (!header.endsWith("\r\n\r\n")) {
-                val byte = incoming.read()
-                check(byte >= 0 && header.length < 4096) { "Invalid fixture response" }
-                header.append(byte.toChar())
+        android.util.Log.i("FlutterVlessRecoveryTest", "SustainedStart seconds=$duration startAt=$now transport=${fixture?.transport ?: "socks"}")
+        Socket().use { raw ->
+            raw.soTimeout = 5000
+            raw.connect(InetSocketAddress("10.0.2.2", 18083), 1500)
+            (fixture?.secure(raw) ?: raw).use { socket ->
+                socket.outputStream.write("GET /bulkstream/$duration HTTP/1.1\r\nHost: 10.0.2.2:18083\r\nConnection: close\r\n\r\n".toByteArray())
+                val incoming = BufferedInputStream(socket.inputStream)
+                val header = StringBuilder()
+                while (!header.endsWith("\r\n\r\n")) {
+                    val byte = incoming.read()
+                    check(byte >= 0 && header.length < 4096) { "Invalid fixture response" }
+                    header.append(byte.toChar())
+                }
+                check(header.startsWith("HTTP/1.1 200 ") && header.contains("Content-Length: $total")) {
+                    "Unexpected fixture response receipt"
+                }
+                if (fixture != null) {
+                    check(header.lineSequence().any { it == "X-Fixture-Token: ${fixture.token}" }) {
+                        "Unexpected tunneled origin"
+                    }
+                }
+                val response = ByteArray(payload.size)
+                val body = DataInputStream(incoming)
+                repeat(5 * duration) { index ->
+                    body.readFully(response)
+                    val verifiedBytes = (index + 1).toLong() * payload.size
+                    assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))
+                    assertTrue("VPN capture lost at receipt of $verifiedBytes bytes", captured())
+                    if ((index + 1) % 50 == 0) android.util.Log.i("FlutterVlessRecoveryTest",
+                        "SustainedProgress verifiedBytes=$verifiedBytes")
+                }
+                check(incoming.read() == -1) { "Excess fixture data" }
             }
-            check(header.startsWith("HTTP/1.1 200 ") && header.contains("Content-Length: $total")) {
-                "Unexpected fixture response receipt"
-            }
-            val response = ByteArray(payload.size)
-            val body = DataInputStream(incoming)
-            repeat(5 * duration) { index ->
-                body.readFully(response)
-                val verifiedBytes = (index + 1).toLong() * payload.size
-                assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))
-                assertTrue("VPN capture lost at receipt of $verifiedBytes bytes", captured())
-                if ((index + 1) % 50 == 0) android.util.Log.i("FlutterVlessRecoveryTest",
-                    "SustainedProgress verifiedBytes=$verifiedBytes")
-            }
-            check(incoming.read() == -1) { "Excess fixture data" }
         }
         val elapsed = android.os.SystemClock.elapsedRealtime() - now
         val events = snapshot()
@@ -216,6 +307,8 @@ class SessionRecoveryDeviceTest {
         assertEquals("Periodic readiness failure during known-good traffic",
             initialFailures, events.lineSequence().count(::isProbeFailure))
         assertTrue(captured())
+        if (fixture != null) android.util.Log.i("FlutterVlessRecoveryTest",
+            "OwnedVlessDone transport=${fixture.transport} seconds=$duration bytes=$total elapsedMs=$elapsed")
     }
 
     private fun isProbeFailure(event: String): Boolean =

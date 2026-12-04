@@ -10,6 +10,7 @@ on:
         options:
           - all
           - android-emulator
+          - android-vless-transports
           - apple-runtime
           - macos-native-runtime
           - macos-live-vpn-preflight
@@ -41,6 +42,11 @@ on:
           - apple-android
           - platform-unit
           - acceptance-tools
+      android_vless_soak_seconds:
+        description: Seconds per Android VLESS transport on the disposable emulator
+        type: choice
+        default: '600'
+        options: ['10', '600']
       macos_tunnel_probe_seconds:
         description: Seconds per build in the matched macOS tunnel comparison
         type: choice
@@ -1320,6 +1326,63 @@ jobs:
             build/android_logical_chain_runtime/xhttp-tls/gradle-export.log
             build/android_logical_chain_runtime/xhttp-tls/*/export/metadata.json
           if-no-files-found: ignore
+          retention-days: 7
+
+  android-vless-transports:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'android-vless-transports'
+    name: Android owned VLESS (${{ matrix.transport }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        transport: [vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
+    steps:
+      - name: Require the authorized branch and hosted runner
+        run: |
+          test "$GITHUB_REF" = refs/heads/fr/macos-connected-progress-cpu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.9'
+          cache: true
+      - name: Install the pinned loopback fixture Core and enable KVM
+        run: |
+          directory="$RUNNER_TEMP/android-vless-core"
+          mkdir "$directory"
+          curl --fail --location --silent --show-error --max-time 120 \
+            https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip -o "$directory/core.zip"
+          printf '%s  %s\n' b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82 "$directory/core.zip" | sha256sum --check --status
+          unzip -q "$directory/core.zip" xray -d "$directory"
+          chmod +x "$directory/xray"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          FIXTURE_TRANSPORT: ${{ matrix.transport }}
+          ANDROID_VLESS_SOAK_SECONDS: ${{ inputs.android_vless_soak_seconds }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-build: '16740729'
+          profile: pixel_6
+          disable-linux-hw-accel: false
+          script: ANDROID_SERIAL=emulator-5554 bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-vless-${{ matrix.transport }}
+          path: build/android-security-emulator.*/
           retention-days: 7
 
   android-emulator:

@@ -12010,5 +12010,451 @@
         "interpolation": 13348912419.955921
       }
     }
+  },
+  "macos_intel_grouped_ack_delivery": {
+    "run_id": 47393203112,
+    "head": "f2a77af377b195a817cea20815c2574346d0ea0d",
+    "scope": "Native x86_64 macOS packet bridge fixture; generated ACK policy remains one ACK per received data segment. CPU subtracts source/sink threads. Synthetic batch timer is fixture only.",
+    "audit": {
+      "gates": {
+        "control_steady_seconds": 60,
+        "candidate_steady_seconds": 60,
+        "target_mbit_s": 41.94304,
+        "minimum_steady_mbit_s": 41.52,
+        "maximum_steady_rate_error": 0.01,
+        "integrity_verified": true,
+        "fixed_rate_verified": true,
+        "actual_packet_rate_ratios": {
+          "tcp_data_ack_packets": [
+            1.0010802508683274,
+            1.0051851361374027
+          ],
+          "down_packets": [
+            1.001080239006024,
+            1.0051851242264584
+          ]
+        },
+        "matched_packet_rates": true
+      },
+      "relative_changes_pct": {
+        "ack_pps": [
+          0.10803,
+          0.51851
+        ],
+        "up_pps": [
+          0.10802,
+          0.51851
+        ],
+        "down_pps": [
+          0.10802,
+          0.51851
+        ],
+        "callback_pps": [
+          -74.10106,
+          -73.99486
+        ],
+        "cpu_mean": [
+          -55.75692,
+          -52.63008
+        ]
+      },
+      "checks_udp": {
+        "ipv4": 3972,
+        "ipv6": 3952,
+        "fakedns": 3972,
+        "fakedns6": 3952
+      },
+      "runs": [
+        {
+          "limit": 1,
+          "status": "success",
+          "error": null,
+          "first_packets": [
+            "MACOS_HEV_FIRST_PACKET phase=steady ms=2",
+            "MACOS_HEV_FIRST_PACKET phase=restarted ms=3"
+          ],
+          "go_gc_total": 23,
+          "live_progress_windows": 6,
+          "restart_windows": 1,
+          "steady": {
+            "byte_count": 314572800,
+            "duration": 60.0453586430001,
+            "mbit_s": 41.91135596278723,
+            "up_pps": 3598.7460960097183,
+            "down_pps": 3598.729441933157,
+            "ack_pps": 3598.696133780034,
+            "callback_pps": 3598.696133780034,
+            "frames_per_callback": 1.0,
+            "cpu_mean": 72.21533850402776,
+            "cpu_peak": 77.9261446498877,
+            "rss_initial_mib": 24.68359375,
+            "rss_peak_mib": 25.5390625,
+            "rss_final_mib": 25.5390625,
+            "tcp_data_ack_packets": 216085,
+            "tcp_ack_delivery_frames": 216085,
+            "tcp_ack_delivery_groups": 216085,
+            "tcp_ack_delivery_timeout_flushes": 0,
+            "tcp_ack_delivery_max_group": 1,
+            "tcp_ack_delivery_max_queue_wait_s": 0.0008124789999328641,
+            "tcp_ack_delivery_max_submit_wait_s": 0.059083395000016026,
+            "tcp_max_verified_progress_gap_s": 0.15566805299999942
+          },
+          "restart": {
+            "byte_count": 52428800,
+            "duration": 10.050501290000057,
+            "mbit_s": 41.73228656935953,
+            "up_pps": 3584.199331016632,
+            "down_pps": 3584.099833491967,
+            "ack_pps": 3583.900838442636,
+            "callback_pps": 3583.900838442636,
+            "frames_per_callback": 1.0,
+            "cpu_mean": 70.0717287306567,
+            "cpu_peak": 70.0717287306567,
+            "rss_initial_mib": 25.64453125,
+            "rss_peak_mib": 25.64453125,
+            "rss_final_mib": 25.64453125,
+            "tcp_data_ack_packets": 36020,
+            "tcp_ack_delivery_frames": 36020,
+            "tcp_ack_delivery_groups": 36020,
+            "tcp_ack_delivery_timeout_flushes": 0,
+            "tcp_ack_delivery_max_group": 1,
+            "tcp_ack_delivery_max_queue_wait_s": 0.00021690299990950734,
+            "tcp_ack_delivery_max_submit_wait_s": 0.04286335200004032,
+            "tcp_max_verified_progress_gap_s": 0.15206962500019472
+          },
+          "idle_s": 15.039176754999971,
+          "early_host": {
+            "integer_us": 561.5725,
+            "socket_us": 328.4125
+          },
+          "late_host": {
+            "integer_us": 576.5875,
+            "socket_us": 415.6445
+          },
+          "same_20_to_50_mid_cpu": 75.98375887426666
+        },
+        {
+          "limit": 4,
+          "status": "success",
+          "error": null,
+          "first_packets": [
+            "MACOS_HEV_FIRST_PACKET phase=steady ms=2",
+            "MACOS_HEV_FIRST_PACKET phase=restarted ms=7"
+          ],
+          "go_gc_total": 31,
+          "live_progress_windows": 6,
+          "restart_windows": 1,
+          "steady": {
+            "byte_count": 314572800,
+            "duration": 60.05745384900001,
+            "mbit_s": 41.90291527055642,
+            "up_pps": 3602.633580570992,
+            "down_pps": 3602.61692984846,
+            "ack_pps": 3602.5836284033967,
+            "callback_pps": 932.0241937118353,
+            "frames_per_callback": 3.8653327378293882,
+            "cpu_mean": 31.950292212262173,
+            "cpu_peak": 38.61863782796842,
+            "rss_initial_mib": 24.84375,
+            "rss_peak_mib": 25.7265625,
+            "rss_final_mib": 25.72265625,
+            "tcp_data_ack_packets": 216362,
+            "tcp_ack_delivery_frames": 216362,
+            "tcp_ack_delivery_groups": 55975,
+            "tcp_ack_delivery_timeout_flushes": 3051,
+            "tcp_ack_delivery_max_group": 4,
+            "tcp_ack_delivery_max_queue_wait_s": 0.1540180209999562,
+            "tcp_ack_delivery_max_submit_wait_s": 0.29094605599993884,
+            "tcp_max_verified_progress_gap_s": 1.3611360620000141
+          },
+          "restart": {
+            "byte_count": 52428800,
+            "duration": 10.018580029000077,
+            "mbit_s": 41.86525423621955,
+            "up_pps": 3603.205234225486,
+            "down_pps": 3603.205234225486,
+            "ack_pps": 3602.9057905926243,
+            "callback_pps": 932.3676581872147,
+            "frames_per_callback": 3.8642543624879564,
+            "cpu_mean": 23.070654656742683,
+            "cpu_peak": 23.070654656742683,
+            "rss_initial_mib": 26.33203125,
+            "rss_peak_mib": 26.33203125,
+            "rss_final_mib": 26.33203125,
+            "tcp_data_ack_packets": 36096,
+            "tcp_ack_delivery_frames": 36096,
+            "tcp_ack_delivery_groups": 9341,
+            "tcp_ack_delivery_timeout_flushes": 460,
+            "tcp_ack_delivery_max_group": 4,
+            "tcp_ack_delivery_max_queue_wait_s": 0.002372743000023547,
+            "tcp_ack_delivery_max_submit_wait_s": 0.0024290149999615096,
+            "tcp_max_verified_progress_gap_s": 0.11166203399989172
+          },
+          "idle_s": 15.05545588599989,
+          "early_host": {
+            "integer_us": 579.507,
+            "socket_us": 295.669
+          },
+          "late_host": {
+            "integer_us": 614.4685,
+            "socket_us": 448.503
+          },
+          "same_20_to_50_mid_cpu": 33.06791069531977
+        },
+        {
+          "limit": 1,
+          "status": "success",
+          "error": null,
+          "first_packets": [
+            "MACOS_HEV_FIRST_PACKET phase=steady ms=2",
+            "MACOS_HEV_FIRST_PACKET phase=restarted ms=1"
+          ],
+          "go_gc_total": 31,
+          "live_progress_windows": 6,
+          "restart_windows": 1,
+          "steady": {
+            "byte_count": 314572800,
+            "duration": 60.29157197900008,
+            "mbit_s": 41.74020211111,
+            "up_pps": 3584.049858166988,
+            "down_pps": 3584.0332721008567,
+            "ack_pps": 3584.0000999685944,
+            "callback_pps": 3584.0000999685944,
+            "frames_per_callback": 1.0,
+            "cpu_mean": 67.4484868534596,
+            "cpu_peak": 69.84972876885976,
+            "rss_initial_mib": 24.1328125,
+            "rss_peak_mib": 25.0,
+            "rss_final_mib": 25.0,
+            "tcp_data_ack_packets": 216085,
+            "tcp_ack_delivery_frames": 216085,
+            "tcp_ack_delivery_groups": 216085,
+            "tcp_ack_delivery_timeout_flushes": 0,
+            "tcp_ack_delivery_max_group": 1,
+            "tcp_ack_delivery_max_queue_wait_s": 0.00014067699999031902,
+            "tcp_ack_delivery_max_submit_wait_s": 0.04916209900011381,
+            "tcp_max_verified_progress_gap_s": 0.1456785159998617
+          },
+          "restart": {
+            "byte_count": 52428800,
+            "duration": 10.081762450000042,
+            "mbit_s": 41.60288462261856,
+            "up_pps": 3571.8953088405538,
+            "down_pps": 3571.7961198341713,
+            "ack_pps": 3571.5977418214065,
+            "callback_pps": 3571.5977418214065,
+            "frames_per_callback": 1.0,
+            "cpu_mean": 67.14385538810212,
+            "cpu_peak": 67.14385538810212,
+            "rss_initial_mib": 26.03515625,
+            "rss_peak_mib": 26.03515625,
+            "rss_final_mib": 26.03515625,
+            "tcp_data_ack_packets": 36008,
+            "tcp_ack_delivery_frames": 36008,
+            "tcp_ack_delivery_groups": 36008,
+            "tcp_ack_delivery_timeout_flushes": 0,
+            "tcp_ack_delivery_max_group": 1,
+            "tcp_ack_delivery_max_queue_wait_s": 0.00011881899990839884,
+            "tcp_ack_delivery_max_submit_wait_s": 0.006991688999960388,
+            "tcp_max_verified_progress_gap_s": 0.10707925199994861
+          },
+          "idle_s": 15.036486249999825,
+          "early_host": {
+            "integer_us": 614.387,
+            "socket_us": 506.0285
+          },
+          "late_host": {
+            "integer_us": 550.1955,
+            "socket_us": 253.2235
+          },
+          "same_20_to_50_mid_cpu": 66.62200001399805
+        }
+      ]
+    }
+  },
+  "macos_arm64_hosted_flight_recorder_load": {
+    "actions_run": 47395068296,
+    "head": "a4eb5db6",
+    "conclusion": "failure",
+    "budgets_mib": {
+      "192": {
+        "settings": {
+          "gogc": 100,
+          "memory_limit": "192MiB",
+          "gomaxprocs": 4,
+          "synthetic_heap_domains": 480000
+        },
+        "binary_sha256": "f5203153777466163261c30603f193812e6279bedfcf9b4e57ca3917ac56bfd3",
+        "offered_mbps": 41.94304,
+        "payload": [
+          {
+            "policy": "flight-off-before",
+            "bytes": 314572800,
+            "connections": 960,
+            "positive_windows": 12,
+            "gc_cycles": 4
+          },
+          {
+            "policy": "flight-on",
+            "bytes": 314572800,
+            "connections": 960,
+            "positive_windows": 12,
+            "gc_cycles": 6
+          },
+          {
+            "policy": "flight-off-repeat",
+            "bytes": 314572800,
+            "connections": 960,
+            "positive_windows": 12,
+            "gc_cycles": 5
+          }
+        ],
+        "mbit_s": [
+          41.88650764249018,
+          41.85335085565338,
+          41.84619769851497
+        ],
+        "rate_ratio": 0.9990376389380737,
+        "cpu_percent_one_core": [
+          7.190295577667458,
+          7.982893153315236,
+          7.166747732186297
+        ],
+        "cpu_delta_percentage_points": 0.8043714983883588,
+        "rss": {
+          "basis": "before_arm",
+          "peak_growth_delta_mib": 1.109375,
+          "within_budget": true,
+          "legs": [
+            {
+              "policy": "flight-off-before",
+              "baseline_mib": 299.984375,
+              "traffic_start_mib": 299.984375,
+              "peak_mib": 303.109375,
+              "peak_growth_mib": 3.125,
+              "traffic_only_growth_mib": 3.125
+            },
+            {
+              "policy": "flight-on",
+              "baseline_mib": 313.578125,
+              "traffic_start_mib": 313.71875,
+              "peak_mib": 317.921875,
+              "peak_growth_mib": 4.34375,
+              "traffic_only_growth_mib": 4.203125
+            },
+            {
+              "policy": "flight-off-repeat",
+              "baseline_mib": 312.046875,
+              "traffic_start_mib": 312.046875,
+              "peak_mib": 315.390625,
+              "peak_growth_mib": 3.34375,
+              "traffic_only_growth_mib": 3.34375
+            }
+          ]
+        },
+        "trace": {
+          "bytes": 1051946,
+          "sha256": "da4eb3e605ebb61f89f5380bc0da5ee6248b6f7be67ea7718a0d2e6685e437dc",
+          "lookback_seconds": 20.993990144,
+          "completed_gc_marks_before_trigger": 2,
+          "capture_and_stop_elapsed_ms": 11.572
+        },
+        "checks": {
+          "throughput": true,
+          "cpu": true,
+          "rss_growth": true,
+          "trace_lookback": true
+        }
+      },
+      "96": {
+        "settings": {
+          "gogc": 100,
+          "memory_limit": "96MiB",
+          "gomaxprocs": 4,
+          "synthetic_heap_domains": 480000
+        },
+        "binary_sha256": "f5203153777466163261c30603f193812e6279bedfcf9b4e57ca3917ac56bfd3",
+        "offered_mbps": 41.94304,
+        "payload": [
+          {
+            "policy": "flight-off-before",
+            "bytes": 314572800,
+            "connections": 960,
+            "positive_windows": 12,
+            "gc_cycles": 987
+          },
+          {
+            "policy": "flight-on",
+            "bytes": 314572800,
+            "connections": 960,
+            "positive_windows": 12,
+            "gc_cycles": 984
+          },
+          {
+            "policy": "flight-off-repeat",
+            "bytes": 314572800,
+            "connections": 960,
+            "positive_windows": 12,
+            "gc_cycles": 983
+          }
+        ],
+        "mbit_s": [
+          41.856530950433616,
+          41.87182059858598,
+          41.846513025719574
+        ],
+        "rate_ratio": 0.9993955941608315,
+        "cpu_percent_one_core": [
+          106.82920547113225,
+          106.91814389487645,
+          99.45392386389922
+        ],
+        "cpu_delta_percentage_points": 3.7765792273607133,
+        "rss": {
+          "basis": "before_arm",
+          "peak_growth_delta_mib": 1.5078125,
+          "within_budget": true,
+          "legs": [
+            {
+              "policy": "flight-off-before",
+              "baseline_mib": 307.390625,
+              "traffic_start_mib": 307.390625,
+              "peak_mib": 310.625,
+              "peak_growth_mib": 3.234375,
+              "traffic_only_growth_mib": 3.234375
+            },
+            {
+              "policy": "flight-on",
+              "baseline_mib": 285.609375,
+              "traffic_start_mib": 285.734375,
+              "peak_mib": 290.28125,
+              "peak_growth_mib": 4.671875,
+              "traffic_only_growth_mib": 4.546875
+            },
+            {
+              "policy": "flight-off-repeat",
+              "baseline_mib": 295.640625,
+              "traffic_start_mib": 295.640625,
+              "peak_mib": 298.734375,
+              "peak_growth_mib": 3.09375,
+              "traffic_only_growth_mib": 3.09375
+            }
+          ]
+        },
+        "trace": {
+          "bytes": 1727190,
+          "sha256": "211aed0b7de63e33e655b71ef87afe31f88cc0153b39231efff95a822401d565",
+          "lookback_seconds": 20.62353824,
+          "completed_gc_marks_before_trigger": 360,
+          "capture_and_stop_elapsed_ms": 5.7355
+        },
+        "checks": {
+          "throughput": true,
+          "cpu": false,
+          "rss_growth": true,
+          "trace_lookback": true
+        }
+      }
+    }
   }
 }

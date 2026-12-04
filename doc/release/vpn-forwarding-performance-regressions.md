@@ -511,6 +511,18 @@ trace is decoded on the same host. The exported receipts contain aggregate
 measurements and hashes. Signed providers still require their own sustained
 check past the original failure at minute 42.
 
+The [hosted Apple Silicon replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47395068296)
+measured RSS before arming in every leg. The 192 MiB case met all four gates.
+At 96 MiB the CPU gate failed. The two off controls differed by 7.38 points,
+so this run also shows substantial variability under GC pressure. The
+recorder remains restricted to the test process. All six legs delivered
+314,572,800 bytes each over 960 connections with 12 positive payload windows.
+
+| Go budget | CPU off / on / off | CPU delta against mean of controls | Extra RSS growth from pre-arm | Pre-trigger history / complete marks | Speed range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 192 MiB | 7.19 / 7.98 / 7.17% | +0.80 pp | +1.11 MiB | 20.99 s / 2 | 41.85–41.89 Mbit/s |
+| 96 MiB | 106.83 / 106.92 / 99.45% | +3.78 pp | +1.51 MiB | 20.62 s / 360 | 41.85–41.87 Mbit/s |
+
 ### Signed macOS runner coverage
 
 The [historical signed preflight](https://github.com/XIIIFOX/flutter_vless/actions/runs/47101186653)
@@ -851,6 +863,39 @@ finite-timeout wakes cannot save CPU in that configuration. The observed
 behavior leaves full-ring socket readiness and reopening a zero window as
 distinct unverified cases.
 
+### Intel delivery of the same TCP ACK frames
+
+The [grouped delivery run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47393203112)
+delivered one ACK per data segment in every leg. It kept MSS at 1,460 bytes
+and the tunnel MTU at 4,000. Only the test flow's delivery to the Swift
+bridge changed. Each 60-second run received the exact 314,572,800 bytes,
+followed by another 52,428,800 after restarting. Both original IP families
+and both FakeDNS UDP checks also passed.
+
+| Test input to bridge | Goodput, Mbit/s | ACK/s | Calls carrying ACKs | CPU mean / ten-second peak | Peak RSS | Longest verified payload gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Individual frames, first control | 41.91 | 3,599 | 216,085 | 72.22% / 77.93% | 25.54 MiB | 0.156 s |
+| Up to four frames per call | 41.90 | 3,603 | 55,975 | 31.95% / 38.62% | 25.73 MiB | 1.361 s |
+| Individual frames, repeat | 41.74 | 3,584 | 216,085 | 67.45% / 69.85% | 25.00 MiB | 0.146 s |
+
+Grouping cut call volume by 74% while actual packet rates stayed within
+0.52% of the controls. Restart CPU was 70.07%, 23.07% and 67.14%,
+respectively. The candidate's nominal 250 µs hold reached 154 ms before
+submission and 291 ms including the delivery call. Unchanged byte integrity
+and mean throughput coexist with a substantially longer progress gap. The
+1.361-second gap occurred in the first measurement window, which includes
+startup. The 154 and 291 ms ACK delivery maxima occurred in the second
+window. The counters do not identify a common cause for those maxima. The
+result identifies callback frequency as a major CPU cost on this fixture.
+It does not establish a safe delay for packets in the installed extension. Including all threads, process CPU averaged 101.27%, 45.41% and
+95.68% in A/B/A order. HEV alone averaged 32.04%, 13.91% and 30.79%.
+The synthetic input uses a condition variable to wait for each callback;
+this cost differs from the operating system's delivery path.
+The production packet path receives the array passed to each
+NetworkExtension completion. Apple documents one completion per read
+request and leaves the array size unspecified.
+[NEPacketTunnelFlow readPackets](https://developer.apple.com/documentation/networkextension/nepackettunnelflow/readpackets%28completionhandler%3A%29)
+
 ### Local TCP versus Unix socket cost
 
 A two-process Apple Silicon test bracketed two Unix-socket legs with
@@ -1098,6 +1143,31 @@ heavy collection on Windows when it explicitly sets a tight Go budget.
 Windows and iOS use different native paths, and Android's reproduced
 stalls involved worker recovery and socket-protection scheduling.
 Keep CPU, generation and progress checks together on every platform.
+
+### First connection, repeat connection and active load
+
+Times are measured from the event named in each cell. The macOS Intel
+first-packet timer comes from HEV's test flow, the Windows readiness timer
+comes from the native VPN manager, and the Android service timer starts
+after the tap. They answer different latency questions. CPU uses one
+logical core. iPhone memory is physical footprint. Other memory values
+are resident set size. The startup CPU windows were measured only on iPhone.
+The long tests and connection tests below can come from different builds.
+
+| Platform | First connection | Repeat connection or worker recovery | Sustained load |
+| --- | --- | --- | --- |
+| macOS Intel, HEV + embedded Xray fixture | 2 ms to first packet with ACK every two segments | 3 ms to first packet on restart. Next 10 s at 41.65 Mbit/s, estimated CPU 51.82%, peak RSS 26.46 MiB | 20 min at 41.94 Mbit/s. Estimated CPU 39.36% mean / 56.13% peak, RSS 26.09 MiB peak |
+| macOS Apple Silicon, signed Example 131 | Tap and ready timestamps unavailable | Requested HEV replacement within one provider. Worker exit to replacement thread 20.49 ms. Inbound bytes increased by the next five-second observation | Video, 1,190 s of qualified windows. Inbound mean 10.80 Mbit/s, CPU 11.13% mean / 44.57% peak, RSS 108.77 MiB peak. The separate later two-second window reached 430.59% |
+| Windows x64, Wintun | 1.159 s to ready, 1.488 s to verified HTTPS | Reverse-route case on same runner, 0.738 s to ready and 0.893 s to HTTPS. Separate induced tun2socks / Xray stalls recovered exact data after 5.359 / 7.984 s | 45 min Vision at 41.94 Mbit/s. CPU 18.00% mean / 32.50% peak, RSS 90.55 MiB peak |
+| Android API 35 emulator | ARM64 service start to Connected 1.530 s. Tap to verified 2 MiB 14.207 s, including six attempts | ARM64 service start to Connected 0.923 s, tap to verified 2 MiB 3.077 s. Separate Xray / tun2socks stalls recovered exact data after 38.106 / 38.916 s | x86_64 Vision, 45 min at 41.90 Mbit/s. CPU 15.94% mean / 61.52% peak. Service, Xray and tun2socks RSS peaked at 114.41, 46.13 and 74.00 MiB respectively |
+| iPhone 13 Pro Max, signed VLESS/TCP baseline | Connected 0.967 s, first verified byte 0.989 s. Eight-second startup CPU 8.16% mean / 12.22% peak, footprint 15.24 MiB peak | Two reconnects reached Connected at 1.089 / 1.082 s and a verified byte at 1.129 / 1.143 s. CPU 8.67% / 8.79% mean, 13.36% / 13.43% peak. Footprint peaked at 16.06 MiB in both | 210.46 s at 15.11 Mbit/s. Seconds 30–180 averaged 21.36% CPU with a 37.18% peak, footprint 18.00 MiB peak |
+
+The signed Apple Silicon observation used real video with variable traffic.
+The iPhone baseline predates build 135. The Intel fixture excludes its data
+source and receiver threads from estimated tunnel CPU. Further measurements
+and per-platform workload definitions appear below.
+[Windows connection receipts](https://github.com/XIIIFOX/flutter_vless/actions/runs/46870782049) ·
+[Intel connection and restart receipts](https://github.com/XIIIFOX/flutter_vless/actions/runs/47383710950)
 
 ### Sustained forwarding checkpoints by platform
 

@@ -86,6 +86,70 @@ class SessionRecoveryDeviceTest {
             assertFalse("Control traffic escaped directly", leak.get())
         }
     }
+    private fun ownedTunWorker(): Int {
+        val lookup = ProcessBuilder("pidof", "libtun2socks.so").start()
+        assertTrue("Owned worker lookup completed", lookup.waitFor(2, TimeUnit.SECONDS))
+        assertEquals(0, lookup.exitValue())
+        val pid = lookup.inputStream.bufferedReader().use { it.readText().trim().toInt() }
+        val state = java.io.File("/proc/$pid/status").useLines { lines ->
+            lines.single { it.startsWith("Uid:") }.substringAfter(':').trim().split(Regex("\\s+"))
+        }
+        assertEquals(android.os.Process.myUid(), state.first().toInt())
+        return pid
+    }
+
+    @Test fun pausedTunWorkerRecoversWithoutAnExitOrLossOfCapture() {
+        start(); await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
+        assertTrue(directProbe().contains("flutter-vless-protected-host"))
+        val previousPid = ownedTunWorker()
+        val previousConnectedEvents = snapshot().lineSequence().count { it == "CONNECTED" }
+        val lostTun = AtomicBoolean(false)
+        val escaped = AtomicBoolean(false)
+        val samplerActive = AtomicBoolean(true)
+        val sampler = Thread {
+            while (samplerActive.get()) {
+                if (!captured()) lostTun.set(true)
+                if (runCatching { directProbe() }.getOrDefault("").contains("flutter-vless-direct-bypass"))
+                    escaped.set(true)
+                Thread.sleep(100)
+            }
+        }
+        val started = android.os.SystemClock.elapsedRealtime()
+        android.os.Process.sendSignal(previousPid, 19) // SIGSTOP leaves the child alive.
+        try {
+            await("worker stopped at its original PID") {
+                val status = java.io.File("/proc/$previousPid/status")
+                status.useLines { lines ->
+                    lines.any { it.startsWith("State:") && it.substringAfter(':').trimStart().startsWith("T") }
+                }
+            }
+            assertTrue("Paused worker still owns the captured path", captured())
+            assertEquals(previousPid, ownedTunWorker())
+            assertFalse("Paused worker unexpectedly returned a payload",
+                runCatching { directProbe() }.getOrDefault("").contains("flutter-vless-protected-host"))
+            sampler.start()
+            await("packet path recovery without worker exit as trigger") {
+                val latest = snapshot().lineSequence().toList()
+                latest.any { it.startsWith("RECOVERING") } &&
+                    latest.count { it == "CONNECTED" } > previousConnectedEvents
+            }
+            val restartedPid = ownedTunWorker()
+            assertNotEquals(previousPid, restartedPid)
+            assertTrue(directProbe().contains("flutter-vless-protected-host"))
+            android.util.Log.i("FlutterVlessRecoveryTest",
+                "PausedWorkerRecovery elapsedMs=${android.os.SystemClock.elapsedRealtime() - started}")
+        } finally {
+            // Recover only our original process if the test stopped it and it
+            // still exists. Never signal an unrelated worker or replacement.
+            if (runCatching { ownedTunWorker() }.getOrNull() == previousPid)
+                android.os.Process.sendSignal(previousPid, 18) // SIGCONT
+            samplerActive.set(false)
+            sampler.join(3000)
+        }
+        assertFalse("TUN disappeared while the paused worker recovered", lostTun.get())
+        assertFalse("Control traffic escaped the VPN during recovery", escaped.get())
+    }
+
     @Test fun invalidReplacementPreservesActiveSessionAndStopDisarmsSystemRestore() {
         start(profile().apply { BLOCKED_APPS.add("com.fluttervless.uninstalled.exclusion") }); await("initial ready") { snapshot().contains("CONNECTED") && captured() }
         start(profile().apply { V2RAY_FULL_JSON_CONFIG = """{"inbounds":[],"outbounds":[{"protocol":"unsupported-canary"}]}""" }, expectedCode = 1)

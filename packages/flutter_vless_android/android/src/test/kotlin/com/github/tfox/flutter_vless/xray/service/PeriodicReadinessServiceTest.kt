@@ -37,9 +37,9 @@ class PeriodicReadinessServiceTest {
         val scheduled: MutableList<() -> Unit>, val cleanup: MutableList<() -> Unit>,
         val broadcasts: MutableList<Intent>, val optionsStores: () -> List<NativeOptionsStore>
     ) {
-        fun arm() {
-            XrayVPNService::class.java.getDeclaredMethod("tick", Long::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-                .apply { isAccessible = true }.invoke(service, recovery.generation, 30)
+        fun arm(lastHealthCheckNanos: Long = System.nanoTime() - TimeUnit.SECONDS.toNanos(31)) {
+            XrayVPNService::class.java.getDeclaredMethod("tick", Long::class.javaPrimitiveType, Long::class.javaPrimitiveType)
+                .apply { isAccessible = true }.invoke(service, recovery.generation, lastHealthCheckNanos)
             assertEquals(1, scheduled.size)
         }
         fun fire() {
@@ -134,6 +134,22 @@ class PeriodicReadinessServiceTest {
         assertTrue(requireNotNull(phases[0]).timerTerminated)
         assertNull(activePhase(f.service))
         assertEquals(1, f.broadcasts.size); assertEquals(1, f.scheduled.size)
+    }
+
+    @Test fun aDelayedStatusTickStillChecksThePathOnTime() = fixture { f ->
+        val stages = mutableListOf<ReadinessStage>()
+        onProbe(f.probe) { _, stage -> stages.add(stage) }
+        // Slow status collection or guest scheduling can delay a tick well past
+        // the intended health deadline before the tick counter reaches thirty.
+        val connectedAt = System.nanoTime() - TimeUnit.SECONDS.toNanos(31)
+        set(f.service, "connectedAt", connectedAt)
+        f.arm(lastHealthCheckNanos = connectedAt)
+        f.fire()
+        assertEquals(listOf(ReadinessStage.PRIVATE_CHALLENGE, ReadinessStage.PACKET_CHALLENGE), stages)
+        assertEquals(1, f.broadcasts.size)
+        assertEquals(1, f.scheduled.size)
+        f.fire()
+        assertEquals("Do not repeat the expensive probe until the next deadline", 2, stages.size)
     }
 
     @Test fun revokedOwnerAfterPrivateChallengeCannotAdmitPacketOrPublish() = fixture { f ->

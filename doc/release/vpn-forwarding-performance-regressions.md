@@ -236,6 +236,21 @@ collections reported 20.13 ms of CPU. The trace describes this stable
 repeat. The original late Vision CPU/RSS burst did not recur, so its cause
 remains open.
 
+The resource observer now records RX and TX byte, packet, error and drop
+counters for the interface attached to the owned tun2socks descriptor.
+The Android shell could read the interface's `/proc/net/dev` counters in the
+local API 35 check. The owned test package's `run-as` identity supplied
+the descriptor name. Process birth tick, network namespace and interface
+inode checks keep samples from different workers or interfaces separate.
+The observer reports CPU time per combined RX and TX packet for aligned
+intervals with stable worker identities.
+
+A local 60-second ARM64 regression passed with the pinned Android runtime
+and controlled SOCKS traffic. It verified 314,572,800 bytes over one
+generation. The observer attributed 11 load intervals covering 56.32
+seconds, with 221,549 RX and 19,983 TX packets and zero interface errors or
+drops in those intervals.
+
 ### Android proxy, routing, and failover
 
 The current-source API 35 test suite passed explicit proxy-only capture

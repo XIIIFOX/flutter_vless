@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import shlex
 import signal
 import statistics
 import subprocess
@@ -14,6 +15,8 @@ from pathlib import Path
 PACKAGE = "com.github.tfox.flutter_vless.test"
 DAEMON = PACKAGE + ":RunSoLibXrayDaemon"
 WORKERS = (DAEMON, "libxray.so", "libtun2socks.so")
+TUN_FIELDS = ("bytes", "packets", "errors", "dropped")
+TUN_SAMPLE_MAX_OFFSET_MS = 500
 # Guest uptime shares the elapsedRealtime time base used by the device receipt.
 # No cmdline/env or diagnostic contents are read.
 SHELL = r'''
@@ -30,6 +33,69 @@ for proc in com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon libxray.so lib
         fi
     done
 done
+'''
+
+# A TUN descriptor's kernel fdinfo supplies the interface name. The debug test
+# UID can use run-as where the adb shell cannot inspect the worker's fdinfo.
+# Check the process birth tick and network namespace on both sides of the
+# counter read. Only the exact interface is queried, and no packets are read.
+TUN_OWNER_SHELL = r'''
+pid=$1
+stat=$(cat "/proc/$pid/stat") || exit 1
+set -- ${stat##*) }
+namespace=$(readlink "/proc/$pid/ns/net") || exit 1
+interface=$(awk '$1 == "iff:" && NF == 2 {
+    if (name != "" && name != $2) exit 1
+    name = $2
+} END { if (name == "") exit 1; print name }' /proc/"$pid"/fdinfo/* 2>/dev/null) || exit 1
+printf '%s %s %s\n' "${20}" "$namespace" "$interface"
+'''
+
+TUN_COUNTER_SHELL = r'''
+set -f
+pid=$1
+package=$2
+lookup=$3
+expected_start=$4
+namespace=$(readlink /proc/self/ns/net) || exit 1
+owner() {
+    sh -c "$lookup" sh "$pid" 2>/dev/null ||
+        run-as "$package" sh -c "$lookup" sh "$pid" 2>/dev/null
+}
+index() {
+    # IPv4-only interfaces can lack an if_inet6 row. The sysfs device and
+    # inode are still mandatory and independently rechecked in that case.
+    entries=$(cat /proc/net/if_inet6 2>/dev/null) || return 0
+    printf '%s\n' "$entries" | awk -v expected="$interface" '$NF == expected && NF == 6 {
+        if (found != "" && found != $2) exit 1
+        found = $2
+    } END { print found }'
+}
+before=$(owner) || exit 1
+set -- $before
+[ "$#" -eq 3 ] && [ "$1" = "$expected_start" ] && [ "$2" = "$namespace" ] || exit 1
+interface=$3
+case "$interface" in
+    tun[0-9]*) ;;
+    *) exit 1 ;;
+esac
+case "$interface" in
+    *[!a-z0-9]*) exit 1 ;;
+esac
+link="/sys/class/net/$interface"
+inode_before=$(stat -L -c '%d:%i' "$link" 2>/dev/null) || exit 1
+index_before=$(index) || exit 1
+read -r uptime _ < /proc/uptime || exit 1
+stats=$(awk -F: -v expected="$interface" '{
+    name = $1
+    sub(/^[[:space:]]+/, "", name)
+    if (name == expected) print
+}' /proc/net/dev 2>/dev/null) || exit 1
+inode_after=$(stat -L -c '%d:%i' "$link" 2>/dev/null) || exit 1
+index_after=$(index) || exit 1
+after=$(owner) || exit 1
+[ "$after" = "$before" ] && [ "$inode_after" = "$inode_before" ] && [ "$index_after" = "$index_before" ] || exit 1
+printf '%s\n%s\n%s\n%s\n%s\n' "$uptime" "$interface" "$inode_before" "$index_before" "$stats"
 '''
 
 
@@ -70,6 +136,73 @@ def snapshot(text, expected_uid):
             "workers": workers}
 
 
+def parse_tun_snapshot(text, worker):
+    uptime, interface, sysfs_identity, index_hex, stats = text.splitlines()
+    if (not re.fullmatch(r"tun[0-9]+", interface) or not re.fullmatch(r"[0-9]+:[1-9][0-9]*", sysfs_identity)
+            or not re.fullmatch(r"[0-9a-fA-F]*", index_hex)):
+        return None
+    index = int(index_hex, 16) if index_hex else None
+    name, fields = stats.split(":", 1)
+    counters = fields.split()
+    if index == 0 or name.strip() != interface or len(counters) != 16:
+        return None
+    if any(not re.fullmatch(r"[0-9]+", value) for value in counters):
+        return None
+    # /proc/net/dev has eight Receive columns and eight Transmit columns.
+    values = {direction: {field: int(counters[offset + column]) for column, field in enumerate(TUN_FIELDS)}
+              for direction, offset in (("rx", 0), ("tx", 8))}
+    return {"ifname": interface, "ifindex": index, "sysfs_identity": sysfs_identity,
+            "guest_uptime_ms": round(float(uptime) * 1000),
+            "worker_pid": worker["pid"], "worker_start_ticks": worker["start_ticks"], **values}
+
+
+def read_owned_tun(base, row):
+    worker = row["workers"].get("libtun2socks.so")
+    if not worker:
+        return None
+    command = shlex.join(("sh", "-c", TUN_COUNTER_SHELL, "sh", str(worker["pid"]), PACKAGE,
+                         TUN_OWNER_SHELL, str(worker["start_ticks"])))
+    try:
+        raw = subprocess.check_output(base + [command], text=True, timeout=1.5, stderr=subprocess.DEVNULL)
+        return parse_tun_snapshot(raw, worker)
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, subprocess.SubprocessError):
+        # Older images or non-debuggable packages may not expose these reads.
+        return None
+
+
+def tun_interval(before, after):
+    if "tun" not in before or "tun" not in after:
+        return
+    old, new = before["tun"], after["tun"]
+    identity_fields = ("ifname", "ifindex", "sysfs_identity", "worker_pid", "worker_start_ticks")
+    if any(old[key] != new[key] for key in identity_fields):
+        return
+    interval_ms = new["guest_uptime_ms"] - old["guest_uptime_ms"]
+    if interval_ms <= 0:
+        return
+    delta = {direction: {field: new[direction][field] - old[direction][field] for field in TUN_FIELDS}
+             for direction in ("rx", "tx")}
+    if any(value < 0 for direction in delta.values() for value in direction.values()):
+        return
+    new["interval"] = {"elapsed_ms": interval_ms, **delta}
+    packet_count = delta["rx"]["packets"] + delta["tx"]["packets"]
+    offsets = [row["tun"]["guest_uptime_ms"] - row["guest_uptime_ms"] for row in (before, after)]
+    if packet_count == 0 or any(not 0 <= offset <= TUN_SAMPLE_MAX_OFFSET_MS for offset in offsets):
+        return
+    hz = after["ticks_per_second"]
+    if hz <= 0 or hz != before["ticks_per_second"]:
+        return
+    # The existing CPU sampler only publishes a percentage when the process
+    # birth tick matches the previous row and the tick counter is monotonic.
+    cpu_ticks = {role: worker["cpu_ticks"] - before["workers"][role]["cpu_ticks"]
+                 for role, worker in after["workers"].items() if "cpu_one_vcpu_pct" in worker}
+    if len(cpu_ticks) == len(WORKERS):
+        cpu_ticks["combined"] = sum(cpu_ticks.values())
+    if cpu_ticks:
+        new["interval"]["cpu_ns_per_packet"] = {role: ticks * 1_000_000_000 / hz / packet_count
+                                                 for role, ticks in cpu_ticks.items()}
+
+
 def load_metrics(samples, receipt):
     start = receipt.get("started_ms")
     duration = receipt.get("elapsed_ms")
@@ -88,6 +221,23 @@ def load_metrics(samples, receipt):
                         "load_cpu_peak_percent": max(cpu, default=None),
                         "load_rss_peak_kib": max(rss, default=None)}
     return report
+
+
+def load_tun_metrics(samples, receipt):
+    start = receipt.get("started_ms")
+    duration = receipt.get("elapsed_ms")
+    intervals = [after["tun"]["interval"] for before, after in zip(samples, samples[1:])
+                 if start is not None and duration is not None
+                 and "tun" in before and "interval" in after.get("tun", {})
+                 and start <= before["tun"]["guest_uptime_ms"] <= after["tun"]["guest_uptime_ms"] <= start + duration]
+    return {"samples_with_owned_tun": sum("tun" in row for row in samples),
+            "load_intervals": len(intervals),
+            "load_normalized_cpu_intervals": sum("combined" in i.get("cpu_ns_per_packet", {}) for i in intervals),
+            "load_interval_ms": sum(i["elapsed_ms"] for i in intervals),
+            "load_sampled_counters": {
+                direction: {field: sum(i[direction][field] for i in intervals) for field in TUN_FIELDS}
+                for direction in ("rx", "tx")
+            }}
 
 
 def main():
@@ -116,6 +266,9 @@ def main():
             try:
                 raw = subprocess.check_output(base + [SHELL], text=True, timeout=4)
                 row = snapshot(raw, uid)
+                tun = read_owned_tun(base, row)
+                if tun is not None:
+                    row["tun"] = tun
                 if samples:
                     before = samples[-1]
                     elapsed_ms = row["guest_uptime_ms"] - before["guest_uptime_ms"]
@@ -126,6 +279,7 @@ def main():
                             delta = worker["cpu_ticks"] - old["cpu_ticks"]
                             if delta >= 0:
                                 worker["cpu_one_vcpu_pct"] = 100000 * delta / row["ticks_per_second"] / elapsed_ms
+                    tun_interval(before, row)
                 stream.write(json.dumps(row) + "\n")
                 stream.flush()
                 samples.append(row)
@@ -136,7 +290,8 @@ def main():
     receipt = json.loads(receipt_path.read_text()) if receipt_path.is_file() else {}
     report = {"transport": args.transport, "samples": len(samples), "failed_samples": failed,
               "samples_with_owned_worker": sum(bool(row["workers"]) for row in samples),
-              "load_workers": load_metrics(samples, receipt)}
+              "load_workers": load_metrics(samples, receipt),
+              "tun": load_tun_metrics(samples, receipt)}
     (args.out / "vless-resource-coverage.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

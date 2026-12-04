@@ -622,4 +622,4 @@ Keep CPU, generation and progress checks together on every platform.
 - [Windows ten-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337117923)
 - [Android ten-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337269096)
 - [Windows 45-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345741523)
-- [Android 45-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345834784)
+- [Android 45-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47346189704)

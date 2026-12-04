@@ -6618,5 +6618,80 @@
       "both down blocks group",
       "primary restoration"
     ]
+  },
+  "macos_intel_three_segment_sizes": {
+    "run_id": 47343215068,
+    "source": "d9c54159",
+    "scope": "Hosted native Intel loopback fixture at fixed MTU 4000, Xray policy, bridge and offered speed",
+    "legs": {
+      "control-before": {
+        "seconds": 60.08543043999998,
+        "verified_bytes": 314572800,
+        "mbit_s": 41.8834047051224,
+        "down_packets": 216053,
+        "tunnel_cpu_one_core_percent": 69.333325391752,
+        "rss_peak_bytes": 26292224,
+        "median_calibration_ns": {
+          "thread_ns": 545569.5,
+          "wall_ns": 548107.5,
+          "socket_thread_ns": 255807.0,
+          "socket_wall_ns": 256588.0
+        },
+        "fixture_mss": 1460,
+        "restarted_exact_bytes": 52428800,
+        "peak_tunnel_cpu_one_core_percent": 94.45170618700477
+      },
+      "medium-segment": {
+        "seconds": 60.019023871999934,
+        "verified_bytes": 314572800,
+        "mbit_s": 41.929745564789755,
+        "down_packets": 125039,
+        "tunnel_cpu_one_core_percent": 38.548439323741796,
+        "rss_peak_bytes": 26365952,
+        "median_calibration_ns": {
+          "thread_ns": 527668.0,
+          "wall_ns": 529446.0,
+          "socket_thread_ns": 297258.5,
+          "socket_wall_ns": 298062.0
+        },
+        "fixture_mss": 2560,
+        "restarted_exact_bytes": 52428800,
+        "peak_tunnel_cpu_one_core_percent": 45.68691257685984
+      },
+      "large-segment": {
+        "seconds": 60.036773609999955,
+        "verified_bytes": 314572800,
+        "mbit_s": 41.917349129181524,
+        "down_packets": 82023,
+        "tunnel_cpu_one_core_percent": 29.97613282303764,
+        "rss_peak_bytes": 26415104,
+        "median_calibration_ns": {
+          "thread_ns": 552005.5,
+          "wall_ns": 555035.0,
+          "socket_thread_ns": 299381.5,
+          "socket_wall_ns": 300487.5
+        },
+        "fixture_mss": 3960,
+        "restarted_exact_bytes": 52428800,
+        "peak_tunnel_cpu_one_core_percent": 32.49026370291233
+      },
+      "control-after": {
+        "seconds": 60.049594868999975,
+        "verified_bytes": 314572800,
+        "mbit_s": 41.908399307106095,
+        "down_packets": 216106,
+        "tunnel_cpu_one_core_percent": 63.09621419204585,
+        "rss_peak_bytes": 26460160,
+        "median_calibration_ns": {
+          "thread_ns": 550407.0,
+          "wall_ns": 552352.0,
+          "socket_thread_ns": 339023.5,
+          "socket_wall_ns": 340584.0
+        },
+        "fixture_mss": 1460,
+        "restarted_exact_bytes": 52428800,
+        "peak_tunnel_cpu_one_core_percent": 66.1680103281579
+      }
+    }
   }
 }

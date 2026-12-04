@@ -275,8 +275,8 @@ iPhone Example 135 was signed, installed and launched on the attached test
 phone. The diagnostic provider records cumulative CPU, physical footprint,
 generation, forwarding state and byte counters at five-second intervals. The
 measurement starts when the user connects Example and uses the existing
-30 MiB Go policy. At 15:10 Moscow, the latest observed process belonged to
-the Example app and the provider still awaited a connection.
+30 MiB Go policy. The 16:24–16:34 Moscow observation saw the Example app
+running without a provider process, so it produced no resource samples.
 
 ## Matched macOS Intel packet bridge
 
@@ -339,9 +339,23 @@ open qualification checks.
 The saved live Apple Silicon build 131 counters used a 4,000-byte tunnel
 MTU. In 22 equal-connection windows near the fixture rate (38–45 Mbit/s),
 the inbound byte-to-packet ratio was 2,569 bytes overall and every
-window's average exceeded 1,500 bytes. This ratio combines tunnel
-traffic and does not report TCP MSS. A new Intel sweep includes MSS 2560
-between the 1460 and 3960 fixtures, keeping the offered rate and MTU fixed.
+window's average exceeded 1,500 bytes. This ratio combines tunnel traffic
+and does not report TCP MSS. A new Intel sweep included MSS 2560 between the
+1460 and 3960 fixtures, keeping the offered rate and MTU fixed.
+
+| Leg | Advertised MSS | Downlink packets/s | Verified Mbit/s | Mean / 10 s peak CPU | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Control before | 1,460 bytes | 3,596 | 41.88 | 69.33% / 94.45% | 25.07 MiB |
+| Medium segments | 2,560 bytes | 2,083 | 41.93 | 38.55% / 45.69% | 25.14 MiB |
+| Large segments | 3,960 bytes | 1,366 | 41.92 | 29.98% / 32.49% | 25.19 MiB |
+| Control after | 1,460 bytes | 3,599 | 41.91 | 63.10% / 66.17% | 25.23 MiB |
+
+Every leg verified 314,572,800 bytes over one minute and 52,428,800 after
+restart. The medium-segment run stayed below 50% in all six load windows.
+The host's datagram calibration median varied between 256 and 339 µs.
+Both small-segment controls exceeded 63% despite their position in the
+sequence. This result identifies packet rate as an important CPU factor in
+the fixture. A signed Intel VPN run is still needed for a real deployment.
 
 An opt-in hardened HEV build transfers complete packets through two bounded
 queues in the provider process. An owned socketpair carries a readiness
@@ -587,6 +601,7 @@ Keep CPU, generation and progress checks together on every platform.
 - [Intel segment-size control at the same MTU, bridge, and speed](https://github.com/XIIIFOX/flutter_vless/actions/runs/47330555917)
 - [Intel fixed-MSS shared packet queue comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47335316273)
 - [Intel fixed-MSS HEV polling measurements](https://github.com/XIIIFOX/flutter_vless/actions/runs/47341591672)
+- [Intel 1460, 2560 and 3960 MSS sweep at fixed rate and MTU](https://github.com/XIIIFOX/flutter_vless/actions/runs/47343215068)
 - [Windows current-source native typed profile and balancer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47333234264)
 - [Windows native Wintun VLESS transport matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47334491962)
 - [Windows ten-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337117923)

@@ -124,6 +124,20 @@ separate Android HTTPS connectivity check returned 204 with the test VPN
 disconnected. The test emulator needed its own DNS startup setting to use
 the Mac's configured resolver. The Mac VPN remained connected.
 
+A follow-up used the same broker fixes and the packaged Android Core, with
+the trace override disabled. It checked 3,145,728,000 exact bytes in 601.018
+seconds including EOF. The worker generation stayed at one, with zero
+readiness failures, worker exits or recoveries. Xray used 1.06% average CPU
+and 54.75 MiB peak RSS. The Go-based tun2socks used 4.75% average CPU and
+62.75 MiB peak RSS. The VPN service averaged 0.15% CPU and peaked at 114.82
+MiB RSS. Each worker had 118 qualified CPU windows.
+
+Tun2socks RSS grew from 20.50 to 62.75 MiB. Its resident file-backed pages
+stayed at 11,392 KiB in the available mid/late samples. Anonymous resident
+pages rose from 45,184 to 52,736 KiB, then stayed at that level for the last
+observed 104 seconds. Those counters identify resident page types. A
+separate diagnostic measures Go post-collection heap and an idle tail.
+
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst
 coalescing, shutdown flush behavior and stale scheduled-write invalidation.
@@ -164,6 +178,11 @@ macOS Example 132 was signed separately. Its VPN provider uses the test-only
 192 MiB budget and exposes runtime metrics at the existing traffic-log
 cadence. Its proxy path continues to use the original 30 MiB policy. The
 installed Example remained on build 131 while testing on isolated fixtures.
+
+macOS Example 136 is a signed arm64 diagnostic build with the same 192 MiB
+VPN policy and both packet queues enabled. The packaged provider includes
+both queue and Go runtime metric symbols. It remains in the build directory.
+The active desktop VPN remained connected through compilation and signing.
 
 iPhone Example 135 was signed, installed and launched on the attached test
 phone. The diagnostic provider records cumulative CPU, physical footprint,
@@ -313,6 +332,16 @@ Protected transfer recovered in 2.891 seconds. The portable and regular proxy
 paths each passed 21 checks. Release Example passed its integration and widget
 checks and built under MSVC. A separate opt-in Wintun fixture checks exact
 payload through owned Vision, WebSocket and XHTTP peers independently.
+
+| Windows Wintun transport | 180-second exact payload | Mbit/s | Worker CPU mean / five-second peak | Peak combined RSS |
+| --- | ---: | ---: | ---: | ---: |
+| REALITY Vision | 943,718,400 bytes | 41.94 | 10.23% / 14.69% | 87.49 MiB |
+| WebSocket/TLS | 943,718,400 bytes | 41.94 | 18.48% / 23.12% | 87.96 MiB |
+| XHTTP H2/TLS | 943,718,400 bytes | 41.94 | 18.20% / 22.81% | 98.20 MiB |
+
+All 36 five-second windows in each profile delivered exactly 25 MiB. The
+three profiles retained their worker identities, and cleanup verified zero
+WFP filters, owned workers and capture routes.
 
 ## Windows Wintun worker recovery
 

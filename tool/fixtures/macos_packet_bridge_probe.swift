@@ -5,6 +5,26 @@ import HevSocks5Tunnel
 import CXRay
 #endif
 
+func makeProbeBridge(flow: TunnelPacketFlow, mtu: Int, failure: @escaping () -> Void) throws -> TunnelPacketBridge {
+    #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+    let shared = ProcessInfo.processInfo.environment["FLUTTER_VLESS_PACKET_MAILBOX"] == "1"
+    return try TunnelPacketBridge(flow: flow, mtu: mtu, sharedPacketQueues: shared, failure: failure)
+    #else
+    return try TunnelPacketBridge(flow: flow, mtu: mtu, failure: failure)
+    #endif
+}
+
+func runProbeWorker(_ bridge: TunnelPacketBridge, config: String) -> Int32 {
+    #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+    if let code = bridge.runSharedPacketWorker(config) { return code }
+    #endif
+    return config.withCString { pointer in
+        pointer.withMemoryRebound(to: UInt8.self, capacity: config.utf8.count) {
+            hev_socks5_tunnel_main_from_str($0, UInt32(config.utf8.count), bridge.workerDescriptor)
+        }
+    }
+}
+
 // Synthetic TCP packets pass through the production bridge and shipped HEV.
 // Bulk traffic stays on loopback; no VPN, remote server or OS route changes.
 final class ProbeFlow: TunnelPacketFlow {
@@ -204,7 +224,7 @@ struct PacketBridgeProbe {
             associationClosed.signal()
         }
         let flow = ProbeFlow()
-        let bridge = try TunnelPacketBridge(flow: flow, mtu: 1500) {
+        let bridge = try makeProbeBridge(flow: flow, mtu: 1500) {
             fputs("FAIL packet bridge\n", stderr); exit(1)
         }
         let config = """
@@ -222,11 +242,7 @@ struct PacketBridgeProbe {
         let startedAt = DispatchTime.now().uptimeNanoseconds
         bridge.start()
         DispatchQueue.global().async {
-            let code = config.withCString { pointer in
-                pointer.withMemoryRebound(to: UInt8.self, capacity: config.utf8.count) {
-                    hev_socks5_tunnel_main_from_str($0, UInt32(config.utf8.count), bridge.workerDescriptor)
-                }
-            }
+            let code = runProbeWorker(bridge, config: config)
             guard code == 0 else { fputs("FAIL HEV exit code=\(code)\n", stderr); exit(1) }
             done.signal()
         }
@@ -625,6 +641,10 @@ private extension PacketBridgeProbe {
                 "rss_bytes": rssBytes, "bridge_queued_bytes": stats.queuedBytes,
                 "bridge_peak_queued_bytes": stats.peakQueuedBytes, "bridge_backpressure_waits_total": stats.backpressureWaits
             ]
+            #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+            row["ingress_notifies"] = stats.ingressNotifications
+            row["egress_notifies"] = stats.egressNotifications
+            #endif
             if phase == "steady" && PacketBridgeProbe.calibratesCPU {
                 row["cpu_calibration"] = try PacketBridgeProbe.cpuCalibration()
                 if let current = hardwareCounters, let before = previous.hardwareCounters,
@@ -669,7 +689,7 @@ private extension PacketBridgeProbe {
         let listener = try openLoopbackListener()
         defer { close(listener.fd) }
         let flow = ProbeFlow()
-        let bridge = try TunnelPacketBridge(flow: flow, mtu: mtu) {
+        let bridge = try makeProbeBridge(flow: flow, mtu: mtu) {
             fputs("FAIL sustained packet bridge\n", stderr); exit(1)
         }
         defer { bridge.shutdown() }
@@ -767,11 +787,7 @@ private extension PacketBridgeProbe {
                 hevCPU.stop()
                 workerDone.signal()
             }
-            let code = config.withCString { pointer in
-                pointer.withMemoryRebound(to: UInt8.self, capacity: config.utf8.count) {
-                    hev_socks5_tunnel_main_from_str($0, UInt32(config.utf8.count), bridge.workerDescriptor)
-                }
-            }
+            let code = runProbeWorker(bridge, config: config)
             guard code == 0 else { fputs("FAIL sustained HEV exit code=\(code)\n", stderr); exit(1) }
         }
         defer {

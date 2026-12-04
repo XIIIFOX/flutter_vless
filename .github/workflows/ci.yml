@@ -21,6 +21,7 @@ on:
           - macos-intel-desktop-vpn-soak
           - macos-intel-bridge-cpu
           - macos-intel-packet-rate
+          - macos-intel-packet-mailbox
           - macos-xray-gc-matrix
           - macos-vision-gc-long
           - macos-example-ui
@@ -152,8 +153,8 @@ jobs:
             build/macos-xray-gc-matrix/vision-long/desktop-single/*.log
 
   macos-intel-desktop-vpn-soak:
-    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-intel-desktop-vpn-soak' || inputs.validation == 'macos-intel-bridge-cpu' || inputs.validation == 'macos-intel-packet-rate') && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
+    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-intel-desktop-vpn-soak' || inputs.validation == 'macos-intel-bridge-cpu' || inputs.validation == 'macos-intel-packet-rate' || inputs.validation == 'macos-intel-packet-mailbox') && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
     runs-on: macos-26-intel
     timeout-minutes: 50
     permissions:
@@ -209,6 +210,8 @@ jobs:
           package="$native/flutter_vless_macos"
           sdk="$output/xray/sdk/XRay.xcframework"
           desktop_policy=0
+          mailbox=0
+          if [[ "$PERF_SCOPE" == macos-intel-packet-mailbox ]]; then mailbox=1; fi
           if [[ "$PERF_SCOPE" == macos-intel-desktop-vpn-soak ]]; then
             ditto "$sdk" "$native/XRay.xcframework"
             desktop_policy=1
@@ -216,12 +219,13 @@ jobs:
           xray="$native/XRay.xcframework/macos-arm64_x86_64"
           swift package --package-path "$package" resolve
           headers="$package/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework/macos-arm64_x86_64/Headers"
-          bash tool/build_macos_hev_candidate.sh "$output/hev" "$headers"
+          FLUTTER_VLESS_MACOS_PACKET_MAILBOX="$mailbox" bash tool/build_macos_hev_candidate.sh "$output/hev" "$headers"
           hardened="$output/hev/slice"
           mkdir -p "$package/CandidateHEV"
           xcodebuild -create-xcframework -library "$hardened/libhev-socks5-tunnel.a" -headers "$hardened/Headers" \
             -output "$package/CandidateHEV/HevSocks5Tunnel.xcframework"
-          FLUTTER_VLESS_MACOS_HARDENED_HEV=1 FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY="$desktop_policy" swift build \
+          FLUTTER_VLESS_MACOS_HARDENED_HEV=1 FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY="$desktop_policy" \
+            FLUTTER_VLESS_MACOS_PACKET_MAILBOX="$mailbox" swift build \
             --package-path "$package" --scratch-path "$output/provider" -c release \
             --target flutter_vless_macos_tunnel_support 2>&1 | tee "$output/provider-build.log"
           bash tool/test_macos_packet_bridge.sh "$hardened" --compile-only "$xray" "$output/probe"
@@ -271,6 +275,50 @@ jobs:
             --output "$output/measurement"
           cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY"
           jq -e '.candidate_comparison.matched_rate' "$output/measurement/report.json"
+      - name: Verify the shared queues, IPv6 and maximum-MTU UDP
+        if: inputs.validation == 'macos-intel-packet-mailbox'
+        env:
+          FLUTTER_VLESS_PACKET_MAILBOX: '1'
+        run: |
+          set -euo pipefail
+          output=build/macos-intel-desktop-vpn-soak
+          xcrun clang -O2 -Wall -Wextra -Werror -I "$output/hev/slice/Headers" \
+            tool/fixtures/macos_packet_mailbox_test.c "$output/hev/slice/libhev-socks5-tunnel.a" -o "$output/mailbox-test"
+          python3 tool/run_apple_runtime_probe.py --timeout 30 -- "$output/mailbox-test" | tee "$output/mailbox-test.log"
+          python3 tool/run_apple_runtime_probe.py --timeout 120 -- "$output/probe/probe" | tee "$output/mailbox-functional.log"
+          grep -F 'PASS bulk integrity: 8 MiB download' "$output/mailbox-functional.log"
+          grep -F 'PASS shipped HEV: IPv6 TCP exact target and nonce' "$output/mailbox-functional.log"
+          grep -F 'PASS shipped HEV: IPv6 UDP exact target and nonce' "$output/mailbox-functional.log"
+          for mode in ipv4 ipv6 fakedns fakedns6; do
+            size=3972
+            if [[ "$mode" == ipv6 || "$mode" == fakedns6 ]]; then size=3952; fi
+            log="$output/mailbox-udp-$mode.log"
+            python3 tool/run_apple_runtime_probe.py --timeout 30 -- "$output/udp-probe/probe" "$mode" "$size" "$size" | tee "$log"
+            grep -F "PASS embedded UDP mode=$mode exact request=$size exact reply=$size" "$log"
+          done
+      - name: Compare one binary with and without shared queues during 20 minutes of TCP
+        if: inputs.validation == 'macos-intel-packet-mailbox'
+        run: |
+          set -euo pipefail
+          output=build/macos-intel-desktop-vpn-soak
+          cat > "$output/reference" <<'SH'
+          #!/bin/bash
+          export FLUTTER_VLESS_PACKET_MAILBOX=0
+          exec "$(dirname "$0")/probe/probe" "$@"
+          SH
+          cat > "$output/mailbox" <<'SH'
+          #!/bin/bash
+          export FLUTTER_VLESS_PACKET_MAILBOX=1
+          exec "$(dirname "$0")/probe/probe" "$@"
+          SH
+          chmod +x "$output/reference" "$output/mailbox"
+          python3 tool/measure_macos_tunnel_breakdown.py --binary "$output/reference" \
+            --candidate-binary "$output/mailbox" --seconds 1200 --bridge-controls-seconds 120 \
+            --fixture-mss 1460 --calibrate-cpu --cases xray-limited:1:4000,xray-limited:1:4000,xray-limited:1:4000 \
+            --output "$output/measurement"
+          cat "$output/measurement/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          jq -e '.candidate_comparison | .matched_rate and .below_sustained_cpu_target' "$output/measurement/report.json"
+          jq -e '.runs[1].windows[0] | .ingress_notifies > 0 and .egress_notifies > 0' "$output/measurement/report.json"
       - name: Compare one bridge at fixed MTU and speed with two segment sizes
         if: inputs.validation == 'macos-intel-packet-rate'
         run: |

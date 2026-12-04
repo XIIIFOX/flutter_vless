@@ -12,8 +12,10 @@ SLICE="$OUTPUT/slice"
 PATCHES="$ROOT/third_party/hev-macos-candidate"
 HEV_REVISION=00c7eb9ad7ca381b0f1fee880abc1077fe9b93be
 CORE_REVISION=ee0f24505d344f14b14624fa2249e6ccfaed138b
+MAILBOX="${FLUTTER_VLESS_MACOS_PACKET_MAILBOX:-0}"
 ARCH="$(uname -m)"
 case "$ARCH" in arm64|x86_64) ;; *) echo "Unsupported architecture: $ARCH" >&2; exit 2 ;; esac
+case "$MAILBOX" in 0|1) ;; *) echo 'The packet mailbox flag must be 0 or 1' >&2; exit 2 ;; esac
 
 git init -q "$SOURCE"
 git -C "$SOURCE" fetch -q --depth=1 https://github.com/heiher/hev-socks5-tunnel.git "$HEV_REVISION"
@@ -25,6 +27,10 @@ git -C "$SOURCE" apply --check "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000
 git -C "$SOURCE/src/core" apply --check "$PATCHES/hev-socks5-core.patch"
 git -C "$SOURCE" apply "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch"
 git -C "$SOURCE/src/core" apply "$PATCHES/hev-socks5-core.patch"
+if [[ "$MAILBOX" == 1 ]]; then
+  git -C "$SOURCE" apply --check "$PATCHES/hev-packet-mailbox.patch"
+  git -C "$SOURCE" apply "$PATCHES/hev-packet-mailbox.patch"
+fi
 
 mkdir -p "$SLICE/Headers"
 make -C "$SOURCE" -j4 PP='xcrun --sdk macosx clang' CC='xcrun --sdk macosx clang' \
@@ -39,6 +45,11 @@ ARCHIVE_ARCH="$(xcrun lipo -archs "$SLICE/libhev-socks5-tunnel.a")"
 xcrun nm -gjU "$SLICE/libhev-socks5-tunnel.a" | grep -Fx '_hev_socks5_tunnel_flutter_vless_max_mtu' >/dev/null
 cp "$SOURCE/src/hev-main.h" "$SLICE/Headers/hev-socks5-tunnel.h"
 cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
+if [[ "$MAILBOX" == 1 ]]; then
+  xcrun nm -gjU "$SLICE/libhev-socks5-tunnel.a" | grep -Fx '_fv_tunnel_main_from_str_with_mailboxes' >/dev/null
+  printf '\n#include "fv-packet-mailbox.h"\n' >> "$SLICE/Headers/hev-socks5-tunnel.h"
+  cp "$SOURCE/src/fv-packet-mailbox.h" "$SLICE/Headers/"
+fi
 
 {
   printf 'HEV %s\n' "$HEV_REVISION"
@@ -46,4 +57,5 @@ cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
   xcrun --sdk macosx clang --version
   printf '%s\n' "$ARCHIVE_ARCH"
   shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$PATCHES/hev-mtu4000-capability.patch" "$SLICE/libhev-socks5-tunnel.a"
+  if [[ "$MAILBOX" == 1 ]]; then shasum -a 256 "$PATCHES/hev-packet-mailbox.patch"; fi
 } > "$OUTPUT/build-info.txt"

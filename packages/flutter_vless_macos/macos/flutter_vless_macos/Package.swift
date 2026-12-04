@@ -24,8 +24,12 @@ if FileManager.default.fileExists(atPath: xrayPackageLocalAbsolutePath) {
 }
 
 let hardenedHEV = xrayEnv["FLUTTER_VLESS_MACOS_HARDENED_HEV"] ?? "0"
+let packetMailbox = xrayEnv["FLUTTER_VLESS_MACOS_PACKET_MAILBOX"] == "1"
 guard hardenedHEV == "0" || hardenedHEV == "1" else {
     fatalError("FLUTTER_VLESS_MACOS_HARDENED_HEV must be 0 or 1")
+}
+guard !packetMailbox || hardenedHEV == "1" else {
+    fatalError("FLUTTER_VLESS_MACOS_PACKET_MAILBOX=1 requires the hardened HEV built with the same flag")
 }
 let candidateHEVPath = "CandidateHEV/HevSocks5Tunnel.xcframework"
 let hevPackages: [Package.Dependency]
@@ -41,6 +45,7 @@ if hardenedHEV == "1" {
     hevDependencies = [.target(name: "HevSocks5Tunnel")]
     hevTargets = [.binaryTarget(name: "HevSocks5Tunnel", path: candidateHEVPath)]
     hevSwiftSettings = [.define("FLUTTER_VLESS_MACOS_HARDENED_HEV")]
+        + (packetMailbox ? [.define("FLUTTER_VLESS_MACOS_PACKET_MAILBOX")] : [])
 } else {
     hevPackages = [.package(url: "https://github.com/EbrahimTahernejad/Tun2SocksKit", exact: "5.15.0")]
     hevDependencies = [.product(name: "Tun2SocksKit", package: "Tun2SocksKit")]

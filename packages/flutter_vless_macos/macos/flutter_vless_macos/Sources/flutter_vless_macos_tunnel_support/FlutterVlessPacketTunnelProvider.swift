@@ -1407,7 +1407,13 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             bridge = existing
         } else {
             packetBridge?.shutdown()
-            bridge = try TunnelPacketBridge(flow: packetFlowReadGate, mtu: tunnelMTU) { [weak self] in
+            #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+            let sharedPacketQueues = true
+            #else
+            let sharedPacketQueues = false
+            #endif
+            bridge = try TunnelPacketBridge(flow: packetFlowReadGate, mtu: tunnelMTU,
+                                            sharedPacketQueues: sharedPacketQueues) { [weak self] in
                 self?.watchdogQueue.async { [weak self] in
                     guard let self, self.sessionAdmission.permitsRuntime(epoch), self.endpointAdmission.ownsRuntime(token), !self.watchdogSuspended else { return }
                     self.setForwardingReady(false, epoch: epoch)
@@ -1432,11 +1438,16 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
                 self.hevLifecycle.markExited(code: 0)
                 return
             }
-            let exitCode = config.withCString { pointer in
-                pointer.withMemoryRebound(to: UInt8.self, capacity: config.utf8.count) {
-                    hev_socks5_tunnel_main_from_str($0, UInt32(config.utf8.count), bridge.workerDescriptor)
+            let exitCode: Int32 = {
+                #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
+                if let code = bridge.runSharedPacketWorker(config) { return code }
+                #endif
+                return config.withCString { pointer in
+                    pointer.withMemoryRebound(to: UInt8.self, capacity: config.utf8.count) {
+                        hev_socks5_tunnel_main_from_str($0, UInt32(config.utf8.count), bridge.workerDescriptor)
+                    }
                 }
-            }
+            }()
             let exitedUnexpectedly = self.hevLifecycle.markExited(code: exitCode)
             let outcome: NativeDiagnosticMessage = exitedUnexpectedly ? "unexpected" : "requested"
             let message: NativeDiagnosticMessage = "HEV socks5 tunnel exited with code \(exitCode) outcome=\(outcome) generation=\(token.generation)"

@@ -1,0 +1,316 @@
+diff --git a/src/fv-packet-mailbox.h b/src/fv-packet-mailbox.h
+new file mode 100644
+--- /dev/null
++++ b/src/fv-packet-mailbox.h
+@@ -0,0 +1,26 @@
++#ifndef FV_PACKET_MAILBOX_H
++#define FV_PACKET_MAILBOX_H
++
++#include <stddef.h>
++#include <stdint.h>
++#include <sys/types.h>
++
++typedef struct FvPacketMailbox FvPacketMailbox;
++struct pbuf;
++
++FvPacketMailbox *fv_packet_mailbox_create(int send_fd, int receive_fd, size_t frame_limit);
++void fv_packet_mailbox_destroy(FvPacketMailbox *mailbox);
++int fv_packet_mailbox_clear(FvPacketMailbox *mailbox);
++uint64_t fv_packet_mailbox_notifies(FvPacketMailbox *mailbox);
++ssize_t fv_packet_mailbox_send(FvPacketMailbox *mailbox, const void *frame, size_t size);
++ssize_t fv_packet_mailbox_receive(FvPacketMailbox *mailbox, void *frame, size_t capacity);
++ssize_t fv_packet_mailbox_receive_split(FvPacketMailbox *mailbox, void *header, size_t header_size,
++                                        void *payload, size_t payload_capacity);
++ssize_t fv_packet_mailbox_send_pbuf(FvPacketMailbox *mailbox, const struct pbuf *packet);
++
++extern FvPacketMailbox *fv_tunnel_ingress;
++extern FvPacketMailbox *fv_tunnel_egress;
++int fv_tunnel_main_from_str_with_mailboxes(const unsigned char *config, unsigned int length, int tun_fd,
++                                          FvPacketMailbox *ingress, FvPacketMailbox *egress);
++
++#endif
+diff --git a/src/fv-packet-mailbox.c b/src/fv-packet-mailbox.c
+new file mode 100644
+--- /dev/null
++++ b/src/fv-packet-mailbox.c
+@@ -0,0 +1,204 @@
++#include "fv-packet-mailbox.h"
++
++#include <arpa/inet.h>
++#include <errno.h>
++#include <pthread.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/socket.h>
++
++#include <lwip/pbuf.h>
++
++enum { slot_count = 128 };
++
++struct FvPacketMailbox {
++    pthread_mutex_t lock;
++    int send_fd;
++    int receive_fd;
++    size_t frame_limit;
++    unsigned int head;
++    unsigned int count;
++    uint64_t notifies;
++    size_t length[slot_count];
++    unsigned char frames[];
++};
++
++FvPacketMailbox *
++fv_packet_mailbox_create(int send_fd, int receive_fd, size_t frame_limit)
++{
++    if (frame_limit < 5 || frame_limit > UINT16_MAX) {
++        errno = EINVAL;
++        return NULL;
++    }
++    FvPacketMailbox *mailbox = calloc(1, sizeof(*mailbox) + frame_limit * slot_count);
++    if (!mailbox)
++        return NULL;
++    int error = pthread_mutex_init(&mailbox->lock, NULL);
++    if (error) {
++        free(mailbox);
++        errno = error;
++        return NULL;
++    }
++    mailbox->send_fd = send_fd;
++    mailbox->receive_fd = receive_fd;
++    mailbox->frame_limit = frame_limit;
++    return mailbox;
++}
++
++void
++fv_packet_mailbox_destroy(FvPacketMailbox *mailbox)
++{
++    pthread_mutex_destroy(&mailbox->lock);
++    free(mailbox);
++}
++
++/* A byte in the socket denotes a nonempty mailbox. Keep the token readable
++ * until the consumer removes the last item, under the same lock as enqueue. */
++static int
++consume_token(FvPacketMailbox *mailbox)
++{
++    unsigned char token;
++    ssize_t result;
++    do {
++        result = recv(mailbox->receive_fd, &token, sizeof(token), 0);
++    } while (result < 0 && errno == EINTR);
++    if (result == 1)
++        return 0;
++    errno = EIO;
++    return -1;
++}
++
++int
++fv_packet_mailbox_clear(FvPacketMailbox *mailbox)
++{
++    pthread_mutex_lock(&mailbox->lock);
++    int result = mailbox->count ? consume_token(mailbox) : 0;
++    if (result == 0) {
++        mailbox->head = 0;
++        mailbox->count = 0;
++    }
++    pthread_mutex_unlock(&mailbox->lock);
++    return result;
++}
++
++typedef int (*FillFrame)(unsigned char *slot, const void *value, size_t length);
++
++uint64_t
++fv_packet_mailbox_notifies(FvPacketMailbox *mailbox)
++{
++    pthread_mutex_lock(&mailbox->lock);
++    uint64_t result = mailbox->notifies;
++    pthread_mutex_unlock(&mailbox->lock);
++    return result;
++}
++
++static ssize_t
++enqueue(FvPacketMailbox *mailbox, const void *value, size_t length, FillFrame fill)
++{
++    if (length > mailbox->frame_limit || length == 0) {
++        errno = EMSGSIZE;
++        return -1;
++    }
++    pthread_mutex_lock(&mailbox->lock);
++    ssize_t result = -1;
++    if (mailbox->count == slot_count) {
++        errno = EAGAIN;
++        goto exit;
++    }
++    unsigned int tail = (mailbox->head + mailbox->count) % slot_count;
++    if (fill(mailbox->frames + tail * mailbox->frame_limit, value, length) < 0)
++        goto exit;
++    if (!mailbox->count) {
++        const unsigned char token = 1;
++        do {
++            result = send(mailbox->send_fd, &token, sizeof(token), 0);
++        } while (result < 0 && errno == EINTR);
++        if (result != 1) {
++            if (result >= 0)
++                errno = EIO;
++            result = -1;
++            goto exit;
++        }
++        mailbox->notifies += 1;
++    }
++    mailbox->length[tail] = length;
++    mailbox->count += 1;
++    result = (ssize_t)length;
++exit:
++    pthread_mutex_unlock(&mailbox->lock);
++    return result;
++}
++
++static int
++copy_frame(unsigned char *slot, const void *value, size_t length)
++{
++    memcpy(slot, value, length);
++    return 0;
++}
++
++ssize_t
++fv_packet_mailbox_send(FvPacketMailbox *mailbox, const void *frame, size_t size)
++{
++    return enqueue(mailbox, frame, size, copy_frame);
++}
++
++static int
++copy_pbuf(unsigned char *slot, const void *value, size_t length)
++{
++    const struct pbuf *packet = value;
++    const size_t payload_size = length - sizeof(uint32_t);
++    if (pbuf_copy_partial(packet, slot + sizeof(uint32_t), (uint16_t)payload_size, 0) != payload_size) {
++        errno = EINVAL;
++        return -1;
++    }
++    uint32_t family = htonl((slot[sizeof(uint32_t)] >> 4) == 4 ? AF_INET : AF_INET6);
++    memcpy(slot, &family, sizeof(family));
++    return 0;
++}
++
++ssize_t
++fv_packet_mailbox_send_pbuf(FvPacketMailbox *mailbox, const struct pbuf *packet)
++{
++    if (!packet->tot_len) {
++        errno = EINVAL;
++        return -1;
++    }
++    return enqueue(mailbox, packet, packet->tot_len + sizeof(uint32_t), copy_pbuf);
++}
++
++ssize_t
++fv_packet_mailbox_receive_split(FvPacketMailbox *mailbox, void *header, size_t header_size,
++                                void *payload, size_t payload_capacity)
++{
++    pthread_mutex_lock(&mailbox->lock);
++    ssize_t result = -1;
++    if (!mailbox->count) {
++        errno = EAGAIN;
++        goto exit;
++    }
++    size_t length = mailbox->length[mailbox->head];
++    if (length < header_size || length - header_size > payload_capacity) {
++        errno = EMSGSIZE;
++        goto exit;
++    }
++    if (mailbox->count == 1 && consume_token(mailbox) < 0)
++        goto exit;
++    const unsigned char *slot = mailbox->frames + mailbox->head * mailbox->frame_limit;
++    if (header_size)
++        memcpy(header, slot, header_size);
++    if (length > header_size)
++        memcpy(payload, slot + header_size, length - header_size);
++    mailbox->head = (mailbox->head + 1) % slot_count;
++    mailbox->count -= 1;
++    result = (ssize_t)length;
++exit:
++    pthread_mutex_unlock(&mailbox->lock);
++    return result;
++}
++
++ssize_t
++fv_packet_mailbox_receive(FvPacketMailbox *mailbox, void *frame, size_t capacity)
++{
++    return fv_packet_mailbox_receive_split(mailbox, NULL, 0, frame, capacity);
++}
+diff --git a/src/hev-main.c b/src/hev-main.c
+--- a/src/hev-main.c
++++ b/src/hev-main.c
+@@ -25,6 +25,10 @@
+ #include "hev-socks5-tunnel.h"
+
+ #include "hev-main.h"
++#include "fv-packet-mailbox.h"
++
++FvPacketMailbox *fv_tunnel_ingress;
++FvPacketMailbox *fv_tunnel_egress;
+
+ static int
+ hev_socks5_tunnel_main_inner (int tun_fd)
+@@ -108,6 +112,18 @@
+ }
+
+ int
++fv_tunnel_main_from_str_with_mailboxes(const unsigned char *config, unsigned int length, int tun_fd,
++                                      FvPacketMailbox *ingress, FvPacketMailbox *egress)
++{
++    fv_tunnel_ingress = ingress;
++    fv_tunnel_egress = egress;
++    int result = hev_socks5_tunnel_main_from_str(config, length, tun_fd);
++    fv_tunnel_ingress = NULL;
++    fv_tunnel_egress = NULL;
++    return result;
++}
++
++int
+ hev_socks5_tunnel_main (const char *config_path, int tun_fd)
+ {
+     return hev_socks5_tunnel_main_from_file (config_path, tun_fd);
+diff --git a/src/hev-tunnel-macos.h b/src/hev-tunnel-macos.h
+--- a/src/hev-tunnel-macos.h
++++ b/src/hev-tunnel-macos.h
+@@ -11,6 +11,8 @@
+ #define __HEV_TUNNEL_MACOS_H__
+
+ #include <sys/socket.h>
++#include <errno.h>
++#include "fv-packet-mailbox.h"
+
+ static inline struct pbuf *
+ hev_tunnel_read (int fd, int mtu, HevTaskIOYielder yielder, void *yielder_data)
+@@ -29,7 +31,19 @@
+     iov[1].iov_base = buf->payload;
+     iov[1].iov_len = buf->len;
+
+-    s = hev_task_io_readv (fd, iov, 2, yielder, yielder_data);
++    if (fv_tunnel_ingress) {
++        do {
++            s = fv_packet_mailbox_receive_split(fv_tunnel_ingress, &type, sizeof(type), buf->payload, buf->len);
++            if (s >= 0 || errno != EAGAIN)
++                break;
++            if (yielder && yielder(HEV_TASK_WAITIO, yielder_data))
++                break;
++            if (!yielder)
++                hev_task_yield(HEV_TASK_WAITIO);
++        } while (1);
++    } else {
++        s = hev_task_io_readv (fd, iov, 2, yielder, yielder_data);
++    }
+     if (s <= (ssize_t)sizeof (type)) {
+         pbuf_free (buf);
+         return NULL;
+@@ -44,6 +58,9 @@
+ static inline ssize_t
+ hev_tunnel_write (int fd, struct pbuf *buf)
+ {
++    if (fv_tunnel_egress)
++        return fv_packet_mailbox_send_pbuf(fv_tunnel_egress, buf);
++
+     struct iovec iov[512];
+     struct pbuf *p = buf;
+     uint32_t type = 0;

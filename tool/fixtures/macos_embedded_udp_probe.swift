@@ -190,7 +190,7 @@ private struct EmbeddedUDPProbe {
         }
         defer { XRayStop() }
         let flow = ProbeFlow()
-        let bridge = try TunnelPacketBridge(flow: flow, mtu: 4000) { fputs("bridge failure\n", stderr); exit(1) }
+        let bridge = try makeProbeBridge(flow: flow, mtu: 4000) { fputs("bridge failure\n", stderr); exit(1) }
         let configuration = """
         tunnel:
           mtu: 4000
@@ -210,11 +210,7 @@ private struct EmbeddedUDPProbe {
         let stopped = DispatchSemaphore(value: 0)
         bridge.start()
         DispatchQueue.global().async {
-            let code = configuration.withCString { config in
-                config.withMemoryRebound(to: UInt8.self, capacity: configuration.utf8.count) {
-                    hev_socks5_tunnel_main_from_str($0, UInt32(configuration.utf8.count), bridge.workerDescriptor)
-                }
-            }
+            let code = runProbeWorker(bridge, config: configuration)
             if code != 0 { fputs("FAIL HEV exit code=\(code)\n", stderr); exit(1) }
             stopped.signal()
         }

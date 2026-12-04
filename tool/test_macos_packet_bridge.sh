@@ -23,9 +23,14 @@ if [[ "$MODE" == --compile-embedded-udp ]]; then
 fi
 OUT="${4:-$ROOT/build/macos_packet_bridge_probe}"
 mkdir -p "$OUT"
+MAILBOX_FLAGS=()
+if [[ -f "$HEV_DIR/Headers/fv-packet-mailbox.h" ]]; then
+  MAILBOX_FLAGS=(-D FLUTTER_VLESS_MACOS_PACKET_MAILBOX)
+fi
 xcrun swiftc -O -parse-as-library \
   -I "$HEV_DIR/Headers" -L "$HEV_DIR" -lhev-socks5-tunnel \
   ${XRAY_FLAGS[@]+"${XRAY_FLAGS[@]}"} \
+  ${MAILBOX_FLAGS[@]+"${MAILBOX_FLAGS[@]}"} \
   "${SOURCES[@]}" -o "$OUT/probe"
 if [[ -n "$MODE" ]]; then exit 0; fi
 [[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]] || {

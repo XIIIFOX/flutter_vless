@@ -292,6 +292,8 @@ def main():
                             help='Compare 96 MiB against this experimental soft limit, both at GOGC 100')
     comparison.add_argument('--compare-xray-client', type=Path,
                             help='Compare this client binary against --xray at GOGC 100 / 96 MiB; keep the server fixed')
+    comparison.add_argument('--compare-ios-gogc', action='store_true',
+                            help='Compare GOGC 10/100/10 at 30 MiB in a standalone process on macOS')
     comparison.add_argument('--only-limit', type=int, metavar='MIB', help='Run one GOGC 100 trial with this soft limit in MiB')
     args = parser.parse_args()
     if not 0 <= args.heap_domains <= 500_000 or (args.gomaxprocs is not None and not 1 <= args.gomaxprocs <= 10):
@@ -342,6 +344,10 @@ def main():
         cases = [('stock-client-before', 100, '96MiB', core),
                  ('experimental-client', 100, '96MiB', experimental_client),
                  ('stock-client-repeat', 100, '96MiB', core)]
+    if args.compare_ios_gogc:
+        cases = [('ios-gogc10-before', 10, '30MiB', client_core),
+                 ('candidate-gogc100', 100, '30MiB', client_core),
+                 ('ios-gogc10-repeat', 10, '30MiB', client_core)]
     if args.only_limit is not None:
         cases = [('desktop-single', 100, f'{args.only_limit}MiB', client_core)]
     results = []
@@ -361,7 +367,7 @@ def main():
         (args.output/'report.json').write_text(json.dumps(results, indent=2)+'\n')
     if min(result['mbit_s'] for result in results) < 40.5:
         raise RuntimeError('A verified trial fell below 40.5 Mbit/s')
-    if args.compare_desktop_limit_mib is not None or experimental_client:
+    if args.compare_desktop_limit_mib is not None or experimental_client or args.compare_ios_gogc:
         rates = [trial['mbit_s'] for trial in results]
         if min(rates) / max(rates) < 0.99:
             raise RuntimeError(f'Throughputs were not comparable: {rates}')

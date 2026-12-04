@@ -33,6 +33,7 @@ on:
           - macos-vision-gc-160-long
           - macos-other-transports-gc-long
           - macos-gc-budget-sweep
+          - macos-vision-flight-cost
           - macos-example-ui
           - macos-tunnel-cpu
           - apple-host-policy
@@ -100,14 +101,14 @@ on:
 
 jobs:
   macos-xray-gc-matrix:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-vision-gc-160-long","macos-other-transports-gc-long","macos-gc-budget-sweep"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || inputs.validation == 'macos-gc-budget-sweep' && 'Apple Silicon Go memory budget sweep' || inputs.validation == 'macos-vision-gc-160-long' && 'Apple Silicon 45-minute Vision pressure replay at 160 MiB' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-vision-gc-160-long","macos-other-transports-gc-long","macos-gc-budget-sweep","macos-vision-flight-cost"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-vision-flight-cost' && 'Apple Silicon Go flight recorder overhead' || inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || inputs.validation == 'macos-gc-budget-sweep' && 'Apple Silicon Go memory budget sweep' || inputs.validation == 'macos-vision-gc-160-long' && 'Apple Silicon 45-minute Vision pressure replay at 160 MiB' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
     strategy:
       fail-fast: false
       matrix:
         profile: ${{ fromJSON(inputs.validation == 'macos-other-transports-gc-long' && '["websocket-tls","xhttp-h2-tls","round-robin"]' || '["vision"]') }}
     runs-on: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: ${{ (inputs.validation == 'macos-xray-gc-matrix' || inputs.validation == 'macos-gc-budget-sweep') && 30 || 65 }}
+    timeout-minutes: ${{ (inputs.validation == 'macos-xray-gc-matrix' || inputs.validation == 'macos-gc-budget-sweep' || inputs.validation == 'macos-vision-flight-cost') && 30 || 65 }}
     permissions:
       contents: read
     steps:
@@ -198,6 +199,30 @@ jobs:
               (.windows | length == 8 and all(.[]; .verified_bytes > 0)))' "$destination/report.json" || status=1
           done
           exit "$status"
+      - name: Compare flight recorder CPU, RSS growth and GC lookback
+        if: inputs.validation == 'macos-vision-flight-cost'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$PWD/build/macos-xray-gc-matrix"
+          core="$output/fixture/cursor"
+          cp tool/fixtures/xray_vision_flight_recorder.go "$core/main/fixture_flight_recorder.go"
+          (cd "$core" && GOWORK=off go build -mod=readonly -buildvcs=false -trimpath \
+            -tags flutter_vless_fixture_flight '-ldflags=-s -w' -gcflags=all=-l=4 -o "$output/xray-flight" ./main)
+          mkdir -p "$output/flight-receipts"
+          status=0
+          for budget in 192 96; do
+            private_dir="$RUNNER_TEMP/vision-flight-$budget"
+            python3 tool/measure_macos_xray_gc.py --xray "$output/xray-flight" \
+              --transport vless-raw-reality-vision --heap-domains 480000 --gomaxprocs 4 \
+              --seconds 60 --compare-flight-trace "$budget" --output "$private_dir"
+            python3 tool/measure_macos_xray_flight_receipt.py --go "$(command -v go)" "$private_dir" \
+              > "$output/flight-receipts/$budget.json" || status=1
+            jq -e --arg limit "${budget}MiB" '.settings.memory_limit == $limit and
+              .rss.basis == "before_arm" and all(.payload[]; .bytes == 314572800 and
+              .connections == 960 and .positive_windows == 12)' "$output/flight-receipts/$budget.json" > /dev/null || status=1
+          done
+          exit "$status"
       - name: Preserve regression results
         if: always()
         uses: actions/upload-artifact@v4
@@ -205,6 +230,7 @@ jobs:
           name: ${{ inputs.validation == 'macos-other-transports-gc-long' && format('macos-xray-gc-{0}', matrix.profile) || inputs.validation == 'macos-vision-gc-160-long' && 'macos-xray-gc-vision-160' || 'macos-xray-gc-matrix' }}
           retention-days: 30
           path: |
+            build/macos-xray-gc-matrix/flight-receipts/*.json
             build/macos-xray-gc-matrix/*.txt
             build/macos-xray-gc-matrix/*.log
             build/macos-xray-gc-matrix/xray/sdk-provenance.txt

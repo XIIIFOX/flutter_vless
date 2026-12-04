@@ -11,10 +11,12 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import socket
 import ssl
 from statistics import median
 import subprocess
+import sys
 import threading
 import time
 from typing import NamedTuple
@@ -159,9 +161,7 @@ def drive_flow(index, port, start, duration, origin_tls, endpoint_tags, abort):
     return receipts
 
 
-def run(core, out, label, gc, limit, seconds, endpoints, cert, pin, heap_domains, processors,
-        transport_name, origin_tls, client_core):
-    out.mkdir()
+def build_trial_configuration(core, endpoints, cert, pin, heap_domains, transport_name):
     ports = {endpoint.port for endpoint in endpoints}
     client_port = fixture.unused_port(socket.SOCK_STREAM, ports)
     transport = next(c for c in fixture.CASES if c.name == transport_name)
@@ -201,12 +201,34 @@ def run(core, out, label, gc, limit, seconds, endpoints, cert, pin, heap_domains
             'type': 'field', 'outboundTag': 'deny',
             'domain': [f'full:entry-{i:06d}.gc-workload.fixture.invalid' for i in range(heap_domains)],
         })
+    return client_port, target, servers, client, balanced
+
+
+def wait_flight(process, log, pattern):
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline and process.poll() is None:
+        text = log.read_text(errors='replace')
+        if 'FLIGHT_ERROR:' in text:
+            raise RuntimeError(f'Xray trace setup/snapshot failed. See {log}')
+        if match := re.search(pattern, text, re.M):
+            return match
+        time.sleep(0.01)
+    raise RuntimeError(f'Xray did not acknowledge a flight-recorder command. See {log}')
+
+
+def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, processors,
+        transport_name, origin_tls, client_core, trace_enabled):
+    out.mkdir(mode=0o700)
+    client_port, target, servers, client, balanced = config
     env = fixture.child_env()
     assets = str(SOURCE / 'example/macos/Runner/xray')
     common = dict(env, XRAY_LOCATION_ASSET=assets)
     settings = dict(common, GODEBUG='gctrace=1', GOGC=str(gc), GOMEMLIMIT=limit)
     if processors:
         settings['GOMAXPROCS'] = str(processors)
+    if trace_enabled is not None:
+        settings['FLUTTER_VLESS_FIXTURE_TRACE_DIR'] = str(out.resolve())
+        settings['FLUTTER_VLESS_FIXTURE_TRACE_ENABLED'] = '1' if trace_enabled else '0'
     with ExitStack() as stack:
         if target:
             stack.enter_context(running_core(core, out, 'reality-target', target, common))
@@ -216,6 +238,12 @@ def run(core, out, label, gc, limit, seconds, endpoints, cert, pin, heap_domains
         pool = stack.enter_context(concurrent.futures.ThreadPoolExecutor(max_workers=FLOWS))
         abort = threading.Event()
         stack.callback(abort.set)
+        if trace_enabled is not None:
+            _, rss_before_arm = process_sample(process.pid)
+            process.send_signal(signal.SIGUSR2)
+            armed = wait_flight(process, trace, r'^FLIGHT_ARMED=(true|false)$')
+            if (armed[1] == 'true') != trace_enabled:
+                raise RuntimeError('Xray acknowledged a different flight-recorder policy')
         before_gc = sum(line.startswith('gc ') for line in trace.read_text().splitlines())
         initial_cpu, initial_rss = process_sample(process.pid)
         start = time.monotonic()
@@ -269,6 +297,23 @@ def run(core, out, label, gc, limit, seconds, endpoints, cert, pin, heap_domains
                             'download_mbit_s': verified * 8 / 1e6 / width,
                             'cpu_percent_one_core': (after[1] - before[1]) * 100 / width,
                             'rss_mib': after[2]})
+        if trace_enabled is not None:
+            process.send_signal(signal.SIGUSR1)
+            captured = wait_flight(process, trace, r'^FLIGHT_RESULT bytes=(\d+) elapsed_ns=(\d+)$')
+            recorded_bytes, dump_ns = map(int, captured.groups())
+            trace_file = out / 'event.trace'
+            if trace_enabled:
+                if recorded_bytes <= 0 or recorded_bytes > 4 * MIB or recorded_bytes != trace_file.stat().st_size:
+                    raise RuntimeError('Xray trace is missing or exceeded the hard file cap')
+                if trace_file.stat().st_mode & 0o777 != 0o600:
+                    raise RuntimeError('Xray trace is not private')
+            elif recorded_bytes or trace_file.exists():
+                raise RuntimeError('An off leg unexpectedly emitted a trace')
+            result['flight_recorder'] = {'enabled': trace_enabled, 'bytes': recorded_bytes,
+                                         'capture_and_stop_elapsed_ms': dump_ns / 1e6,
+                                         'rss_before_arm_mib': rss_before_arm,
+                                         'rss_at_traffic_start_mib': initial_rss}
+            result['client_config_sha256'] = hashlib.sha256((out / 'client.json').read_bytes()).hexdigest()
         result['windows'] = windows
         result['minutes'] = summarize_minutes(windows, initial_rss)
         if sum(window['verified_bytes'] for window in windows) != checked or any(
@@ -295,6 +340,8 @@ def main():
     comparison.add_argument('--compare-ios-gogc', action='store_true',
                             help='Compare GOGC 10/100/10 at 30 MiB in a standalone process on macOS')
     comparison.add_argument('--only-limit', type=int, metavar='MIB', help='Run one GOGC 100 trial with this soft limit in MiB')
+    comparison.add_argument('--compare-flight-trace', type=int, metavar='MIB',
+                            help='Compare off/on/off with a test-only tagged Xray built with the fixture flight hook')
     args = parser.parse_args()
     if not 0 <= args.heap_domains <= 500_000 or (args.gomaxprocs is not None and not 1 <= args.gomaxprocs <= 10):
         parser.error('Heap and processor fixture settings are outside the supported bounds')
@@ -308,6 +355,13 @@ def main():
         parser.error('Use --client-xray or --compare-xray-client, not both')
     if args.transport == 'vless-raw-reality-vision' and not ssl.HAS_TLSv1_3:
         parser.error('The REALITY/Vision fixture needs a Python interpreter with TLS 1.3 support')
+    if args.compare_flight_trace is not None and not (
+        sys.platform == 'darwin' and args.transport == 'vless-raw-reality-vision'
+        and not args.balancer and args.client_xray is None
+        and 60 <= args.seconds <= 2700 and 1 <= args.compare_flight_trace <= 256
+    ):
+        parser.error('Flight comparisons require macOS, one Vision peer, one Xray binary, at least 60 seconds per leg, '
+                     'and a fixed 1–256 MiB budget')
     core = args.xray.resolve()
     client_core = args.client_xray.resolve() if args.client_xray else core
     experimental_client = args.compare_xray_client.resolve() if args.compare_xray_client else None
@@ -350,15 +404,23 @@ def main():
                  ('ios-gogc10-repeat', 10, '30MiB', client_core)]
     if args.only_limit is not None:
         cases = [('desktop-single', 100, f'{args.only_limit}MiB', client_core)]
+    flight = {}
+    if args.compare_flight_trace is not None:
+        flight = {'flight-off-before': False, 'flight-on': True, 'flight-off-repeat': False}
+        cases = [(label, 100, f'{args.compare_flight_trace}MiB', client_core) for label in flight]
     results = []
     try:
         with ExitStack() as stack:
             endpoints = [stack.enter_context(serve_origin(f'fixture-peer-{i + 1}', server_tls))
                          for i in range(2 if args.balancer else 1)]
+            shared_config = (build_trial_configuration(core, endpoints, cert, pin, args.heap_domains, args.transport)
+                             if flight else None)
             for name, gc, limit, trial_core in cases:
+                config = shared_config or build_trial_configuration(core, endpoints, cert, pin, args.heap_domains,
+                                                                     args.transport)
                 trial = run(core, args.output / name, name, gc, limit, args.seconds, endpoints,
-                            cert, pin, args.heap_domains, args.gomaxprocs, args.transport, origin_tls,
-                            trial_core)
+                            config, args.heap_domains, args.gomaxprocs, args.transport, origin_tls,
+                            trial_core, flight.get(name))
                 trial['xray_client_binary'] = binaries[trial_core]
                 trial['xray_server_binary'] = binaries[core]
                 results.append(trial)
@@ -367,7 +429,7 @@ def main():
         (args.output/'report.json').write_text(json.dumps(results, indent=2)+'\n')
     if min(result['mbit_s'] for result in results) < 40.5:
         raise RuntimeError('A verified trial fell below 40.5 Mbit/s')
-    if args.compare_desktop_limit_mib is not None or experimental_client or args.compare_ios_gogc:
+    if args.compare_desktop_limit_mib is not None or experimental_client or args.compare_ios_gogc or flight:
         rates = [trial['mbit_s'] for trial in results]
         if min(rates) / max(rates) < 0.99:
             raise RuntimeError(f'Throughputs were not comparable: {rates}')

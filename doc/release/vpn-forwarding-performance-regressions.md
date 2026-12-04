@@ -118,6 +118,12 @@ workers grew in RSS over those intervals. Their late 50-second CPU means were
 2.14% and 4.44%, respectively. The earlier failed replay has gaps in its
 resource monitor, so it remains a separate measurement.
 
+All seven broker device tests passed on the clean code, including allowlist
+revocation while DNS is in flight and wakeup during broker shutdown. A
+separate Android HTTPS connectivity check returned 204 with the test VPN
+disconnected. The test emulator needed its own DNS startup setting to use
+the Mac's configured resolver. It did not require a change to the Mac VPN.
+
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst
 coalescing, shutdown flush behavior and stale scheduled-write invalidation.
@@ -194,6 +200,16 @@ bytes. In that run the separate legacy fixture omitted the MSS, averaged
 tunnel CPU while achieving 28.02 Mbit/s before restart hit its wall-time limit.
 The legacy and matched cases differ in packet workload. The one-minute
 result is a separate checkpoint from the longer matched comparison.
+
+The follow-up stack run again verified 314,572,800 bytes per leg at
+41.92 and 41.91 Mbit/s, around 3,600 downlink packets/s for both over the
+complete window. The weighted estimated tunnel CPU was 65.65% and 58.55%.
+Candidate whole-process system CPU averaged 61.61%, including some fixture
+work. The equivalent estimate after subtracting all fixture CPU gives a
+38.28 percentage-point lower bound for tunnel system CPU. The snapshots
+contain HEV vector reads/writes, datagram send/receive, and readiness
+callbacks. The frequent sleeping `kevent` and pthread frames are thread
+states. During each unprofiled load only four Go GC traces were observed.
 
 A short Apple Silicon loopback tested `writev` on the uplink using the same
 packet rate and four 20-second alternating reference/candidate legs. The
@@ -301,3 +317,4 @@ planned worker-suspension cases. The scope of the stall remains open.
 - [Proxy routes and four balancing strategies on Windows and Apple Silicon](https://github.com/XIIIFOX/flutter_vless/actions/runs/47325535691)
 - [Intel one-minute matched runs and the separate legacy MSS case](https://github.com/XIIIFOX/flutter_vless/actions/runs/47326958957)
 - [Intel matched-MSS stack capture](https://github.com/XIIIFOX/flutter_vless/actions/runs/47328693853)
+- [Intel segment-size control at the same MTU, bridge, and speed](https://github.com/XIIIFOX/flutter_vless/actions/runs/47330555917)

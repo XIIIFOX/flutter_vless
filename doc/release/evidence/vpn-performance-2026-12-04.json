@@ -2380,6 +2380,48 @@
           9
         ]
       }
+    },
+    "clean_broker_device_tests_passed": 7,
+    "guest_connectivity_after_vpn_stop": {
+      "network_validated": true,
+      "https_status": 204,
+      "emulator_only_dns_override": true
+    }
+  },
+  "macos_intel_published_hev_short_pair_with_stacks": {
+    "run_id": 47328693853,
+    "scope": "published HEV, local socketpair fixture at 1500 MTU and 1460 MSS, separate repeated legs for stack collection",
+    "matched_load": {
+      "baseline": {
+        "elapsed_seconds": 60.027205822999974,
+        "mbit_s": 41.92403037083809,
+        "verified_bytes": 314572800,
+        "up_packets_per_second": 3600.16757463657,
+        "down_packets_per_second": 3600.16757463657,
+        "process_mean_cpu_pct": 90.45145822728965,
+        "estimated_tunnel_mean_cpu_pct": 65.64826641472777,
+        "process_mean_system_cpu_pct": 66.2970605650808,
+        "estimated_tunnel_system_min_cpu_pct": 41.49386875251892,
+        "hev_worker_mean_cpu_pct": 28.85974744698555,
+        "rss_peak_bytes": 27033600,
+        "gc_traces_during_load": 4,
+        "bridge_backpressure_waits": 0
+      },
+      "candidate": {
+        "elapsed_seconds": 60.04833575500004,
+        "mbit_s": 41.90927805672702,
+        "verified_bytes": 314572800,
+        "up_packets_per_second": 3599.966548315205,
+        "down_packets_per_second": 3599.949895064329,
+        "process_mean_cpu_pct": 81.89003139176171,
+        "estimated_tunnel_mean_cpu_pct": 58.553624439245674,
+        "process_mean_system_cpu_pct": 61.61229372109512,
+        "estimated_tunnel_system_min_cpu_pct": 38.275886768579085,
+        "hev_worker_mean_cpu_pct": 26.315713501991944,
+        "rss_peak_bytes": 26206208,
+        "gc_traces_during_load": 4,
+        "bridge_backpressure_waits": 0
+      }
     }
   }
 }

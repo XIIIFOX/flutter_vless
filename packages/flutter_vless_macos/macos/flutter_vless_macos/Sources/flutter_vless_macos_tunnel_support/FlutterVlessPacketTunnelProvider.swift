@@ -57,6 +57,10 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
     private var lastEndpointHealthCheck: Date = .distantPast
     private var hevLogURL: URL?
     private var watchdogTimer: DispatchSourceTimer?
+    #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
+    // Accessed only by the existing watchdog queue.
+    private var nextResourceSample = DispatchTime.now()
+    #endif
     private var pathObserver: TunnelPhysicalPathObserver?
     private let endpointAdmission = TunnelEndpointPlanAdmission()
     private let endpointCommitQueue = TunnelEndpointCommitQueue()
@@ -1536,6 +1540,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             )
             timer.setEventHandler { [weak self] in
                 guard let self, self.sessionAdmission.permitsRuntime(epoch), let current = self.runtimeSpec else { return }
+                #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
+                self.sampleRuntimeResources(planGeneration: current.token.generation)
+                #endif
                 if !self.endpointSpecIsFresh(current) {
                     self.refreshEndpointPlan(after: 0, epoch: epoch, rotate: false, stalePlan: true)
                 }
@@ -1714,20 +1721,34 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         ])
     }
 
+    #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
+    /// The diagnostic build samples the provider even when the Example UI is closed.
+    private func sampleRuntimeResources(planGeneration: UInt64) {
+        let now = DispatchTime.now()
+        guard now >= nextResourceSample else { return }
+        nextResourceSample = now + .seconds(5)
+        guard let sample = MacOSProviderResourceSample.current() else { return }
+        let ready = isForwardingReady()
+        let stats = readHEVStats()
+        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "flutter_vless.XrayTunnel",
+                         category: "GoRuntime")
+        let resources = "uptimeNs=\(now.uptimeNanoseconds) pid=\(getpid()) planGeneration=\(planGeneration)"
+            + " ready=\(ready ? 1 : 0) cpuUs=\(sample.cpuMicroseconds) rssBytes=\(sample.residentBytes)"
+            + " upPackets=\(stats.up.packets) upBytes=\(stats.up.bytes)"
+            + " downPackets=\(stats.down.packets) downBytes=\(stats.down.bytes)"
+        log.notice("Provider resources \(resources, privacy: .public)")
+        if ready {
+            let metrics = XRayGetDesktopVPNRuntimeMetrics()
+            log.notice("Xray runtime metrics uptimeNs=\(now.uptimeNanoseconds) \(metrics, privacy: .public)")
+        }
+    }
+    #endif
+
     private func logTrafficStats(context: String) {
         guard Date().timeIntervalSince(lastTrafficLogDate) >= 5 || context != "poll" else {
             return
         }
         lastTrafficLogDate = Date()
-        #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
-        // This read-only snapshot shares the existing five-second traffic-log cadence.
-        // The Go payload contains runtime counters and no configuration or packet data.
-        if isForwardingReady() {
-            let metrics = XRayGetDesktopVPNRuntimeMetrics()
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "flutter_vless.XrayTunnel",
-                   category: "GoRuntime").notice("Xray runtime metrics \(metrics, privacy: .public)")
-        }
-        #endif
         let stats = readHEVStats()
         rememberTunnelLog("Traffic \(context): upPackets=\(stats.up.packets) upBytes=\(stats.up.bytes) downPackets=\(stats.down.packets) downBytes=\(stats.down.bytes)")
         runtimeQueue.async {

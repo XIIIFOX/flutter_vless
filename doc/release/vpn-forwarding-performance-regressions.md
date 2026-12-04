@@ -136,7 +136,15 @@ Tun2socks RSS grew from 20.50 to 62.75 MiB. Its resident file-backed pages
 stayed at 11,392 KiB in the available mid/late samples. Anonymous resident
 pages rose from 45,184 to 52,736 KiB, then stayed at that level for the last
 observed 104 seconds. Those counters identify resident page types. A
-separate diagnostic measures Go post-collection heap and an idle tail.
+separate diagnostic used the same two native binary hashes and added Go
+collection traces to tun2socks. It checked the same 3,145,728,000 bytes in
+601.026 seconds and held the VPN connected for 120.215 seconds of idle.
+One worker generation remained throughout. Tun2socks CPU averaged 4.44%
+under load and 0.05% during idle. Its live heap after collection peaked at
+7 MiB, was 3 MiB at the last load collection, and 5 MiB at the idle collection.
+RSS and anonymous resident pages ended at 33,024 and 21,248 KiB and held
+those values during idle. The earlier 62.75 MiB peak did not recur, so its
+cause remains open. Both runs retained the shipped Go memory policy.
 
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst
@@ -407,3 +415,5 @@ peaks use five-second windows and omit the temporary statistics query CLI.
 - [Intel fixed-MSS shared packet queue comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47335316273)
 - [Windows current-source native typed profile and balancer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47333234264)
 - [Windows native Wintun VLESS transport matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47334491962)
+- [Windows ten-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337117923)
+- [Android ten-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337269096)

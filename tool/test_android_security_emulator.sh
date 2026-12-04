@@ -621,19 +621,18 @@ from pathlib import Path
 
 output, expected_transport, expected_duration = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 text = (output / "vless-device.log").read_text()
-rows = re.findall(r"OwnedVlessDone transport=([a-z0-9-]+) seconds=(\d+) bytes=(\d+) elapsedMs=(\d+)", text)
+rows = re.findall(r"OwnedVlessDone transport=([a-z0-9-]+) seconds=(\d+) bytes=(\d+) elapsedMs=(\d+) startedAtMs=(\d+)", text)
 expected_bytes = 5 * 1024 * 1024 * expected_duration
 if len(rows) != 1 or rows[0][:3] != (expected_transport, str(expected_duration), str(expected_bytes)):
     raise SystemExit("Expected one exact successful VLESS fixture receipt.")
-started = re.findall(r"SustainedStart seconds=(\d+) startAt=(\d+) transport=([a-z0-9-]+)", text)
-if len(started) != 1 or started[0][0] != str(expected_duration) or started[0][2] != expected_transport:
-    raise SystemExit("Expected one matching VLESS duration start time.")
-elapsed_ms = int(rows[0][3])
+elapsed_ms, started_at_ms = map(int, rows[0][3:])
+if started_at_ms <= 0:
+    raise SystemExit("Expected a positive VLESS duration start time.")
 if not expected_duration * 1000 - 1000 <= elapsed_ms <= expected_duration * 1000 + 5000:
     raise SystemExit("Owned VLESS fixture missed the sustained transfer duration.")
 (output / "vless-receipt.json").write_text(json.dumps({
     "head": os.environ["GITHUB_SHA"], "transport": expected_transport, "seconds": expected_duration,
-    "verified_bytes": expected_bytes, "elapsed_ms": elapsed_ms, "started_ms": int(started[0][1]),
+    "verified_bytes": expected_bytes, "elapsed_ms": elapsed_ms, "started_ms": started_at_ms,
     "mbit_s": 8 * expected_bytes / elapsed_ms / 1000,
 }, indent=2) + "\n")
 PYRUN

@@ -308,7 +308,7 @@ class SessionRecoveryDeviceTest {
             initialFailures, events.lineSequence().count(::isProbeFailure))
         assertTrue(captured())
         if (fixture != null) android.util.Log.i("FlutterVlessRecoveryTest",
-            "OwnedVlessDone transport=${fixture.transport} seconds=$duration bytes=$total elapsedMs=$elapsed")
+            "OwnedVlessDone transport=${fixture.transport} seconds=$duration bytes=$total elapsedMs=$elapsed startedAtMs=$now")
     }
 
     private fun isProbeFailure(event: String): Boolean =

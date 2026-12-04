@@ -146,6 +146,28 @@ RSS and anonymous resident pages ended at 33,024 and 21,248 KiB and held
 those values during idle. The earlier 62.75 MiB peak did not recur, so its
 cause remains open. Both runs retained the shipped Go memory policy.
 
+### Android ten-minute VLESS transport matrix
+
+The Android API 35 x86_64 emulator ran the release native workers through
+VPN capture. Each profile verified 3,145,728,000 bytes in both guest and
+origin receipts. The load target was 41.94 Mbit/s for 600 seconds. The
+reported goodput includes connection setup and the final EOF. The worker
+identities and ready generation stayed the same throughout each test.
+
+| Transport | Measured seconds / Mbit/s | Initial / middle / final mean CPU | Overall mean / peak CPU | Peak RSS (service / Xray / tun2socks) |
+| --- | ---: | ---: | ---: | ---: |
+| REALITY Vision | 602.534 / 41.77 | 34.61% / 34.68% / 34.47% | 34.57% / 37.20% | 114.25 / 43.12 / 22.38 MiB |
+| WebSocket/TLS | 601.040 / 41.87 | 8.85% / 8.68% / 8.82% | 8.78% / 9.82% | 116.38 / 43.88 / 24.25 MiB |
+| XHTTP H2/TLS | 602.544 / 41.77 | 45.60% / 46.11% / 46.33% | 45.97% / 50.88% | 114.87 / 45.00 / 22.88 MiB |
+
+CPU sums the three workers within each sampling window and uses one guest
+vCPU as 100%. The reports contain 117, 117 and 116 usable CPU windows and
+zero failed resource samples. Each transport used a separate hosted runner,
+so compare the time trends within a transport. The trials do not isolate
+the transport's contribution to differences between runners.
+
+### iOS diagnostic log writes
+
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst
 coalescing, shutdown flush behavior and stale scheduled-write invalidation.
@@ -277,6 +299,33 @@ packet rate and four 20-second alternating reference/candidate legs. The
 candidate's estimated CPU range overlapped the control, and the first pair
 was unchanged at 19.78%. The experimental uplink stays outside the branch.
 
+### Intel 20-minute packet queue comparison
+
+The same native Intel executable ran twice with the socket bridge and once
+with the shared queues, at the same MSS 1460, MTU 4000, Xray policy and
+offered load. Each 10-second load window made progress. There were zero
+unverified bytes, and each case verified another 52,428,800 bytes after
+stop, idle and restart.
+
+| Connection | Load time | Exact bytes | Mbit/s | Mean / 10 s peak CPU | Early / late CPU | RSS first / peak | First packet initial / restart |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Socket control before | 2 min | 629,145,600 | 41.91 | 71.46% / 75.63% | 70.57% / 71.94% | 24.25 / 25.21 MiB | 3 / 6 ms |
+| Shared queues | 20 min | 6,291,456,000 | 41.94 | 54.84% / 83.91% | 62.42% / 47.39% | 24.83 / 26.74 MiB | 2 / 1 ms |
+| Socket control after | 2 min | 629,145,600 | 41.94 | 49.89% / 82.13% | 52.19% / 48.29% | 24.47 / 25.39 MiB | 1 / 1 ms |
+
+Tunnel CPU excludes the client and origin fixture threads. The workflow
+failed its sustained under-50% gate. The candidate mean lies inside the
+spread of the controls. The median time for the same socket calibration
+fell from 363 to 216 µs between the controls, so this run does not establish
+how much CPU the queues save. The candidate remains opt-in.
+
+The earlier fixed-MSS stack capture put 371 socket reference samples and
+346 single-copy candidate samples inside nonblocking `kevent`, with 94
+and 225 blocking samples respectively. The call sites were identified
+from the Intel binary's return addresses. Stack samples include waits.
+The next diagnostic separates empty nonblocking calls, ready events and
+sampled thread CPU before changing the HEV polling policy.
+
 ## Apple Silicon 45-minute Vision pressure replay
 
 On the ARM runner, the diagnostic client at 192 MiB and GOGC 100 completed
@@ -350,6 +399,25 @@ payload through owned Vision, WebSocket and XHTTP peers independently.
 All 36 five-second windows in each profile delivered exactly 25 MiB. The
 three profiles retained their worker identities, and cleanup verified zero
 WFP filters, owned workers and capture routes.
+
+### Windows ten-minute Wintun transport matrix
+
+The longer repeat used a byte-identical Xray binary. Every profile
+verified 3,145,728,000 bytes at 41.94 Mbit/s. Each of the 120 five-second
+windows per profile delivered exactly 25 MiB. No worker identity changed,
+and cleanup again verified that no owned workers, capture routes or WFP
+filters remained.
+
+| Transport | Mean CPU, first / last 3 min | Mean / five-second peak CPU | Peak / final RSS | VPN start / stop |
+| --- | ---: | ---: | ---: | ---: |
+| REALITY Vision | 18.10% / 17.71% | 17.83% / 35.62% | 90.59 / 65.84 MiB | 1,884 / 244 ms |
+| WebSocket/TLS | 15.07% / 14.77% | 14.90% / 27.19% | 86.84 / 57.94 MiB | 2,662 / 440 ms |
+| XHTTP H2/TLS | 18.46% / 18.42% | 18.41% / 36.68% | 97.99 / 77.65 MiB | 1,696 / 558 ms |
+
+CPU and RSS cover the Xray and tun2socks workers. Vision and XHTTP each had
+one five-second window above 30% CPU, and both windows delivered their full
+payload. Vision CPU was already higher at the beginning of the ten-minute
+repeat and declined slightly by its end.
 
 ## Windows Wintun worker recovery
 

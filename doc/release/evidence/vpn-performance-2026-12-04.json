@@ -5376,5 +5376,846 @@
       }
     ],
     "resource_errors": []
+  },
+  "android_api35_x86_64_vless_600_seconds": {
+    "run_id": 47337269096,
+    "source": "7c99837068f20fc03bbb4c38fc1ea3f4135eaa8c",
+    "scope": "Hosted API 35 x86_64 VPN capture; a separate runner for each transport",
+    "target_rate_mbit_s": 41.94304,
+    "target_seconds": 600,
+    "expected_bytes_per_transport": 3145728000,
+    "cpu_unit": "percent_of_one_guest_vcpu",
+    "audited_transports": {
+      "vless-raw-reality-vision": {
+        "exact_bytes": 3145728000,
+        "elapsed_ms_including_eof": 602534,
+        "goodput_mbit_s_including_eof": 41.76664553369602,
+        "owned_worker_generations_per_process": 1,
+        "failed_resource_samples": 0,
+        "phases": {
+          "all": {
+            "sample_count": 118,
+            "combined_cpu_windows": 117,
+            "combined_cpu_mean_one_vcpu_pct": 34.572873639727234,
+            "combined_cpu_peak_one_vcpu_pct": 37.20472440944882,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 117,
+                "cpu_mean_one_vcpu_pct": 0.18929596679060906,
+                "cpu_peak_one_vcpu_pct": 0.5859375,
+                "rss_start_mib": 113.7890625,
+                "rss_end_mib": 114.0625,
+                "rss_peak_mib": 114.25390625
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 117,
+                "cpu_mean_one_vcpu_pct": 23.04872071404176,
+                "cpu_peak_one_vcpu_pct": 25.0,
+                "rss_start_mib": 17.125,
+                "rss_end_mib": 22.375,
+                "rss_peak_mib": 22.375
+              },
+              "libxray.so": {
+                "cpu_windows": 117,
+                "cpu_mean_one_vcpu_pct": 11.334856958894866,
+                "cpu_peak_one_vcpu_pct": 12.22879684418146,
+                "rss_start_mib": 39.375,
+                "rss_end_mib": 43.125,
+                "rss_peak_mib": 43.125
+              }
+            }
+          },
+          "early": {
+            "sample_count": 39,
+            "combined_cpu_windows": 38,
+            "combined_cpu_mean_one_vcpu_pct": 34.613389866324795,
+            "combined_cpu_peak_one_vcpu_pct": 37.05882352941177,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 0.1960014559945458,
+                "cpu_peak_one_vcpu_pct": 0.5859375,
+                "rss_start_mib": 113.7890625,
+                "rss_end_mib": 113.61328125,
+                "rss_peak_mib": 114.20703125
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 23.06047446644335,
+                "cpu_peak_one_vcpu_pct": 24.756335282651072,
+                "rss_start_mib": 17.125,
+                "rss_end_mib": 22.375,
+                "rss_peak_mib": 22.375
+              },
+              "libxray.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 11.356913943886902,
+                "cpu_peak_one_vcpu_pct": 12.156862745098039,
+                "rss_start_mib": 39.375,
+                "rss_end_mib": 42.875,
+                "rss_peak_mib": 42.875
+              }
+            }
+          },
+          "middle": {
+            "sample_count": 40,
+            "combined_cpu_windows": 39,
+            "combined_cpu_mean_one_vcpu_pct": 34.676232503683536,
+            "combined_cpu_peak_one_vcpu_pct": 37.20472440944882,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 39,
+                "cpu_mean_one_vcpu_pct": 0.19587459366100854,
+                "cpu_peak_one_vcpu_pct": 0.39447731755424065,
+                "rss_start_mib": 113.73828125,
+                "rss_end_mib": 113.7109375,
+                "rss_peak_mib": 114.25390625
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 39,
+                "cpu_mean_one_vcpu_pct": 23.112526506937773,
+                "cpu_peak_one_vcpu_pct": 25.0,
+                "rss_start_mib": 22.375,
+                "rss_end_mib": 22.375,
+                "rss_peak_mib": 22.375
+              },
+              "libxray.so": {
+                "cpu_windows": 39,
+                "cpu_mean_one_vcpu_pct": 11.367831403084757,
+                "cpu_peak_one_vcpu_pct": 12.22879684418146,
+                "rss_start_mib": 42.875,
+                "rss_end_mib": 43.125,
+                "rss_peak_mib": 43.125
+              }
+            }
+          },
+          "late": {
+            "sample_count": 39,
+            "combined_cpu_windows": 38,
+            "combined_cpu_mean_one_vcpu_pct": 34.472684620820004,
+            "combined_cpu_peak_one_vcpu_pct": 36.73870333988212,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 0.1807017153767575,
+                "cpu_peak_one_vcpu_pct": 0.3937007874015748,
+                "rss_start_mib": 113.9609375,
+                "rss_end_mib": 114.0625,
+                "rss_peak_mib": 114.12890625
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 23.000693454155012,
+                "cpu_peak_one_vcpu_pct": 24.361493123772103,
+                "rss_start_mib": 22.375,
+                "rss_end_mib": 22.375,
+                "rss_peak_mib": 22.375
+              },
+              "libxray.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 11.291289451288232,
+                "cpu_peak_one_vcpu_pct": 11.984282907662083,
+                "rss_start_mib": 43.125,
+                "rss_end_mib": 43.125,
+                "rss_peak_mib": 43.125
+              }
+            }
+          }
+        }
+      },
+      "vless-websocket-tls": {
+        "exact_bytes": 3145728000,
+        "elapsed_ms_including_eof": 601040,
+        "goodput_mbit_s_including_eof": 41.8704645281512,
+        "owned_worker_generations_per_process": 1,
+        "failed_resource_samples": 0,
+        "phases": {
+          "all": {
+            "sample_count": 118,
+            "combined_cpu_windows": 117,
+            "combined_cpu_mean_one_vcpu_pct": 8.783840049769426,
+            "combined_cpu_peak_one_vcpu_pct": 9.82318271119843,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 117,
+                "cpu_mean_one_vcpu_pct": 0.17293603518252526,
+                "cpu_peak_one_vcpu_pct": 0.3937007874015748,
+                "rss_start_mib": 116.12890625,
+                "rss_end_mib": 116.09375,
+                "rss_peak_mib": 116.37890625
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 117,
+                "cpu_mean_one_vcpu_pct": 5.544740869340971,
+                "cpu_peak_one_vcpu_pct": 6.286836935166994,
+                "rss_start_mib": 19.625,
+                "rss_end_mib": 24.25,
+                "rss_peak_mib": 24.25
+              },
+              "libxray.so": {
+                "cpu_windows": 117,
+                "cpu_mean_one_vcpu_pct": 3.0661631452459295,
+                "cpu_peak_one_vcpu_pct": 3.543307086614173,
+                "rss_start_mib": 40.375,
+                "rss_end_mib": 43.875,
+                "rss_peak_mib": 43.875
+              }
+            }
+          },
+          "early": {
+            "sample_count": 39,
+            "combined_cpu_windows": 38,
+            "combined_cpu_mean_one_vcpu_pct": 8.852113258367277,
+            "combined_cpu_peak_one_vcpu_pct": 9.645669291338583,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 0.17574363308448288,
+                "cpu_peak_one_vcpu_pct": 0.3937007874015748,
+                "rss_start_mib": 116.12890625,
+                "rss_end_mib": 115.65234375,
+                "rss_peak_mib": 116.37890625
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 5.584345202016402,
+                "cpu_peak_one_vcpu_pct": 6.102362204724409,
+                "rss_start_mib": 19.625,
+                "rss_end_mib": 23.75,
+                "rss_peak_mib": 23.75
+              },
+              "libxray.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 3.092024423266392,
+                "cpu_peak_one_vcpu_pct": 3.5294117647058822,
+                "rss_start_mib": 40.375,
+                "rss_end_mib": 43.625,
+                "rss_peak_mib": 43.625
+              }
+            }
+          },
+          "middle": {
+            "sample_count": 40,
+            "combined_cpu_windows": 39,
+            "combined_cpu_mean_one_vcpu_pct": 8.684863437453386,
+            "combined_cpu_peak_one_vcpu_pct": 9.626719056974459,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 39,
+                "cpu_mean_one_vcpu_pct": 0.16624878169789506,
+                "cpu_peak_one_vcpu_pct": 0.3937007874015748,
+                "rss_start_mib": 115.77734375,
+                "rss_end_mib": 116.01953125,
+                "rss_peak_mib": 116.33984375
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 39,
+                "cpu_mean_one_vcpu_pct": 5.480975878095368,
+                "cpu_peak_one_vcpu_pct": 6.286836935166994,
+                "rss_start_mib": 23.875,
+                "rss_end_mib": 24.25,
+                "rss_peak_mib": 24.25
+              },
+              "libxray.so": {
+                "cpu_windows": 39,
+                "cpu_mean_one_vcpu_pct": 3.0376387776601232,
+                "cpu_peak_one_vcpu_pct": 3.543307086614173,
+                "rss_start_mib": 43.625,
+                "rss_end_mib": 43.75,
+                "rss_peak_mib": 43.75
+              }
+            }
+          },
+          "late": {
+            "sample_count": 39,
+            "combined_cpu_windows": 38,
+            "combined_cpu_mean_one_vcpu_pct": 8.824487009807237,
+            "combined_cpu_peak_one_vcpu_pct": 9.82318271119843,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 0.1757533753810332,
+                "cpu_peak_one_vcpu_pct": 0.3937007874015748,
+                "rss_start_mib": 116.01953125,
+                "rss_end_mib": 116.09375,
+                "rss_peak_mib": 116.171875
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 5.572882635631809,
+                "cpu_peak_one_vcpu_pct": 6.102362204724409,
+                "rss_start_mib": 24.25,
+                "rss_end_mib": 24.25,
+                "rss_peak_mib": 24.25
+              },
+              "libxray.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 3.0758509987943947,
+                "cpu_peak_one_vcpu_pct": 3.536345776031434,
+                "rss_start_mib": 43.75,
+                "rss_end_mib": 43.875,
+                "rss_peak_mib": 43.875
+              }
+            }
+          }
+        }
+      },
+      "vless-xhttp-h2-tls": {
+        "exact_bytes": 3145728000,
+        "elapsed_ms_including_eof": 602544,
+        "goodput_mbit_s_including_eof": 41.765952361985185,
+        "owned_worker_generations_per_process": 1,
+        "failed_resource_samples": 0,
+        "phases": {
+          "all": {
+            "sample_count": 117,
+            "combined_cpu_windows": 116,
+            "combined_cpu_mean_one_vcpu_pct": 45.96886729698524,
+            "combined_cpu_peak_one_vcpu_pct": 50.87719298245614,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 116,
+                "cpu_mean_one_vcpu_pct": 0.22881568113331502,
+                "cpu_peak_one_vcpu_pct": 0.5836575875486382,
+                "rss_start_mib": 114.5,
+                "rss_end_mib": 114.2265625,
+                "rss_peak_mib": 114.8671875
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 116,
+                "cpu_mean_one_vcpu_pct": 27.30853942366637,
+                "cpu_peak_one_vcpu_pct": 30.4093567251462,
+                "rss_start_mib": 16.0,
+                "rss_end_mib": 22.875,
+                "rss_peak_mib": 22.875
+              },
+              "libxray.so": {
+                "cpu_windows": 116,
+                "cpu_mean_one_vcpu_pct": 18.43151219218555,
+                "cpu_peak_one_vcpu_pct": 20.2729044834308,
+                "rss_start_mib": 40.75,
+                "rss_end_mib": 45.0,
+                "rss_peak_mib": 45.0
+              }
+            }
+          },
+          "early": {
+            "sample_count": 39,
+            "combined_cpu_windows": 38,
+            "combined_cpu_mean_one_vcpu_pct": 45.599435785988064,
+            "combined_cpu_peak_one_vcpu_pct": 50.87719298245614,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 0.24482759812596852,
+                "cpu_peak_one_vcpu_pct": 0.5836575875486382,
+                "rss_start_mib": 114.5,
+                "rss_end_mib": 114.359375,
+                "rss_peak_mib": 114.75390625
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 26.994834773697267,
+                "cpu_peak_one_vcpu_pct": 30.4093567251462,
+                "rss_start_mib": 16.0,
+                "rss_end_mib": 22.875,
+                "rss_peak_mib": 22.875
+              },
+              "libxray.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 18.35977341416483,
+                "cpu_peak_one_vcpu_pct": 20.2729044834308,
+                "rss_start_mib": 40.75,
+                "rss_end_mib": 44.625,
+                "rss_peak_mib": 44.625
+              }
+            }
+          },
+          "middle": {
+            "sample_count": 39,
+            "combined_cpu_windows": 38,
+            "combined_cpu_mean_one_vcpu_pct": 46.110490862433906,
+            "combined_cpu_peak_one_vcpu_pct": 48.43137254901961,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 0.22413875819009543,
+                "cpu_peak_one_vcpu_pct": 0.390625,
+                "rss_start_mib": 114.359375,
+                "rss_end_mib": 114.1875,
+                "rss_peak_mib": 114.8671875
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 27.503520214339822,
+                "cpu_peak_one_vcpu_pct": 28.764478764478763,
+                "rss_start_mib": 22.875,
+                "rss_end_mib": 22.875,
+                "rss_peak_mib": 22.875
+              },
+              "libxray.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 18.382831889903986,
+                "cpu_peak_one_vcpu_pct": 19.611650485436893,
+                "rss_start_mib": 44.625,
+                "rss_end_mib": 44.75,
+                "rss_peak_mib": 44.75
+              }
+            }
+          },
+          "late": {
+            "sample_count": 39,
+            "combined_cpu_windows": 38,
+            "combined_cpu_mean_one_vcpu_pct": 46.328515928597874,
+            "combined_cpu_peak_one_vcpu_pct": 48.82352941176471,
+            "workers": {
+              "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 0.2244335229940841,
+                "cpu_peak_one_vcpu_pct": 0.5836575875486382,
+                "rss_start_mib": 114.3125,
+                "rss_end_mib": 114.2265625,
+                "rss_peak_mib": 114.75390625
+              },
+              "libtun2socks.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 27.494056704651967,
+                "cpu_peak_one_vcpu_pct": 28.823529411764707,
+                "rss_start_mib": 22.875,
+                "rss_end_mib": 22.875,
+                "rss_peak_mib": 22.875
+              },
+              "libxray.so": {
+                "cpu_windows": 38,
+                "cpu_mean_one_vcpu_pct": 18.610025700951823,
+                "cpu_peak_one_vcpu_pct": 19.80392156862745,
+                "rss_start_mib": 44.75,
+                "rss_end_mib": 45.0,
+                "rss_peak_mib": 45.0
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "windows_x64_native_wintun_vless_matrix_600_seconds": {
+    "run_id": 47337117923,
+    "source": "ce9362f9",
+    "comparison_run_id": 47334491962,
+    "cpu_and_rss_scope": "Xray and tun2socks long-lived workers",
+    "cpu_unit": "percent_of_one_logical_core",
+    "failed_five_second_windows": 0,
+    "owned_worker_replacements": 0,
+    "cleanup_owned_workers_routes_and_wfp_filters": "passed",
+    "audited_transports": {
+      "vless-raw-reality-vision": {
+        "same_core_sha256": true,
+        "old_load_minutes": 3,
+        "new_load_minutes": 10,
+        "old": {
+          "seconds": 180.0,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.94304,
+          "cpu_mean": 10.23,
+          "cpu_peak_5s": 14.69,
+          "rss_start_mib": 62.18,
+          "rss_end_mib": 76.07,
+          "rss_peak_mib": 87.49
+        },
+        "new": {
+          "seconds": 600.016,
+          "verified_bytes": 3145728000,
+          "rate_mbit": 41.9419215487587,
+          "cpu_mean": 17.83,
+          "cpu_peak_5s": 35.62,
+          "rss_start_mib": 62.35,
+          "rss_end_mib": 65.84,
+          "rss_peak_mib": 90.59
+        },
+        "first_three_new": {
+          "seconds": 180.03100000000006,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.93581772028149,
+          "cpu_mean": 18.1,
+          "cpu_peak_5s": 23.44,
+          "rss_start_mib": 62.35,
+          "rss_end_mib": 77.98,
+          "rss_peak_mib": 90.59
+        },
+        "last_three_new": {
+          "seconds": 180.0,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.94304,
+          "cpu_mean": 17.71,
+          "cpu_peak_5s": 23.12,
+          "rss_start_mib": 66.85,
+          "rss_end_mib": 65.84,
+          "rss_peak_mib": 68.3
+        },
+        "start_ms": {
+          "old": 1454,
+          "new": 1884
+        },
+        "stop_ms": {
+          "old": 324,
+          "new": 244
+        },
+        "measured_windows": {
+          "old": 36,
+          "new": 120
+        }
+      },
+      "vless-websocket-tls": {
+        "same_core_sha256": true,
+        "old_load_minutes": 3,
+        "new_load_minutes": 10,
+        "old": {
+          "seconds": 180.0,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.94304,
+          "cpu_mean": 18.48,
+          "cpu_peak_5s": 23.12,
+          "rss_start_mib": 62.65,
+          "rss_end_mib": 73.36,
+          "rss_peak_mib": 87.96
+        },
+        "new": {
+          "seconds": 600.0160000000001,
+          "verified_bytes": 3145728000,
+          "rate_mbit": 41.94192154875869,
+          "cpu_mean": 14.9,
+          "cpu_peak_5s": 27.19,
+          "rss_start_mib": 63.32,
+          "rss_end_mib": 57.94,
+          "rss_peak_mib": 86.84
+        },
+        "first_three_new": {
+          "seconds": 180.00000000000003,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.94303999999999,
+          "cpu_mean": 15.07,
+          "cpu_peak_5s": 19.38,
+          "rss_start_mib": 63.32,
+          "rss_end_mib": 71.42,
+          "rss_peak_mib": 86.84
+        },
+        "last_three_new": {
+          "seconds": 180.0,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.94304,
+          "cpu_mean": 14.77,
+          "cpu_peak_5s": 18.12,
+          "rss_start_mib": 65.85,
+          "rss_end_mib": 57.94,
+          "rss_peak_mib": 66.61
+        },
+        "start_ms": {
+          "old": 1602,
+          "new": 2662
+        },
+        "stop_ms": {
+          "old": 657,
+          "new": 440
+        },
+        "measured_windows": {
+          "old": 36,
+          "new": 120
+        }
+      },
+      "vless-xhttp-h2-tls": {
+        "same_core_sha256": true,
+        "old_load_minutes": 3,
+        "new_load_minutes": 10,
+        "old": {
+          "seconds": 179.99999999999997,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.94304000000001,
+          "cpu_mean": 18.2,
+          "cpu_peak_5s": 22.81,
+          "rss_start_mib": 65.09,
+          "rss_end_mib": 86.32,
+          "rss_peak_mib": 98.2
+        },
+        "new": {
+          "seconds": 600.0,
+          "verified_bytes": 3145728000,
+          "rate_mbit": 41.94304,
+          "cpu_mean": 18.41,
+          "cpu_peak_5s": 36.68,
+          "rss_start_mib": 64.51,
+          "rss_end_mib": 77.65,
+          "rss_peak_mib": 97.99
+        },
+        "first_three_new": {
+          "seconds": 180.00000000000006,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.94303999999998,
+          "cpu_mean": 18.46,
+          "cpu_peak_5s": 24.06,
+          "rss_start_mib": 64.51,
+          "rss_end_mib": 88.25,
+          "rss_peak_mib": 97.99
+        },
+        "last_three_new": {
+          "seconds": 179.99999999999994,
+          "verified_bytes": 943718400,
+          "rate_mbit": 41.94304000000002,
+          "cpu_mean": 18.42,
+          "cpu_peak_5s": 22.19,
+          "rss_start_mib": 77.45,
+          "rss_end_mib": 77.65,
+          "rss_peak_mib": 78.64
+        },
+        "start_ms": {
+          "old": 1602,
+          "new": 1696
+        },
+        "stop_ms": {
+          "old": 552,
+          "new": 558
+        },
+        "measured_windows": {
+          "old": 36,
+          "new": 120
+        }
+      }
+    }
+  },
+  "macos_intel_packet_queues_1200_seconds": {
+    "run_id": 47335316273,
+    "source": "b0d0f44d",
+    "scope": "Native hosted Intel loopback fixture; both paths in the same executable; no installed Network Extension",
+    "target_mbit_s": 41.94304,
+    "fixture_mss": 1460,
+    "mtu": 4000,
+    "comparison": {
+      "reference_rates_mbit_s": [
+        41.90966228057299,
+        41.935610019154936
+      ],
+      "reference_tunnel_cpu_one_core_percent": [
+        71.45813093736423,
+        49.890655576533604
+      ],
+      "candidate_rate_mbit_s": 41.942741596966826,
+      "candidate_rate_ratios": {
+        "steady": 1.0001700601901018,
+        "late": 1.0012459272630034
+      },
+      "minimum_rate_ratio": 0.99,
+      "matched_rate": true,
+      "candidate_tunnel_cpu_one_core_percent": {
+        "steady": 54.8424111551711,
+        "late": 47.3888170875579,
+        "peak_window": 83.90906387386576
+      },
+      "cpu_target_percent": 50,
+      "below_sustained_cpu_target": false
+    },
+    "runs": [
+      {
+        "requested_steady_seconds": 120,
+        "first_packet_ms": {
+          "steady": 3,
+          "restarted": 6
+        },
+        "steady": {
+          "seconds": 120.09557047499993,
+          "start_elapsed_s": 0.16624858199998016,
+          "end_elapsed_s": 120.26181905699991,
+          "verified_bytes": 629145600,
+          "mbit_s": 41.90966228057299,
+          "up_packets": 432185,
+          "down_packets": 432184,
+          "cpu_one_core_percent": {
+            "process": 99.7762919365491,
+            "client": 27.62490562206559,
+            "origin": 0.6932553771192704,
+            "hev": 32.29223346590712,
+            "residual_without_hev": 39.16589747145712,
+            "system": 75.09547324959327
+          },
+          "tunnel_cpu_one_core_percent": 71.45813093736423,
+          "rss_start_bytes": 25427968,
+          "rss_end_bytes": 26435584,
+          "rss_peak_bytes": 26435584,
+          "median_calibration_ns": {
+            "thread_ns": 628843.0,
+            "wall_ns": 632475.5,
+            "socket_thread_ns": 363200.0,
+            "socket_wall_ns": 364487.5
+          },
+          "expected_bytes": 629145600,
+          "unverified_bytes": 0
+        },
+        "early": {
+          "seconds": 50.07158910199996,
+          "verified_bytes": 262148344,
+          "mbit_s": 41.88376661519285,
+          "tunnel_cpu_one_core_percent": 70.56865906136909,
+          "rss_peak_bytes": 26349568
+        },
+        "late": {
+          "seconds": 49.99548493899988,
+          "verified_bytes": 262139568,
+          "mbit_s": 41.94611866568988,
+          "tunnel_cpu_one_core_percent": 71.93775806731773,
+          "rss_peak_bytes": 26435584
+        },
+        "idle": {
+          "seconds": 15.134644288000118,
+          "verified_bytes": 0,
+          "mbit_s": 0.0,
+          "tunnel_cpu_one_core_percent": 0.01639946042195829,
+          "rss_peak_bytes": 26320896
+        },
+        "restart": {
+          "seconds": 10.109784771000022,
+          "verified_bytes": 52428800,
+          "mbit_s": 41.48756966648178,
+          "tunnel_cpu_one_core_percent": 65.16509648056876,
+          "rss_peak_bytes": 27168768
+        },
+        "role": "socket_before",
+        "peak_tunnel_cpu_one_core_percent": 75.63498800805759
+      },
+      {
+        "requested_steady_seconds": 1200,
+        "first_packet_ms": {
+          "steady": 2,
+          "restarted": 1
+        },
+        "steady": {
+          "seconds": 1200.0085374399998,
+          "start_elapsed_s": 0.12275169300005473,
+          "end_elapsed_s": 1200.1312891329999,
+          "verified_bytes": 6291456000,
+          "mbit_s": 41.942741596966826,
+          "up_packets": 4322684,
+          "down_packets": 4322683,
+          "cpu_one_core_percent": {
+            "process": 77.16364276669142,
+            "client": 21.838215881285176,
+            "origin": 0.4830157302351534,
+            "hev": 24.648375221646212,
+            "residual_without_hev": 30.19403593352489,
+            "system": 58.30317403345824
+          },
+          "tunnel_cpu_one_core_percent": 54.8424111551711,
+          "rss_start_bytes": 26034176,
+          "rss_end_bytes": 28041216,
+          "rss_peak_bytes": 28041216,
+          "median_calibration_ns": {
+            "thread_ns": 544058.5,
+            "wall_ns": 545725.0,
+            "socket_thread_ns": 233985.0,
+            "socket_wall_ns": 234576.5
+          },
+          "expected_bytes": 6291456000,
+          "unverified_bytes": 0
+        },
+        "early": {
+          "seconds": 60.061265662000096,
+          "verified_bytes": 314575752,
+          "mbit_s": 41.90064908326134,
+          "tunnel_cpu_one_core_percent": 62.424160707823916,
+          "rss_peak_bytes": 27398144
+        },
+        "late": {
+          "seconds": 59.907344695999655,
+          "verified_bytes": 314501432,
+          "mbit_s": 41.998380478512644,
+          "tunnel_cpu_one_core_percent": 47.3888170875579,
+          "rss_peak_bytes": 28041216
+        },
+        "idle": {
+          "seconds": 15.044975716999943,
+          "verified_bytes": 0,
+          "mbit_s": 0.0,
+          "tunnel_cpu_one_core_percent": 0.01536725644128734,
+          "rss_peak_bytes": 27926528
+        },
+        "restart": {
+          "seconds": 10.01559767300023,
+          "verified_bytes": 52428800,
+          "mbit_s": 41.8777205009631,
+          "tunnel_cpu_one_core_percent": 46.69400821288163,
+          "rss_peak_bytes": 28569600
+        },
+        "role": "shared_queues",
+        "peak_tunnel_cpu_one_core_percent": 83.90906387386576,
+        "steady_readiness_tokens": {
+          "ingress_notifies": 2878302,
+          "egress_notifies": 2112719
+        }
+      },
+      {
+        "requested_steady_seconds": 120,
+        "first_packet_ms": {
+          "steady": 1,
+          "restarted": 1
+        },
+        "steady": {
+          "seconds": 120.02126111200005,
+          "start_elapsed_s": 0.05050848800010499,
+          "end_elapsed_s": 120.07176960000015,
+          "verified_bytes": 629145600,
+          "mbit_s": 41.935610019154936,
+          "up_packets": 432264,
+          "down_packets": 432263,
+          "cpu_one_core_percent": {
+            "process": 69.00310847651942,
+            "client": 18.7009324781673,
+            "origin": 0.4115204218185118,
+            "hev": 22.421588267505214,
+            "residual_without_hev": 27.469067309028382,
+            "system": 52.75752180350076
+          },
+          "tunnel_cpu_one_core_percent": 49.890655576533604,
+          "rss_start_bytes": 25657344,
+          "rss_end_bytes": 26628096,
+          "rss_peak_bytes": 26628096,
+          "median_calibration_ns": {
+            "thread_ns": 489438.0,
+            "wall_ns": 490842.5,
+            "socket_thread_ns": 215783.5,
+            "socket_wall_ns": 216296.0
+          },
+          "expected_bytes": 629145600,
+          "unverified_bytes": 0
+        },
+        "early": {
+          "seconds": 50.040955042000405,
+          "verified_bytes": 262146856,
+          "mbit_s": 41.90916912436619,
+          "tunnel_cpu_one_core_percent": 52.188038733634905,
+          "rss_peak_bytes": 26566656
+        },
+        "late": {
+          "seconds": 50.003534738000326,
+          "verified_bytes": 262140972,
+          "mbit_s": 41.93959061070701,
+          "tunnel_cpu_one_core_percent": 48.2893881932908,
+          "rss_peak_bytes": 26628096
+        },
+        "idle": {
+          "seconds": 15.137874528999873,
+          "verified_bytes": 0,
+          "mbit_s": 0.0,
+          "tunnel_cpu_one_core_percent": 0.03125934219461334,
+          "rss_peak_bytes": 26525696
+        },
+        "restart": {
+          "seconds": 10.015381198999876,
+          "verified_bytes": 52428800,
+          "mbit_s": 41.87862565249976,
+          "tunnel_cpu_one_core_percent": 49.79379117889187,
+          "rss_peak_bytes": 26746880
+        },
+        "role": "socket_after",
+        "peak_tunnel_cpu_one_core_percent": 82.12930966789725
+      }
+    ]
   }
 }

@@ -676,7 +676,8 @@ private extension PacketBridgeProbe {
         }
 
         func report(after previous: Self, phase: String, verifiedBytes: Int, elapsed: Double,
-                    bridge: TunnelPacketBridge, tcpAck: TCPAckSample? = nil) throws {
+                    bridge: TunnelPacketBridge, tcpAck: TCPAckSample? = nil,
+                    ackDelivery: ACKDeliverySample? = nil) throws {
             let duration = uptime - previous.uptime
             guard duration > 0 else { throw POSIXError(.EIO) }
             let stats = bridge.statistics()
@@ -700,6 +701,14 @@ private extension PacketBridgeProbe {
                 row["tcp_data_ack_packets"] = tcpAck.packets
                 row["tcp_verified_progress_checkpoints"] = tcpAck.progressCheckpoints
                 row["tcp_max_verified_progress_gap_s"] = tcpAck.maxProgressGap
+            }
+            if let ackDelivery {
+                row["tcp_ack_delivery_frames"] = ackDelivery.frames
+                row["tcp_ack_delivery_groups"] = ackDelivery.groups
+                row["tcp_ack_delivery_timeout_flushes"] = ackDelivery.timeoutFlushes
+                row["tcp_ack_delivery_max_group"] = ackDelivery.maxGroup
+                row["tcp_ack_delivery_max_queue_wait_s"] = ackDelivery.maxQueueWait
+                row["tcp_ack_delivery_max_submit_wait_s"] = ackDelivery.maxSubmitWait
             }
             #if FLUTTER_VLESS_MACOS_PACKET_MAILBOX
             row["ingress_notifies"] = stats.ingressNotifications
@@ -732,6 +741,82 @@ private extension PacketBridgeProbe {
         var maxProgressGap = 0.0
     }
 
+    struct ACKDeliverySample {
+        var frames = 0
+        var groups = 0
+        var timeoutFlushes = 0
+        var maxGroup = 0
+        var maxQueueWait = 0.0
+        var maxSubmitWait = 0.0
+    }
+
+    private final class ACKDelivery {
+        static let holdLimit = 0.00025
+        private let flow: ProbeFlow
+        private let limit: Int
+        private var frames: [Data] = []
+        private var oldest: TimeInterval?
+        private var sample = ACKDeliverySample()
+        private var generated = 0
+        private var submitted = 0
+
+        init(flow: ProbeFlow, limit: Int) {
+            self.flow = flow
+            self.limit = limit
+            frames.reserveCapacity(limit)
+        }
+
+        var remainingHold: TimeInterval? {
+            oldest.map { $0 + Self.holdLimit - ProcessInfo.processInfo.systemUptime }
+        }
+
+        func enqueue(_ frame: Data, flushImmediately: Bool) throws {
+            if let remainingHold, remainingHold <= 0 { try flush(timedOut: true) }
+            if frames.isEmpty { oldest = ProcessInfo.processInfo.systemUptime }
+            frames.append(frame)
+            generated += 1
+            if flushImmediately || frames.count == limit { try flush(timedOut: false) }
+        }
+
+        func flush(timedOut: Bool) throws {
+            guard let oldest else { return }
+            let submissionStarted = ProcessInfo.processInfo.systemUptime
+            try flow.send(frames)
+            let submissionFinished = ProcessInfo.processInfo.systemUptime
+            submitted += frames.count
+            sample.frames += frames.count
+            sample.groups += 1
+            if timedOut { sample.timeoutFlushes += 1 }
+            sample.maxGroup = max(sample.maxGroup, frames.count)
+            sample.maxQueueWait = max(sample.maxQueueWait, submissionStarted - oldest)
+            sample.maxSubmitWait = max(sample.maxSubmitWait, submissionFinished - oldest)
+            frames.removeAll(keepingCapacity: true)
+            self.oldest = nil
+        }
+
+        func takeSample() -> ACKDeliverySample {
+            let completed = sample
+            sample = ACKDeliverySample()
+            return completed
+        }
+
+        func verifyForwarded(by bridge: TunnelPacketBridge, from start: UInt64) throws {
+            guard frames.isEmpty, submitted == generated else { throw POSIXError(.EBADMSG) }
+            let expected = start + UInt64(generated) + 3 // SYN, handshake ACK, and the request.
+            let deadline = ProcessInfo.processInfo.systemUptime + 1
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                let forwarded = bridge.statistics().upPackets
+                if forwarded == expected {
+                    print("MACOS_HEV_ACK_DELIVERY_FORWARDED=\(forwarded - start)")
+                    return
+                }
+                if forwarded > expected { break }
+                Thread.sleep(forTimeInterval: 0.001)
+            }
+            throw POSIXError(.EBADMSG)
+        }
+    }
+
     static func openLoopbackListener() throws -> (fd: Int32, port: UInt16) {
         let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard listener >= 0 else { throw POSIXError(.EIO) }
@@ -756,6 +841,16 @@ private extension PacketBridgeProbe {
 
     static func runSustained(seconds: Int, policy: SoakPolicy, mibPerSecond: Int, mtu: Int,
                              advertisedMSS: UInt16?, segmentsPerAck: Int) throws {
+        let ackDeliveryLimit: Int?
+        if let configured = ProcessInfo.processInfo.environment["FLVLESS_TCP_ACK_BATCH_LIMIT"] {
+            guard let limit = Int(configured), limit == 1 || limit == 4, segmentsPerAck == 1 else {
+                throw POSIXError(.EINVAL)
+            }
+            ackDeliveryLimit = limit
+            print("MACOS_HEV_FIXTURE_ACK_BATCH_LIMIT=\(limit)")
+        } else {
+            ackDeliveryLimit = nil
+        }
         let listener = try openLoopbackListener()
         defer { close(listener.fd) }
         let flow = ProbeFlow()
@@ -776,7 +871,8 @@ private extension PacketBridgeProbe {
         let started = try ProcessSample()
         try measureDownload(seconds: seconds, phase: "steady", listener: listener, flow: flow,
                             bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,
-                            mtu: mtu, advertisedMSS: advertisedMSS, segmentsPerAck: segmentsPerAck)
+                            mtu: mtu, advertisedMSS: advertisedMSS, segmentsPerAck: segmentsPerAck,
+                            ackDeliveryLimit: ackDeliveryLimit)
         let beforeIdle = try ProcessSample()
         Thread.sleep(forTimeInterval: 15)
         let afterIdle = try ProcessSample()
@@ -784,14 +880,15 @@ private extension PacketBridgeProbe {
                              elapsed: afterIdle.uptime - started.uptime, bridge: bridge)
         try measureDownload(seconds: 10, phase: "restarted", listener: listener, flow: flow,
                             bridge: bridge, policy: policy, started: started, mibPerSecond: mibPerSecond,
-                            mtu: mtu, advertisedMSS: advertisedMSS, segmentsPerAck: segmentsPerAck)
+                            mtu: mtu, advertisedMSS: advertisedMSS, segmentsPerAck: segmentsPerAck,
+                            ackDeliveryLimit: ackDeliveryLimit)
         print("PASS sustained macOS HEV traffic, idle and restart")
     }
 
     static func measureDownload(seconds: Int, phase: String, listener: (fd: Int32, port: UInt16),
                                 flow: ProbeFlow, bridge: TunnelPacketBridge, policy: SoakPolicy,
                                 started: ProcessSample, mibPerSecond: Int, mtu: Int, advertisedMSS: UInt16?,
-                                segmentsPerAck: Int) throws {
+                                segmentsPerAck: Int, ackDeliveryLimit: Int?) throws {
         let usesCore = policy != .bridge
         let port = usesCore ? try startEmbeddedCore(originPort: listener.port, policy: policy) : listener.port
         defer {
@@ -873,6 +970,8 @@ private extension PacketBridgeProbe {
             }
         }
         let beginning = try ProcessSample(origin: originCPU, hev: hevCPU)
+        let ackDelivery = ackDeliveryLimit.map { ACKDelivery(flow: flow, limit: $0) }
+        let uplinkStart = ackDelivery == nil ? 0 : bridge.statistics().upPackets
         try flow.send(tcp(sequence: 1000, ack: 0, flags: 2, advertisedMSS: advertisedMSS))
         let synack = try flow.receive { $0.count >= 40 && $0[9] == 6 && $0[33] & 0x12 == 0x12 }
         let firstPacketMs = (ProcessInfo.processInfo.systemUptime - beginning.uptime) * 1000
@@ -887,23 +986,36 @@ private extension PacketBridgeProbe {
         var previousBytes = 0
         var receivedBytes = 0
         var unacknowledgedSegments = 0
-        let recordTCPAck = ProcessInfo.processInfo.environment["FLVLESS_TCP_ACK_MODE_DIAGNOSTICS"] == "1"
+        let recordTCPAck = ackDelivery != nil || ProcessInfo.processInfo.environment["FLVLESS_TCP_ACK_MODE_DIAGNOSTICS"] == "1"
         var tcpAck = TCPAckSample()
         var lastProgressCheckpoint = beginning.uptime
         var nextProgressCheckpoint = sustainedBlock.count
         // ACK every other segment while data arrives in a burst. Flush before
         // waiting for an isolated segment, the final segment or a retransmit.
         let ackDelay: TimeInterval = 0.002
+        func sendDataAck(flushImmediately: Bool = false) throws {
+            let frame = tcp(sequence: nextSequence, ack: ack, flags: 16)
+            if let ackDelivery { try ackDelivery.enqueue(frame, flushImmediately: flushImmediately) }
+            else { try flow.send(frame) }
+            if recordTCPAck { tcpAck.packets += 1 }
+        }
         while receivedBytes < totalBytes {
             let packet: Data
             do {
-                if unacknowledgedSegments > 0 {
+                if let ackDelivery, let remaining = ackDelivery.remainingHold {
+                    if remaining > 0, let nextPacket = flow.receive(until: Date().addingTimeInterval(remaining),
+                                                                    where: { tcpPayload($0) != nil }) {
+                        packet = nextPacket
+                    } else {
+                        try ackDelivery.flush(timedOut: true)
+                        continue
+                    }
+                } else if unacknowledgedSegments > 0 {
                     let deadline = Date().addingTimeInterval(ackDelay)
                     if let nextPacket = flow.receive(until: deadline, where: { tcpPayload($0) != nil }) {
                         packet = nextPacket
                     } else {
-                        try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
-                        if recordTCPAck { tcpAck.packets += 1 }
+                        try sendDataAck()
                         unacknowledgedSegments = 0
                         continue
                     }
@@ -931,15 +1043,17 @@ private extension PacketBridgeProbe {
                 }
             }
             if !inOrder || unacknowledgedSegments == segmentsPerAck || receivedBytes == totalBytes {
-                try flow.send(tcp(sequence: nextSequence, ack: ack, flags: 16))
-                if recordTCPAck { tcpAck.packets += 1 }
+                try sendDataAck(flushImmediately: !inOrder || receivedBytes == totalBytes)
                 unacknowledgedSegments = 0
             }
             if receivedBytes - previousBytes >= windowBytes || receivedBytes == totalBytes {
+                if receivedBytes == totalBytes, let ackDelivery {
+                    try ackDelivery.verifyForwarded(by: bridge, from: uplinkStart)
+                }
                 let sample = try ProcessSample(origin: originCPU, hev: hevCPU)
                 try sample.report(after: previous, phase: phase, verifiedBytes: receivedBytes - previousBytes,
                                   elapsed: sample.uptime - started.uptime, bridge: bridge,
-                                  tcpAck: recordTCPAck ? tcpAck : nil)
+                                  tcpAck: recordTCPAck ? tcpAck : nil, ackDelivery: ackDelivery?.takeSample())
                 tcpAck = TCPAckSample()
                 previous = sample
                 previousBytes = receivedBytes

@@ -2423,5 +2423,274 @@
         "bridge_backpressure_waits": 0
       }
     }
+  },
+  "windows_x64_long_wintun_correlated_rerun": {
+    "run_id": 47324042862,
+    "status": "passed",
+    "artifact_id": 15839048939,
+    "load_minutes": 45,
+    "exact_payload_bytes": 14155776000,
+    "target_mbit_s": 41.94304,
+    "incomplete_scheduled_transfers": 0,
+    "worker_identities_unchanged": true,
+    "tunnel_downlink_bytes": 14159134122,
+    "tunnel_uplink_bytes": 4804794,
+    "cpu_scope": "Owned long-lived workers only; one-shot stats queries are separate processes.",
+    "last_load_sample_worker_rss_bytes": 65527808,
+    "phases": {
+      "early_load": {
+        "seconds": 900.0,
+        "bytes": 4718592000,
+        "mbit_s": 41.943039999999996,
+        "workers": {
+          "runtime_probe": {
+            "cpu_mean": 0.23,
+            "cpu_peak_5s": 1.25,
+            "rss_bytes": {
+              "first": 8830976,
+              "last": 9080832,
+              "peak": 9080832
+            },
+            "private_bytes": {
+              "first": 2437120,
+              "last": 2363392,
+              "peak": 2437120
+            },
+            "handles": {
+              "first": 154,
+              "last": 151,
+              "peak": 157
+            },
+            "threads": {
+              "first": 7,
+              "last": 4,
+              "peak": 7
+            }
+          },
+          "xray": {
+            "cpu_mean": 2.6,
+            "cpu_peak_5s": 5.94,
+            "rss_bytes": {
+              "first": 26017792,
+              "last": 19718144,
+              "peak": 31711232
+            },
+            "private_bytes": {
+              "first": 56774656,
+              "last": 62410752,
+              "peak": 62750720
+            },
+            "handles": {
+              "first": 188,
+              "last": 229,
+              "peak": 234
+            },
+            "threads": {
+              "first": 10,
+              "last": 13,
+              "peak": 13
+            }
+          },
+          "tun2socks": {
+            "cpu_mean": 13.46,
+            "cpu_peak_5s": 18.12,
+            "rss_bytes": {
+              "first": 38543360,
+              "last": 44228608,
+              "peak": 60952576
+            },
+            "private_bytes": {
+              "first": 37515264,
+              "last": 54255616,
+              "peak": 59846656
+            },
+            "handles": {
+              "first": 267,
+              "last": 276,
+              "peak": 283
+            },
+            "threads": {
+              "first": 14,
+              "last": 11,
+              "peak": 15
+            }
+          }
+        },
+        "tunnel_cpu_mean": 16.06,
+        "tunnel_cpu_peak_5s": 21.25,
+        "maximum_combined_rss": 100900864,
+        "maximum_tunnel_rss": 92049408
+      },
+      "middle_load": {
+        "seconds": 900.0,
+        "bytes": 4718592000,
+        "mbit_s": 41.943039999999996,
+        "workers": {
+          "runtime_probe": {
+            "cpu_mean": 0.22,
+            "cpu_peak_5s": 1.25,
+            "rss_bytes": {
+              "first": 9080832,
+              "last": 9179136,
+              "peak": 9207808
+            },
+            "private_bytes": {
+              "first": 2363392,
+              "last": 2490368,
+              "peak": 2490368
+            },
+            "handles": {
+              "first": 151,
+              "last": 151,
+              "peak": 156
+            },
+            "threads": {
+              "first": 4,
+              "last": 4,
+              "peak": 4
+            }
+          },
+          "xray": {
+            "cpu_mean": 2.45,
+            "cpu_peak_5s": 5.62,
+            "rss_bytes": {
+              "first": 19718144,
+              "last": 19001344,
+              "peak": 20123648
+            },
+            "private_bytes": {
+              "first": 62410752,
+              "last": 61870080,
+              "peak": 63053824
+            },
+            "handles": {
+              "first": 229,
+              "last": 228,
+              "peak": 232
+            },
+            "threads": {
+              "first": 13,
+              "last": 13,
+              "peak": 13
+            }
+          },
+          "tun2socks": {
+            "cpu_mean": 13.65,
+            "cpu_peak_5s": 18.44,
+            "rss_bytes": {
+              "first": 44228608,
+              "last": 45207552,
+              "peak": 48300032
+            },
+            "private_bytes": {
+              "first": 54255616,
+              "last": 55312384,
+              "peak": 58523648
+            },
+            "handles": {
+              "first": 276,
+              "last": 285,
+              "peak": 286
+            },
+            "threads": {
+              "first": 11,
+              "last": 12,
+              "peak": 12
+            }
+          }
+        },
+        "tunnel_cpu_mean": 16.1,
+        "tunnel_cpu_peak_5s": 21.25,
+        "maximum_combined_rss": 76734464,
+        "maximum_tunnel_rss": 67596288
+      },
+      "late_load": {
+        "seconds": 900.0,
+        "bytes": 4718592000,
+        "mbit_s": 41.943039999999996,
+        "workers": {
+          "runtime_probe": {
+            "cpu_mean": 0.27,
+            "cpu_peak_5s": 1.25,
+            "rss_bytes": {
+              "first": 9179136,
+              "last": 9850880,
+              "peak": 9900032
+            },
+            "private_bytes": {
+              "first": 2490368,
+              "last": 3346432,
+              "peak": 3530752
+            },
+            "handles": {
+              "first": 151,
+              "last": 151,
+              "peak": 155
+            },
+            "threads": {
+              "first": 4,
+              "last": 4,
+              "peak": 4
+            }
+          },
+          "xray": {
+            "cpu_mean": 2.44,
+            "cpu_peak_5s": 5.31,
+            "rss_bytes": {
+              "first": 19001344,
+              "last": 19861504,
+              "peak": 20275200
+            },
+            "private_bytes": {
+              "first": 61870080,
+              "last": 62386176,
+              "peak": 62771200
+            },
+            "handles": {
+              "first": 228,
+              "last": 229,
+              "peak": 235
+            },
+            "threads": {
+              "first": 13,
+              "last": 13,
+              "peak": 13
+            }
+          },
+          "tun2socks": {
+            "cpu_mean": 13.45,
+            "cpu_peak_5s": 18.44,
+            "rss_bytes": {
+              "first": 45207552,
+              "last": 45666304,
+              "peak": 50044928
+            },
+            "private_bytes": {
+              "first": 55312384,
+              "last": 55181312,
+              "peak": 60149760
+            },
+            "handles": {
+              "first": 285,
+              "last": 286,
+              "peak": 290
+            },
+            "threads": {
+              "first": 12,
+              "last": 13,
+              "peak": 13
+            }
+          }
+        },
+        "tunnel_cpu_mean": 15.88,
+        "tunnel_cpu_peak_5s": 21.56,
+        "maximum_combined_rss": 79745024,
+        "maximum_tunnel_rss": 70012928
+      }
+    },
+    "cleanup": {
+      "policy_filters": 0,
+      "workers_remaining": []
+    }
   }
 }

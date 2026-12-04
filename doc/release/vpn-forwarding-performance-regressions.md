@@ -122,7 +122,7 @@ All seven broker device tests passed on the clean code, including allowlist
 revocation while DNS is in flight and wakeup during broker shutdown. A
 separate Android HTTPS connectivity check returned 204 with the test VPN
 disconnected. The test emulator needed its own DNS startup setting to use
-the Mac's configured resolver. It did not require a change to the Mac VPN.
+the Mac's configured resolver. The Mac VPN remained connected.
 
 iOS provider diagnostics rewrote the whole bounded App Group log after every
 message. A regression now verifies immediate in-memory visibility, burst
@@ -165,10 +165,12 @@ macOS Example 132 was signed separately. Its VPN provider uses the test-only
 cadence. Its proxy path continues to use the original 30 MiB policy. The
 installed Example remained on build 131 while testing on isolated fixtures.
 
-iPhone Example 135 was signed for the attached test phone. The diagnostic
-provider records cumulative CPU, physical footprint, generation, forwarding
-state and byte counters at five-second intervals. The measurement requires a
-user-approved device session and uses the existing 30 MiB Go policy.
+iPhone Example 135 was signed, installed and launched on the attached test
+phone. The diagnostic provider records cumulative CPU, physical footprint,
+generation, forwarding state and byte counters at five-second intervals. The
+measurement starts when the user connects Example and uses the existing
+30 MiB Go policy. At 15:10 Moscow, the latest observed process belonged to
+the Example app and the provider still awaited a connection.
 
 ## Matched macOS Intel packet bridge
 
@@ -305,6 +307,22 @@ request had already received valid headers and the origin token. The last
 resource samples retained both worker PIDs, and the runtime continuously
 reported Running through the observed segment. This run ended before the
 planned worker-suspension cases. The scope of the stall remains open.
+
+The next 45-minute run passed at 41.94 Mbit/s with 14,155,776,000 verified
+bytes, no incomplete transfers and stable identities for all three owned
+processes. It used the correlated client and origin receipt harness. The
+earlier body timeout did not recur. Cleanup removed the test workers and WFP
+filters.
+
+| Sustained window | Exact bytes | Xray + tun2socks mean / peak CPU | Combined peak RSS |
+| --- | ---: | ---: | ---: |
+| 0–15 min | 4,718,592,000 | 16.06% / 21.25% | 87.79 MiB |
+| 15–30 min | 4,718,592,000 | 16.10% / 21.25% | 64.46 MiB |
+| 30–45 min | 4,718,592,000 | 15.88% / 21.56% | 66.77 MiB |
+
+At the last load sample both workers occupied 62.49 MiB combined. Xray peaked
+at 5.94% CPU and 30.24 MiB. Tun2socks peaked at 18.44% CPU and 58.13 MiB. CPU
+peaks use five-second windows and omit the temporary statistics query CLI.
 
 ## Runs
 

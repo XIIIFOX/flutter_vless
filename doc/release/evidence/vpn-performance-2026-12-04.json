@@ -8844,5 +8844,1543 @@
         "minute_42_cpu_mean_one_core_pct": 10.28
       }
     }
+  },
+  "android_api35_x86_64_vision_tun_packet_gc_2700_seconds": {
+    "run_id": 47368489684,
+    "receipt": {
+      "head": "ace43b6ec54250c842e203bfe3ab319ee2fd2f1c",
+      "transport": "vless-raw-reality-vision",
+      "seconds": 2700,
+      "verified_bytes": 14155776000,
+      "elapsed_ms": 2702510,
+      "started_ms": 225627,
+      "mbit_s": 41.90408472124062,
+      "connected_idle_elapsed_ms": 120103
+    },
+    "host_and_guest_checkpoints": 270,
+    "owned_interface_generations": 1,
+    "observer_failed_samples": 0,
+    "trace_missing_cycles": [],
+    "phases": {
+      "load": {
+        "relative_seconds": [
+          0.0,
+          2702.51
+        ],
+        "complete_cpu_windows": 512,
+        "mean_cpu_pct": 33.710992940332765,
+        "cpu_50pct_windows": 0,
+        "tun_elapsed_ms": 2689090,
+        "tun_normalized_intervals": 510,
+        "tun_sample_totals": {
+          "rx": {
+            "bytes": 14740917930,
+            "packets": 12120398,
+            "errors": 0,
+            "dropped": 0
+          },
+          "tx": {
+            "bytes": 177746260,
+            "packets": 3406039,
+            "errors": 0,
+            "dropped": 0
+          }
+        },
+        "tun_pps_by_direction": {
+          "rx": 4507.248920638581,
+          "tx": 1266.6139846565195
+        },
+        "cpu_ns_per_tun_packet": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 350.37014609340184,
+          "libxray.so": 18978.597600982117,
+          "libtun2socks.so": 39057.25441065455,
+          "combined": 58386.22215773007
+        },
+        "per_worker_resources": {
+          "service": {
+            "rss_kib": {
+              "first": 116920,
+              "last": 117352,
+              "peak": 117732
+            },
+            "rss_anon_kib": {
+              "first": 46160,
+              "last": 45824,
+              "peak": 46544
+            },
+            "rss_file_kib": {
+              "first": 62824,
+              "last": 63336,
+              "peak": 63336
+            },
+            "swap_kib": {
+              "first": 20004,
+              "last": 19876,
+              "peak": 20004
+            },
+            "threads": {
+              "first": 28,
+              "last": 24,
+              "peak": 30
+            },
+            "pid_birth": [
+              [
+                4708,
+                22379
+              ]
+            ]
+          },
+          "xray": {
+            "rss_kib": {
+              "first": 41088,
+              "last": 45184,
+              "peak": 45184
+            },
+            "rss_anon_kib": {
+              "first": 9728,
+              "last": 13568,
+              "peak": 13568
+            },
+            "rss_file_kib": {
+              "first": 31232,
+              "last": 31488,
+              "peak": 31488
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 8,
+              "last": 9,
+              "peak": 9
+            },
+            "pid_birth": [
+              [
+                4738,
+                22478
+              ]
+            ]
+          },
+          "tun": {
+            "rss_kib": {
+              "first": 17388,
+              "last": 24172,
+              "peak": 24172
+            },
+            "rss_anon_kib": {
+              "first": 5612,
+              "last": 11884,
+              "peak": 11884
+            },
+            "rss_file_kib": {
+              "first": 11648,
+              "last": 12160,
+              "peak": 12160
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 9,
+              "last": 10,
+              "peak": 10
+            },
+            "pid_birth": [
+              [
+                4749,
+                22486
+              ]
+            ]
+          }
+        },
+        "tun_gc_cycles": 484,
+        "tun_gc_peak_live_mib": 3,
+        "tun_gc_runtime_cpu_ms": 1183.5540000000005,
+        "peak_cpu_pct": 37.6425855513308
+      },
+      "0–15 min": {
+        "relative_seconds": [
+          0.0,
+          900.0
+        ],
+        "complete_cpu_windows": 170,
+        "mean_cpu_pct": 33.42004752030693,
+        "cpu_50pct_windows": 0,
+        "tun_elapsed_ms": 896340,
+        "tun_normalized_intervals": 170,
+        "tun_sample_totals": {
+          "rx": {
+            "bytes": 4916630508,
+            "packets": 4037049,
+            "errors": 0,
+            "dropped": 0
+          },
+          "tx": {
+            "bytes": 58916733,
+            "packets": 1129638,
+            "errors": 0,
+            "dropped": 0
+          }
+        },
+        "tun_pps_by_direction": {
+          "rx": 4503.925965593413,
+          "tx": 1260.2784657607604
+        },
+        "cpu_ns_per_tun_packet": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 363.86953573924643,
+          "libxray.so": 18855.40966580712,
+          "libtun2socks.so": 38757.911984991544,
+          "combined": 57977.19118653791
+        },
+        "per_worker_resources": {
+          "service": {
+            "rss_kib": {
+              "first": 116920,
+              "last": 116376,
+              "peak": 117580
+            },
+            "rss_anon_kib": {
+              "first": 46160,
+              "last": 44848,
+              "peak": 46544
+            },
+            "rss_file_kib": {
+              "first": 62824,
+              "last": 63336,
+              "peak": 63336
+            },
+            "swap_kib": {
+              "first": 20004,
+              "last": 20004,
+              "peak": 20004
+            },
+            "threads": {
+              "first": 28,
+              "last": 25,
+              "peak": 29
+            },
+            "pid_birth": [
+              [
+                4708,
+                22379
+              ]
+            ]
+          },
+          "xray": {
+            "rss_kib": {
+              "first": 41088,
+              "last": 44544,
+              "peak": 44544
+            },
+            "rss_anon_kib": {
+              "first": 9728,
+              "last": 12928,
+              "peak": 12928
+            },
+            "rss_file_kib": {
+              "first": 31232,
+              "last": 31488,
+              "peak": 31488
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 8,
+              "last": 9,
+              "peak": 9
+            },
+            "pid_birth": [
+              [
+                4738,
+                22478
+              ]
+            ]
+          },
+          "tun": {
+            "rss_kib": {
+              "first": 17388,
+              "last": 24044,
+              "peak": 24044
+            },
+            "rss_anon_kib": {
+              "first": 5612,
+              "last": 11884,
+              "peak": 11884
+            },
+            "rss_file_kib": {
+              "first": 11648,
+              "last": 12032,
+              "peak": 12032
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 9,
+              "last": 10,
+              "peak": 10
+            },
+            "pid_birth": [
+              [
+                4749,
+                22486
+              ]
+            ]
+          }
+        },
+        "tun_gc_cycles": 160,
+        "tun_gc_peak_live_mib": 3,
+        "tun_gc_runtime_cpu_ms": 373.7020000000003,
+        "peak_cpu_pct": 36.0
+      },
+      "15–30 min": {
+        "relative_seconds": [
+          900.0,
+          1800.0
+        ],
+        "complete_cpu_windows": 170,
+        "mean_cpu_pct": 34.184801117020015,
+        "cpu_50pct_windows": 0,
+        "tun_elapsed_ms": 885060,
+        "tun_normalized_intervals": 168,
+        "tun_sample_totals": {
+          "rx": {
+            "bytes": 4855502267,
+            "packets": 4013121,
+            "errors": 0,
+            "dropped": 0
+          },
+          "tx": {
+            "bytes": 59628206,
+            "packets": 1142863,
+            "errors": 0,
+            "dropped": 0
+          }
+        },
+        "tun_pps_by_direction": {
+          "rx": 4534.292590332859,
+          "tx": 1291.2830768535466
+        },
+        "cpu_ns_per_tun_packet": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 337.47195491685,
+          "libxray.so": 19084.620898746,
+          "libtun2socks.so": 39268.934891962424,
+          "combined": 58691.02774562528
+        },
+        "per_worker_resources": {
+          "service": {
+            "rss_kib": {
+              "first": 116504,
+              "last": 117268,
+              "peak": 117732
+            },
+            "rss_anon_kib": {
+              "first": 44976,
+              "last": 45740,
+              "peak": 46204
+            },
+            "rss_file_kib": {
+              "first": 63336,
+              "last": 63336,
+              "peak": 63336
+            },
+            "swap_kib": {
+              "first": 20004,
+              "last": 19876,
+              "peak": 20004
+            },
+            "threads": {
+              "first": 25,
+              "last": 25,
+              "peak": 29
+            },
+            "pid_birth": [
+              [
+                4708,
+                22379
+              ]
+            ]
+          },
+          "xray": {
+            "rss_kib": {
+              "first": 44544,
+              "last": 44800,
+              "peak": 44800
+            },
+            "rss_anon_kib": {
+              "first": 12928,
+              "last": 13184,
+              "peak": 13184
+            },
+            "rss_file_kib": {
+              "first": 31488,
+              "last": 31488,
+              "peak": 31488
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 9,
+              "last": 9,
+              "peak": 9
+            },
+            "pid_birth": [
+              [
+                4738,
+                22478
+              ]
+            ]
+          },
+          "tun": {
+            "rss_kib": {
+              "first": 24044,
+              "last": 24172,
+              "peak": 24172
+            },
+            "rss_anon_kib": {
+              "first": 11884,
+              "last": 11884,
+              "peak": 11884
+            },
+            "rss_file_kib": {
+              "first": 12032,
+              "last": 12160,
+              "peak": 12160
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 10,
+              "last": 10,
+              "peak": 10
+            },
+            "pid_birth": [
+              [
+                4749,
+                22486
+              ]
+            ]
+          }
+        },
+        "tun_gc_cycles": 164,
+        "tun_gc_peak_live_mib": 3,
+        "tun_gc_runtime_cpu_ms": 402.1510000000002,
+        "peak_cpu_pct": 37.00189753320683
+      },
+      "30–45 min": {
+        "relative_seconds": [
+          1800.0,
+          2700.0
+        ],
+        "complete_cpu_windows": 169,
+        "mean_cpu_pct": 33.59301261897284,
+        "cpu_50pct_windows": 0,
+        "tun_elapsed_ms": 891910,
+        "tun_normalized_intervals": 169,
+        "tun_sample_totals": {
+          "rx": {
+            "bytes": 4891439689,
+            "packets": 4007111,
+            "errors": 0,
+            "dropped": 0
+          },
+          "tx": {
+            "bytes": 58318993,
+            "packets": 1116572,
+            "errors": 0,
+            "dropped": 0
+          }
+        },
+        "tun_pps_by_direction": {
+          "rx": 4492.730208204864,
+          "tx": 1251.8886434729961
+        },
+        "cpu_ns_per_tun_packet": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 349.3580691857791,
+          "libxray.so": 18994.14932578772,
+          "libtun2socks.so": 39135.91063303487,
+          "combined": 58479.41802800837
+        },
+        "per_worker_resources": {
+          "service": {
+            "rss_kib": {
+              "first": 116124,
+              "last": 117096,
+              "peak": 117728
+            },
+            "rss_anon_kib": {
+              "first": 44596,
+              "last": 45568,
+              "peak": 46200
+            },
+            "rss_file_kib": {
+              "first": 63336,
+              "last": 63336,
+              "peak": 63336
+            },
+            "swap_kib": {
+              "first": 19876,
+              "last": 19876,
+              "peak": 19876
+            },
+            "threads": {
+              "first": 24,
+              "last": 25,
+              "peak": 30
+            },
+            "pid_birth": [
+              [
+                4708,
+                22379
+              ]
+            ]
+          },
+          "xray": {
+            "rss_kib": {
+              "first": 44800,
+              "last": 45184,
+              "peak": 45184
+            },
+            "rss_anon_kib": {
+              "first": 13184,
+              "last": 13568,
+              "peak": 13568
+            },
+            "rss_file_kib": {
+              "first": 31488,
+              "last": 31488,
+              "peak": 31488
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 9,
+              "last": 9,
+              "peak": 9
+            },
+            "pid_birth": [
+              [
+                4738,
+                22478
+              ]
+            ]
+          },
+          "tun": {
+            "rss_kib": {
+              "first": 24172,
+              "last": 24172,
+              "peak": 24172
+            },
+            "rss_anon_kib": {
+              "first": 11884,
+              "last": 11884,
+              "peak": 11884
+            },
+            "rss_file_kib": {
+              "first": 12160,
+              "last": 12160,
+              "peak": 12160
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 10,
+              "last": 10,
+              "peak": 10
+            },
+            "pid_birth": [
+              [
+                4749,
+                22486
+              ]
+            ]
+          }
+        },
+        "tun_gc_cycles": 160,
+        "tun_gc_peak_live_mib": 3,
+        "tun_gc_runtime_cpu_ms": 407.7010000000001,
+        "peak_cpu_pct": 37.6425855513308
+      },
+      "38–42 min": {
+        "relative_seconds": [
+          2280.0,
+          2520.0
+        ],
+        "complete_cpu_windows": 44,
+        "mean_cpu_pct": 33.5089184810673,
+        "cpu_50pct_windows": 0,
+        "tun_elapsed_ms": 232000,
+        "tun_normalized_intervals": 44,
+        "tun_sample_totals": {
+          "rx": {
+            "bytes": 1272409424,
+            "packets": 1043317,
+            "errors": 0,
+            "dropped": 0
+          },
+          "tx": {
+            "bytes": 15250370,
+            "packets": 291822,
+            "errors": 0,
+            "dropped": 0
+          }
+        },
+        "tun_pps_by_direction": {
+          "rx": 4497.056034482759,
+          "tx": 1257.853448275862
+        },
+        "cpu_ns_per_tun_packet": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 344.53341562189405,
+          "libxray.so": 18941.848002342827,
+          "libtun2socks.so": 38932.27596527403,
+          "combined": 58218.65738323875
+        },
+        "per_worker_resources": {
+          "service": {
+            "rss_kib": {
+              "first": 116336,
+              "last": 116460,
+              "peak": 117636
+            },
+            "rss_anon_kib": {
+              "first": 44808,
+              "last": 44932,
+              "peak": 46108
+            },
+            "rss_file_kib": {
+              "first": 63336,
+              "last": 63336,
+              "peak": 63336
+            },
+            "swap_kib": {
+              "first": 19876,
+              "last": 19876,
+              "peak": 19876
+            },
+            "threads": {
+              "first": 24,
+              "last": 28,
+              "peak": 28
+            },
+            "pid_birth": [
+              [
+                4708,
+                22379
+              ]
+            ]
+          },
+          "xray": {
+            "rss_kib": {
+              "first": 45184,
+              "last": 45184,
+              "peak": 45184
+            },
+            "rss_anon_kib": {
+              "first": 13568,
+              "last": 13568,
+              "peak": 13568
+            },
+            "rss_file_kib": {
+              "first": 31488,
+              "last": 31488,
+              "peak": 31488
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 9,
+              "last": 9,
+              "peak": 9
+            },
+            "pid_birth": [
+              [
+                4738,
+                22478
+              ]
+            ]
+          },
+          "tun": {
+            "rss_kib": {
+              "first": 24172,
+              "last": 24172,
+              "peak": 24172
+            },
+            "rss_anon_kib": {
+              "first": 11884,
+              "last": 11884,
+              "peak": 11884
+            },
+            "rss_file_kib": {
+              "first": 12160,
+              "last": 12160,
+              "peak": 12160
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 10,
+              "last": 10,
+              "peak": 10
+            },
+            "pid_birth": [
+              [
+                4749,
+                22486
+              ]
+            ]
+          }
+        },
+        "tun_gc_cycles": 44,
+        "tun_gc_peak_live_mib": 2,
+        "tun_gc_runtime_cpu_ms": 104.85200000000002,
+        "peak_cpu_pct": 37.6425855513308
+      },
+      "42–44 min": {
+        "relative_seconds": [
+          2520.0,
+          2640.0
+        ],
+        "complete_cpu_windows": 22,
+        "mean_cpu_pct": 34.023995250391245,
+        "cpu_50pct_windows": 0,
+        "tun_elapsed_ms": 116790,
+        "tun_normalized_intervals": 22,
+        "tun_sample_totals": {
+          "rx": {
+            "bytes": 640496502,
+            "packets": 523278,
+            "errors": 0,
+            "dropped": 0
+          },
+          "tx": {
+            "bytes": 7572436,
+            "packets": 144536,
+            "errors": 0,
+            "dropped": 0
+          }
+        },
+        "tun_pps_by_direction": {
+          "rx": 4480.503467762651,
+          "tx": 1237.57170990667
+        },
+        "cpu_ns_per_tun_packet": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 374.3557337821609,
+          "libxray.so": 19122.09088159278,
+          "libtun2socks.so": 40011.140826637355,
+          "combined": 59507.5874420123
+        },
+        "per_worker_resources": {
+          "service": {
+            "rss_kib": {
+              "first": 116588,
+              "last": 116388,
+              "peak": 117644
+            },
+            "rss_anon_kib": {
+              "first": 45060,
+              "last": 44860,
+              "peak": 46116
+            },
+            "rss_file_kib": {
+              "first": 63336,
+              "last": 63336,
+              "peak": 63336
+            },
+            "swap_kib": {
+              "first": 19876,
+              "last": 19876,
+              "peak": 19876
+            },
+            "threads": {
+              "first": 24,
+              "last": 25,
+              "peak": 25
+            },
+            "pid_birth": [
+              [
+                4708,
+                22379
+              ]
+            ]
+          },
+          "xray": {
+            "rss_kib": {
+              "first": 45184,
+              "last": 45184,
+              "peak": 45184
+            },
+            "rss_anon_kib": {
+              "first": 13568,
+              "last": 13568,
+              "peak": 13568
+            },
+            "rss_file_kib": {
+              "first": 31488,
+              "last": 31488,
+              "peak": 31488
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 9,
+              "last": 9,
+              "peak": 9
+            },
+            "pid_birth": [
+              [
+                4738,
+                22478
+              ]
+            ]
+          },
+          "tun": {
+            "rss_kib": {
+              "first": 24172,
+              "last": 24172,
+              "peak": 24172
+            },
+            "rss_anon_kib": {
+              "first": 11884,
+              "last": 11884,
+              "peak": 11884
+            },
+            "rss_file_kib": {
+              "first": 12160,
+              "last": 12160,
+              "peak": 12160
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 10,
+              "last": 10,
+              "peak": 10
+            },
+            "pid_birth": [
+              [
+                4749,
+                22486
+              ]
+            ]
+          }
+        },
+        "tun_gc_cycles": 19,
+        "tun_gc_peak_live_mib": 3,
+        "tun_gc_runtime_cpu_ms": 57.291,
+        "peak_cpu_pct": 36.346516007532955
+      },
+      "idle": {
+        "relative_seconds": [
+          2702.619,
+          2822.722
+        ],
+        "complete_cpu_windows": 22,
+        "mean_cpu_pct": 0.3321528624313385,
+        "cpu_50pct_windows": 0,
+        "tun_elapsed_ms": 114410,
+        "tun_normalized_intervals": 8,
+        "tun_sample_totals": {
+          "rx": {
+            "bytes": 10666,
+            "packets": 162,
+            "errors": 0,
+            "dropped": 0
+          },
+          "tx": {
+            "bytes": 26730,
+            "packets": 166,
+            "errors": 0,
+            "dropped": 0
+          }
+        },
+        "tun_pps_by_direction": {
+          "rx": 1.4159601433441134,
+          "tx": 1.450922122192116
+        },
+        "cpu_ns_per_tun_packet": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 243902.43902439025,
+          "libxray.so": 152439.0243902439,
+          "libtun2socks.so": 243902.43902439025,
+          "combined": 640243.9024390244
+        },
+        "per_worker_resources": {
+          "service": {
+            "rss_kib": {
+              "first": 117608,
+              "last": 116128,
+              "peak": 117608
+            },
+            "rss_anon_kib": {
+              "first": 46080,
+              "last": 44600,
+              "peak": 46080
+            },
+            "rss_file_kib": {
+              "first": 63336,
+              "last": 63336,
+              "peak": 63336
+            },
+            "swap_kib": {
+              "first": 19876,
+              "last": 19876,
+              "peak": 19876
+            },
+            "threads": {
+              "first": 24,
+              "last": 25,
+              "peak": 28
+            },
+            "pid_birth": [
+              [
+                4708,
+                22379
+              ]
+            ]
+          },
+          "xray": {
+            "rss_kib": {
+              "first": 45184,
+              "last": 45184,
+              "peak": 45184
+            },
+            "rss_anon_kib": {
+              "first": 13568,
+              "last": 13568,
+              "peak": 13568
+            },
+            "rss_file_kib": {
+              "first": 31488,
+              "last": 31488,
+              "peak": 31488
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 9,
+              "last": 9,
+              "peak": 9
+            },
+            "pid_birth": [
+              [
+                4738,
+                22478
+              ]
+            ]
+          },
+          "tun": {
+            "rss_kib": {
+              "first": 24172,
+              "last": 24172,
+              "peak": 24172
+            },
+            "rss_anon_kib": {
+              "first": 11884,
+              "last": 11884,
+              "peak": 11884
+            },
+            "rss_file_kib": {
+              "first": 12160,
+              "last": 12160,
+              "peak": 12160
+            },
+            "swap_kib": {
+              "first": 0,
+              "last": 0,
+              "peak": 0
+            },
+            "threads": {
+              "first": 10,
+              "last": 10,
+              "peak": 10
+            },
+            "pid_birth": [
+              [
+                4749,
+                22486
+              ]
+            ]
+          }
+        },
+        "tun_gc_cycles": 1,
+        "tun_gc_peak_live_mib": 1,
+        "tun_gc_runtime_cpu_ms": 0.986,
+        "peak_cpu_pct": 0.9596928982725528
+      }
+    }
+  },
+  "macos_intel_dispatch_egress_notifications": {
+    "run_id": 47371342633,
+    "source": "b44eb46c",
+    "previous_run_id": 47368493335,
+    "previous_run_control_restart_mbit_s": 37.42,
+    "scope": "Hosted Intel, same loopback executable and shared HEV queues, MSS 1460, MTU 4000, ACK cadence 1",
+    "groups": {
+      "short": {
+        "legs": [
+          {
+            "mode": "socket",
+            "requested_seconds": 60,
+            "startup_first_packet_ms": {
+              "steady": 2,
+              "restarted": 1
+            },
+            "phases": {
+              "steady": {
+                "seconds": 60.03286699499995,
+                "verified_bytes": 314572800,
+                "mbit_s": 41.92007688404424,
+                "up_packets": 216103,
+                "down_packets": 216102,
+                "tunnel_cpu_one_core_percent": 67.96750354001651,
+                "rss_start_bytes": 26697728,
+                "rss_end_bytes": 27643904,
+                "rss_peak_bytes": 27643904,
+                "median_calibration_ns": {
+                  "thread_ns": 625747.5,
+                  "wall_ns": 629115.5,
+                  "socket_thread_ns": 420572.0,
+                  "socket_wall_ns": 421831.5
+                }
+              },
+              "early": {
+                "seconds": 19.993986588999974,
+                "verified_bytes": 104859060,
+                "mbit_s": 41.95623900545776,
+                "up_packets": 72038,
+                "down_packets": 72036,
+                "tunnel_cpu_one_core_percent": 67.86850105954133,
+                "rss_start_bytes": 27537408,
+                "rss_end_bytes": 27553792,
+                "rss_peak_bytes": 27553792,
+                "median_calibration_ns": {
+                  "thread_ns": 617471.5,
+                  "wall_ns": 620908.0,
+                  "socket_thread_ns": 475460.0,
+                  "socket_wall_ns": 478108.5
+                }
+              },
+              "late": {
+                "seconds": 19.904706894000014,
+                "verified_bytes": 104854660,
+                "mbit_s": 42.14265924472645,
+                "up_packets": 72043,
+                "down_packets": 72001,
+                "tunnel_cpu_one_core_percent": 69.4765568447962,
+                "rss_start_bytes": 27578368,
+                "rss_end_bytes": 27643904,
+                "rss_peak_bytes": 27643904,
+                "median_calibration_ns": {
+                  "thread_ns": 624114.5,
+                  "wall_ns": 626275.5,
+                  "socket_thread_ns": 417259.0,
+                  "socket_wall_ns": 418532.5
+                }
+              },
+              "restart": {
+                "seconds": 10.289689924999948,
+                "verified_bytes": 52428800,
+                "mbit_s": 40.762200130146496,
+                "up_packets": 36016,
+                "down_packets": 36015,
+                "tunnel_cpu_one_core_percent": 73.1538856356746,
+                "rss_start_bytes": 28180480,
+                "rss_end_bytes": 28180480,
+                "rss_peak_bytes": 28180480
+              }
+            },
+            "steady_egress": {
+              "egress_notifies": 106682,
+              "egress_token_reads": 106682,
+              "egress_handler_calls": 106568,
+              "egress_drain_rearms": 0
+            },
+            "peak_tunnel_cpu_one_core_percent": 71.03077480786908
+          },
+          {
+            "mode": "dispatch",
+            "requested_seconds": 60,
+            "startup_first_packet_ms": {
+              "steady": 18,
+              "restarted": 1
+            },
+            "phases": {
+              "steady": {
+                "seconds": 60.05406540399986,
+                "verified_bytes": 314572800,
+                "mbit_s": 41.90527956883973,
+                "up_packets": 216088,
+                "down_packets": 216087,
+                "tunnel_cpu_one_core_percent": 68.97820942067474,
+                "rss_start_bytes": 26533888,
+                "rss_end_bytes": 27422720,
+                "rss_peak_bytes": 27422720,
+                "median_calibration_ns": {
+                  "thread_ns": 602006.0,
+                  "wall_ns": 603945.0,
+                  "socket_thread_ns": 400322.5,
+                  "socket_wall_ns": 402651.5
+                }
+              },
+              "early": {
+                "seconds": 20.006853868999997,
+                "verified_bytes": 104860380,
+                "mbit_s": 41.92978293802722,
+                "up_packets": 72033,
+                "down_packets": 72035,
+                "tunnel_cpu_one_core_percent": 68.99112719260302,
+                "rss_start_bytes": 27332608,
+                "rss_end_bytes": 27348992,
+                "rss_peak_bytes": 27348992,
+                "median_calibration_ns": {
+                  "thread_ns": 912002.0,
+                  "wall_ns": 914652.5,
+                  "socket_thread_ns": 1963268.5,
+                  "socket_wall_ns": 1967889.0
+                }
+              },
+              "late": {
+                "seconds": 19.69371182199984,
+                "verified_bytes": 104853612,
+                "mbit_s": 42.59374279372487,
+                "up_packets": 72031,
+                "down_packets": 71989,
+                "tunnel_cpu_one_core_percent": 66.91112431776148,
+                "rss_start_bytes": 27369472,
+                "rss_end_bytes": 27422720,
+                "rss_peak_bytes": 27422720,
+                "median_calibration_ns": {
+                  "thread_ns": 601532.5,
+                  "wall_ns": 603598.0,
+                  "socket_thread_ns": 276693.0,
+                  "socket_wall_ns": 277436.5
+                }
+              },
+              "restart": {
+                "seconds": 10.04398849800009,
+                "verified_bytes": 52428800,
+                "mbit_s": 41.75934690521748,
+                "up_packets": 36013,
+                "down_packets": 36012,
+                "tunnel_cpu_one_core_percent": 65.86090775907563,
+                "rss_start_bytes": 27889664,
+                "rss_end_bytes": 27889664,
+                "rss_peak_bytes": 27889664
+              }
+            },
+            "steady_egress": {
+              "egress_notifies": 108514,
+              "egress_token_reads": 0,
+              "egress_handler_calls": 108513,
+              "egress_drain_rearms": 0
+            },
+            "peak_tunnel_cpu_one_core_percent": 73.64886505566656
+          },
+          {
+            "mode": "socket",
+            "requested_seconds": 60,
+            "startup_first_packet_ms": {
+              "steady": 3,
+              "restarted": 1
+            },
+            "phases": {
+              "steady": {
+                "seconds": 60.059612302999994,
+                "verified_bytes": 314572800,
+                "mbit_s": 41.90140934150346,
+                "up_packets": 216084,
+                "down_packets": 216083,
+                "tunnel_cpu_one_core_percent": 68.0019241448882,
+                "rss_start_bytes": 26312704,
+                "rss_end_bytes": 27230208,
+                "rss_peak_bytes": 27230208,
+                "median_calibration_ns": {
+                  "thread_ns": 580202.0,
+                  "wall_ns": 582378.0,
+                  "socket_thread_ns": 345245.5,
+                  "socket_wall_ns": 346156.5
+                }
+              },
+              "early": {
+                "seconds": 19.961728872000094,
+                "verified_bytes": 104859144,
+                "mbit_s": 42.024073033907904,
+                "up_packets": 72025,
+                "down_packets": 72024,
+                "tunnel_cpu_one_core_percent": 69.64374723824741,
+                "rss_start_bytes": 27123712,
+                "rss_end_bytes": 27168768,
+                "rss_peak_bytes": 27168768,
+                "median_calibration_ns": {
+                  "thread_ns": 599828.0,
+                  "wall_ns": 602486.5,
+                  "socket_thread_ns": 339973.0,
+                  "socket_wall_ns": 340891.5
+                }
+              },
+              "late": {
+                "seconds": 19.960609846000125,
+                "verified_bytes": 104853220,
+                "mbit_s": 42.02405469931526,
+                "up_packets": 72032,
+                "down_packets": 71989,
+                "tunnel_cpu_one_core_percent": 67.2494132371907,
+                "rss_start_bytes": 27213824,
+                "rss_end_bytes": 27230208,
+                "rss_peak_bytes": 27230208,
+                "median_calibration_ns": {
+                  "thread_ns": 571143.5,
+                  "wall_ns": 573317.0,
+                  "socket_thread_ns": 276279.5,
+                  "socket_wall_ns": 277190.0
+                }
+              },
+              "restart": {
+                "seconds": 10.108872044000009,
+                "verified_bytes": 52428800,
+                "mbit_s": 41.49131556660147,
+                "up_packets": 36011,
+                "down_packets": 36010,
+                "tunnel_cpu_one_core_percent": 68.35748805527162,
+                "rss_start_bytes": 28135424,
+                "rss_end_bytes": 28135424,
+                "rss_peak_bytes": 28135424
+              }
+            },
+            "steady_egress": {
+              "egress_notifies": 105605,
+              "egress_token_reads": 105605,
+              "egress_handler_calls": 105539,
+              "egress_drain_rearms": 0
+            },
+            "peak_tunnel_cpu_one_core_percent": 71.46784876792184
+          }
+        ],
+        "comparison": {
+          "reference_rates_mbit_s": [
+            41.92007688404424,
+            41.90140934150346
+          ],
+          "reference_tunnel_cpu_one_core_percent": [
+            67.96750354001651,
+            68.0019241448882
+          ],
+          "candidate_rate_mbit_s": 41.90527956883973,
+          "candidate_rate_ratios": {
+            "steady": 0.999647011257984,
+            "late": 1.0107037276973656
+          },
+          "minimum_rate_ratio": 0.99,
+          "matched_rate": true,
+          "candidate_tunnel_cpu_one_core_percent": {
+            "steady": 68.97820942067474,
+            "late": 66.91112431776148,
+            "peak_window": 73.64886505566656
+          },
+          "cpu_target_percent": 50,
+          "below_sustained_cpu_target": false
+        }
+      },
+      "sustained": {
+        "legs": [
+          {
+            "mode": "socket",
+            "requested_seconds": 120,
+            "startup_first_packet_ms": {
+              "steady": 2,
+              "restarted": 1
+            },
+            "phases": {
+              "steady": {
+                "seconds": 120.07653402599999,
+                "verified_bytes": 629145600,
+                "mbit_s": 41.91630646925715,
+                "up_packets": 432176,
+                "down_packets": 432175,
+                "tunnel_cpu_one_core_percent": 64.62571028507311,
+                "rss_start_bytes": 26398720,
+                "rss_end_bytes": 27385856,
+                "rss_peak_bytes": 27385856,
+                "median_calibration_ns": {
+                  "thread_ns": 616238.0,
+                  "wall_ns": 618930.0,
+                  "socket_thread_ns": 302427.5,
+                  "socket_wall_ns": 303442.5
+                }
+              },
+              "early": {
+                "seconds": 49.99624733299993,
+                "verified_bytes": 262148216,
+                "mbit_s": 41.94686281215663,
+                "up_packets": 180089,
+                "down_packets": 180089,
+                "tunnel_cpu_one_core_percent": 62.63170071832888,
+                "rss_start_bytes": 27205632,
+                "rss_end_bytes": 27336704,
+                "rss_peak_bytes": 27336704,
+                "median_calibration_ns": {
+                  "thread_ns": 579656,
+                  "wall_ns": 581622,
+                  "socket_thread_ns": 301752,
+                  "socket_wall_ns": 302697
+                }
+              },
+              "late": {
+                "seconds": 49.97524202800014,
+                "verified_bytes": 262138184,
+                "mbit_s": 41.96288776000391,
+                "up_packets": 180058,
+                "down_packets": 180015,
+                "tunnel_cpu_one_core_percent": 65.96752844444256,
+                "rss_start_bytes": 27340800,
+                "rss_end_bytes": 27385856,
+                "rss_peak_bytes": 27385856,
+                "median_calibration_ns": {
+                  "thread_ns": 620667,
+                  "wall_ns": 623450,
+                  "socket_thread_ns": 301951,
+                  "socket_wall_ns": 303020
+                }
+              },
+              "restart": {
+                "seconds": 10.037177980000024,
+                "verified_bytes": 52428800,
+                "mbit_s": 41.7876818400304,
+                "up_packets": 36019,
+                "down_packets": 36018,
+                "tunnel_cpu_one_core_percent": 69.18199531617735,
+                "rss_start_bytes": 28712960,
+                "rss_end_bytes": 28712960,
+                "rss_peak_bytes": 28712960
+              }
+            },
+            "steady_egress": {
+              "egress_notifies": 207294,
+              "egress_token_reads": 207294,
+              "egress_handler_calls": 207182,
+              "egress_drain_rearms": 0
+            },
+            "peak_tunnel_cpu_one_core_percent": 73.02494180034607
+          },
+          {
+            "mode": "dispatch",
+            "requested_seconds": 1200,
+            "startup_first_packet_ms": {
+              "steady": 2,
+              "restarted": 12
+            },
+            "phases": {
+              "steady": {
+                "seconds": 1200.082812333,
+                "verified_bytes": 6291456000,
+                "mbit_s": 41.94014569890693,
+                "up_packets": 4321922,
+                "down_packets": 4321921,
+                "tunnel_cpu_one_core_percent": 65.12775284903627,
+                "rss_start_bytes": 26464256,
+                "rss_end_bytes": 28094464,
+                "rss_peak_bytes": 28094464,
+                "median_calibration_ns": {
+                  "thread_ns": 606595.0,
+                  "wall_ns": 609241.5,
+                  "socket_thread_ns": 284338.0,
+                  "socket_wall_ns": 285090.5
+                }
+              },
+              "early": {
+                "seconds": 60.04507962999992,
+                "verified_bytes": 314578548,
+                "mbit_s": 41.91231653796715,
+                "up_packets": 216074,
+                "down_packets": 216075,
+                "tunnel_cpu_one_core_percent": 68.09493842285052,
+                "rss_start_bytes": 27398144,
+                "rss_end_bytes": 27475968,
+                "rss_peak_bytes": 27475968,
+                "median_calibration_ns": {
+                  "thread_ns": 574112.5,
+                  "wall_ns": 576215.5,
+                  "socket_thread_ns": 256446.0,
+                  "socket_wall_ns": 257105.0
+                }
+              },
+              "late": {
+                "seconds": 59.969545428999936,
+                "verified_bytes": 314492664,
+                "mbit_s": 41.95364987347973,
+                "up_packets": 216040,
+                "down_packets": 215998,
+                "tunnel_cpu_one_core_percent": 64.85742675179846,
+                "rss_start_bytes": 28073984,
+                "rss_end_bytes": 28094464,
+                "rss_peak_bytes": 28094464,
+                "median_calibration_ns": {
+                  "thread_ns": 625233.0,
+                  "wall_ns": 627509.0,
+                  "socket_thread_ns": 285541.0,
+                  "socket_wall_ns": 286442.5
+                }
+              },
+              "restart": {
+                "seconds": 10.05485900199983,
+                "verified_bytes": 52428800,
+                "mbit_s": 41.71420006154027,
+                "up_packets": 36012,
+                "down_packets": 36011,
+                "tunnel_cpu_one_core_percent": 65.25293888949581,
+                "rss_start_bytes": 28901376,
+                "rss_end_bytes": 28901376,
+                "rss_peak_bytes": 28901376
+              }
+            },
+            "steady_egress": {
+              "egress_notifies": 2142241,
+              "egress_token_reads": 0,
+              "egress_handler_calls": 2142214,
+              "egress_drain_rearms": 0
+            },
+            "peak_tunnel_cpu_one_core_percent": 80.59353989283768
+          },
+          {
+            "mode": "socket",
+            "requested_seconds": 120,
+            "startup_first_packet_ms": {
+              "steady": 6,
+              "restarted": 1
+            },
+            "phases": {
+              "steady": {
+                "seconds": 120.064101725,
+                "verified_bytes": 629145600,
+                "mbit_s": 41.920646785232925,
+                "up_packets": 432128,
+                "down_packets": 432128,
+                "tunnel_cpu_one_core_percent": 68.38579044056061,
+                "rss_start_bytes": 26505216,
+                "rss_end_bytes": 27455488,
+                "rss_peak_bytes": 27455488,
+                "median_calibration_ns": {
+                  "thread_ns": 612328.5,
+                  "wall_ns": 615251.0,
+                  "socket_thread_ns": 379026.5,
+                  "socket_wall_ns": 380298.0
+                }
+              },
+              "early": {
+                "seconds": 50.02903293600002,
+                "verified_bytes": 262148208,
+                "mbit_s": 41.91937243086108,
+                "up_packets": 180050,
+                "down_packets": 180050,
+                "tunnel_cpu_one_core_percent": 67.83640420036758,
+                "rss_start_bytes": 27283456,
+                "rss_end_bytes": 27357184,
+                "rss_peak_bytes": 27357184,
+                "median_calibration_ns": {
+                  "thread_ns": 613318,
+                  "wall_ns": 616556,
+                  "socket_thread_ns": 401324,
+                  "socket_wall_ns": 402661
+                }
+              },
+              "late": {
+                "seconds": 50.001678591999735,
+                "verified_bytes": 262139652,
+                "mbit_s": 41.94093628559779,
+                "up_packets": 180055,
+                "down_packets": 180012,
+                "tunnel_cpu_one_core_percent": 67.9181358632101,
+                "rss_start_bytes": 27369472,
+                "rss_end_bytes": 27455488,
+                "rss_peak_bytes": 27455488,
+                "median_calibration_ns": {
+                  "thread_ns": 593581,
+                  "wall_ns": 596437,
+                  "socket_thread_ns": 280325,
+                  "socket_wall_ns": 281616
+                }
+              },
+              "restart": {
+                "seconds": 10.009948946999884,
+                "verified_bytes": 52428800,
+                "mbit_s": 41.90135256640934,
+                "up_packets": 36017,
+                "down_packets": 36016,
+                "tunnel_cpu_one_core_percent": 71.51806705413425,
+                "rss_start_bytes": 28549120,
+                "rss_end_bytes": 28549120,
+                "rss_peak_bytes": 28549120
+              }
+            },
+            "steady_egress": {
+              "egress_notifies": 225478,
+              "egress_token_reads": 225478,
+              "egress_handler_calls": 225283,
+              "egress_drain_rearms": 0
+            },
+            "peak_tunnel_cpu_one_core_percent": 76.29348893060924
+          }
+        ],
+        "comparison": {
+          "reference_rates_mbit_s": [
+            41.91630646925715,
+            41.920646785232925
+          ],
+          "reference_tunnel_cpu_one_core_percent": [
+            64.62571028507311,
+            68.38579044056061
+          ],
+          "candidate_rate_mbit_s": 41.94014569890693,
+          "candidate_rate_ratios": {
+            "steady": 1.0004651386648185,
+            "late": 0.9997798557959832
+          },
+          "minimum_rate_ratio": 0.99,
+          "matched_rate": true,
+          "candidate_tunnel_cpu_one_core_percent": {
+            "steady": 65.12775284903627,
+            "late": 64.85742675179846,
+            "peak_window": 80.59353989283768
+          },
+          "cpu_target_percent": 50,
+          "below_sustained_cpu_target": false
+        }
+      }
+    }
   }
 }

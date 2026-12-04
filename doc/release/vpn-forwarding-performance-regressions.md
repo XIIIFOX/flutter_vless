@@ -251,6 +251,25 @@ generation. The observer attributed 11 load intervals covering 56.32
 seconds, with 221,549 RX and 19,983 TX packets and zero interface errors or
 drops in those intervals.
 
+The hosted Vision replay with TUN counters verified 14,155,776,000
+bytes at 41.904 Mbit/s over one generation, followed by 120.103 seconds
+of connected idle. The observer obtained 510 aligned CPU/packet
+intervals covering 99.50% of the load. It counted 12,120,398 RX and
+3,406,039 TX packets without interface errors or drops.
+
+| Load interval | Combined CPU mean / peak | Combined TUN packets/s | Total CPU per TUN packet |
+| --- | ---: | ---: | ---: |
+| Whole load | 33.71% / 37.64% | 5,774 | 58.39 µs |
+| Minutes 38–42 | 33.51% / 37.64% | 5,755 | 58.22 µs |
+| Minutes 42–44 | 34.02% / 36.35% | 5,718 | 59.51 µs |
+
+During minutes 42–44, tun2socks RSS held at 23.61 MiB and anonymous RSS at
+11.61 MiB. The trace captured 484 collections during the load and one
+during idle with no missing IDs. The live Go heap peaked at 3 MiB. During
+idle, RSS stayed at 23.61 MiB while combined CPU averaged 0.33%. The
+previously observed spike was absent from this replay. The first run's
+missing packet and GC counters leave the original cause open.
+
 ### Android proxy, routing, and failover
 
 The current-source API 35 test suite passed explicit proxy-only capture
@@ -341,9 +360,9 @@ iPhone Example 135 was signed, installed and launched on the attached test
 phone. The diagnostic provider records cumulative CPU, physical footprint,
 generation, forwarding state and byte counters at five-second intervals. The
 measurement starts when the user connects Example and uses the existing
-30 MiB Go policy. The 16:24–16:34 and 17:39–18:31 Moscow observations saw
-the Example app running without a provider process. Both collectors ended
-with zero tunnel resource samples.
+30 MiB Go policy. The 16:24–16:34, 17:39–18:31 and 18:56–19:41 Moscow
+observations saw the Example app running without a provider process.
+All three collectors ended with zero tunnel resource samples.
 
 ## Matched macOS Intel packet bridge
 
@@ -560,6 +579,26 @@ restart delivered its 52,428,800 bytes at 37.42 Mbit/s and missed the
 existing restart rate gate. The host datagram calibration varied from
 about 242 to 277 µs across the three legs. That first run stopped before
 the sustained comparison.
+
+The fresh Intel run passed the startup, bridge, TCP and UDP integrity
+checks in both notification modes. Each socket control ran two minutes.
+The Dispatch case ran 20 minutes at the same MSS 1460, MTU 4000, Xray
+configuration and offered rate.
+
+| Connection | Load time | Exact bytes | Mbit/s | Mean / 10 s peak CPU | Early / late CPU | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Socket before | 2 min | 629,145,600 | 41.92 | 64.63% / 73.02% | 62.63% / 65.97% | 26.12 MiB |
+| Dispatch | 20 min | 6,291,456,000 | 41.94 | 65.13% / 80.59% | 68.10% / 64.86% | 26.79 MiB |
+| Socket after | 2 min | 629,145,600 | 41.92 | 68.39% / 76.29% | 67.84% / 67.92% | 26.18 MiB |
+
+All six short and sustained legs verified another 52,428,800 bytes after
+restart. Dispatch handled 2,142,214 events for 4,321,921 downlink packets
+with zero egress token reads in the long leg. The two-minute controls
+read 207,294 and 225,478 tokens. Dispatch averaged 68.98% CPU in the
+short comparison versus 67.97% and 68.00% in the controls. Both
+comparisons met the rate gate. CPU remained within the spread of the
+long controls, and the 50% sustained target did not pass. The Dispatch
+mode remains opt-in.
 
 ## Apple Silicon 45-minute Vision pressure replay
 

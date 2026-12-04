@@ -195,6 +195,25 @@ and uncached A/AAAA lookups through the primary and then the fallback,
 verified blackhole behavior with both peers down and kept the direct path
 working.
 
+The checked-in API 35 regression also exercised all four strategies
+through both start modes using the packaged stock Core. The entire
+`CallerRootDnsDeviceTest` class passed 8/8 with no skips.
+
+| Strategy | Proxy-only case time | VPN case time | Selection check |
+| --- | ---: | ---: | --- |
+| random | 0.184 s | 0.881 s | Both exit markers across 32 new sockets |
+| roundRobin | 1.095 s | 0.889 s | Strict alternation for 12 new sockets |
+| leastPing | 2.314 s | 2.395 s | Both peers probed, fallback and primary restoration |
+| leastLoad | 29.036 s | 20.050 s | Both peers probed, fallback and primary restoration |
+
+These are functional case times including start and scheduled probes. For
+both measured strategies, the direct route stayed available when group
+traffic was blocked, and traffic returned to the primary after health
+recovery. The regression uses actual proxy and VPN entry points and owned
+loopback peers. A separate preceding failure of a test-authored random
+profile came from specifying fallback without an Observatory. Example
+only adds fallback to the two measured strategies.
+
 An earlier signed Example test used the stock Core and positively verified
 all four strategies over proxy-only on the API 35 emulator. Random reached
 both marked exits in twenty new connections. Round robin alternated twelve
@@ -380,6 +399,25 @@ every 64th call per poll class, collecting 3,837 nonblocking and 2,664
 blocking timing samples in the first connection. These counts establish
 how often the polls occur. The sampled CPU includes measurement overhead
 and does not establish how much a change to the polling policy can save.
+
+On Intel, four 60-second legs at the same MSS and MTU each verified
+314,572,800 bytes and another 52,428,800 after restart. Kqueue profiles
+separate timed worker CPU from elapsed wait time.
+
+| Bridge and profiler | Exact Mbit/s | Mean tunnel CPU | Mean HEV CPU | Peak RSS | Nonblocking polls / empty |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Socket without profiling | 41.93 | 59.06% | 26.50% | 24.96 MiB | — |
+| Queues without profiling | 41.22 | 56.08% | 24.94% | 25.98 MiB | — |
+| Queues with profiling | 41.89 | 47.13% | 21.16% | 25.65 MiB | 300,145 / 195,473 |
+| Socket with profiling | 41.92 | 53.60% | 24.29% | 24.91 MiB | 321,768 / 180,967 |
+
+Applying the sampled mean CPU per empty call to the measured empty call
+count gives about 12.1 percentage points of one core for each bridge.
+This estimate can include timing overhead and represents the cost of all
+observed empty calls. Actual savings depend on how many calls a candidate
+can skip and on its own overhead. The fixed socket calibration varied
+from 207 to 308 µs, so short-leg CPU differences are not evidence of
+improvement from profiling or the queue path.
 
 ## Apple Silicon 45-minute Vision pressure replay
 

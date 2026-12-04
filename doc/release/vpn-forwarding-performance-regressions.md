@@ -237,6 +237,17 @@ buffers and Go GC. The median Xray-to-tun2socks CPU ratio was 0.458 before
 the episode and 0.464 across its four high windows. Both native workers
 scaled together while higher tun2socks RSS persisted after the bursts.
 
+An independent check aligned Android's application receipts with worker
+CPU and RSS across five 45-minute runs. Each run crossed the 4, 8 and
+12 GiB payload marks. All 15 marks had zero change in median tun2socks
+RSS between the adjacent 30-second periods. Combined CPU changed by
+−1.09 to +0.61 percentage points. In the original Vision run, the
+12 GiB receipt interval ended at 2,460.60 seconds. The 61.52% peak
+arrived at 2,541.57–2,546.69 seconds, with 12.40–12.45 GiB delivered
+and a 17 MiB single-window rise in tun2socks RSS. A repeatable wrap at
+exactly 4 GiB of cumulative application data does not fit the timing.
+The original episode still lacks native-heap and raw-packet counters.
+
 A diagnostic repeat used the same pinned tun2socks executable, the same
 Vision fixture and the default GC policy. It verified 14,155,776,000
 bytes in 2,702.492 seconds, followed by 120.104 seconds of connected
@@ -369,6 +380,32 @@ fewer GC cycles for lean Vision and a small WS profile after increasing GOGC.
 Near or beyond the 30 MiB budget, XHTTP and round robin still collected
 frequently. The iPhone candidate retains the existing Go policy.
 
+### macOS diagnostic log writes
+
+The macOS provider also rewrote its entire App Group log at each callback.
+The release change reuses the bounded iOS batching behavior. The in-memory
+snapshot is current on each call. The first entry, provider admission and
+HEV exit write immediately. Stop flushes pending entries after its teardown
+callbacks. Pending jobs from the previous configuration cannot overwrite the
+current buffer. The live diagnostics and balancer-selection settings still
+gate the separate balancer snapshot.
+
+One Apple Silicon process ran the old and new stores in A/B/B/A order against a
+temporary directory. The dense test produced 200 synthetic messages in each
+of 12 flush windows. Both implementations retained the same 51 final messages
+after normalizing timestamps. The file was 16,177 bytes in all four runs.
+
+| macOS store workload | Successful writes, old → new | Bytes submitted to file writes, old → new | Process CPU time, old / new |
+| --- | ---: | ---: | ---: |
+| 2,400 messages in 12 windows | 2,400 → 13 | 38,389,744 → 194,090 | 587–621 ms / 4.55–4.67 ms |
+| 30 messages in 30 windows | 30 → 30 | 141,234 → 141,234 | 6.85–7.37 ms / 4.90–5.33 ms |
+
+These measurements isolate the store. The late 430.59% sample was taken in
+a signed VPN process, where Go GC stacks were observed. Its log rate was
+not established. An abrupt termination can lose pending ordinary messages
+before the next scheduled write. The app snapshot, store regression tests
+and independent unified logs cover different parts of shutdown.
+
 ## Earlier iPhone device baseline
 
 The December 2 baseline used the signed release Example on the iPhone 13 Pro
@@ -406,6 +443,17 @@ VPN policy and both packet queues enabled. The packaged provider includes
 both queue and Go runtime metric symbols. It remains in the build directory.
 The active desktop VPN remained connected through compilation and signing.
 
+macOS Example 137 is a signed arm64 Release for the local Mac. It uses
+the 192 MiB Xray archive from 136 and the branch's newer HEV mailbox ABI.
+Provider sources match `88c3be93`. Its existing watchdog now records current
+resident bytes, cumulative process CPU microseconds, HEV packet and byte
+counters, endpoint-plan generation and readiness. Ready samples also record
+Go runtime counters at the same monotonic timestamp. The five-second minimum
+interval uses watchdog ticks and continues independently of Flutter UI polls.
+The separate Release built with the metrics flag off omitted the sampler.
+The signatures and entitlements matched the existing provisioning scope.
+The artifact was staged without starting or installing it.
+
 iPhone Example 135 was signed, installed and launched on the attached test
 phone. The diagnostic provider records cumulative CPU, physical footprint,
 generation, forwarding state and byte counters at five-second intervals. The
@@ -440,16 +488,28 @@ recording enabled and disabled. Four tests covered one-shot operation,
 private output, refusing to overwrite an existing trace, and rejecting
 a truncated trace at the hard file-size limit.
 
-The sample proves that a trigger can capture preceding Go events.
-It measures neither lookback under tunnel load nor runtime overhead.
-Before using this on a signed provider, compare the same diagnostic
-binary with recording on and off at fixed traffic and packet rate.
-The experimental budget is at most 3 additional CPU percentage points
-and 8 MiB peak RSS, within 1% of the reference throughput, with exact
-payload and the same forwarding continuity. Correlate any capture
-with provider CPU, HEV generation and Go CPU classes. Keep raw traces
-local for owned synthetic profiles. The final acceptance remains a
-signed real-VPN run beyond the original 42-minute failure point.
+On a native Apple Silicon host, an instrumented standalone Xray 26.11.9
+then carried VLESS REALITY/Vision traffic through a controlled TLS origin.
+Within each budget the binary and configuration were identical on all three
+legs. Every 60-second leg verified 314,572,800 bytes over 960 connections at
+41.94 Mbit/s. Five-second payload windows remained positive throughout.
+
+| Go budget | CPU off / on / off, % of one core | GC cycles off / on / off | Extra traffic-window RSS growth | History before trigger | Mark phases retained | Capture + stop |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 192 MiB | 5.88 / 5.73 / 6.02 | 5 / 6 / 5 | +1.37 MiB | 20.92 s | 2 | 1.97 ms |
+| 96 MiB | 91.23 / 89.63 / 90.59 | 1,861 / 1,869 / 1,826 | +1.49 MiB | 20.85 s | 644 | 7.39 ms |
+
+RSS growth in this comparison starts at the beginning of each leg's traffic,
+after arming the recorder. The absolute high-water marks already differed
+between processes before load. The reusable `macos-vision-flight-cost`
+Actions job also samples process RSS before arming and compares the growth
+against both controls. It enforces exact delivery, the 1% speed tolerance,
+at most 3 extra CPU percentage points, 8 MiB extra RSS growth, and at least
+20 seconds of trace history. The recorder is compiled only into the explicit
+standalone fixture with the `flutter_vless_fixture_flight` tag. The private
+trace is decoded on the same host. The exported receipts contain aggregate
+measurements and hashes. Signed providers still require their own sustained
+check past the original failure at minute 42.
 
 ### Signed macOS runner coverage
 
@@ -781,9 +841,15 @@ starts in a dedicated lifecycle check resumed the same stream after a
 250 ms origin pause, verified 52,428,800 bytes, and completed both TCP
 half-closes after a withheld final ACK. The candidate kept the wake
 that released the final eight bytes of the ring. The change remains a
-local experiment. Socket-read readiness with a full ring, reopening a
-zero window after loss or reordering, and the idle timeout behavior
-when ACKs arrive without SOCKS activity still need controlled checks.
+local experiment. With an explicit one-second timeout, all three scratch
+variants (pinned, lean and a guard that retains wakes for finite timeouts)
+accepted 17 advancing ACKs over 2.61–2.62 seconds with no SOCKS progress,
+then delivered the exact 24,576-byte prelude and 1,879-byte tail and closed
+both halves. Without ACKs all three timed out in about 1.00 second. The
+production configuration uses a finite 300-second timeout. Preserving all
+finite-timeout wakes cannot save CPU in that configuration. The observed
+behavior leaves full-ring socket readiness and reopening a zero window as
+distinct unverified cases.
 
 ### Local TCP versus Unix socket cost
 

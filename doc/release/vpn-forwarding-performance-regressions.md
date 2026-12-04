@@ -64,6 +64,19 @@ fewer GC cycles for lean Vision and a small WS profile after increasing GOGC.
 Near or beyond the 30 MiB budget, XHTTP and round robin still collected
 frequently. The iPhone candidate retains the existing Go policy.
 
+## Native Windows configuration matrix
+
+All 16 legs on Windows x64 transferred 75 MiB and completed 240 connections
+per leg at 41.9408–41.9428 Mbit/s. The round-robin profile verified 120
+connections through each peer. The controlled heap remained around 131–133
+MiB. At a forced 96 MiB budget, Xray averaged 164–202% of one core with 352–432
+collections per 15-second leg. At 192 MiB, the cursor candidate used 7.50–9.06%
+CPU with two or three collections and peak RSS of 203.4–204.4 MiB. The
+96 MiB reference peak RSS was roughly 165–186 MiB. The stock and cursor
+binaries at the same budget had mixed CPU differences. These are explicit
+fixture budgets. The regular Windows VPN launches its own Xray process
+without the macOS provider's memory setter.
+
 ## Runs
 
 - [Intel packet bridge at fixed MSS](https://github.com/XIIIFOX/flutter_vless/actions/runs/47318779001)

@@ -132,7 +132,7 @@ class AndroidFailureCaptureTest(unittest.TestCase):
         self.assertEqual([], list(self.output.iterdir()))
 
     def run_actual_cleanup(self, code, *, installed=1, validated=1, browser_owned=False, tun_requested=False,
-                           tun_wifi_restore=False):
+                           tun_wifi_restore=False, vless_requested=False):
         # Exercise the actual production cleanup and timeout functions without
         # sourcing the harness preflight/build/device actions.
         source = HARNESS.read_text()
@@ -144,12 +144,14 @@ class AndroidFailureCaptureTest(unittest.TestCase):
             "SERIAL": "emulator-5554", "PACKAGE": TEST_PACKAGE,
             "ADVERSARY_PACKAGE": "com.github.tfox.flutter_vless.adversary",
             "PHASE": "complete" if code == 0 else "system-vpn-policy",
-            "CAPTURE_DNS": "1", "CAPTURE_STARTED": "0", "CAPTURE_WIFI_DISABLED": "0",
+            "CAPTURE_DNS": "0" if vless_requested else "1", "CAPTURE_STARTED": "0", "CAPTURE_WIFI_DISABLED": "0",
             "NATIVE_TUN_PREVIEW": "/verified-preview" if tun_requested else "",
             "TUN_BROWSER_OWNED": "1" if browser_owned else "0",
             "TUN_WIFI_RESTORE": "1" if tun_wifi_restore else "0",
             "TEST_INSTALLED": str(installed), "EMULATOR_VALIDATED": str(validated),
-            "ADVERSARY_INSTALLED": "1", "FIXTURE_PID": "", "DNS_PID": "",
+            "ADVERSARY_INSTALLED": "0" if vless_requested else "1", "FIXTURE_PID": "", "DNS_PID": "",
+            "VLESS_TRANSPORT": "vless-websocket-tls" if vless_requested else "",
+            "VLESS_INPUT_DIR": "", "VLESS_SAMPLER_PID": "",
         }
         script = "set -u\n" + "\n".join(f"{key}={shlex.quote(value)}" for key, value in variables.items())
         script += "\n" + bounded + "\n" + cleanup + f"\ntrap cleanup EXIT\nexit {code}\n"
@@ -213,6 +215,16 @@ class AndroidFailureCaptureTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertFalse((self.output / "failure-context.json").exists())
         self.assertFalse(any("logcat" in args or "exit-info" in args for args in self.recorded_calls()))
+
+    def test_vless_fixture_uninstalls_only_the_package_it_installed(self):
+        for installed in (0, 1):
+            with self.subTest(installed=installed):
+                self.calls.unlink(missing_ok=True)
+                result = self.run_actual_cleanup(0, installed=installed, vless_requested=True)
+                self.assertEqual(0, result.returncode, result.stderr)
+                uninstalls = [args[2:] for args in self.recorded_calls() if "uninstall" in args]
+                self.assertEqual([["uninstall", TEST_PACKAGE]] if installed else [], uninstalls)
+                self.assertTrue(json.loads((self.output / "summary.json").read_text())["passed"])
 
     def test_failure_before_validation_or_install_skips_collection_but_cleans_up(self):
         for installed, validated in ((0, 1), (1, 0)):

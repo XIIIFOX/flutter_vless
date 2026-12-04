@@ -27,6 +27,7 @@ on:
           - macos-intel-hev-poll-skip
           - macos-xray-gc-matrix
           - macos-vision-gc-long
+          - macos-other-transports-gc-long
           - macos-example-ui
           - macos-tunnel-cpu
           - apple-host-policy
@@ -94,10 +95,14 @@ on:
 
 jobs:
   macos-xray-gc-matrix:
-    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-xray-gc-matrix' || inputs.validation == 'macos-vision-gc-long') && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-vision-gc-long' && 'Apple Silicon 45-minute Vision pressure replay' || 'macOS Intel GC pressure across transport and routing profiles' }}
-    runs-on: ${{ inputs.validation == 'macos-vision-gc-long' && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: ${{ inputs.validation == 'macos-vision-gc-long' && 65 || 30 }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-other-transports-gc-long"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(inputs.validation == 'macos-other-transports-gc-long' && '["websocket-tls","xhttp-h2-tls","round-robin"]' || '["vision"]') }}
+    runs-on: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: ${{ inputs.validation == 'macos-xray-gc-matrix' && 30 || 65 }}
     permissions:
       contents: read
     steps:
@@ -112,14 +117,14 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.3'
-          architecture: ${{ inputs.validation == 'macos-vision-gc-long' && 'arm64' || 'x64' }}
+          architecture: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'x64' || 'arm64' }}
           cache-dependency-path: build/apple-published-producer/third_party/xray-mobile/go.sum
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - name: Build the pinned Core and validate the Vision parser
         env:
-          EXPECTED_ARCH: ${{ inputs.validation == 'macos-vision-gc-long' && 'arm64' || 'x86_64' }}
+          EXPECTED_ARCH: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'x86_64' || 'arm64' }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$EXPECTED_ARCH"
@@ -139,23 +144,37 @@ jobs:
             --candidate-core "$output/fixture/xray-cursor" --seconds 15 --output "$output/matrix" \
             2>&1 | tee "$output/matrix.log"
           cat "$output/matrix/summary.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Replay 45 minutes of Vision with reachable heap above 96 MiB
-        if: inputs.validation == 'macos-vision-gc-long'
+      - name: Replay 45 minutes with reachable heap above 96 MiB
+        if: inputs.validation != 'macos-xray-gc-matrix'
+        env:
+          PROFILE: ${{ matrix.profile }}
         run: |
           set -euo pipefail
           output=build/macos-xray-gc-matrix
+          set --
+          case "$PROFILE" in
+            vision) transport=vless-raw-reality-vision ;;
+            websocket-tls) transport=vless-websocket-tls ;;
+            xhttp-h2-tls) transport=vless-xhttp-h2-tls ;;
+            round-robin) transport=vless-websocket-tls; set -- --balancer ;;
+            *) exit 2 ;;
+          esac
           python3 tool/measure_macos_xray_gc.py --xray "$output/fixture/xray-legacy" \
-            --client-xray "$output/fixture/xray-cursor" --transport vless-raw-reality-vision \
+            --client-xray "$output/fixture/xray-cursor" --transport "$transport" \
             --only-limit 192 --seconds 2700 --heap-domains 480000 --gomaxprocs 4 \
-            --output "$output/vision-long" 2>&1 | tee "$output/vision-long.log"
-          jq -e 'length == 1 and (.[0] | .verified_bytes == 14155776000 and .new_connections == 43200 and
+            --output "$output/$PROFILE-long" "$@" 2>&1 | tee "$output/$PROFILE-long.log"
+          jq -e --arg transport "$transport" --arg profile "$PROFILE" 'length == 1 and
+            (.[0] | .transport == $transport and .verified_bytes == 14155776000 and .new_connections == 43200 and
             (.minutes | length == 45 and all(.zero_payload_windows == 0)) and
-            .client_gc_events_during_run < 2700)' "$output/vision-long/report.json"
+            .client_gc_events_during_run < 2700 and
+            (if $profile == "round-robin" then .balancer == "roundRobin" and
+              (.endpoints | length == 2 and all(.[]; .connections == 21600 and .verified_bytes == 7077888000))
+            else .balancer == null end))' "$output/$PROFILE-long/report.json"
       - name: Preserve regression results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-xray-gc-matrix
+          name: ${{ inputs.validation == 'macos-other-transports-gc-long' && format('macos-xray-gc-{0}', matrix.profile) || 'macos-xray-gc-matrix' }}
           retention-days: 30
           path: |
             build/macos-xray-gc-matrix/*.txt
@@ -166,8 +185,8 @@ jobs:
             build/macos-xray-gc-matrix/matrix/**/*.log
             build/macos-xray-gc-matrix/matrix/**/report.json
             build/macos-xray-gc-matrix/matrix/summary.md
-            build/macos-xray-gc-matrix/vision-long/report.json
-            build/macos-xray-gc-matrix/vision-long/desktop-single/*.log
+            build/macos-xray-gc-matrix/*-long/report.json
+            build/macos-xray-gc-matrix/*-long/desktop-single/*.log
 
   macos-intel-desktop-vpn-soak:
     if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-intel-desktop-vpn-soak' || inputs.validation == 'macos-intel-bridge-cpu' || inputs.validation == 'macos-intel-packet-rate' || inputs.validation == 'macos-intel-packet-mailbox' || inputs.validation == 'macos-intel-hev-kqueue' || inputs.validation == 'macos-intel-hev-poll-skip') && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'

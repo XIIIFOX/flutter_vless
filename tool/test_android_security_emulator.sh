@@ -561,7 +561,7 @@ instrument bundled-geodata "$CLASS_PREFIX.BundledGeoAssetsDeviceTest" 2 0
 instrument traffic-counters "$CLASS_PREFIX.TrafficCountersDeviceTest" 3 0
 instrument native-options "$CLASS_PREFIX.NativeOptionsDeviceTest" 2 0
 instrument native-quick-tile "$CLASS_PREFIX.NativeQuickTileDeviceTest" 3 0
-instrument native-preview-broker "$CLASS_PREFIX.NativePreviewBrokerDeviceTest" 4 0
+instrument native-preview-broker "$CLASS_PREFIX.NativePreviewBrokerDeviceTest" 7 0
 if [ -n "$NATIVE_DNS_PREVIEW" ]; then
   instrument native-preview-runtime "$CLASS_PREFIX.NativePreviewRuntimeDeviceTest" 2 0 -e previewSha256 "$NATIVE_DNS_PREVIEW_SHA"
 fi

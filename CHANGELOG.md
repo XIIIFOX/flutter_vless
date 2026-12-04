@@ -5,6 +5,7 @@
 * Close each one-shot HTTP probe connection in the managed Xray build for leastPing balancing.
 * Add sustained proxy and tunnel tests that record throughput, CPU and memory.
 * Recover an unresponsive Android VPN Core or tun2socks worker while keeping traffic protected by the VPN.
+* Keep Android socket protection responsive when the physical DNS resolver is busy.
 * Coalesce iOS tunnel diagnostic writes while keeping new entries immediately visible in diagnostic snapshots.
 
 ## 1.1.8+1

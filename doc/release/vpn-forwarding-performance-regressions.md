@@ -185,6 +185,35 @@ zero failed resource samples. Each transport used a separate hosted runner,
 so compare the time trends within a transport. The trials do not isolate
 the transport's contribution to differences between runners.
 
+### Android 45-minute VLESS transport matrix
+
+The Vision, WebSocket and XHTTP API 35 x86_64 tests each verified
+14,155,776,000 bytes and 270 consecutive 10-second payload checkpoints
+in the guest and the fixture. Each used one forwarding generation.
+The CPU observer qualified 528–529 windows per transport with no
+collection failures. XHTTP finished on its targeted rerun after the
+original job failed to install the pinned NDK before starting any traffic.
+
+| Transport | Measured Mbit/s including EOF | Mean CPU by 15-minute window | Overall mean / peak CPU | Peak RSS (service / Xray / tun2socks) |
+| --- | ---: | ---: | ---: | ---: |
+| REALITY Vision | 41.90 | 14.63% / 15.47% / 17.73% | 15.94% / 61.52% | 114.41 / 46.13 / 74.00 MiB |
+| WebSocket/TLS | 41.92 | 15.29% / 15.34% / 15.44% | 15.35% / 17.09% | 114.36 / 44.75 / 22.38 MiB |
+| XHTTP H2/TLS | 41.90 | 32.89% / 32.58% / 32.86% | 32.77% / 35.83% | 115.00 / 48.63 / 24.00 MiB |
+
+Vision had four windows above 50% CPU, two pairs around 42:16–42:27 and
+43:27–43:39. At the maximum, tun2socks used 41.41% CPU and Xray used
+19.73%. During the first pair, tun2socks RSS stepped from 23.50 to 36.00
+to 53.00 MiB. It reached 74.00 MiB near EOF while CPU repeatedly returned
+to its lower range. The longest interval between complete 50 MiB guest
+checkpoints was 10.034 seconds. Forwarding and worker identities persisted
+throughout. The process-level RSS leaves the cause open.
+
+A separate repeat uses the same pinned tun2socks executable and portable
+Vision fixture. A disposable instrumentation overlay enables Go GC tracing
+for the TUN worker only and records GC clock/CPU durations, live heap,
+process residency categories and 120 seconds of connected idle. It
+preserves the published binary and the default GC policy.
+
 ### Android proxy, routing, and failover
 
 The current-source API 35 test suite passed explicit proxy-only capture
@@ -561,6 +590,24 @@ one five-second window above 30% CPU, and both windows delivered their full
 payload. Vision CPU was already higher at the beginning of the ten-minute
 repeat and declined slightly by its end.
 
+### Windows 45-minute Wintun transport matrix
+
+The same Xray executable verified 14,155,776,000 bytes for each transport
+at 41.94 Mbit/s. All 540 five-second load windows per transport delivered
+exactly 25 MiB. No worker replacement, readiness failure, transfer error
+or owned route/WFP leak occurred.
+
+| Transport | Mean CPU by 15-minute window | Overall mean / peak CPU | Peak / final RSS | VPN start / stop |
+| --- | ---: | ---: | ---: | ---: |
+| REALITY Vision | 17.94% / 18.13% / 17.92% | 18.00% / 32.50% | 90.55 / 66.29 MiB | 1,785 / 827 ms |
+| WebSocket/TLS | 11.72% / 12.03% / 11.51% | 11.75% / 16.56% | 85.38 / 63.38 MiB | 1,323 / 528 ms |
+| XHTTP H2/TLS | 16.10% / 16.25% / 16.46% | 16.27% / 32.19% | 95.68 / 76.02 MiB | 2,029 / 620 ms |
+
+CPU and RSS cover the Xray and tun2socks workers. At minute 42 the
+five-second samples used 21.19%, 9.69% and 12.81% respectively and all
+three delivered their complete payload. The earlier isolated 21-minute
+timeout did not recur in any of these transport runs.
+
 ## Windows Wintun worker recovery
 
 The live Windows fixture delivered 314,572,800 exact bytes in each of three
@@ -645,3 +692,4 @@ Keep CPU, generation and progress checks together on every platform.
 - [Windows 45-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345741523)
 - [Android 45-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47346189704)
 - [Android 45-minute XHTTP rerun after NDK setup failed](https://github.com/XIIIFOX/flutter_vless/actions/runs/47347377642)
+- [Android Vision replay with native tun2socks GC and residency diagnostics](https://github.com/XIIIFOX/flutter_vless/actions/runs/47355937415)

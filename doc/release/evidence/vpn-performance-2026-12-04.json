@@ -6693,5 +6693,299 @@
         "peak_tunnel_cpu_one_core_percent": 66.1680103281579
       }
     }
+  },
+  "macos_intel_hev_skip_1200_seconds": {
+    "run_id": 47345528296,
+    "source": "c3cea980",
+    "scope": "Hosted native Intel loopback fixture with shared queues and offered 41.94304 Mbit/s, no installed Network Extension",
+    "fixture_mss": 1460,
+    "mtu": 4000,
+    "comparison": {
+      "reference_rates_mbit_s": [
+        41.919444217657,
+        41.912186228500055
+      ],
+      "reference_tunnel_cpu_one_core_percent": [
+        59.515831160535555,
+        44.708284539682374
+      ],
+      "candidate_rate_mbit_s": 41.94242636793695,
+      "candidate_rate_ratios": {
+        "steady": 1.0005482455864783,
+        "late": 1.0000615186284463
+      },
+      "minimum_rate_ratio": 0.99,
+      "matched_rate": true,
+      "candidate_tunnel_cpu_one_core_percent": {
+        "steady": 55.011116335193385,
+        "late": 44.519457143269406,
+        "peak_window": 76.52206598311224
+      },
+      "cpu_target_percent": 50,
+      "below_sustained_cpu_target": false
+    },
+    "separate_60_second_instrumented_case": {
+      "steady": {
+        "schema": 1,
+        "sample_stride": 64,
+        "run_monotonic_ns": 60024620000,
+        "run_worker_cpu_ns": 15882733674,
+        "idle_zero_deadline_polls": 2,
+        "skip_empty_enabled": 1,
+        "suppressed_nonblocking_polls": 117154,
+        "nonblocking": {
+          "polls": 226172,
+          "empty": 161693,
+          "events": 64740,
+          "errors": 0,
+          "samples": 3533,
+          "sampled_empty": 2479,
+          "sampled_monotonic_ns": 413552000,
+          "sampled_worker_cpu_ns": 160231223,
+          "sampled_empty_monotonic_ns": 316571000,
+          "sampled_empty_worker_cpu_ns": 117248392,
+          "clock_failures": 0
+        },
+        "blocking": {
+          "polls": 102831,
+          "empty": 145,
+          "events": 103271,
+          "errors": 0,
+          "samples": 1606,
+          "sampled_empty": 0,
+          "sampled_monotonic_ns": 681601000,
+          "sampled_worker_cpu_ns": 19446234,
+          "sampled_empty_monotonic_ns": 0,
+          "sampled_empty_worker_cpu_ns": 0,
+          "clock_failures": 0
+        }
+      },
+      "restart": {
+        "schema": 1,
+        "sample_stride": 64,
+        "run_monotonic_ns": 10017223000,
+        "run_worker_cpu_ns": 2426151653,
+        "idle_zero_deadline_polls": 0,
+        "skip_empty_enabled": 1,
+        "suppressed_nonblocking_polls": 20534,
+        "nonblocking": {
+          "polls": 37875,
+          "empty": 28109,
+          "events": 9820,
+          "errors": 0,
+          "samples": 591,
+          "sampled_empty": 433,
+          "sampled_monotonic_ns": 58378000,
+          "sampled_worker_cpu_ns": 24239474,
+          "sampled_empty_monotonic_ns": 45551000,
+          "sampled_empty_worker_cpu_ns": 18086908,
+          "clock_failures": 0
+        },
+        "blocking": {
+          "polls": 19385,
+          "empty": 17,
+          "events": 19482,
+          "errors": 0,
+          "samples": 302,
+          "sampled_empty": 0,
+          "sampled_monotonic_ns": 8969000,
+          "sampled_worker_cpu_ns": 3451994,
+          "sampled_empty_monotonic_ns": 0,
+          "sampled_empty_worker_cpu_ns": 0,
+          "clock_failures": 0
+        }
+      }
+    },
+    "runs": [
+      {
+        "requested_steady_seconds": 120,
+        "first_packet_ms": {
+          "steady": 1,
+          "restarted": 1
+        },
+        "steady": {
+          "seconds": 120.06754607399989,
+          "verified_bytes": 629145600,
+          "mbit_s": 41.919444217657,
+          "tunnel_cpu_one_core_percent": 59.515831160535555,
+          "rss_peak_bytes": 27213824,
+          "median_calibration_ns": {
+            "thread_ns": 536215.5,
+            "wall_ns": 538649.5,
+            "socket_thread_ns": 285702.0,
+            "socket_wall_ns": 286724.0
+          },
+          "rss_start_bytes": 26198016
+        },
+        "early": {
+          "seconds": 50.010152904000165,
+          "verified_bytes": 262146972,
+          "mbit_s": 41.935000279358334,
+          "tunnel_cpu_one_core_percent": 59.848757226267054,
+          "rss_peak_bytes": 27115520,
+          "median_calibration_ns": {
+            "thread_ns": 540375,
+            "wall_ns": 542928,
+            "socket_thread_ns": 291914,
+            "socket_wall_ns": 292832
+          }
+        },
+        "late": {
+          "seconds": 49.999577947999796,
+          "verified_bytes": 262139636,
+          "mbit_s": 41.94269579997312,
+          "tunnel_cpu_one_core_percent": 61.26696315688693,
+          "rss_peak_bytes": 27213824,
+          "median_calibration_ns": {
+            "thread_ns": 529390,
+            "wall_ns": 531716,
+            "socket_thread_ns": 280925,
+            "socket_wall_ns": 282121
+          }
+        },
+        "idle": {
+          "seconds": 15.125079152999888,
+          "verified_bytes": 0,
+          "mbit_s": 0.0,
+          "tunnel_cpu_one_core_percent": 0.021765175353542374,
+          "rss_peak_bytes": 27127808
+        },
+        "restart": {
+          "seconds": 10.003362789999983,
+          "verified_bytes": 52428800,
+          "mbit_s": 41.92894017792598,
+          "tunnel_cpu_one_core_percent": 56.98025873557272,
+          "rss_peak_bytes": 28385280
+        },
+        "role": "skip_disabled_before",
+        "peak_tunnel_cpu_one_core_percent": 64.78031170560158
+      },
+      {
+        "requested_steady_seconds": 1200,
+        "first_packet_ms": {
+          "steady": 1,
+          "restarted": 11
+        },
+        "steady": {
+          "seconds": 1200.017556411,
+          "verified_bytes": 6291456000,
+          "mbit_s": 41.94242636793695,
+          "tunnel_cpu_one_core_percent": 55.011116335193385,
+          "rss_peak_bytes": 28479488,
+          "median_calibration_ns": {
+            "thread_ns": 529128.0,
+            "wall_ns": 530554.5,
+            "socket_thread_ns": 231705.0,
+            "socket_wall_ns": 232284.0
+          },
+          "rss_start_bytes": 26914816
+        },
+        "early": {
+          "seconds": 59.94710404400007,
+          "verified_bytes": 314577164,
+          "mbit_s": 41.98063196101765,
+          "tunnel_cpu_one_core_percent": 59.79044621353547,
+          "rss_peak_bytes": 27860992,
+          "median_calibration_ns": {
+            "thread_ns": 560713.5,
+            "wall_ns": 563013.5,
+            "socket_thread_ns": 246721.0,
+            "socket_wall_ns": 247299.0
+          }
+        },
+        "late": {
+          "seconds": 59.9815175509998,
+          "verified_bytes": 314492664,
+          "mbit_s": 41.94527605709208,
+          "tunnel_cpu_one_core_percent": 44.519457143269406,
+          "rss_peak_bytes": 28479488,
+          "median_calibration_ns": {
+            "thread_ns": 467214.5,
+            "wall_ns": 468687.5,
+            "socket_thread_ns": 203655.5,
+            "socket_wall_ns": 204164.0
+          }
+        },
+        "idle": {
+          "seconds": 15.094395695000003,
+          "verified_bytes": 0,
+          "mbit_s": 0.0,
+          "tunnel_cpu_one_core_percent": 0.010911334466585243,
+          "rss_peak_bytes": 28364800
+        },
+        "restart": {
+          "seconds": 10.095576909999636,
+          "verified_bytes": 52428800,
+          "mbit_s": 41.54595658466586,
+          "tunnel_cpu_one_core_percent": 44.047646208266805,
+          "rss_peak_bytes": 28786688
+        },
+        "role": "skip_enabled",
+        "peak_tunnel_cpu_one_core_percent": 76.52206598311224
+      },
+      {
+        "requested_steady_seconds": 120,
+        "first_packet_ms": {
+          "steady": 12,
+          "restarted": 0
+        },
+        "steady": {
+          "seconds": 120.08833833100016,
+          "verified_bytes": 629145600,
+          "mbit_s": 41.912186228500055,
+          "tunnel_cpu_one_core_percent": 44.708284539682374,
+          "rss_peak_bytes": 27602944,
+          "median_calibration_ns": {
+            "thread_ns": 467048.5,
+            "wall_ns": 468591.0,
+            "socket_thread_ns": 206424.0,
+            "socket_wall_ns": 206914.0
+          },
+          "rss_start_bytes": 26669056
+        },
+        "early": {
+          "seconds": 49.99520852400019,
+          "verified_bytes": 262146896,
+          "mbit_s": 41.94752317101051,
+          "tunnel_cpu_one_core_percent": 44.8323722647144,
+          "rss_peak_bytes": 27553792,
+          "median_calibration_ns": {
+            "thread_ns": 467096,
+            "wall_ns": 468711,
+            "socket_thread_ns": 205499,
+            "socket_wall_ns": 205961
+          }
+        },
+        "late": {
+          "seconds": 50.00843505000012,
+          "verified_bytes": 262141104,
+          "mbit_s": 41.93550207886369,
+          "tunnel_cpu_one_core_percent": 44.397054172563934,
+          "rss_peak_bytes": 27602944,
+          "median_calibration_ns": {
+            "thread_ns": 467011,
+            "wall_ns": 468585,
+            "socket_thread_ns": 207349,
+            "socket_wall_ns": 207867
+          }
+        },
+        "idle": {
+          "seconds": 15.149222656999882,
+          "verified_bytes": 0,
+          "mbit_s": 0.0,
+          "tunnel_cpu_one_core_percent": 0.01387529939720415,
+          "rss_peak_bytes": 27492352
+        },
+        "restart": {
+          "seconds": 10.059618666000006,
+          "verified_bytes": 52428800,
+          "mbit_s": 41.694463172606284,
+          "tunnel_cpu_one_core_percent": 44.24724383483906,
+          "rss_peak_bytes": 27983872
+        },
+        "role": "skip_disabled_after",
+        "peak_tunnel_cpu_one_core_percent": 48.046193552949845
+      }
+    ]
   }
 }

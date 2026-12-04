@@ -447,6 +447,27 @@ idle and restart. It skipped 16,909 polls while first connected and
 5,181 after restart. The restart initialized a fresh set of counters and
 both phases observed zero reactor errors.
 
+On Intel, the separate one-minute traffic check with instrumentation counted
+117,154 skipped polls during the first connection and 20,534 after restart.
+IPv4/IPv6 packet integrity and the idle/restart checks passed. The same
+binary then ran without clock profiling for the CPU comparison. All
+three legs used the shared queues, MSS 1460, MTU 4000, and fixed offered load.
+
+| Connection | Load time | Exact bytes | Mbit/s | Mean / 10 s peak CPU | Early / late CPU | RSS first / peak | First packet initial / restart |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Skip disabled, first control | 2 min | 629,145,600 | 41.92 | 59.52% / 64.78% | 59.85% / 61.27% | 24.98 / 25.95 MiB | 1 / 1 ms |
+| Skip enabled | 20 min | 6,291,456,000 | 41.94 | 55.01% / 76.52% | 59.79% / 44.52% | 25.67 / 27.16 MiB | 1 / 11 ms |
+| Skip disabled, last control | 2 min | 629,145,600 | 41.91 | 44.71% / 48.05% | 44.83% / 44.40% | 25.43 / 26.32 MiB | 12 / 0 ms |
+
+Each steady window made progress and each leg verified another 52,428,800
+bytes after stop, idle and restart. The workflow passed the byte and rate
+checks and failed its sustained CPU target. The early candidate and first
+control means were nearly identical, as were the late candidate and last
+control means. The candidate's final socket calibration was 204 µs,
+close to 207 µs in the last control and below the first control's 281 µs.
+This comparison does not establish a sustained CPU saving. The experiment
+remains off by default.
+
 ## Apple Silicon 45-minute Vision pressure replay
 
 On the ARM runner, the diagnostic client at 192 MiB and GOGC 100 completed
@@ -623,3 +644,4 @@ Keep CPU, generation and progress checks together on every platform.
 - [Android ten-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47337269096)
 - [Windows 45-minute Wintun VLESS matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/47345741523)
 - [Android 45-minute VLESS matrix on API 35 x86_64](https://github.com/XIIIFOX/flutter_vless/actions/runs/47346189704)
+- [Android 45-minute XHTTP rerun after NDK setup failed](https://github.com/XIIIFOX/flutter_vless/actions/runs/47347377642)

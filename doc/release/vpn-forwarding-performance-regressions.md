@@ -270,6 +270,30 @@ idle, RSS stayed at 23.61 MiB while combined CPU averaged 0.33%. The
 previously observed spike was absent from this replay. The first run's
 missing packet and GC counters leave the original cause open.
 
+### Android Vision at two packet rates
+
+The owned ARM64 API 35 emulator ran three 120-second full-tunnel Vision legs
+on the same pinned runtime. The test socket advertised its default TCP MSS,
+then 1,024 bytes, then its default again. Each leg verified all 629,145,600
+payload bytes with the same SHA-256, kept one ready generation and recorded
+zero TUN errors or drops during sampled load. Throughput comes from body
+checkpoints and excludes TLS setup and the final EOF.
+
+| TCP MSS | Verified Mbit/s | TUN RX / TX packets/s | Combined CPU mean / peak | Combined CPU per packet | Steady / full-load peak tun2socks RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Default before | 41.945 | 4,195 / 889 | 6.09% / 6.64% | 11.99 µs | 31.88 / 34.00 MiB |
+| 1,024 bytes | 41.945 | 5,461 / 873 | 6.98% / 7.59% | 11.01 µs | 36.88 / 36.88 MiB |
+| Default after | 41.939 | 3,949 / 430 | 5.24% / 5.65% | 11.95 µs | 37.13 / 40.00 MiB |
+
+CPU and packet rates use 18 aligned sample windows between seconds 10 and
+110 in each leg. CPU sums the service, Xray and tun2socks as a share of one
+guest vCPU. The smaller MSS raised the combined packet rate by 25% and 45%
+against the controls. Both controls were lower in CPU, while the largest
+RSS peak occurred in the final default-MSS leg. This bounds the effect of
+packet rate in a short matched ARM64 run. The earlier x86_64 event at minute
+42 still lacks evidence that attributes its CPU and RSS rise to packet rate
+or to GC.
+
 ### Android proxy, routing, and failover
 
 The current-source API 35 test suite passed explicit proxy-only capture

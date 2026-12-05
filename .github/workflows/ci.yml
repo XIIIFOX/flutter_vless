@@ -37,6 +37,7 @@ on:
           - macos-released-pressure
           - macos-released-endpoint
           - macos-hev-nagle-compare
+          - macos-hev-stack-compare
           - macos-intel-reconnect-lldb
           - macos-reconnect-lifecycle
           - macos-released-smoke
@@ -115,6 +116,9 @@ on:
         type: choice
         default: build
         options: [build, published]
+      hev_candidate_sha:
+        description: Exact producer revision supplying the isolated HEV stack patch
+        type: string
       runtime_consumer_sha:
         description: Exact Example commit for macOS release checks or Android VLESS release tests
         type: string
@@ -126,8 +130,8 @@ on:
 
 jobs:
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-hev-nagle-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
-    name: Default Release Example ${{ inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-hev-nagle-compare","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
+    name: Default Release Example ${{ inputs.validation == 'macos-hev-stack-compare' && 'heap TCP session buffer comparison' || inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
@@ -138,6 +142,7 @@ jobs:
       contents: read
     env:
       CONSUMER: ${{ inputs.runtime_consumer_sha }}
+      HEV_PRODUCER: ${{ inputs.hev_candidate_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,22 +154,38 @@ jobs:
           ref: ${{ inputs.runtime_consumer_sha }}
           path: build/consumer
           persist-credentials: false
+      - name: Require an exact candidate producer revision
+        if: inputs.validation == 'macos-hev-stack-compare'
+        run: '[[ "$HEV_PRODUCER" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        if: inputs.validation == 'macos-hev-stack-compare'
+        with:
+          ref: ${{ inputs.hev_candidate_sha }}
+          path: build/hev-producer
+          persist-credentials: false
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
       - uses: subosito/flutter-action@v2
-        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle'
+        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare'
         with:
           channel: stable
           cache: true
       - name: Verify the native libraries selected by the default Example
-        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle'
+        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare'
         env:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
         run: bash tool/check_released_macos_example.sh
       - name: Prepare the verified public HEV, Xray and Swift bridge for the owned Intel target
-        if: inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle'
+        if: inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle' || inputs.validation == 'macos-hev-stack-compare'
         run: bash tool/prepare_macos_lldb_probe.sh
+      - name: Compile the complete candidate and verify the Intel object
+        if: inputs.validation == 'macos-hev-stack-compare'
+        run: bash tool/prepare_macos_heap_ring_probe.sh
+      - name: Run twelve first connections and reconnects using the candidate
+        if: inputs.validation == 'macos-hev-stack-compare'
+        timeout-minutes: 30
+        run: python3 tool/test_hev_heap_ring.py build/default-runtime
       - name: Check HEV worker and quit completion order before reconnect
         if: inputs.validation == 'macos-reconnect-lifecycle'
         run: |
@@ -236,6 +257,8 @@ jobs:
             build/default-runtime/endpoint-*/native-tcp-utun.json
             build/default-runtime/hev-compare-*/native-tcp-utun.json
             build/default-runtime/hev-compare-*/probe-crash.json
+            build/default-runtime/heap-trial-*/native-tcp-utun.json
+            build/default-runtime/heap-trial-*/probe-crash.json
             build/default-runtime/debugger-*/*.json
             build/default-runtime/lifecycle-*/native-tcp-utun.json
             build/default-runtime/lifecycle-*/vision-peer.json

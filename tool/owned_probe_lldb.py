@@ -79,7 +79,9 @@ def main(debugger):
             state=process.GetState()
             if state==lldb.eStateExited:
                 code=process.GetExitStatus()
-                receipt.update(outcome='exited',target_status=code if 0<=code<256 else 125)
+                # Darwin LLDB may return the terminating signal itself (e.g. 6 for SIGABRT).
+                # Keep the debugger's exact code alongside the observed stop events.
+                receipt.update(outcome='exited',debugger_exit_code=code,target_status=code if 0<=code<256 else 125)
                 return
             if state not in (lldb.eStateStopped,lldb.eStateCrashed,lldb.eStateSuspended):
                 receipt['outcome']='unexpected-state'

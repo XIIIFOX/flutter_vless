@@ -5,7 +5,12 @@ dir="$PWD/build/default-runtime"
 consumer="$PWD/build/consumer"
 plugin="$consumer/packages/flutter_vless_macos/macos"
 bridge="$plugin/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift"
-[[ "$(uname -m)" == x86_64 && "$(git -C "$consumer" rev-parse HEAD)" == "$CONSUMER" ]]
+[[ "$(git -C "$consumer" rev-parse HEAD)" == "$CONSUMER" ]]
+case "$(uname -m)" in
+    x86_64) peer_asset=Xray-macos-64.zip; peer_sha=488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0 ;;
+    arm64) peer_asset=Xray-macos-arm64-v8a.zip; peer_sha=233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26 ;;
+    *) exit 2 ;;
+esac
 mkdir -p "$dir"
 for pair in hev-macos-v2.15.0-r1/HevSocks5Tunnel.xcframework xray-macos-v26.11.9-r2/XRay.xcframework; do
     tag="${pair%/*}"
@@ -20,8 +25,8 @@ done
 { uname -m; sw_vers; xcodebuild -version; sysctl hw.model hw.ncpu hw.memsize; echo "$CONSUMER"; } > "$dir/runner.txt"
 bash tool/test_macos_packet_bridge.sh "$dir/HevSocks5Tunnel.xcframework/macos-arm64_x86_64" --compile-native-tcp-utun \
     "$dir/XRay.xcframework/macos-arm64_x86_64" "$dir/tcp" "$bridge"
-curl --retry 3 -fsSL 'https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-macos-64.zip' -o "$dir/peer.zip"
-printf '488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0  %s\n' "$dir/peer.zip" | shasum -a 256 --check --status
+curl --retry 3 -fsSL "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/$peer_asset" -o "$dir/peer.zip"
+printf '%s  %s\n' "$peer_sha" "$dir/peer.zip" | shasum -a 256 --check --status
 unzip -p "$dir/peer.zip" xray > "$dir/peer"
 chmod 755 "$dir/peer"
 shasum -a 256 "$dir/tcp/probe" "$bridge" | sed 's@  .*/@  @' > "$dir/lldb-build.txt"

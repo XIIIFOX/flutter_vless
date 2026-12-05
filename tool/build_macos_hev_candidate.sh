@@ -42,9 +42,18 @@ cp "$SOURCE/src/hev-main.h" "$SLICE/Headers/hev-socks5-tunnel.h"
 cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
 
 {
+  for license in LICENSE src/core/LICENSE third-part/hev-task-system/LICENSE third-part/lwip/LICENSE third-part/yaml/License; do
+    printf 'hev-socks5-tunnel/%s\n\n' "$license"
+    cat "$SOURCE/$license"
+    printf '\n'
+  done
+} > "$OUTPUT/THIRD_PARTY_NOTICES.txt"
+{
+  git -C "$ROOT" rev-parse HEAD
   printf 'HEV %s\n' "$HEV_REVISION"
   git -C "$SOURCE" submodule status --recursive
   xcrun --sdk macosx clang --version
   printf '%s\n' "$ARCHIVE_ARCH"
-  shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$PATCHES/hev-mtu4000-capability.patch" "$PATCHES/hev-stats-atomic.patch" "$SLICE/libhev-socks5-tunnel.a"
+  (cd "$PATCHES" && shasum -a 256 hev-tunnel.patch hev-socks5-core.patch hev-mtu4000-capability.patch hev-stats-atomic.patch)
+  (cd "$OUTPUT" && shasum -a 256 THIRD_PARTY_NOTICES.txt slice/Headers/* slice/libhev-socks5-tunnel.a)
 } > "$OUTPUT/build-info.txt"

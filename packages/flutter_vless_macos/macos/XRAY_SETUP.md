@@ -8,24 +8,24 @@ required for normal plugin operation.
 
 The universal framework supports Apple Silicon and Intel on macOS 13 or newer.
 SwiftPM and CocoaPods use the bundled framework when present, otherwise they
-download the pinned [macOS native release](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-macos-v26.11.9-r1)
+download the pinned [macOS native release](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-macos-v26.11.9-r2)
 and verify its SHA-256 checksum. Keep the release tag and checksum in
 `flutter_vless_macos/Package.swift` and `flutter_vless_macos.podspec` together.
 
 The release ZIP has SHA-256
-`3a9c5b3c18a9706539d44c74cc176ba6232f663cf662d1cf2ce13ac40f3096c7`
+`697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96`
 and uses Core commit `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`.
 The complete tracked `XRay.xcframework` tree matches those public bytes. Replace
 that tree along with the manifests, since an existing local framework takes
-precedence over downloading. The canonical producer uses Go 1.27.3; artifact
-qualification verifies 16 C exports for each architecture. Its disposable macOS
-runner checks routing/interface capabilities 1, GeoDAT lifetime 1 and XDRIVE
-lifetime 2.
+precedence over downloading. The canonical producer uses Go 1.27.3. The
+release includes private balancer diagnostics and the desktop memory policy
+for both architectures. The app and provider start with a 192 MiB Go soft
+limit, raise it up to 384 MiB under pressure and lower it gradually afterwards.
 
 Build the framework from the pinned vendored Go wrapper:
 
 ```bash
-./packages/flutter_vless_macos/macos/build_xray_macos.sh
+XRAY_BALANCER_DIAGNOSTICS=1 ./packages/flutter_vless_macos/macos/build_xray_macos.sh
 ```
 
 The build selects Go 1.27.3 and the wrapper's pinned mobile tooling. It preserves
@@ -38,6 +38,14 @@ platforms without publishing; exact consumer URL/checksum updates follow public
 asset verification. No Flutter package is released by this build.
 
 ## Packet Tunnel integration
+
+The SwiftPM tunnel-support product downloads the [patched HEV 2.15.0
+framework](https://github.com/XIIIFOX/flutter_vless/releases/tag/hev-macos-v2.15.0-r1)
+and checks its SHA-256, including when the host app uses CocoaPods.
+The provider checks HEV support for a 4000-byte tunnel MTU at startup.
+Set `FLUTTER_VLESS_MACOS_HARDENED_HEV=1` only to test a local
+`flutter_vless_macos/CandidateHEV/HevSocks5Tunnel.xcframework`.
+Setting it to `0` selects Tun2SocksKit 5.15.0 with MTU 1500.
 
 Configure the extension, shared App Group and signing with the package's
 `setup_macos_vpn` tool. The app and extension must use matching plugin support

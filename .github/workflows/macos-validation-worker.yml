@@ -79,7 +79,7 @@ jobs:
       - name: Check out the published SDK producer source
         uses: actions/checkout@v4
         with:
-          ref: a56429a73d0229ffd5ac5223bfabdcd6a7c19724
+          ref: 369900f8f02dfcf28a0e7bec67778673638c6387
           path: build/apple-published-producer
           persist-credentials: false
       - name: Install the checksum-pinned published macOS SDK
@@ -156,8 +156,8 @@ jobs:
       - name: Test shipped HEV packets
         run: |
           swift package --package-path packages/flutter_vless_macos/macos/flutter_vless_macos resolve
-          HEV=packages/flutter_vless_macos/macos/flutter_vless_macos/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework
-          bash tool/test_macos_packet_bridge.sh "$HEV/macos-arm64_x86_64"
+          HEV=packages/flutter_vless_macos/macos/flutter_vless_macos/.build/artifacts/flutter_vless_macos/HevSocks5Tunnel/HevSocks5Tunnel.xcframework
+          bash tool/test_macos_packet_bridge.sh "$HEV/macos-arm64_x86_64" --hardened
       - name: Verify unchanged public SDK and actual runtime capabilities
         run: python3 tool/install_published_apple_runtime.py --platform macos --verify-installed
       - name: Qualify macOS acceptance evidence

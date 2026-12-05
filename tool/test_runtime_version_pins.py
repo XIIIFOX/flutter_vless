@@ -115,15 +115,14 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         manifest = self.apple_manifest_fields()
         self.assertEqual(ast.literal_eval(manifest['release_version']), self.apple_core)
 
-    def test_apple_producer_default_revision_matches_published_runtime(self):
+    def test_apple_release_workflow_selects_the_published_revision(self):
         revision = self.apple_manifest_fields()['runtime_revision']
         self.assertIsInstance(revision, ast.IfExp)
         self.assertIsInstance(revision.test, ast.Name)
         self.assertEqual(revision.test.id, 'diagnostics')
-        self.assertEqual(ast.literal_eval(revision.orelse), self.apple_revision)
-        diagnostics_revision = ast.literal_eval(revision.body)
-        self.assertRegex(diagnostics_revision, r'^r[1-9][0-9]*$')
-        self.assertGreater(int(diagnostics_revision[1:]), int(self.apple_revision[1:]))
+        self.assertIn("XRAY_BALANCER_DIAGNOSTICS: '1'", self.read('.github/workflows/apple-runtime-build.yml'))
+        self.assertEqual(ast.literal_eval(revision.body), self.apple_revision)
+        self.assertEqual(ast.literal_eval(revision.orelse), 'r1')
 
     def assert_apple_pins(self, platform, package, podspec):
         """Check declared default consumers; public archive bytes are a separate gate."""

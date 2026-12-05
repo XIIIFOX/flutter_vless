@@ -3,8 +3,8 @@
 import PackageDescription
 import Foundation
 
-let xrayReleaseTag = "xray-ios-v26.11.9-r1"
-let xrayChecksum = "d4c700415f3f61de9b7c6fa83cf5df10b48253eb36a5e6e16f09510a9829a837"
+let xrayReleaseTag = "xray-ios-v26.11.9-r2"
+let xrayChecksum = "21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f"
 let packageDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let xrayPackageLocalPath = "XRay.xcframework"
 let xrayRepoLocalPath = "../XRay.xcframework"

@@ -3,8 +3,8 @@
 import PackageDescription
 import Foundation
 
-let xrayReleaseTag = "xray-macos-v26.11.9-r1"
-let xrayChecksum = "3a9c5b3c18a9706539d44c74cc176ba6232f663cf662d1cf2ce13ac40f3096c7"
+let xrayReleaseTag = "xray-macos-v26.11.9-r2"
+let xrayChecksum = "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
 let packageDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let xrayPackageLocalPath = "XRay.xcframework"
 let xrayRepoLocalPath = "../XRay.xcframework"
@@ -23,8 +23,11 @@ if FileManager.default.fileExists(atPath: xrayPackageLocalAbsolutePath) {
     xrayBinaryTarget = .binaryTarget(name: "XRay", url: xrayBinaryURL, checksum: xrayBinaryChecksum)
 }
 
-let hardenedHEV = xrayEnv["FLUTTER_VLESS_MACOS_HARDENED_HEV"] ?? "0"
-guard hardenedHEV == "0" || hardenedHEV == "1" else {
+let hevReleaseTag = "hev-macos-v2.15.0-r1"
+let hevChecksum = "61a15c6b1569e54f9657221c26c37051f2cf690d50c9252b0eff680dcfee3d71"
+// Override 0 selects the older kit and 1 selects a locally built HEV.
+let hardenedHEV = xrayEnv["FLUTTER_VLESS_MACOS_HARDENED_HEV"]
+guard hardenedHEV == nil || hardenedHEV == "0" || hardenedHEV == "1" else {
     fatalError("FLUTTER_VLESS_MACOS_HARDENED_HEV must be 0 or 1")
 }
 let candidateHEVPath = "CandidateHEV/HevSocks5Tunnel.xcframework"
@@ -32,20 +35,28 @@ let hevPackages: [Package.Dependency]
 let hevDependencies: [Target.Dependency]
 let hevTargets: [Target]
 let hevSwiftSettings: [SwiftSetting]
-if hardenedHEV == "1" {
-    let candidateInfo = packageDirectory.appendingPathComponent(candidateHEVPath + "/Info.plist")
-    guard FileManager.default.fileExists(atPath: candidateInfo.path) else {
-        fatalError("FLUTTER_VLESS_MACOS_HARDENED_HEV=1 requires \(candidateHEVPath) built with the MTU capability")
-    }
-    hevPackages = []
-    hevDependencies = [.target(name: "HevSocks5Tunnel")]
-    hevTargets = [.binaryTarget(name: "HevSocks5Tunnel", path: candidateHEVPath)]
-    hevSwiftSettings = [.define("FLUTTER_VLESS_MACOS_HARDENED_HEV")]
-} else {
+if hardenedHEV == "0" {
     hevPackages = [.package(url: "https://github.com/EbrahimTahernejad/Tun2SocksKit", exact: "5.15.0")]
     hevDependencies = [.product(name: "Tun2SocksKit", package: "Tun2SocksKit")]
     hevTargets = []
     hevSwiftSettings = []
+} else {
+    hevPackages = []
+    hevDependencies = [.target(name: "HevSocks5Tunnel")]
+    hevSwiftSettings = [.define("FLUTTER_VLESS_MACOS_HARDENED_HEV")]
+    if hardenedHEV == "1" {
+        let candidateInfo = packageDirectory.appendingPathComponent(candidateHEVPath + "/Info.plist")
+        guard FileManager.default.fileExists(atPath: candidateInfo.path) else {
+            fatalError("FLUTTER_VLESS_MACOS_HARDENED_HEV=1 requires \(candidateHEVPath) built with the MTU capability")
+        }
+        hevTargets = [.binaryTarget(name: "HevSocks5Tunnel", path: candidateHEVPath)]
+    } else {
+        hevTargets = [.binaryTarget(
+            name: "HevSocks5Tunnel",
+            url: "https://github.com/XIIIFOX/flutter_vless/releases/download/\(hevReleaseTag)/HevSocks5Tunnel.xcframework.zip",
+            checksum: hevChecksum
+        )]
+    }
 }
 
 let desktopXrayPolicy = xrayEnv["FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY"] == "1"

@@ -29,7 +29,8 @@ git -C "$producer_checkout" archive "$producer_revision" -- \
     third_party/xray-mobile third_party/xray-vpn-routing third_party/xray-native-dns \
     tool/build_apple_core_preview.sh | tar -x -C "$output/producer"
 cp "$root/third_party/xray-mobile/desktop_vpn_memory.go" \
-    "$output/producer/third_party/xray-mobile/desktop_vpn_memory.go"
+    "$root/third_party/xray-mobile/desktop_vpn_memory_test.go" \
+    "$output/producer/third_party/xray-mobile/"
 if [[ "$desktop_budget" == 96 ]]; then
     # Rebuild the historical control only in the isolated producer checkout.
     python3 - "$output/producer/third_party/xray-mobile/desktop_vpn_memory.go" <<'PYTHON'
@@ -38,10 +39,15 @@ import sys
 
 path = Path(sys.argv[1])
 source = path.read_text()
-before = 'const desktopVPNMemoryLimitBytes = 192 * 1024 * 1024'
-if source.count(before) != 1:
-    raise SystemExit('Expected the 192 MiB desktop policy')
-path.write_text(source.replace(before, 'const desktopVPNMemoryLimitBytes = 96 * 1024 * 1024'))
+for before, after in (
+    ('const desktopVPNMemoryLimitBytes = 192 * 1024 * 1024',
+     'const desktopVPNMemoryLimitBytes = 96 * 1024 * 1024'),
+    ('const desktopVPNAdaptiveMemory = true', 'const desktopVPNAdaptiveMemory = false'),
+):
+    if source.count(before) != 1:
+        raise SystemExit('Expected the adaptive 192 MiB desktop policy')
+    source = source.replace(before, after)
+path.write_text(source)
 PYTHON
 fi
 if [[ "$metrics_enabled" == 1 ]]; then
@@ -56,7 +62,7 @@ if [[ "$metrics_enabled" == 1 ]]; then
     (
         cd "$output/sdk/routing/mobile"
         GOWORK=off go test -mod=readonly -tags flutter_vless_vpn_routing,flutter_vless_darwin_interface_binding,flutter_vless_managed_service_lifetimes \
-            -run '^TestDesktopVPNRuntimeMetrics$' -count=1 -v
+            -run '^TestDesktop(VPNRuntimeMetrics|MemoryBudgetTransitions|MemoryRuntimeMetrics)$' -count=1 -v
     ) | tee "$output/verify-metrics-go.log"
 else
     metrics_define=FLVLESS_VERIFY_POLICY_ONLY

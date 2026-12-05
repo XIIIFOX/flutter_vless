@@ -109,6 +109,7 @@ final class TunnelDebugStore {
     func flushPending() {}
 }
 func rememberTunnelLog(_ message: String) { FixtureLog.shared.append(message) }
+func XRayRefreshDesktopMemoryLimit() {}
 class NEVPNProtocol {}
 final class NETunnelProviderProtocol: NEVPNProtocol {}
 struct NEProviderStopReason { let rawValue: Int }

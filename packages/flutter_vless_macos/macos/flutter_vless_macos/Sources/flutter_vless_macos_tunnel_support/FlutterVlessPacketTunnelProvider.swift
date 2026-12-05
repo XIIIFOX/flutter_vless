@@ -1471,6 +1471,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         }
 
         if started {
+            XRayRefreshDesktopMemoryLimit()
             rememberTunnelLog("XRay started successfully")
             tunnelLog.info("XRay started successfully")
         } else if let error = error {
@@ -1538,6 +1539,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             )
             timer.setEventHandler { [weak self] in
                 guard let self, self.sessionAdmission.permitsRuntime(epoch), let current = self.runtimeSpec else { return }
+                if self.isForwardingReady() { XRayRefreshDesktopMemoryLimit() }
                 #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
                 self.sampleRuntimeResources(planGeneration: current.token.generation)
                 #endif

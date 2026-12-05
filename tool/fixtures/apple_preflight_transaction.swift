@@ -54,6 +54,7 @@ private enum NativeLogPrivacy {
 }
 private func XRaySetMemoryLimit() {}
 private func XRaySetDesktopVPNMemoryLimit() {}
+private func XRayRefreshDesktopMemoryLimit() {}
 private func XRayStartPrivate(_ data: Data, _ logger: PluginXRayLogger,
                              _ error: UnsafeMutablePointer<NSError?>?) -> Bool {
     events.append("core-start"); startedData.append(data); return true

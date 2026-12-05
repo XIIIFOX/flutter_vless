@@ -32,6 +32,7 @@ on:
           - macos-intel-hev-kqueue
           - macos-intel-hev-poll-skip
           - macos-xray-gc-matrix
+          - macos-adaptive-gc-replay
           - macos-vision-gc-long
           - macos-vision-gc-160-long
           - macos-other-transports-gc-long
@@ -108,14 +109,14 @@ on:
 
 jobs:
   macos-xray-gc-matrix:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-vision-gc-160-long","macos-other-transports-gc-long","macos-gc-budget-sweep","macos-vision-flight-cost"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-vision-flight-cost' && 'Apple Silicon Go flight recorder overhead' || inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || inputs.validation == 'macos-gc-budget-sweep' && 'Apple Silicon Go memory budget sweep' || inputs.validation == 'macos-vision-gc-160-long' && 'Apple Silicon 45-minute Vision pressure replay at 160 MiB' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-vision-gc-160-long","macos-other-transports-gc-long","macos-gc-budget-sweep","macos-vision-flight-cost","macos-adaptive-gc-replay"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-adaptive-gc-replay' && format('macOS embedded adaptive GC ({0})', matrix.profile) || inputs.validation == 'macos-vision-flight-cost' && 'Apple Silicon Go flight recorder overhead' || inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || inputs.validation == 'macos-gc-budget-sweep' && 'Apple Silicon Go memory budget sweep' || inputs.validation == 'macos-vision-gc-160-long' && 'Apple Silicon 45-minute Vision pressure replay at 160 MiB' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}
     strategy:
       fail-fast: false
       matrix:
-        profile: ${{ fromJSON(inputs.validation == 'macos-other-transports-gc-long' && '["websocket-tls","xhttp-h2-tls","round-robin"]' || '["vision"]') }}
-    runs-on: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: ${{ (inputs.validation == 'macos-xray-gc-matrix' || inputs.validation == 'macos-gc-budget-sweep' || inputs.validation == 'macos-vision-flight-cost') && 30 || 65 }}
+        profile: ${{ fromJSON(inputs.validation == 'macos-adaptive-gc-replay' && '["intel","arm64"]' || inputs.validation == 'macos-other-transports-gc-long' && '["websocket-tls","xhttp-h2-tls","round-robin"]' || '["vision"]') }}
+    runs-on: ${{ (inputs.validation == 'macos-xray-gc-matrix' || matrix.profile == 'intel') && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: ${{ inputs.validation == 'macos-adaptive-gc-replay' && 80 || (inputs.validation == 'macos-xray-gc-matrix' || inputs.validation == 'macos-gc-budget-sweep' || inputs.validation == 'macos-vision-flight-cost') && 30 || 65 }}
     permissions:
       contents: read
     steps:
@@ -130,14 +131,15 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.3'
-          architecture: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'x64' || 'arm64' }}
+          architecture: ${{ (inputs.validation == 'macos-xray-gc-matrix' || matrix.profile == 'intel') && 'x64' || 'arm64' }}
           cache-dependency-path: build/apple-published-producer/third_party/xray-mobile/go.sum
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - name: Build the pinned Core and validate the Vision parser
         env:
-          EXPECTED_ARCH: ${{ inputs.validation == 'macos-xray-gc-matrix' && 'x86_64' || 'arm64' }}
+          SDK_OPTION: ${{ inputs.validation == 'macos-adaptive-gc-replay' && '--runtime-metrics' || '--baseline-96' }}
+          EXPECTED_ARCH: ${{ (inputs.validation == 'macos-xray-gc-matrix' || matrix.profile == 'intel') && 'x86_64' || 'arm64' }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$EXPECTED_ARCH"
@@ -145,9 +147,36 @@ jobs:
           mkdir -p "$output"
           { uname -m; sw_vers; git rev-parse HEAD; go version; python3 --version; } > "$output/runner.txt"
           bash tool/build_macos_desktop_gc_sdk.sh build/apple-published-producer "$output/xray" \
-            --baseline-96 2>&1 | tee "$output/build-xray.log"
+            "$SDK_OPTION" 2>&1 | tee "$output/build-xray.log"
           bash tool/build_macos_vision_fixture_pair.sh "$output/xray/sdk/routing/Core" "$output/fixture" \
             2>&1 | tee "$output/build-fixture.log"
+      - name: Verify adaptive collection under routing pressure in the embedded macOS SDK
+        if: inputs.validation == 'macos-adaptive-gc-replay'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=build/macos-xray-gc-matrix
+          slice="$output/xray/sdk/XRay.xcframework/macos-arm64_x86_64"
+          xcrun clang -O2 -mmacosx-version-min=13.0 -fobjc-arc -fmodules -I "$slice/Headers" \
+            tool/fixtures/macos_xray_sdk_client.m \
+            packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_core_compat/DesktopMemoryPolicy.m \
+            "$slice/libXRay.a" -Wl,-dead_strip -framework Foundation -lresolv -o "$output/embedded-client"
+          for profile in vision websocket xhttp round-robin long; do
+            set --
+            seconds=20
+            mode=compare
+            case "$profile" in
+              vision) transport=vless-raw-reality-vision ;;
+              websocket) transport=vless-websocket-tls ;;
+              xhttp) transport=vless-xhttp-h2-tls ;;
+              round-robin) transport=vless-websocket-tls; set -- --balancer ;;
+              long) transport=vless-raw-reality-vision; mode=adaptive; seconds=2700 ;;
+            esac
+            destination="$output/embedded-$profile"
+            python3 tool/measure_macos_xray_gc.py --xray "$output/fixture/xray-legacy" \
+              --client-xray "$output/embedded-client" --desktop-sdk "$mode" --transport "$transport" \
+              --seconds "$seconds" --heap-domains 770000 --gomaxprocs 4 --output "$destination" "$@"
+          done
       - name: Verify pressure and transfer across four synthetic profiles
         if: inputs.validation == 'macos-xray-gc-matrix'
         run: |
@@ -234,9 +263,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.validation == 'macos-other-transports-gc-long' && format('macos-xray-gc-{0}', matrix.profile) || inputs.validation == 'macos-vision-gc-160-long' && 'macos-xray-gc-vision-160' || 'macos-xray-gc-matrix' }}
+          name: ${{ inputs.validation == 'macos-adaptive-gc-replay' && format('macos-adaptive-gc-{0}', matrix.profile) || inputs.validation == 'macos-other-transports-gc-long' && format('macos-xray-gc-{0}', matrix.profile) || inputs.validation == 'macos-vision-gc-160-long' && 'macos-xray-gc-vision-160' || 'macos-xray-gc-matrix' }}
           retention-days: 30
           path: |
+            build/macos-xray-gc-matrix/embedded-*/report.json
             build/macos-xray-gc-matrix/flight-receipts/*.json
             build/macos-xray-gc-matrix/*.txt
             build/macos-xray-gc-matrix/*.log

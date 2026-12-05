@@ -226,6 +226,9 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
     settings = dict(common, GODEBUG='gctrace=1', GOGC=str(gc), GOMEMLIMIT=limit)
     if processors:
         settings['GOMAXPROCS'] = str(processors)
+    sdk_trial = label.startswith('embedded-')
+    if sdk_trial:
+        settings['FLVLESS_SDK_REFRESH'] = 'on' if label == 'embedded-refresh' else 'off'
     if trace_enabled is not None:
         settings['FLUTTER_VLESS_FIXTURE_TRACE_DIR'] = str(out.resolve())
         settings['FLUTTER_VLESS_FIXTURE_TRACE_ENABLED'] = '1' if trace_enabled else '0'
@@ -269,7 +272,8 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
         elapsed = ended - start
         final_cpu, final_rss = process_sample(process.pid)
         resource_samples.append((ended, final_cpu, final_rss))
-        gc_records = [line for line in trace.read_text().splitlines() if line.startswith('gc ')][before_gc:]
+        lines = trace.read_text().splitlines()
+        gc_records = [line for line in lines if line.startswith('gc ')][before_gc:]
         if checked != FLOWS * SLOTS_PER_SECOND * seconds * BLOCK_BYTES or process.poll() is not None:
             raise RuntimeError('Incomplete bounded run')
         if set(endpoint_counts) != endpoint_tags or max(endpoint_counts.values()) - min(endpoint_counts.values()) > 1:
@@ -297,6 +301,29 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
                             'download_mbit_s': verified * 8 / 1e6 / width,
                             'cpu_percent_one_core': (after[1] - before[1]) * 100 / width,
                             'rss_mib': after[2]})
+        if sdk_trial:
+            readings = [json.loads(line.removeprefix('SDK_METRICS=')) for line in lines
+                        if line.startswith('SDK_METRICS=')]
+            samples = [row['runtime'] for row in readings]
+            if len(samples) < seconds // 3 or not all(s['gogc'] == gc for s in samples):
+                raise RuntimeError('Missing embedded SDK policy or resource samples')
+            previous = None
+            transitions = []
+            for row in readings:
+                current = row['runtime']['memory_limit_bytes'] // MIB
+                if current != previous:
+                    transitions.append({'elapsed_s': row['elapsed_s'], 'limit_mib': current})
+                    previous = current
+            result['embedded_sdk'] = {
+                'samples': len(samples),
+                'limit_changes': transitions,
+                'limits_mib': sorted({s['memory_limit_bytes'] // MIB for s in samples}),
+                'last_limit_mib': samples[-1]['memory_limit_bytes'] // MIB,
+                'peak_heap_live_mib': max(s['heap_live_bytes'] for s in samples) / MIB,
+                'gc_cycles': samples[-1]['gc_cycles'] - samples[0]['gc_cycles'],
+                'gc_cpu_s': samples[-1]['gc_cpu_seconds'] - samples[0]['gc_cpu_seconds'],
+            }
+            result['client_config_sha256'] = hashlib.sha256((out / 'client.json').read_bytes()).hexdigest()
         if trace_enabled is not None:
             process.send_signal(signal.SIGUSR1)
             captured = wait_flight(process, trace, r'^FLIGHT_RESULT bytes=(\d+) elapsed_ns=(\d+)$')
@@ -322,6 +349,31 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
         return result
 
 
+def check_embedded_trials(results, heap_domains):
+    if len({r['client_config_sha256'] for r in results}) != 1:
+        raise RuntimeError('The embedded SDK trials used different configurations')
+    adaptive = next(r for r in results if r['policy'] == 'embedded-refresh')
+    limits = adaptive['embedded_sdk']['limits_mib']
+    if min(limits) != 192 or max(limits) > 384:
+        raise RuntimeError('The measured SDK policy is outside the desktop budget')
+    if any(abs(r['mbit_s'] / 41.94304 - 1) > 0.01 for r in results):
+        raise RuntimeError('Embedded SDK throughput deviated from the offered rate by more than 1%')
+    if heap_domains < 770_000:
+        return
+    if max(limits) == 192 or adaptive['embedded_sdk']['peak_heap_live_mib'] <= 192:
+        raise RuntimeError('The SDK did not adapt to the oversized live heap')
+    if adaptive['client_cpu_percent_one_core'] >= 50 or adaptive['minutes'][-1]['cpu_mean_percent_one_core'] >= 50:
+        raise RuntimeError('The adaptive SDK exceeded the sustained CPU target')
+    for fixed in results:
+        if fixed is adaptive:
+            continue
+        if fixed['embedded_sdk']['limits_mib'] != [192] or fixed['client_gc_events_during_run'] < 5 * fixed['seconds']:
+            raise RuntimeError('The fixed-limit control did not reproduce GC pressure')
+        if (adaptive['client_gc_events_during_run'] > fixed['client_gc_events_during_run'] / 4 or
+                adaptive['client_cpu_percent_one_core'] >= fixed['client_cpu_percent_one_core']):
+            raise RuntimeError('The desktop policy did not relieve measured GC pressure')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seconds', default=25, type=int, help='Duration for each run, 5 through 2700 seconds')
@@ -340,10 +392,15 @@ def main():
     comparison.add_argument('--compare-ios-gogc', action='store_true',
                             help='Compare GOGC 10/100/10 at 30 MiB in a standalone process on macOS')
     comparison.add_argument('--only-limit', type=int, metavar='MIB', help='Run one GOGC 100 trial with this soft limit in MiB')
+    comparison.add_argument('--desktop-sdk', choices=('compare', 'adaptive'),
+                            help='Run the embedded macOS SDK with adaptive memory, optionally between two fixed controls')
     comparison.add_argument('--compare-flight-trace', type=int, metavar='MIB',
                             help='Compare off/on/off with a test-only tagged Xray built with the fixture flight hook')
     args = parser.parse_args()
-    if not 0 <= args.heap_domains <= 500_000 or (args.gomaxprocs is not None and not 1 <= args.gomaxprocs <= 10):
+    if args.desktop_sdk and (sys.platform != 'darwin' or args.client_xray is None):
+        parser.error('--desktop-sdk requires macOS and the compiled macos_xray_sdk_client as --client-xray')
+    max_domains = 800_000 if args.desktop_sdk else 500_000
+    if not 0 <= args.heap_domains <= max_domains or (args.gomaxprocs is not None and not 1 <= args.gomaxprocs <= 10):
         parser.error('Heap and processor fixture settings are outside the supported bounds')
     if not 5 <= args.seconds <= 2700:
         parser.error('Duration must be between 5 and 2700 seconds')
@@ -404,6 +461,9 @@ def main():
                  ('ios-gogc10-repeat', 10, '30MiB', client_core)]
     if args.only_limit is not None:
         cases = [('desktop-single', 100, f'{args.only_limit}MiB', client_core)]
+    if args.desktop_sdk:
+        legs = (['fixed-before', 'refresh', 'fixed-after'] if args.desktop_sdk == 'compare' else ['refresh'])
+        cases = [('embedded-' + name, 100, '192MiB', client_core) for name in legs]
     flight = {}
     if args.compare_flight_trace is not None:
         flight = {'flight-off-before': False, 'flight-on': True, 'flight-off-repeat': False}
@@ -414,7 +474,7 @@ def main():
             endpoints = [stack.enter_context(serve_origin(f'fixture-peer-{i + 1}', server_tls))
                          for i in range(2 if args.balancer else 1)]
             shared_config = (build_trial_configuration(core, endpoints, cert, pin, args.heap_domains, args.transport)
-                             if flight else None)
+                             if flight or args.desktop_sdk else None)
             for name, gc, limit, trial_core in cases:
                 config = shared_config or build_trial_configuration(core, endpoints, cert, pin, args.heap_domains,
                                                                      args.transport)
@@ -429,7 +489,9 @@ def main():
         (args.output/'report.json').write_text(json.dumps(results, indent=2)+'\n')
     if min(result['mbit_s'] for result in results) < 40.5:
         raise RuntimeError('A verified trial fell below 40.5 Mbit/s')
-    if args.compare_desktop_limit_mib is not None or experimental_client or args.compare_ios_gogc or flight:
+    if args.desktop_sdk:
+        check_embedded_trials(results, args.heap_domains)
+    if args.compare_desktop_limit_mib is not None or experimental_client or args.compare_ios_gogc or flight or args.desktop_sdk:
         rates = [trial['mbit_s'] for trial in results]
         if min(rates) / max(rates) < 0.99:
             raise RuntimeError(f'Throughputs were not comparable: {rates}')

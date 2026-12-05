@@ -53,12 +53,14 @@ int main(void) {
         requireMetrics(@10, @31457280);
 #endif
         XRaySetDesktopVPNMemoryLimit();
+        XRayRefreshDesktopMemoryLimit();
         const unsigned long long desktopBudget = FLVLESS_DESKTOP_BUDGET_MIB * 1024ULL * 1024;
         requirePolicy([NSString stringWithFormat:@"gogc=100 gomemlimit_bytes=%llu", desktopBudget]);
 #if defined(FLVLESS_VERIFY_RUNTIME_METRICS)
         requireMetrics(@100, @(desktopBudget));
 #endif
         XRaySetMemoryLimit();
+        XRayRefreshDesktopMemoryLimit();
         requirePolicy(@"gogc=10 gomemlimit_bytes=31457280");
 #if defined(FLVLESS_VERIFY_RUNTIME_METRICS)
         requireMetrics(@10, @31457280);

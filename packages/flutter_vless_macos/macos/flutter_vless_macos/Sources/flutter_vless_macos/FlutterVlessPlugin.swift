@@ -436,6 +436,7 @@ private actor ServerDelayRunner {
                 pluginLog.info("Stopped XRay delay probe")
             }
 
+            XRayRefreshDesktopMemoryLimit()
             pluginLog.info("Started XRay delay probe on HTTP proxy port \(proxyPort, privacy: .public)")
             try await Task.sleep(nanoseconds: 1_000_000_000)
             return try await Self.measureURL(url, proxyPort: proxyPort, credentials: credentials)
@@ -579,6 +580,7 @@ private final class ProxyOnlyRunner {
 
             do { try SystemProxyHelper.setSystemProxy(config: String(decoding: preparedConfig, as: UTF8.self)) }
             catch { SystemProxyHelper.clearSystemProxy(); XRayStop(); throw error }
+            XRayRefreshDesktopMemoryLimit()
             adoptProxyCounterTag(prepared.counterTag)
             isRunning = true
             delayEndpoint = endpoint
@@ -888,6 +890,7 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             if self.proxyOnlyRunner.isRunning {
                 let elapsed = Date().timeIntervalSince(self.proxyOnlyRunner.connectedDate ?? Date())
                 let seconds = Int(elapsed)
+                XRayRefreshDesktopMemoryLimit()
                 // Query real traffic stats from XRay stats API
                 let stats = self.proxyOnlyRunner.queryTrafficStats()
                 let currentUp = stats.upload

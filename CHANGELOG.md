@@ -1,10 +1,15 @@
 ## 1.1.8+2
 
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
+* Use Example build 151 for the updated libraries and check that the macOS app and tunnel have the same build number.
 * On macOS, collect the provider diagnostic snapshot automatically at startup and keep full snapshots available on request.
 * Restore inbound forwarding on macOS when the VPN provider replaces its HEV worker while a packet read is pending.
-* Use a desktop Go memory policy for macOS VPN, proxy and server delay checks. New desktop SDK builds start with a 192 MiB soft limit, raise it up to 384 MiB as retained memory grows and lower it as pressure subsides. SDKs without the desktop setter use Go's process defaults.
-* Close each one-shot HTTP probe connection in the managed Xray build for leastPing balancing.
+* Use Xray `26.11.9-r2` and HEV `2.15.0-r2` by default on Intel and Apple Silicon. The macOS packet tunnel uses a 4000-byte MTU. VPN, proxy and delay checks use a Go soft memory limit that adapts between 192 and 384 MiB.
+* Move macOS HEV's TCP and UDP forwarding buffers off the session stack after an Intel tunnel-worker crash. Disable Nagle on the worker's accepted TCP connections to avoid holding small writes for an acknowledgement.
+* Use Xray `26.11.9-r2` on iOS and Windows and `26.11.9-protect2` on Android. All four builds close one-shot leastPing probes and cancel pending WebSocket/TLS and routed TCP DNS work during shutdown.
+* Keep the iOS Go soft limit at 30 MiB. Windows setup upgrades the known previous managed executable after verifying its checksum and preserves custom runtimes.
+* Download and bundle the verified Xray and VPN helpers on the first Windows x64 Example build. Subsequent builds reuse matching files without downloading them again.
+* Link Apple extensions directly to the released Core functions for routing and diagnostics. On macOS, verify that both the app and its extension call the real Go memory functions even when CocoaPods and SwiftPM link different parts of the app.
 * Add tests for sustained proxy traffic, forwarding recovery and desktop Go memory pressure.
 * Recover an unresponsive Android VPN Core or tun2socks worker while keeping traffic protected by the VPN.
 * Keep Android socket protection responsive when the physical DNS resolver is busy.

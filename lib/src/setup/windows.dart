@@ -107,27 +107,33 @@ void planWindows(
       if (vpn) ...[_tun2socks, _wintun, _tun2socksLicense],
     ];
     for (final pinned in sources) {
-      final missing = <String>[];
+      final pending = <String, String?>{};
       for (final member in pinned.members.values) {
         final file = File(request.resolve('$stage/${member.name}'));
         if (!_isRegularFile(file)) {
-          missing.add(member.name);
+          pending[member.name] = null;
           continue;
         }
-        if (!_matchesDigest(file, member.sha256)) {
+        if (_matchesDigest(file, member.sha256)) continue;
+        final previous = member.previousSha256;
+        if (previous == null || !_matchesDigest(file, previous)) {
           throw SetupException(
             '${file.path} differs from the pinned runtime. Move it aside to reinstall or supply a custom runtime with --runtime-dir.',
           );
         }
+        pending[member.name] = previous;
       }
-      if (missing.isEmpty) continue;
+      if (pending.isEmpty) continue;
       plan.defer('Download and verify ${pinned.label}', () async {
         final archive = await download(Uri.parse(pinned.url), pinned.maxBytes);
-        return _verifyRuntime(pinned, archive, missing, architecture);
+        return _verifyRuntime(
+            pinned, archive, pending.keys.toList(), architecture);
       }, (files) {
         for (final entry in files.entries) {
           final destination = File(request.resolve('$stage/${entry.key}'));
+          final previous = pending[entry.key];
           if (_isRegularFile(destination) &&
+              (previous == null || !_matchesDigest(destination, previous)) &&
               !_matchesDigest(destination, _digest(entry.value))) {
             throw SetupException('${destination.path} changed during setup.');
           }
@@ -135,7 +141,7 @@ void planWindows(
         }
       });
     }
-    plan.notes.add('Windows uses pinned x64 Xray 26.11.9-r1.');
+    plan.notes.add('Windows uses pinned x64 Xray 26.11.9-r2.');
   }
 
   plan.writeText(
@@ -321,10 +327,11 @@ unset(_flutter_vless_file)
 ''';
 
 class _RuntimeFile {
-  const _RuntimeFile(this.name, this.sha256);
+  const _RuntimeFile(this.name, this.sha256, {this.previousSha256});
 
   final String name;
   final String sha256;
+  final String? previousSha256;
 }
 
 class _RuntimeSource {
@@ -374,14 +381,16 @@ class _RuntimeSource {
 }
 
 const _managedCore = _RuntimeSource(
-  'Xray 26.11.9-r1 (Windows x64)',
-  'https://github.com/XIIIFOX/flutter_vless/releases/download/xray-windows-v26.11.9-r1/Xray-windows-managed-64.zip',
-  '81df36b77068fa7cf49f07311879a02d23e5d6bde9606c7d6cd024a5a01b6264',
+  'Xray 26.11.9-r2 (Windows x64)',
+  'https://github.com/XIIIFOX/flutter_vless/releases/download/xray-windows-v26.11.9-r2/Xray-windows-managed-64.zip',
+  '925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12',
   32 * 1024 * 1024,
   {
     'xray.exe': _RuntimeFile(
       'xray.exe',
-      '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e',
+      '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8',
+      previousSha256:
+          '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e',
     ),
     'geoip.dat': _RuntimeFile(
       'geoip.dat',

@@ -13,17 +13,19 @@ import zipfile
 
 from package_managed_runtime import capabilities
 
-TAG = 'xray-windows-v26.11.9-r1'
+TAG = 'xray-windows-v26.11.9-r2'
 ARCHIVE = 'Xray-windows-managed-64.zip'
-ZIP_SHA256 = '81df36b77068fa7cf49f07311879a02d23e5d6bde9606c7d6cd024a5a01b6264'
-CORE_SHA256 = '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e'
-MANIFEST_SHA256 = '3dd40bdef1383d9accb60c2082f53d5e82a48f337e9b63598e6d95830b356c30'
-PRODUCER_HEAD = 'a56429a73d0229ffd5ac5223bfabdcd6a7c19724'
+ZIP_SHA256 = '925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12'
+CORE_SHA256 = '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8'
+MANIFEST_SHA256 = '60ba02b46c934048a5c4d90d35072f508cb05956bf4e84e697e592824f779966'
+PRODUCER_HEAD = '369900f8f02dfcf28a0e7bec67778673638c6387'
 CORE_COMMIT = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
 LIFETIME_PATCH_SCOPE = ['classic_dns', 'xhttp_h3_dial', 'xdrive_services', 'geodata_updater', 'xhttp_h2_listener_cleanup']
 XHTTP_PATCH = 'third_party/xray-native-dns/xhttp_listener_lifetime_patch.py'
 XHTTP_PATCH_SHA256 = '7ec0ea9b256b7373b0d068211350b7cd0b6dc6126b99e5ce9d4269f3a004a674'
 XHTTP_SOURCE_SHA256 = '02e72bb06a541d150716276e105dbf8bfd505fd0206db4d4ac26d1fdfe431dce'
+PROBE_PATCH = 'third_party/xray-native-dns/observatory_lifetime_patch.py'
+PROBE_PATCH_SHA256 = '45a4cdf62ad7d94fa20db6bf88c39eee84e1b25eefaeb9034c88bf060e7d4181'
 FILES = {'xray.exe', 'geoip.dat', 'geosite.dat', 'LICENSE.xray-core'}
 
 
@@ -36,13 +38,17 @@ def verify(archive, manifest):
         raise ValueError('Published archive or manifest checksum differs')
     document = json.loads(manifest)
     expected = dict(success=True, head=PRODUCER_HEAD, platform='windows-amd64', core='26.11.9',
-                    core_commit=CORE_COMMIT, runtime_revision='26.11.9-r1',
+                    core_commit=CORE_COMMIT, runtime_revision='26.11.9-r2',
                     archive=ARCHIVE, archive_sha256=ZIP_SHA256)
     capability = document.get('capabilities', {})
+    balancer = document.get('balancer_diagnostics_capabilities', {})
     if any(document.get(k) != v for k, v in expected.items()) or document.get('success') is not True \
             or capability != {'stage': 'capabilities', 'code': 0, 'managed_service_lifetimes': 7} \
             or type(capability.get('code')) is not int or type(capability.get('managed_service_lifetimes')) is not int:
         raise ValueError('Published manifest identity or capabilities differ')
+    if balancer != {'stage': 'capabilities', 'code': 0, 'capability': 1} \
+            or type(balancer.get('code')) is not int or type(balancer.get('capability')) is not int:
+        raise ValueError('Published manifest balancer capability differs')
     if document.get('lifetime_patch_scope') != LIFETIME_PATCH_SCOPE \
             or document.get('xhttp_listener_cleanup_applied') is not True \
             or document.get('xhttp_listener_cleanup_patch_sha256') != XHTTP_PATCH_SHA256 \
@@ -50,6 +56,8 @@ def verify(archive, manifest):
             or not isinstance(document.get('source_sha256'), dict) \
             or document['source_sha256'].get(XHTTP_PATCH) != XHTTP_PATCH_SHA256:
         raise ValueError('Published XHTTP listener cleanup provenance differs')
+    if document['source_sha256'].get(PROBE_PATCH) != PROBE_PATCH_SHA256:
+        raise ValueError('Published leastPing probe cleanup provenance differs')
     with zipfile.ZipFile(io.BytesIO(archive)) as packed:
         if len(packed.infolist()) != len(FILES) or set(packed.namelist()) != FILES \
                 or sum(row.file_size for row in packed.infolist()) > 256 * 1024 * 1024:
@@ -79,6 +87,7 @@ def install(directory, archive, manifest):
     if len(child.stdout) > 4096 or child.stderr or not re.match(rb'^Xray 26\.11\.9 \(', child.stdout):
         raise ValueError('Published runtime version differs')
     actual = capabilities(executable)
+    balancer = capabilities(executable, 'native-balancer')
     if any(sha((directory/name).read_bytes()) != sha(data) for name, data in files.items()):
         raise ValueError('Published files changed during probes')
     result = dict(success=True, runtime_source='published', tag=TAG, archive_sha256=ZIP_SHA256,
@@ -87,7 +96,8 @@ def install(directory, archive, manifest):
                   xhttp_listener_cleanup_applied=True,
                   xhttp_listener_cleanup_patch_sha256=document['xhttp_listener_cleanup_patch_sha256'],
                   xhttp_listener_cleanup_source_sha256=document['xhttp_listener_cleanup_source_sha256'],
-                  actual_version=child.stdout.decode().splitlines()[0], capabilities=actual)
+                  actual_version=child.stdout.decode().splitlines()[0], capabilities=actual,
+                  balancer_diagnostics_capabilities=balancer)
     (directory/'published-runtime-results.json').write_text(json.dumps(result, indent=2)+'\n')
     return result
 

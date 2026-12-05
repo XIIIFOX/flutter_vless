@@ -93,19 +93,19 @@ jobs:
           Copy-Item build/windows-routing-preview/xray.exe build/windows-runtime/xray.exe -Force
           Copy-Item build/windows-routing-preview/result.json build/windows-runtime/native-routing-build-results.json
           Get-FileHash build/windows-runtime/xray.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
-      - name: Check WebSocket and TCP DNS cancellation in the candidate source
+      - name: Check WebSocket, TCP DNS and leastPing connection lifetimes
         if: ${{ inputs.runtime_source != 'published' }}
         shell: pwsh
         run: |
           $log = Join-Path $PWD 'build/windows-runtime/transport-lifetime.log'
           Push-Location build/windows-routing-preview/Core
           try {
-            go test -mod=readonly -count=1 -timeout=20s -v -run '^TestNative(WebSocketHandshakeLifetime|RoutedTCPDNSLifetime)$' ./transport/internet/websocket ./app/dns 2>&1 | Tee-Object -FilePath $log
+            go test -mod=readonly -count=1 -timeout=20s -v -run '^TestNative(WebSocketHandshakeLifetime|RoutedTCPDNSLifetime|ObservatoryProbeClosesConnectionAfterResponse)$' ./transport/internet/websocket ./app/dns ./app/observatory 2>&1 | Tee-Object -FilePath $log
             if ($LASTEXITCODE) { throw 'Transport lifetime tests failed' }
           } finally {
             Pop-Location
           }
-          foreach ($test in @('TestNativeWebSocketHandshakeLifetime', 'TestNativeRoutedTCPDNSLifetime')) {
+          foreach ($test in @('TestNativeWebSocketHandshakeLifetime', 'TestNativeRoutedTCPDNSLifetime', 'TestNativeObservatoryProbeClosesConnectionAfterResponse')) {
             if (-not (Select-String -Path $log -Pattern "^--- PASS: $test ")) {
               throw "Transport lifetime test was omitted: $test"
             }
@@ -268,15 +268,39 @@ jobs:
           flutter test
           if ($LASTEXITCODE) { throw 'Wrapper tests failed' }
           Pop-Location
+      - name: Select a custom runtime only for candidate builds
+        if: ${{ inputs.runtime_source != 'published' }}
+        shell: pwsh
+        run: Copy-Item build/windows-runtime/xray.exe example/windows/xray/xray.exe
+      - name: Require a fresh Example for the published runtime
+        if: ${{ inputs.runtime_source == 'published' }}
+        shell: pwsh
+        run: |
+          foreach ($path in @('example/windows/xray/xray.exe', 'example/windows/.flutter_vless', 'example/windows/flutter_vless_runtime.cmake')) {
+            if (Test-Path $path) { throw "Example runtime already prepared at $path" }
+          }
       - name: Build example Windows application with MSVC
         working-directory: example
         run: flutter build windows --release
-      - name: Bundle the verified native runtime
+      - name: Verify the runtime bundled by the Example build
         shell: pwsh
+        env:
+          RUNTIME_SOURCE: ${{ inputs.runtime_source }}
         run: |
           $bundle = 'example/build/windows/x64/runner/Release'
-          New-Item -ItemType Directory -Force "$bundle/xray" | Out-Null
-          Copy-Item build/windows-runtime/xray.exe,build/windows-runtime/geoip.dat,build/windows-runtime/geosite.dat,build/windows-runtime/tun2socks.exe,build/windows-runtime/wintun.dll "$bundle/xray"
+          foreach ($file in @('xray.exe', 'geoip.dat', 'geosite.dat', 'tun2socks.exe', 'wintun.dll')) {
+            $actual = (Get-FileHash "$bundle/xray/$file" -Algorithm SHA256 -ErrorAction Stop).Hash
+            $expected = (Get-FileHash "build/windows-runtime/$file" -Algorithm SHA256 -ErrorAction Stop).Hash
+            if ($actual -ne $expected) { throw "Windows Example bundled unexpected $file bytes" }
+          }
+          if ($env:RUNTIME_SOURCE -eq 'published') {
+            $receipt = Get-Content build/windows-runtime/published-runtime-results.json -Raw | ConvertFrom-Json
+            $actual = (Get-FileHash "$bundle/xray/xray.exe").Hash
+            if (!$receipt.success -or $receipt.core_sha256 -ne $actual) { throw 'Example differs from approved release' }
+            foreach ($file in @('LICENSE.xray-core', 'LICENSE.tun2socks', 'LICENSE.wintun')) {
+              if (!(Test-Path "$bundle/xray/$file" -PathType Leaf)) { throw "Missing $file" }
+            }
+          }
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Sort-Object FullName -Descending | Select-Object -First 1
           if (!$crt) { throw 'MSVC runtime directory unavailable' }
@@ -322,7 +346,7 @@ jobs:
           $log = Get-Content build/windows-runtime/typed-profile-runtime.log -Raw
           if ([regex]::Matches($log, '(?m)^WINDOWS_TYPED_PROFILE_RUNTIME_PASS=3\r?$').Count -ne 1) { throw 'Typed profile routing, DNS failover or cleanup acceptance is incomplete' }
       - name: Exercise private balancer diagnostics, recovery and timed Stop through Wintun
-        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.runtime_source != 'published' }}
+        if: ${{ inputs.validation != 'numeric-ipv6' }}
         shell: pwsh
         run: |
           python tool/windows/runtime_smoke.py --directory build/windows-runtime --vpn --balancer-diagnostics-only 2>&1 | Tee-Object -FilePath build/windows-runtime/balancer-diagnostics-runtime.log

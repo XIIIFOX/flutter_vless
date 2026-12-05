@@ -845,10 +845,16 @@ class RuntimeFixtureTest(unittest.TestCase):
         self.assertFalse(any(rule.get("outboundTag") == "selected-default" for rule in rules))
 
     def test_native_routing_gate_proves_payload_rejection_recovery_and_drains(self):
-        for defect in (None, "alias", "fallback", "exit", "cleanup"):
+        after_kill = {
+            "wrong_route": ("PROXY-FIXTURE", "proxy", False),
+            "headers_only": ("", "empty", False),
+            "short_body": ("DIRE", "other", True),
+            "unknown": ("synthetic-private-body", "other", False),
+        }
+        for defect in (None, "alias", "fallback", "exit", "cleanup", *after_kill):
             with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temporary:
                 directory = Path(temporary); children = []; payloads = []
-                origin = SimpleNamespace(direct_only_lock=runtime.threading.Lock(), direct_only_active="prior")
+                origin = SimpleNamespace(direct_only_lock=runtime.threading.Lock(), direct_only_active="prior", direct_only_evidence={})
                 def launch(command, **kwargs):
                     child = Mock(pid=400 + len(children)); child.poll.return_value = None
                     def wait(timeout):
@@ -858,9 +864,16 @@ class RuntimeFixtureTest(unittest.TestCase):
                     if command[1] == "run-vpn-routing":
                         kwargs["stdout"].write("START_RETURN=1\nREJECTED_ROUTING_PRESERVED=1\n")
                         kwargs["stdout"].flush()
+                        Path(command[5]).write_text('{"running":true,"protecting":true,"ignored":"private-state"}')
                     return child
-                def request(host, vpn):
+                def request(host, vpn, diagnostic):
                     self.assertTrue(vpn); payloads.append(host)
+                    if defect in after_kill and len(payloads) == 5:
+                        body = after_kill[defect][0]
+                        diagnostic.update(response_bytes=50 + len(body), header_present=True, read_end="eof")
+                        if defect in ("headers_only", "short_body"):
+                            origin.direct_only_evidence[origin.direct_only_active].update(get_other=1, body_bytes=14)
+                        return body
                     if defect == "alias" and host == "alias.invalid": return "PROXY-FIXTURE"
                     if defect == "fallback" and host == "fallback.invalid": return "DIRECT-FIXTURE"
                     return "DIRECT-FIXTURE" if host == "alias.invalid" else "PROXY-FIXTURE"
@@ -891,8 +904,24 @@ class RuntimeFixtureTest(unittest.TestCase):
                         self.assertTrue((directory / "vpn-native-routing-0.state.json.reject-routing").exists())
                         printed.assert_called_once_with("WINDOWS_NATIVE_ROUTING_TRAFFIC_PASS=2", flush=True)
                     else:
-                        with self.assertRaises(AssertionError): runtime.native_routing_gate(*args)
+                        with self.assertRaises(AssertionError) as raised: runtime.native_routing_gate(*args)
                         printed.assert_not_called()
+                        if defect in after_kill:
+                            self.assertEqual(5, len(payloads))
+                            log = directory / "vpn-native-routing-0-recovered-alias.evidence.log"
+                            record = json.loads(log.read_text())
+                            body, kind, prefix = after_kill[defect]
+                            detail, = record["requests"]
+                            self.assertEqual((kind, len(body), prefix), (detail["body_kind"], detail["body_bytes"], detail["expected_prefix"]))
+                            self.assertTrue(detail["header_present"])
+                            self.assertEqual(14 if defect in ("headers_only", "short_body") else 0, record["origin"]["body_bytes"])
+                            self.assertEqual("recovered", record["stage"])
+                            self.assertTrue(record["before_stop"])
+                            self.assertIsNone(record["process_exit"])
+                            self.assertEqual({"running": True, "protecting": True}, record["state"])
+                            self.assertNotIn("private", json.dumps(record))
+                            if hasattr(raised.exception, "add_note"):
+                                self.assertIn("NATIVE_ROUTING_EVIDENCE", raised.exception.__notes__[0])
                     self.assertIsNone(origin.direct_only_active)
                     self.assertEqual(4 if defect is None else 2, len(children))
                     for child in children: child.wait.assert_called(); child.kill.assert_not_called()
@@ -901,7 +930,7 @@ class RuntimeFixtureTest(unittest.TestCase):
     def test_native_routing_gate_failure_preserves_error_and_reaps_forced_children(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary); children = []
-            origin = SimpleNamespace(direct_only_lock=runtime.threading.Lock(), direct_only_active=None)
+            origin = SimpleNamespace(direct_only_lock=runtime.threading.Lock(), direct_only_active=None, direct_only_evidence={})
             failure = RuntimeError("synthetic payload failure")
             def launch(command, **kwargs):
                 child = Mock(pid=500 + len(children)); child.poll.return_value = None

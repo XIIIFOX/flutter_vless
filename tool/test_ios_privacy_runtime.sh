@@ -96,15 +96,25 @@ echo 'PROBE_PHASE=ios-compile-complete'
 echo 'PROBE_PHASE=ios-install-begin'
 xcrun simctl install "$SIMULATOR_UDID" "$OUT/Probe.app"
 echo 'PROBE_PHASE=ios-install-complete'
+ACK_ID="$(uuidgen)"
+DATA_DIR="$(xcrun simctl get_app_container "$SIMULATOR_UDID" "$BUNDLE" data)"
+ACK_FILE="$DATA_DIR/Library/Caches/$ACK_ID"
 echo 'PROBE_PHASE=ios-runtime-begin'
 PROBE_LAUNCHED_AT="$(python3 -c 'import time; print(time.time())')"
+SIMCTL_CHILD_PROBE_ACK_ID="$ACK_ID" \
 SIMCTL_CHILD_REQUIRE_CORE_PREFLIGHT="${REQUIRE_CORE_PREFLIGHT:-0}" \
 SIMCTL_CHILD_REQUIRE_VPN_ROUTING="${REQUIRE_VPN_ROUTING:-0}" \
 SIMCTL_CHILD_REQUIRE_MANAGED_SERVICE_LIFETIMES="${REQUIRE_MANAGED_SERVICE_LIFETIMES:-0}" \
 SIMCTL_CHILD_REQUIRE_DARWIN_INTERFACE_BINDING="${REQUIRE_DARWIN_INTERFACE_BINDING:-0}" \
 SIMCTL_CHILD_REQUIRE_BALANCER_DIAGNOSTICS="${REQUIRE_BALANCER_DIAGNOSTICS:-0}" \
     python3 "$ROOT/tool/run_apple_runtime_probe.py" --timeout 600 --ios-simulator "$SIMULATOR_UDID" -- \
-    xcrun simctl launch --console "$SIMULATOR_UDID" "$BUNDLE" 2>&1 | tee "$OUT/runtime.log"
+    xcrun simctl launch --console "$SIMULATOR_UDID" "$BUNDLE" 2>&1 | tee "$OUT/runtime.log" |
+    while IFS= read -r line; do
+        printf '%s\n' "$line"
+        if [[ "${line%$'\r'}" == "PROBE_STDOUT_END=$ACK_ID" ]]; then
+            touch "$ACK_FILE"
+        fi
+    done
 collect_probe_phase
 echo 'PROBE_PHASE=ios-runtime-complete'
 python3 - "$OUT/runtime.log" "$EXPECTED_XRAY_CORE_VERSION" <<'PY'

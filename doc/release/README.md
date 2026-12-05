@@ -14,7 +14,7 @@ separate values.
 | `flutter_vless_android` | `1.1.8` |
 | `flutter_vless_macos` | `1.1.8` |
 | `flutter_vless_windows` | `1.1.8` |
-| `flutter_vless` | `1.1.8` |
+| `flutter_vless` | `1.1.8+2` |
 
 The root requires the implementation packages and platform interface at
 `^1.1.8`. Pub treats the build suffix as part of package version ordering;
@@ -28,10 +28,14 @@ The repository uses Xray-core **26.11.9**, pinned to
 
 | Platform | Runtime notes |
 | --- | --- |
-| Android | [26.11.9-protect1](xray-android-v26.11.9-protect1.md) |
-| iOS | [26.11.9-r1](xray-ios-v26.11.9-r1.md) |
-| macOS | [26.11.9-r1](xray-macos-v26.11.9-r1.md) |
-| Windows | [26.11.9-r1](xray-windows-v26.11.9-r1.md) |
+| Android | [26.11.9-protect2](xray-android-v26.11.9-protect2.md) |
+| iOS | [26.11.9-r2](xray-ios-v26.11.9-r2.md) |
+| macOS | [26.11.9-r2](xray-macos-v26.11.9-r2.md) and [HEV 2.15.0-r2](hev-macos-v2.15.0-r2.md) ([HEV downloads](https://github.com/XIIIFOX/flutter_vless/releases/tag/hev-macos-v2.15.0-r2)) |
+| Windows | [26.11.9-r2](xray-windows-v26.11.9-r2.md) |
+
+Example resolves the implementation packages in this checkout. Rebuild the app
+and its Apple packet tunnel extension to use the new libraries. Applications
+using previously published Dart packages retain those packages' runtime pins.
 
 Verify public archive/AAR checksums and loaded capabilities before updating
 consumer pins. Update Apple SwiftPM and CocoaPods references together. Keep

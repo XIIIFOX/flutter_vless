@@ -4,20 +4,22 @@ This directory contains the Windows-specific files for the flutter_vless example
 
 ## Xray Setup
 
-Use the [managed Core 26.11.9-r1 archive](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-windows-v26.11.9-r1)
+Use the [managed Core 26.11.9-r2 archive](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-windows-v26.11.9-r2)
 for native routing and XDRIVE/GeoDAT services. The archive SHA-256 is
-`81df36b77068fa7cf49f07311879a02d23e5d6bde9606c7d6cd024a5a01b6264`.
+`925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12`.
 Its AMD64 `xray.exe` SHA-256 is
-`8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e`.
+`09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8`.
 
 Ordinary profiles without managed-service requirements can also use the
 [official Xray-core 26.11.9 archive](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9).
 Official archive SHA-256: `1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d`.
 This is a different artifact from the managed companion.
 
-From the repository root on Windows, install the checksum-pinned managed
-Core with `py -3 tool/windows/install_published_runtime.py --directory example/windows/xray`.
-Keep the Core and compatible helpers in this source staging directory:
+On Windows x64, building or running this Example downloads and verifies the
+managed Core and VPN helpers during CMake configuration. Later builds reuse
+the verified files. The installer upgrades the previous managed r1 executable.
+If you supply `example/windows/xray/xray.exe`, it preserves your custom
+runtime. In that case, stage the files together.
 
 ```text
 example/windows/xray/
@@ -48,7 +50,7 @@ Wintun or machine-wide VPN protection.
 
 ## Notes
 
-- The plugin does not download native executables automatically.
+- Runtime files are downloaded at build time. The running app does not download executables.
 - Confirm both upload/download counters and real traffic after connecting.
 - Test caller routing and DNS policy, then await Stop and verify cleanup.
 

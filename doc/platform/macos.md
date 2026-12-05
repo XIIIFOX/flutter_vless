@@ -25,16 +25,31 @@ both targets must have the corresponding entitlement. Legacy plaintext profiles
 are migrated when loaded.
 
 Update the plugin and the Packet Tunnel support product together. Runtime
-revision `xray-macos-v26.11.9-r1` supplies the private startup and asset
+revision `xray-macos-v26.11.9-r2` supplies the private startup and asset
 location bridges and closes listeners after invalid server `h2Params`.
-Repository builds use the bundled XCFramework; the hosted fallback uses the
-same published, checksum-pinned archive.
+Repository builds use the bundled XCFramework. The hosted fallback uses the
+same published, checksum-pinned archive. With this SDK both the app and the
+extension call the desktop Go memory policy directly. The soft limit adjusts
+between 192 and 384 MiB according to the retained heap. Process RSS can exceed it.
+
+SwiftPM downloads HEV 2.15.0-r2 and verifies its checksum on Intel and Apple Silicon.
+The [HEV release notes](../release/hev-macos-v2.15.0-r2.md) describe the session buffer changes.
+The extension checks the worker's
+4000-byte MTU capability before starting. Leave
+`FLUTTER_VLESS_MACOS_HARDENED_HEV` unset for this default. A value of `0`
+selects the legacy kit and `1` requires a local candidate build.
+
+After updating an existing checkout, rebuild both targets. Remove any old
+SDK or HEV overrides you set for experiments. Xcode may cache a SwiftPM
+manifest after a local framework changes in place. Reset its package caches
+and rebuild if it still selects the older SDK. An installed, running extension
+keeps the old binary until the updated app starts a new session.
 
 For a CocoaPods plugin build, place the checksum-verified framework in
 `macos/XRay.xcframework` inside the installed `flutter_vless_macos` package
 before building. Flutter integrates the pod as a local `:path` dependency,
 for which CocoaPods skips `prepare_command`. See the
-[macOS SDK archive and checksum](../release/xray-macos-v26.11.9-r1.md).
+[macOS SDK archive and checksum](../release/xray-macos-v26.11.9-r2.md).
 
 ## Quick Run The Example
 

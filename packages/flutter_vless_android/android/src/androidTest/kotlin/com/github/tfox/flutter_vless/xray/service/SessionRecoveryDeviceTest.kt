@@ -327,7 +327,9 @@ class SessionRecoveryDeviceTest {
             }
             raw.connect(InetSocketAddress("10.0.2.2", port), 1500)
             (fixture?.secure(raw) ?: raw).use { socket ->
-                socket.outputStream.write("GET /bulkstream/$duration HTTP/1.1\r\nHost: 10.0.2.2:18083\r\nConnection: close\r\n\r\n".toByteArray())
+                val scanHeader = if (scanMode != null) "X-Fixture-Wifi-Scan: 1\r\n" else ""
+                socket.outputStream.write(
+                    "GET /bulkstream/$duration HTTP/1.1\r\nHost: 10.0.2.2:18083\r\n${scanHeader}Connection: close\r\n\r\n".toByteArray())
                 val incoming = BufferedInputStream(socket.inputStream)
                 val header = StringBuilder()
                 while (!header.endsWith("\r\n\r\n")) {
@@ -345,7 +347,12 @@ class SessionRecoveryDeviceTest {
                 }
                 val response = ByteArray(payload.size)
                 val body = DataInputStream(incoming)
+                // Keep the original stream open long enough to observe recovery.
+                // A block that takes five seconds still fails the scan control.
+                if (scanMode != null) socket.soTimeout = 20000
+                var longestBlockMs = 0L
                 repeat(5 * duration) { index ->
+                    val blockStarted = if (scanMode != null) android.os.SystemClock.elapsedRealtime() else 0L
                     try {
                         body.readFully(response)
                     } catch (error: IOException) {
@@ -379,6 +386,12 @@ class SessionRecoveryDeviceTest {
                     digest?.update(response)
                     val verifiedBytes = (index + 1).toLong() * payload.size
                     assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))
+                    if (scanMode != null) {
+                        val blockMs = android.os.SystemClock.elapsedRealtime() - blockStarted
+                        longestBlockMs = maxOf(longestBlockMs, blockMs)
+                        if (blockMs >= 1000) android.util.Log.i("FlutterVlessRecoveryTest",
+                            "WifiScanSlowBlock mode=$scanMode blockMs=$blockMs verifiedBytes=$verifiedBytes")
+                    }
                     assertEquals("Unexpected VPN state at receipt of $verifiedBytes bytes", !direct, captured())
                     if (scanMode != null && (index == 99 || index == 199)) {
                         val shell = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -392,7 +405,17 @@ class SessionRecoveryDeviceTest {
                     if ((index + 1) % 50 == 0) android.util.Log.i("FlutterVlessRecoveryTest",
                         "SustainedProgress verifiedBytes=$verifiedBytes")
                 }
+                if (scanMode != null) socket.soTimeout = 5000
                 check(incoming.read() == -1) { "Excess fixture data" }
+                if (scanMode != null) {
+                    val receipt = "WifiScanEof mode=$scanMode verifiedBytes=$total longestBlockMs=$longestBlockMs" +
+                        " elapsedMs=${android.os.SystemClock.elapsedRealtime() - now}"
+                    android.util.Log.i("FlutterVlessRecoveryTest", receipt)
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("ownedWifiScanEof", receipt)
+                    })
+                    assertTrue("Original TLS stream crossed the five-second progress deadline", longestBlockMs < 5000)
+                }
             }
         }
         val elapsed = android.os.SystemClock.elapsedRealtime() - now

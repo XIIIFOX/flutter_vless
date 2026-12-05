@@ -54,6 +54,8 @@ class BulkOrigin(socketserver.BaseRequestHandler):
                 if match is None:
                     return
                 duration = int(match[1])
+                if duration == 60 and b"X-Fixture-Wifi-Scan: 1" in lines[1:]:
+                    connection.settimeout(20)
                 if 10 <= duration <= 600 or duration == 2700:
                     self.send_body(connection, duration)
         except OSError:

@@ -624,7 +624,37 @@ PY
   bounded 20 "$OUT_DIR/$label-force-stop.log" "$ADB" -s "$SERIAL" shell am force-stop "$PACKAGE"
 }
 
+use_emulator_cellular() {
+  # Reassert the modem's data registration after handover. Some emulator
+  # images drop the cellular data call while Wi-Fi is preferred. The following
+  # native transport assertion still fails if registration does not recover.
+  bounded 20 "$OUT_DIR/capture-cellular-register.log" "$ADB" -s "$SERIAL" emu gsm data home
+  bounded 20 "$OUT_DIR/capture-cellular-enable.log" "$ADB" -s "$SERIAL" shell svc data enable
+  bounded 20 "$OUT_DIR/capture-cellular-retain.log" "$ADB" -s "$SERIAL" shell settings put global mobile_data_always_on 1
+  CAPTURE_WIFI_DISABLED=1
+  bounded 20 "$OUT_DIR/capture-wifi-disable.log" "$ADB" -s "$SERIAL" shell svc wifi disable
+  python3 - "$ADB" "$SERIAL" <<'PY'
+import subprocess, sys, time
+deadline = time.monotonic() + 15
+while time.monotonic() < deadline:
+    result = subprocess.run([sys.argv[1], '-s', sys.argv[2], 'shell', 'cmd', 'wifi', 'status'],
+                            capture_output=True, text=True, timeout=5, check=True)
+    if 'Wifi is disabled' in result.stdout:
+        break
+    time.sleep(.2)
+else:
+    raise SystemExit('Emulator Wi-Fi remained active; physical capture would be incomplete.')
+PY
+  # The modem becomes available asynchronously after virtual Wi-Fi disconnects.
+  # Require a real cellular transport before starting a WAN-only packet capture.
+  instrument capture-transport "$CLASS_PREFIX.ProtectedHostTrafficTest#emulatorCellularCaptureTransportReady" 1 0
+}
+
 if [ -n "$VLESS_TRANSPORT" ]; then
+  if [[ "${ANDROID_VLESS_CELLULAR:-false}" == true ]]; then
+    [[ "$VLESS_SCAN" == none ]] || exit 2
+    use_emulator_cellular
+  fi
   PHASE=local-vless-fixture
   VLESS_INPUT_DIR="$(mktemp -d "${RUNNER_TEMP:?}/android-vless-input.XXXXXXXX")"
   peer_args=(--core "$VLESS_CORE")
@@ -700,6 +730,7 @@ if not expected_duration * 1000 - 1000 <= elapsed_ms <= expected_duration * 1000
     raise SystemExit("Owned VLESS fixture missed the sustained transfer duration.")
 receipt = {
     "head": os.environ["GITHUB_SHA"], "transport": expected_transport, "seconds": expected_duration,
+    "requested_underlay": "cellular" if os.environ.get("ANDROID_VLESS_CELLULAR") == "true" else "wifi",
     "verified_bytes": expected_bytes, "elapsed_ms": elapsed_ms, "started_ms": started_at_ms,
     "mbit_s": 8 * expected_bytes / elapsed_ms / 1000,
 }
@@ -778,29 +809,7 @@ if [ "$CAPTURE_DNS" -eq 1 ]; then
   # The emulator console capture covers its cellular Ethernet backend. Modern
   # virtual Wi-Fi can bypass that capture, so exercise DNS on cellular and demand
   # positive proxy observations. Handover above independently covers Wi-Fi.
-  # Reassert the modem's data registration after handover. Some emulator
-  # images drop the cellular data call while Wi-Fi is preferred. The following
-  # native transport assertion still fails if registration does not recover.
-  bounded 20 "$OUT_DIR/capture-cellular-register.log" "$ADB" -s "$SERIAL" emu gsm data home
-  bounded 20 "$OUT_DIR/capture-cellular-enable.log" "$ADB" -s "$SERIAL" shell svc data enable
-  bounded 20 "$OUT_DIR/capture-cellular-retain.log" "$ADB" -s "$SERIAL" shell settings put global mobile_data_always_on 1
-  CAPTURE_WIFI_DISABLED=1
-  bounded 20 "$OUT_DIR/capture-wifi-disable.log" "$ADB" -s "$SERIAL" shell svc wifi disable
-  python3 - "$ADB" "$SERIAL" <<'PY'
-import subprocess, sys, time
-deadline = time.monotonic() + 15
-while time.monotonic() < deadline:
-    result = subprocess.run([sys.argv[1], '-s', sys.argv[2], 'shell', 'cmd', 'wifi', 'status'],
-                            capture_output=True, text=True, timeout=5, check=True)
-    if 'Wifi is disabled' in result.stdout:
-        break
-    time.sleep(.2)
-else:
-    raise SystemExit('Emulator Wi-Fi remained active; physical capture would be incomplete.')
-PY
-  # The modem becomes available asynchronously after virtual Wi-Fi disconnects.
-  # Require a real cellular transport before starting a WAN-only packet capture.
-  instrument capture-transport "$HOST_CLASS#emulatorCellularCaptureTransportReady" 1 0
+  use_emulator_cellular
   start_capture
 fi
 instrument system-dns "$CLASS_PREFIX.ProtectedSystemDnsTest" 4 0

@@ -13,6 +13,7 @@ on:
           - android-vless-transports
           - android-vless-observer-ab
           - android-wifi-scan-control
+          - android-vless-cellular
           - apple-runtime
           - macos-native-runtime
           - macos-live-vpn-preflight
@@ -1624,7 +1625,7 @@ jobs:
           retention-days: 7
 
   android-vless-transports:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-vless-transports","android-vless-observer-ab","android-wifi-scan-control"]'), inputs.validation)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-vless-transports","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
     name: Android owned VLESS (${{ matrix.transport }}${{ matrix.scan != 'none' && format(', Wi-Fi scan {0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format(', smaps {0}', matrix.smaps) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
@@ -1709,6 +1710,7 @@ jobs:
           ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics }}
           ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
           ANDROID_VLESS_SCAN: ${{ matrix.scan }}
+          ANDROID_VLESS_CELLULAR: ${{ inputs.validation == 'android-vless-cellular' }}
         with:
           api-level: 35
           target: google_apis

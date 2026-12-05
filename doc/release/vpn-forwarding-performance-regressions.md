@@ -1324,6 +1324,77 @@ seconds. Both machines peaked in the first five seconds after Core
 startup. In this fixture the first memory adjustment waited two seconds.
 The production provider refreshes immediately after successful startup.
 
+#### Immediate refresh after loading the routing configuration
+
+The [production-timing replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47521374232)
+calls the memory policy immediately after Xray starts, then every two
+seconds. Both machines used the rebuilt SDK, patched HEV and MTU 4000.
+Both received all 14,155,776,000 pressure bytes and the complete
+52,428,800-byte reconnect. The bulk CPU windows start after the nonce
+and exclude parsing the configuration. Residual CPU subtracts source
+and receiver thread time from process CPU.
+
+| Mac, profile, connection | First verified block, ms | Mbit/s | Whole CPU mean | Residual CPU mean / P95 / peak | RSS peak / end, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, normal, first | 20 | 41.797 | 6.37% | 5.21 / 6.48 / 6.48% | 36.75 / 36.75 |
+| Apple Silicon, normal, repeat | 117 | 41.961 | 6.49% | 5.25 / 5.25 / 5.25% | 37.17 / 37.17 |
+| Apple Silicon, pressure, first | 6207 | 41.943 | 14.61% | 11.16 / 14.58 / 17.97% | 559.89 / 354.88 |
+| Apple Silicon, pressure, repeat | 2589 | 41.970 | 11.40% | 9.12 / 13.63 / 13.63% | 612.73 / 612.73 |
+| Intel, normal, first | 120 | 41.957 | 19.36% | 16.12 / 18.27 / 18.27% | 24.65 / 24.65 |
+| Intel, normal, repeat | 113 | 41.667 | 20.57% | 17.05 / 17.05 / 17.05% | 25.05 / 25.05 |
+| Intel, pressure, first | 6707 | 41.943 | 21.14% | 17.40 / 21.58 / 33.47% | 483.19 / 483.19 |
+| Intel, pressure, repeat | 8051 | 41.390 | 27.40% | 18.86 / 23.05 / 23.05% | 604.62 / 604.62 |
+
+Loading the large configuration at 192 MiB took 6.04 s on Apple Silicon
+and 6.68 s on Intel. Go counted 73 and 80 collections before the first
+refresh, which raised the limit to 320 MiB on each host. It settled at
+288 MiB. The first transfer then needed 22 collections on each machine.
+Whole-process five-second peaks during pressure fell to 22.09% and
+46.45% respectively. No transfer window exceeded 50%. The two replays
+ran on different virtual machines, so the timing comparison alone
+cannot explain the entire difference.
+
+Apple Silicon passed. The Intel job failed two checks. At 37 min 10 s
+the receiver went 1.075 s between verified blocks. The origin was
+107.65 ms late. A further 915.31 ms elapsed between the successful
+send and the first read seen by the client. That interval includes
+peer, tunnel, kernel and scheduling time. The ten-second reconnect
+also fell 1.32% short of the target rate. There were no observed
+client retransmits, out-of-order bytes or bridge backpressure waits.
+Each transfer reached EOF and the owned routes were restored.
+
+#### Libraries downloaded by Example
+
+Both hosted architectures passed with the [published libraries](https://github.com/XIIIFOX/flutter_vless/actions/runs/47523078448).
+This test uses Xray 26.11.9-r1, Tun2SocksKit 5.15.0 and MTU 1500.
+The macOS wrapper takes the compatibility path for these libraries.
+They expose neither the adaptive Go policy nor its runtime counters.
+Each normal transfer verified 3,145,728,000 bytes in ten minutes.
+Each pressure transfer verified 471,859,200 bytes in 90 seconds.
+All four reconnects verified another 52,428,800 bytes each.
+
+| Mac, profile, connection | First verified block, ms | Mbit/s | Whole CPU mean | Residual CPU mean / P95 / peak | RSS peak / end, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, normal, first | 69 | 41.941 | 21.64% | 17.00 / 24.57 / 25.76% | 37.47 / 34.58 |
+| Apple Silicon, normal, repeat | 169 | 41.905 | 28.46% | 25.23 / 26.70 / 26.70% | 37.05 / 37.05 |
+| Apple Silicon, pressure, first | 3419 | 41.927 | 27.39% | 24.15 / 28.46 / 28.46% | 750.61 / 750.61 |
+| Apple Silicon, pressure, repeat | 2411 | 41.958 | 20.65% | 18.29 / 21.00 / 21.00% | 786.22 / 786.22 |
+| Intel, normal, first | 17 | 41.943 | 36.68% | 31.82 / 33.55 / 37.38% | 26.82 / 26.82 |
+| Intel, normal, repeat | 114 | 41.793 | 35.81% | 31.45 / 31.63 / 31.63% | 27.04 / 27.04 |
+| Intel, pressure, first | 12198 | 41.926 | 36.27% | 31.76 / 32.79 / 32.79% | 710.54 / 710.54 |
+| Intel, pressure, repeat | 2645 | 41.630 | 40.38% | 35.54 / 35.88 / 35.88% | 746.41 / 746.41 |
+
+Residual CPU subtracts the in-process source and receiver thread CPU.
+The estimate includes the utun adapter, Swift bridge, HEV and Xray.
+All residual windows stayed below 50%. The Intel process including
+both test threads peaked at 54.32% in one 5.06 s window from second
+545. Its longest gap between verified blocks was 314 ms. The largest
+gap on Apple Silicon was 410 ms. Each client reported zero retransmits
+and out-of-order bytes. Both architectures restored the test route.
+The large synthetic configuration drove up RSS, especially after
+reconnect. The available counters cannot assign that growth to a
+specific Go component.
+
 ### Concurrent HEV traffic statistics
 
 The macOS provider reads traffic totals from a thread outside HEV. In the

@@ -9,6 +9,15 @@ import 'main.dart' as example;
 final macCpuStatusCard = GlobalKey();
 final macCpuAnimationMode = Platform.environment['FV_CPU_ANIMATION']!;
 
+void _report(String message) {
+  final file = Platform.environment['FV_CPU_FRAMES'];
+  if (file == null) {
+    print(message);
+  } else {
+    File(file).writeAsStringSync('$message\n', mode: FileMode.append);
+  }
+}
+
 class _ConnectedBackend extends VlessPlatform {
   late final void Function(VlessStatus) _onStatus;
 
@@ -34,7 +43,7 @@ class _ConnectedBackend extends VlessPlatform {
 }
 
 Future<void> main() async {
-  print('FV_MAC_UI_MAIN=$macCpuAnimationMode');
+  _report('FV_MAC_UI_MAIN=$macCpuAnimationMode');
   final binding = WidgetsFlutterBinding.ensureInitialized();
   final backend = _ConnectedBackend();
   VlessPlatform.instance = backend;
@@ -47,11 +56,13 @@ Future<void> main() async {
   final cardContext = macCpuStatusCard.currentContext!;
   await Scrollable.ensureVisible(cardContext, alignment: 0.65);
   await binding.endOfFrame;
-  print('FV_MAC_UI_READY=$macCpuAnimationMode');
+  _report('FV_MAC_UI_READY=$macCpuAnimationMode');
   Timer.periodic(const Duration(seconds: 1), (timer) {
     backend.reportConnected(timer.tick);
     if (timer.tick % 5 == 0) {
-      print('FV_MAC_UI_FRAMES=${timer.tick},$frames,${binding.lifecycleState?.name}');
+      _report(
+        'FV_MAC_UI_FRAMES=${timer.tick},$frames,${binding.lifecycleState?.name}',
+      );
     }
   });
 }

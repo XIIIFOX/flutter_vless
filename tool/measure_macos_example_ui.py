@@ -18,7 +18,7 @@ MODES = (("off", 45), ("legacy", 45), ("limited", 180), ("off", 45))
 def stage():
     library = ROOT / "example/lib"
     main = library / "main.dart"
-    source = main.read_text()
+    source = main.read_text(encoding="utf-8")
     imported = "import 'options.dart';"
     connected = """else if (st.connectionState == VlessConnectionState.connected)
                   _ConnectedProgressIndicator(),"""
@@ -32,10 +32,13 @@ def stage():
                   macCpuAnimationMode == 'legacy'
                       ? const LinearProgressIndicator()
                       : _ConnectedProgressIndicator(),""")
-        .replace(card, card + "\n      key: macCpuStatusCard,")
+        .replace(card, card + "\n      key: macCpuStatusCard,"),
+        encoding="utf-8",
     )
     fixture = ROOT / "tool/fixtures/macos_example_ui_cpu.dart"
     (library / fixture.name).write_text(fixture.read_text())
+    if os.name == "nt":
+        return
     window = ROOT / "example/macos/Runner/MainFlutterWindow.swift"
     swift = window.read_text()
     marker = "    super.awakeFromNib()"
@@ -48,6 +51,11 @@ def stage():
 
 
 def sample(pid):
+    if os.name == "nt":
+        import psutil
+        process = psutil.Process(pid)
+        times = process.cpu_times()
+        return time.monotonic(), times.user + times.system, process.memory_info().rss
     value = sp.check_output(["ps", "-p", str(pid), "-o", "time=", "-o", "rss="], text=True)
     clock, memory = value.split()
     cpu = 0
@@ -57,12 +65,19 @@ def sample(pid):
 
 
 def measure(binary, mode, seconds, log, index):
+    environment = {**os.environ, "FV_CPU_ANIMATION": mode}
+    events = log
+    if os.name == "nt":
+        # A Release GUI process may have no stdout console.
+        events = log.with_suffix(".frames.log")
+        events.write_text("")
+        environment["FV_CPU_FRAMES"] = str(events.resolve())
     with log.open("w") as stream:
-        process = sp.Popen([str(binary)], env={**os.environ, "FV_CPU_ANIMATION": mode},
+        process = sp.Popen([str(binary)], env=environment, cwd=binary.parent,
                            stdout=stream, stderr=sp.STDOUT, start_new_session=True)
     try:
         startup = time.monotonic() + 35
-        while f"FV_MAC_UI_READY={mode}" not in log.read_text():
+        while f"FV_MAC_UI_READY={mode}" not in events.read_text():
             if process.poll() is not None or time.monotonic() >= startup:
                 raise RuntimeError(f"Example UI did not start in {mode}. See {log.name}")
             time.sleep(0.25)
@@ -79,7 +94,7 @@ def measure(binary, mode, seconds, log, index):
             previous_time, previous_cpu = now, cpu
         frame_marker = "FV_MAC_UI_FRAMES="
         counters = [line.partition(frame_marker)[2].strip().split(",")
-                    for line in log.read_text().splitlines() if frame_marker in line]
+                    for line in events.read_text().splitlines() if frame_marker in line]
         if len(counters) < 3 or any(counter[2] != "resumed" for counter in counters):
             raise RuntimeError(f"Example was not in the foreground during {mode}. See {log.name}")
         first, last = counters[0], counters[-1]
@@ -100,11 +115,17 @@ def measure(binary, mode, seconds, log, index):
         }
     finally:
         if process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
+            if os.name == "nt":
+                process.terminate()
+            else:
+                os.killpg(process.pid, signal.SIGTERM)
             try:
                 process.wait(timeout=6)
             except sp.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
+                if os.name == "nt":
+                    process.kill()
+                else:
+                    os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
 
 
@@ -119,7 +140,8 @@ def run(binary, output):
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as summary:
-            summary.write("### macOS Example foreground CPU and memory\n\n"
+            platform = "Windows" if os.name == "nt" else "macOS"
+            summary.write(f"### {platform} Example foreground CPU and memory\n\n"
                           "Release app with controlled CONNECTED status and one counter update per second. "
                           "CPU is percentage of one logical core. Peaks use five-second windows.\n\n"
                           "| Mode | Seconds | FPS | Early CPU % | Late CPU % | Peak CPU % | Early RSS MiB | Late RSS MiB | Peak RSS MiB |\n"

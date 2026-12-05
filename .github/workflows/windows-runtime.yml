@@ -6,7 +6,7 @@ on:
       validation:
         description: Validation scope
         type: choice
-        options: [all, numeric-ipv6, typed-profile, soak, stall-recovery, vision-gc, wintun-transports]
+        options: [all, numeric-ipv6, typed-profile, soak, stall-recovery, vision-gc, wintun-transports, example-ui]
         default: all
       soak_minutes:
         description: Minutes of Wintun load per soak or VLESS transport
@@ -34,6 +34,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  example-ui:
+    if: inputs.validation == 'example-ui'
+    name: Windows Example foreground CPU
+    runs-on: ${{ inputs.runner == 'windows-2022' && 'windows-2022' || 'windows-2025' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build and compare Connected animations
+        shell: bash
+        working-directory: example
+        run: |
+          set -euo pipefail
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          flutter pub get
+          flutter test test/status_controls_regression_test.dart --reporter expanded
+          python ../tool/measure_macos_example_ui.py --stage
+          flutter build windows --release --target lib/macos_example_ui_cpu.dart
+          python ../tool/measure_macos_example_ui.py --output ../build/windows-example-ui \
+            --binary build/windows/x64/runner/Release/flutter_vless_example.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-example-ui-cpu
+          path: build/windows-example-ui/
+          retention-days: 7
+
   vision-gc:
     if: ${{ inputs.validation == 'vision-gc' }}
     name: Windows x64 GC pressure across VLESS configurations
@@ -86,7 +122,7 @@ jobs:
 
   build-and-proxy:
     if: >-
-      ${{ inputs.validation != 'vision-gc' && (inputs.validation != 'wintun-transports' ||
+      ${{ inputs.validation != 'vision-gc' && inputs.validation != 'example-ui' && (inputs.validation != 'wintun-transports' ||
           (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' &&
            inputs.runtime_source == 'build')) }}
     strategy:

@@ -30,6 +30,7 @@ BLOCK_BYTES = 5 * 1024**2 // (FLOWS * SLOTS_PER_SECOND)
 MIB = 1024**2
 TRANSPORTS = ('vless-raw-reality-vision', 'vless-websocket-tls', 'vless-xhttp-h2-tls')
 ENDPOINT_HEADER = 'X-Fixture-Endpoint'
+RETENTION_SCENARIOS = {'short': (170, 'compare', 60, 124), 'long': (3600, 'adaptive', 2460, 2760)}
 
 
 class Endpoint(NamedTuple):
@@ -152,8 +153,9 @@ def summarize_minutes(windows, first_rss):
     return minutes
 
 
-def drive_flow(index, port, start, duration, origin_tls, endpoint_tags, abort):
-    receipts = []
+def drive_flow(index, port, start, duration, origin_tls, endpoint_tags, abort, receipts=None):
+    if receipts is None:
+        receipts = []
     for slot in range(duration * SLOTS_PER_SECOND):
         target = start + slot / SLOTS_PER_SECOND + index / 32
         if abort.wait(max(0, target - time.monotonic())):
@@ -235,7 +237,7 @@ def wait_flight(process, log, pattern):
 
 
 def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, processors,
-        transport_name, origin_tls, client_core, trace_enabled):
+        transport_name, origin_tls, client_core, trace_enabled, retention=None):
     out.mkdir(mode=0o700)
     client_port, target, servers, client, balanced = config
     env = fixture.child_env()
@@ -247,6 +249,9 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
     sdk_trial = label.startswith('embedded-')
     if sdk_trial:
         settings['FLVLESS_SDK_REFRESH'] = 'on' if label == 'embedded-refresh' else 'off'
+        if retention is not None:
+            ramp, drop = retention
+            settings.update(FLVLESS_PRESSURE_RAMP_S=str(ramp), FLVLESS_PRESSURE_DROP_S=str(drop))
     if trace_enabled is not None:
         settings['FLUTTER_VLESS_FIXTURE_TRACE_DIR'] = str(out.resolve())
         settings['FLUTTER_VLESS_FIXTURE_TRACE_ENABLED'] = '1' if trace_enabled else '0'
@@ -268,28 +273,54 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
         before_gc = sum(line.startswith('gc ') for line in trace.read_text().splitlines())
         initial_cpu, initial_rss = process_sample(process.pid)
         start = time.monotonic()
+        load_wall_start_ms = time.time_ns() // 1_000_000 if retention is not None else None
         endpoint_tags = {endpoint.tag for endpoint in endpoints}
-        jobs = [pool.submit(drive_flow, index, client_port, start, seconds, origin_tls, endpoint_tags, abort)
-                for index in range(FLOWS)]
+        progress = (stack.enter_context((out / 'retention-progress.jsonl').open('x', buffering=1))
+                    if retention is not None else None)
+        flow_receipts = [[] for _ in range(FLOWS)] if progress is not None else [None] * FLOWS
+
+        def record_progress(event, sample, failure_type=None):
+            if progress is None:
+                return
+            sampled_at, cpu, rss = sample
+            row = {
+                'event': event, 'elapsed_s': sampled_at - start, 'monotonic_s': sampled_at,
+                'cpu_total_s': cpu, 'rss_mib': rss,
+                'verified_bytes': sum(len(flow) for flow in flow_receipts) * BLOCK_BYTES,
+            }
+            if failure_type is not None:
+                row['failure_type'] = failure_type
+            progress.write(json.dumps(row) + '\n')
+
+        jobs = [pool.submit(drive_flow, index, client_port, start, seconds, origin_tls, endpoint_tags, abort,
+                            flow_receipts[index]) for index in range(FLOWS)]
         resource_samples = [(start, initial_cpu, initial_rss)]
         peak_rss = initial_rss
-        for offset in range(5, seconds, 5):
-            wait_until(start + offset)
-            for job in jobs:
-                if job.done():
-                    job.result()
-            sampled_at = time.monotonic()
-            cpu, rss = process_sample(process.pid)
-            resource_samples.append((sampled_at, cpu, rss))
-            peak_rss = max(peak_rss, rss)
-        receipts = sorted(receipt for job in jobs for receipt in job.result(timeout=seconds + 4))
-        checked = sum(n for _, n, _ in receipts)
-        endpoint_counts = Counter(tag for _, _, tag in receipts)
-        wait_until(start + seconds)
-        ended = time.monotonic()
-        elapsed = ended - start
-        final_cpu, final_rss = process_sample(process.pid)
-        resource_samples.append((ended, final_cpu, final_rss))
+        record_progress('start', resource_samples[0])
+        try:
+            for offset in range(5, seconds, 5):
+                wait_until(start + offset)
+                for job in jobs:
+                    if job.done():
+                        job.result()
+                sampled_at = time.monotonic()
+                cpu, rss = process_sample(process.pid)
+                resource_samples.append((sampled_at, cpu, rss))
+                record_progress('sample', resource_samples[-1])
+                peak_rss = max(peak_rss, rss)
+            receipts = sorted(receipt for job in jobs for receipt in job.result(timeout=seconds + 4))
+            checked = sum(n for _, n, _ in receipts)
+            endpoint_counts = Counter(tag for _, _, tag in receipts)
+            wait_until(start + seconds)
+            ended = time.monotonic()
+            elapsed = ended - start
+            final_cpu, final_rss = process_sample(process.pid)
+            resource_samples.append((ended, final_cpu, final_rss))
+            record_progress('finish', resource_samples[-1])
+        except BaseException as error:
+            abort.set()
+            record_progress('failure_last_resource_sample', resource_samples[-1], type(error).__name__)
+            raise
         lines = trace.read_text().splitlines()
         gc_records = [line for line in lines if line.startswith('gc ')][before_gc:]
         if checked != FLOWS * SLOTS_PER_SECOND * seconds * BLOCK_BYTES or process.poll() is not None:
@@ -343,6 +374,13 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
                 'gc_cpu_s': samples[-1]['gc_cpu_seconds'] - samples[0]['gc_cpu_seconds'],
             }
             result['client_config_sha256'] = hashlib.sha256((out / 'client.json').read_bytes()).hexdigest()
+            if retention is not None:
+                result['pressure_fixture'] = {
+                    'load_wall_start_ms': load_wall_start_ms,
+                    'fixture_retained_bytes': sorted({row['fixture_retained_bytes'] for row in readings}),
+                    'ramp_after_start_s': ramp,
+                    'drop_after_start_s': drop,
+                }
         if trace_enabled is not None:
             process.send_signal(signal.SIGUSR1)
             captured = wait_flight(process, trace, r'^FLIGHT_RESULT bytes=(\d+) elapsed_ns=(\d+)$')
@@ -397,7 +435,7 @@ def check_embedded_trials(results, heap_domains):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--seconds', default=25, type=int, help='Duration for each run, 5 through 2700 seconds')
+    parser.add_argument('--seconds', type=int, help='Duration for each ordinary run, 5 through 2700 seconds')
     parser.add_argument('--heap-domains', default=0, type=int)
     parser.add_argument('--gomaxprocs', type=int)
     parser.add_argument('--output', type=Path, required=True)
@@ -415,15 +453,29 @@ def main():
     comparison.add_argument('--only-limit', type=int, metavar='MIB', help='Run one GOGC 100 trial with this soft limit in MiB')
     comparison.add_argument('--desktop-sdk', choices=('compare', 'adaptive'),
                             help='Run the embedded macOS SDK with adaptive memory, optionally between two fixed controls')
+    comparison.add_argument('--retention-fixture', choices=tuple(RETENTION_SCENARIOS),
+                            help='Apply delayed synthetic retention using the standalone retention SDK client')
     comparison.add_argument('--compare-flight-trace', type=int, metavar='MIB',
                             help='Compare off/on/off with a test-only tagged Xray built with the fixture flight hook')
     args = parser.parse_args()
+    retention = None
+    if args.retention_fixture:
+        if args.seconds is not None or args.balancer or args.transport != 'vless-raw-reality-vision':
+            parser.error('Retention fixtures fix the duration and use one REALITY/Vision peer')
+        args.seconds, args.desktop_sdk, ramp, drop = RETENTION_SCENARIOS[args.retention_fixture]
+        retention = (ramp, drop)
+
+        def stop_retention_fixture(_signum, _frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, stop_retention_fixture)
+    elif args.seconds is None:
+        args.seconds = 25
     if args.desktop_sdk and (sys.platform != 'darwin' or args.client_xray is None):
         parser.error('--desktop-sdk requires macOS and the compiled macos_xray_sdk_client as --client-xray')
     max_domains = 800_000 if args.desktop_sdk else 500_000
     if not 0 <= args.heap_domains <= max_domains or (args.gomaxprocs is not None and not 1 <= args.gomaxprocs <= 10):
         parser.error('Heap and processor fixture settings are outside the supported bounds')
-    if not 5 <= args.seconds <= 2700:
+    if retention is None and not 5 <= args.seconds <= 2700:
         parser.error('Duration must be between 5 and 2700 seconds')
     if args.compare_desktop_limit_mib is not None and not 97 <= args.compare_desktop_limit_mib <= 256:
         parser.error('Experimental desktop soft limit must be between 97 and 256 MiB')
@@ -450,13 +502,16 @@ def main():
             parser.error(f'{binary} must report Xray {fixture.VERSION}')
         binaries[binary] = {'version': version, 'sha256': hashlib.sha256(binary.read_bytes()).hexdigest()}
     args.output.mkdir(mode=0o700)
-    cert, pin = fixture.certificate(core)
+    cert, pin = fixture.certificate(core, lifetime='3h') if retention is not None else fixture.certificate(core)
     server_tls = None
     origin_tls = None
     if args.transport == 'vless-raw-reality-vision':
         cert_pem = '\n'.join(cert['certificate']) + '\n'
         certificate_path = args.output / 'fixture-cert.pem'
         certificate_path.write_text(cert_pem)
+        if retention is not None:
+            subprocess.run(['/usr/bin/openssl', 'x509', '-in', str(certificate_path), '-noout', '-checkend', '7200'],
+                           check=True, capture_output=True, timeout=5)
         key_path = args.output / 'fixture-key.pem'
         with open(key_path, 'x', opener=lambda path, flags: os.open(path, flags, 0o600)) as key_file:
             # The pinned `xray tls cert` labels this PKCS#8 fixture key as RSA.
@@ -501,7 +556,7 @@ def main():
                                                                      args.transport)
                 trial = run(core, args.output / name, name, gc, limit, args.seconds, endpoints,
                             config, args.heap_domains, args.gomaxprocs, args.transport, origin_tls,
-                            trial_core, flight.get(name))
+                            trial_core, flight.get(name), retention=retention)
                 trial['xray_client_binary'] = binaries[trial_core]
                 trial['xray_server_binary'] = binaries[core]
                 results.append(trial)

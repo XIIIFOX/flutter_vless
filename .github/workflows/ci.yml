@@ -36,6 +36,7 @@ on:
           - macos-intel-hev-poll-skip
           - macos-xray-gc-matrix
           - macos-adaptive-gc-replay
+          - macos-retention-ramp
           - macos-vision-gc-long
           - macos-vision-gc-160-long
           - macos-other-transports-gc-long
@@ -111,6 +112,52 @@ on:
       - master
 
 jobs:
+  macos-retention-ramp:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-retention-ramp' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: Check a live increase in memory demand (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a56429a73d0229ffd5ac5223bfabdcd6a7c19724
+          path: build/apple-published-producer
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          architecture: ${{ matrix.runner == 'macos-26-intel' && 'x64' || 'arm64' }}
+          cache-dependency-path: build/apple-published-producer/third_party/xray-mobile/go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Compile the test-only SDK and verify the fixed/adaptive/fixed Vision transfers
+        run: |
+          set -euo pipefail
+          out="$PWD/build/retention"
+          bash tool/test_macos_desktop_retention.sh build build/apple-published-producer "$out"
+          bash tool/build_macos_vision_fixture_pair.sh "$out/sdk/routing/Core" "$out/peer"
+          bash tool/test_macos_desktop_retention.sh short "$out" "$out/peer/xray-legacy"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retention-${{ matrix.runner }}
+          retention-days: 30
+          path: |
+            build/retention/short-summary.json
+            build/retention/short/report.json
+            build/retention/short/*/startup.json
+            build/retention/short/*/retention-progress.jsonl
+
   macos-xray-gc-matrix:
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-xray-gc-matrix","macos-vision-gc-long","macos-vision-gc-160-long","macos-other-transports-gc-long","macos-gc-budget-sweep","macos-vision-flight-cost","macos-adaptive-gc-replay"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
     name: ${{ inputs.validation == 'macos-adaptive-gc-replay' && format('macOS embedded adaptive GC ({0})', matrix.profile) || inputs.validation == 'macos-vision-flight-cost' && 'Apple Silicon Go flight recorder overhead' || inputs.validation == 'macos-xray-gc-matrix' && 'macOS Intel GC pressure across transport and routing profiles' || inputs.validation == 'macos-gc-budget-sweep' && 'Apple Silicon Go memory budget sweep' || inputs.validation == 'macos-vision-gc-160-long' && 'Apple Silicon 45-minute Vision pressure replay at 160 MiB' || format('Apple Silicon 45-minute pressure replay ({0})', matrix.profile) }}

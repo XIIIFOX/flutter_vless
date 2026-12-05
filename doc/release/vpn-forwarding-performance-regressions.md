@@ -1443,6 +1443,22 @@ Residual CPU briefly reached 54.66% during catch-up at 117.41 Mbit/s.
 These timestamps point to an interruption of multiple threads. They
 do not isolate its cause or show the earlier failure to resume reads.
 
+An [independent repetition](https://github.com/XIIIFOX/flutter_vless/actions/runs/47532012514)
+had one pressure gap of 2.389 s at elapsed second 80. The origin
+generated this block 2.322 s late, accounting for 97.2% of the gap.
+The last read finished about 60 ms after generation. The two
+surrounding utun writes took under 0.121 ms each. This time the
+delay started before the origin supplied the bytes. The continuity
+check stayed red. All transfers matched and both rates after restart
+met their target. Residual CPU peaked at 35.04% during pressure.
+
+| Mac, profile, connection | First verified block, ms | Mbit/s | Whole CPU mean | Residual CPU mean / P95 / peak | RSS peak / end, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Intel, normal, first | 101 | 41.846 | 30.00% | 24.39 / 29.52 / 29.52% | 24.81 / 24.81 |
+| Intel, normal, repeat | 153 | 41.771 | 28.11% | 23.34 / 23.34 / 23.34% | 25.24 / 25.24 |
+| Intel, pressure, first | 8990 | 41.941 | 22.58% | 18.60 / 24.16 / 35.04% | 510.48 / 510.48 |
+| Intel, pressure, repeat | 6211 | 41.958 | 26.08% | 21.46 / 21.84 / 21.84% | 576.04 / 576.04 |
+
 #### Libraries downloaded by Example
 
 Both hosted architectures passed with the [published libraries](https://github.com/XIIIFOX/flutter_vless/actions/runs/47523078448).
@@ -1511,6 +1527,63 @@ source and receiver threads as well as HEV. The packet rate and
 resident memory changed little. Pressure after reconnect reached
 856.55 MiB RSS with 770,000 domains. Go metrics are unavailable in
 this build, so the data cannot attribute the late rise to GC.
+
+#### Independent measurement of Intel runner performance
+
+The [second Intel hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/47532475994)
+passed with the same public libraries. It verified 18,874,368,000
+bytes and EOF during the long trial, 471,859,200 bytes in the large
+domain profile and 52,428,800 bytes per reconnect. The largest
+normal-profile gap was 513 ms. Client retransmits and out-of-order
+bytes were zero. The CPU checks apply to residual means for the full
+first transfer and its final minute. Peaks can exceed 50%.
+
+| Mac, profile, connection | First verified block, ms | Mbit/s | Whole CPU mean | Residual CPU mean / P95 / peak | RSS peak / end, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Intel, normal, first | 140 | 41.943 | 52.62% | 46.45 / 53.84 / 82.63% | 29.57 / 29.57 |
+| Intel, normal, repeat | 97 | 41.895 | 53.36% | 46.92 / 47.96 / 47.96% | 29.73 / 29.73 |
+| Intel, pressure, first | 7266 | 41.941 | 54.94% | 48.41 / 57.76 / 57.76% | 723.66 / 723.66 |
+| Intel, pressure, repeat | 4658 | 41.854 | 56.19% | 49.51 / 50.83 / 50.83% | 759.14 / 759.14 |
+
+Successive 15-minute residual CPU means were 46.60, 46.18, 45.51
+and 47.52%. The final minute averaged 48.79%. In 102 of 720 windows
+totalling 509.51 s the mean exceeded 50%. The largest peak came
+at about 33 min 25 s.
+
+An independent process sent and checked 4,096 private Unix datagrams
+and hashed 8 MiB every 30 seconds. Its reference work never entered
+the VPN. Early and late median thread CPU was 17.14 and 18.03 ms
+for datagrams and 22.42 and 20.51 ms for hashing. The large late
+increase on the first machine did not recur. The first machine had
+no independent reference, so its cause remains open.
+
+The [rebuilt Intel hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/47532815649)
+passed with MTU 4000 and the desktop SDK. The normal profile verified
+18,874,368,000 bytes and EOF. The reconnect verified 52,428,800 bytes.
+The longest gaps were 841 ms and 145 ms. The client counted zero
+retransmits and out-of-order bytes. The separate IPv4, IPv6, FakeDNS
+UDP and read-handoff checks passed.
+
+| Mac, profile, connection | First verified block, ms | Mbit/s | Whole CPU mean | Residual CPU mean / P95 / peak | RSS peak / end, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Intel, normal, first | 28 | 41.943 | 25.81% | 21.32 / 25.20 / 38.99% | 29.87 / 29.87 |
+| Intel, normal, repeat | 193 | 41.884 | 25.78% | 21.53 / 21.64 / 21.64% | 30.31 / 30.31 |
+
+All 720 residual CPU windows stayed below 50%. The whole process,
+including the sender and receiver, exceeded 50% once and peaked
+at 51.53%. Residual CPU in minutes 42, 43, 44, 49 and 60 was 21.40%,
+21.62%, 21.05%, 21.44% and 21.82%. The 192 MiB budget held throughout.
+Go reported 84 collections and 0.407 s of estimated GC CPU over the
+hour. Downlink and ACK rates were 1,367 and 731 packets/s, compared
+with about 3,604 and 1,846 using the public libraries.
+
+The measured mean fell 54% between the two passing Intel jobs.
+Different hosts and libraries contributed to the comparison. Early
+and late median thread CPU on the rebuilt host was 14.71 and 13.67 ms
+for the datagram reference and 19.16 and 17.72 ms for hashing. The
+independent host work was cheaper there. The same-host segment-size
+experiment above separately identifies the effect of packet rate.
+[Mac measurements, calibration and failed checks](evidence/macos-native-tcp-2026-12-05.json)
 
 ### Concurrent HEV traffic statistics
 
@@ -1995,6 +2068,8 @@ from iOS physical footprint.
 | Intel, same hosted pressure profile, 1.075 s gap | 45 min | 41.94 / 14,155,776,000 | 17.40% / 33.47% residual | 483.19 / 483.19 MiB RSS |
 | Apple Silicon, hosted Darwin Vision, published libraries | 60 min | 41.94 / 18,874,368,000 | 19.57% / 28.78% residual | 38.61 / 38.61 MiB RSS |
 | Intel, same published libraries, CPU / gap / reconnect rate failed | 60 min | 41.94 / 18,874,368,000 | 60.11% / 172.23% residual | 29.55 / 29.54 MiB RSS |
+| Intel, same published libraries with separate host measurement, passed | 60 min | 41.94 / 18,874,368,000 | 46.45% / 82.63% residual | 29.57 / 29.57 MiB RSS |
+| Intel, rebuilt libraries, ordinary profile, passed | 60 min | 41.94 / 18,874,368,000 | 21.32% / 38.99% residual | 29.87 / 29.87 MiB RSS |
 
 The Android baseline on a different hosted runner reached 61.52% CPU and
 74.00 MiB tun2socks RSS at the same offered rate. Later tests on that
@@ -2007,6 +2082,9 @@ test. The hosted packet measurements include a Darwin utun test adapter.
 
 The [1.1.8+2 review commit](https://github.com/XIIIFOX/flutter_vless/pull/30)
 at `a98d006b` passed [all 11 standard jobs](https://github.com/XIIIFOX/flutter_vless/actions/runs/47522271821).
+The [main commit](https://github.com/XIIIFOX/flutter_vless/commit/369900f8f02dfcf28a0e7bec67778673638c6387)
+has the identical file tree. Its [push validation](https://github.com/XIIIFOX/flutter_vless/actions/runs/47540040208)
+runs separately.
 The review includes the production fixes and regression tests. The
 manual soak drivers, diagnostic overlays and measurement receipts live
 on this performance branch. Example resolves platform plugins from the

@@ -128,7 +128,7 @@ def create_fixture(owned, core, directory, transport, tcp_stall_diagnostics):
             origin.diagnostics = owned.enter_context(diagnostics)
     outbound = client["outbounds"][0]
     outbound["settings"]["address"] = GUEST_HOST
-    fixture = {"transport": transport, "outbound": outbound,
+    fixture = {"transport": transport, "outbound": outbound, "originPort": origin_port,
                "certificate": base64.b64encode(ssl.PEM_cert_to_DER_cert(cert_pem)).decode("ascii"),
                "token": origin.token}
     return fixture, origin.diagnostics

@@ -234,12 +234,12 @@ class SessionRecoveryDeviceTest {
 
         // A second socket distinguishes one stalled stream from a currently
         // unreachable tunnel. This diagnostic never changes the original verdict.
-        fun checkFreshStream(): String {
+        fun checkFreshStream(port: Int): String {
             val expected = ("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${token.length}\r\n\r\n" + token)
                 .toByteArray(Charsets.US_ASCII)
             return try {
                 Socket().use { raw ->
-                    raw.connect(InetSocketAddress("10.0.2.2", 18083), 1500)
+                    raw.connect(InetSocketAddress("10.0.2.2", port), 1500)
                     secure(raw).use { tls ->
                         tls.outputStream.write("GET /bulk-health HTTP/1.1\r\nHost: 10.0.2.2:18083\r\nConnection: close\r\n\r\n"
                             .toByteArray(Charsets.US_ASCII))
@@ -251,6 +251,10 @@ class SessionRecoveryDeviceTest {
             } catch (error: Exception) {
                 error.javaClass.simpleName
             }
+        }
+
+        fun directOriginPort(): Int = data.getInt("originPort").also {
+            require(it in 1024..65535 && it != 18083 && it != settings.getInt("port"))
         }
 
         fun secure(connected: Socket): SSLSocket {
@@ -287,8 +291,18 @@ class SessionRecoveryDeviceTest {
             assertTrue("The physical control must not serve the tunneled body",
                 directProbe().contains("flutter-vless-direct-bypass"))
         }
-        start(fixture?.config() ?: profile())
-        await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
+        val scanMode = InstrumentationRegistry.getArguments().getString("wifiScanControl")
+        if (scanMode != null) {
+            require(scanMode in setOf("direct", "vpn") && fixture?.transport == "vless-raw-reality-vision")
+            require(duration == 60 && manager.getNetworkCapabilities(manager.activeNetwork)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
+        }
+        val direct = scanMode == "direct"
+        val port = if (direct) requireNotNull(fixture).directOriginPort() else 18083
+        if (!direct) {
+            start(fixture?.config() ?: profile())
+            await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
+        }
         val initialGeneration = snapshot().lineSequence().count { it == "CONNECTED" }
         val initialFailures = snapshot().lineSequence().count(::isProbeFailure)
         val requestedMss = InstrumentationRegistry.getArguments().getString("fixtureTcpMaxSeg")?.toInt()
@@ -311,7 +325,7 @@ class SessionRecoveryDeviceTest {
                     }
                 }
             }
-            raw.connect(InetSocketAddress("10.0.2.2", 18083), 1500)
+            raw.connect(InetSocketAddress("10.0.2.2", port), 1500)
             (fixture?.secure(raw) ?: raw).use { socket ->
                 socket.outputStream.write("GET /bulkstream/$duration HTTP/1.1\r\nHost: 10.0.2.2:18083\r\nConnection: close\r\n\r\n".toByteArray())
                 val incoming = BufferedInputStream(socket.inputStream)
@@ -349,7 +363,7 @@ class SessionRecoveryDeviceTest {
                             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                                 putString("ownedVlessReadFailure", failure)
                             })
-                            val fresh = fixture.checkFreshStream()
+                            val fresh = fixture.checkFreshStream(port)
                             val after = runCatching { snapshot() }.getOrNull()
                             val freshResult = "SustainedFreshStream result=$fresh" +
                                 " finishedAtMs=${android.os.SystemClock.elapsedRealtime()}" +
@@ -365,7 +379,16 @@ class SessionRecoveryDeviceTest {
                     digest?.update(response)
                     val verifiedBytes = (index + 1).toLong() * payload.size
                     assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))
-                    assertTrue("VPN capture lost at receipt of $verifiedBytes bytes", captured())
+                    assertEquals("Unexpected VPN state at receipt of $verifiedBytes bytes", !direct, captured())
+                    if (scanMode != null && (index == 99 || index == 199)) {
+                        val shell = InstrumentationRegistry.getInstrumentation().uiAutomation
+                        val started = android.os.SystemClock.elapsedRealtime()
+                        val output = ParcelFileDescriptor.AutoCloseInputStream(shell.executeShellCommand("cmd wifi start-scan"))
+                            .bufferedReader().use { it.readText() }
+                        android.util.Log.i("FlutterVlessRecoveryTest",
+                            "WifiScanRequested mode=$scanMode verifiedBytes=$verifiedBytes startedAtMs=$started " +
+                                "finishedAtMs=${android.os.SystemClock.elapsedRealtime()} responseLength=${output.length}")
+                    }
                     if ((index + 1) % 50 == 0) android.util.Log.i("FlutterVlessRecoveryTest",
                         "SustainedProgress verifiedBytes=$verifiedBytes")
                 }
@@ -373,6 +396,11 @@ class SessionRecoveryDeviceTest {
             }
         }
         val elapsed = android.os.SystemClock.elapsedRealtime() - now
+        if (direct) {
+            assertFalse(captured())
+            android.util.Log.i("FlutterVlessRecoveryTest", "DirectWifiScanDone bytes=$total elapsedMs=$elapsed")
+            return
+        }
         if (digest != null) {
             val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             android.util.Log.i("FlutterVlessRecoveryTest", "VisionMssDigest mss=$requestedMss bytes=$total sha256=$hash")

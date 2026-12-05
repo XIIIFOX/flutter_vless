@@ -12,6 +12,7 @@ on:
           - android-emulator
           - android-vless-transports
           - android-vless-observer-ab
+          - android-wifi-scan-control
           - apple-runtime
           - macos-native-runtime
           - macos-live-vpn-preflight
@@ -1623,15 +1624,16 @@ jobs:
           retention-days: 7
 
   android-vless-transports:
-    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'android-vless-transports' || inputs.validation == 'android-vless-observer-ab')
-    name: Android owned VLESS (${{ matrix.transport }}${{ inputs.validation == 'android-vless-observer-ab' && format(', smaps {0}', matrix.smaps) || '' }})
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-vless-transports","android-vless-observer-ab","android-wifi-scan-control"]'), inputs.validation)
+    name: Android owned VLESS (${{ matrix.transport }}${{ matrix.scan != 'none' && format(', Wi-Fi scan {0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format(', smaps {0}', matrix.smaps) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        transport: ${{ fromJSON((inputs.android_vless_transport == '' || inputs.android_vless_transport == 'all') && '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]' || format('["{0}"]', inputs.android_vless_transport)) }}
+        transport: ${{ fromJSON(inputs.validation == 'android-wifi-scan-control' && '["vless-raw-reality-vision"]' || (inputs.android_vless_transport == '' || inputs.android_vless_transport == 'all') && '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]' || format('["{0}"]', inputs.android_vless_transport)) }}
         smaps: ${{ fromJSON(inputs.validation == 'android-vless-observer-ab' && '["on","off"]' || '["on"]') }}
+        scan: ${{ fromJSON(inputs.validation == 'android-wifi-scan-control' && '["direct","vpn"]' || '["none"]') }}
     steps:
       - name: Require the authorized branch and hosted runner
         run: |
@@ -1706,6 +1708,7 @@ jobs:
           ANDROID_VLESS_SOAK_SECONDS: ${{ inputs.android_vless_soak_seconds }}
           ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics }}
           ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
+          ANDROID_VLESS_SCAN: ${{ matrix.scan }}
         with:
           api-level: 35
           target: google_apis
@@ -1725,7 +1728,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-vless-${{ matrix.transport }}${{ inputs.validation == 'android-vless-observer-ab' && format('-smaps-{0}', matrix.smaps) || '' }}
+          name: android-vless-${{ matrix.transport }}${{ matrix.scan != 'none' && format('-wifi-{0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format('-smaps-{0}', matrix.smaps) || '' }}
           path: build/android-security-emulator.*/
           retention-days: 7
 

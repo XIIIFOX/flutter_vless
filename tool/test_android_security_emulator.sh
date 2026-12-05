@@ -19,6 +19,7 @@ VLESS_GC_LOG_PID=""
 VLESS_SECONDS="${ANDROID_VLESS_SOAK_SECONDS:-600}"
 VLESS_TUN_DIAGNOSTICS="${ANDROID_VLESS_TUN_DIAGNOSTICS:-false}"
 VLESS_SMAPS="${ANDROID_VLESS_SMAPS:-on}"
+VLESS_SCAN="${ANDROID_VLESS_SCAN:-none}"
 VLESS_IDLE_SECONDS=0
 usage() {
   cat <<'USAGE'
@@ -73,6 +74,13 @@ while [ "$#" -gt 0 ]; do
 done
 case "$VLESS_TUN_DIAGNOSTICS" in true|false) ;; *) echo 'Invalid Android TUN diagnostics flag.' >&2; exit 2 ;; esac
 case "$VLESS_SMAPS" in on|off) ;; *) echo 'Invalid Android smaps mode.' >&2; exit 2 ;; esac
+case "$VLESS_SCAN" in
+  none) ;;
+  direct|vpn)
+    [[ "$VLESS_TRANSPORT" == vless-raw-reality-vision && "$VLESS_TUN_DIAGNOSTICS" == false ]] || exit 2
+    VLESS_SECONDS=60 ;;
+  *) echo 'Invalid Android Wi-Fi scan mode.' >&2; exit 2 ;;
+esac
 if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
   if [[ "$VLESS_TRANSPORT" != vless-raw-reality-vision || ( "$VLESS_SECONDS" != 2700 && "$VLESS_SECONDS" != 600 ) ]]; then
     echo 'Android TUN diagnostics require an owned 10- or 45-minute Vision replay.' >&2
@@ -94,6 +102,7 @@ if [ -n "$VLESS_TRANSPORT" ] || [ -n "$VLESS_CORE" ]; then
   esac
   case "$VLESS_SECONDS" in
     10|600|2700) ;;
+    60) [[ "$VLESS_SCAN" != none ]] || exit 2 ;;
     *) echo "Select a 10-, 600-, or 2700-second local VLESS soak." >&2; exit 2 ;;
   esac
   CAPTURE_DNS=0
@@ -268,7 +277,8 @@ cleanup() {
   trap - EXIT INT TERM
   set +e
   if [ "$original_result" -ne 0 ] && [ "$TEST_INSTALLED" -eq 1 ] && [ "$EMULATOR_VALIDATED" -eq 1 ]; then
-    if [[ "$PHASE" == local-vless-soak && "$VLESS_TUN_DIAGNOSTICS" == true && -n "$FIXTURE_PID" ]]; then
+    if [[ "$PHASE" == local-vless-soak && -n "$FIXTURE_PID" &&
+          ( "$VLESS_TUN_DIAGNOSTICS" == true || "$VLESS_SCAN" != none ) ]]; then
       kill -USR1 "$FIXTURE_PID" 2>/dev/null
     fi
     # Preserve primary crash/ANR evidence before force-stop/uninstall can erase
@@ -618,7 +628,9 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   PHASE=local-vless-fixture
   VLESS_INPUT_DIR="$(mktemp -d "${RUNNER_TEMP:?}/android-vless-input.XXXXXXXX")"
   peer_args=(--core "$VLESS_CORE")
-  if [[ "$VLESS_TUN_DIAGNOSTICS" == true ]]; then peer_args+=(--tcp-stall-diagnostics); fi
+  if [[ "$VLESS_TUN_DIAGNOSTICS" == true || "$VLESS_SCAN" != none ]]; then
+    peer_args+=(--tcp-stall-diagnostics)
+  fi
   python3 "$ROOT_DIR/tool/android_vless_soak_fixture.py" "${peer_args[@]}" \
     --transport "$VLESS_TRANSPORT" --manifest "$VLESS_INPUT_DIR/input" > "$OUT_DIR/vless-peer.log" 2>&1 &
   FIXTURE_PID=$!
@@ -631,6 +643,7 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   fixture_input="$(cat "$VLESS_INPUT_DIR/input")"
   [[ "$fixture_input" =~ ^[A-Za-z0-9_=-]+$ ]]
   instrumentation_args=(-e durationSeconds "$VLESS_SECONDS" -e ownedVlessFixture "$fixture_input")
+  if [[ "$VLESS_SCAN" != none ]]; then instrumentation_args+=(-e wifiScanControl "$VLESS_SCAN"); fi
   resource_args=(--adb "$ADB" --serial "$SERIAL" --seconds "$((VLESS_SECONDS + VLESS_IDLE_SECONDS + 120))"
                  --transport "$VLESS_TRANSPORT" --out "$OUT_DIR")
   if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
@@ -639,12 +652,32 @@ if [ -n "$VLESS_TRANSPORT" ]; then
     instrumentation_args+=(-e traceTunGc true -e idleAfterSeconds "$VLESS_IDLE_SECONDS")
     if [[ "$VLESS_SMAPS" == on ]]; then resource_args+=(--tun-smaps); fi
   fi
-  python3 "$ROOT_DIR/tool/android_vless_resources.py" "${resource_args[@]}" \
-    > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &
-  VLESS_SAMPLER_PID=$!
+  if [[ "$VLESS_SCAN" != direct ]]; then
+    python3 "$ROOT_DIR/tool/android_vless_resources.py" "${resource_args[@]}" \
+      > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &
+    VLESS_SAMPLER_PID=$!
+  fi
   instrument local-vless-soak "$CLASS_PREFIX.SessionRecoveryDeviceTest#positiveSustainedControlledVpnTraffic" 1 0 \
     "${instrumentation_args[@]}"
   bounded 20 "$OUT_DIR/vless-device.log" "$ADB" -s "$SERIAL" logcat -d -s 'FlutterVlessRecoveryTest:I'
+  if [[ "$VLESS_SCAN" != none ]]; then
+    "$ADB" -s "$SERIAL" logcat -d -v epoch -s 'WifiNative:D' 'FlutterVlessRecoveryTest:I' |
+      grep -E 'Scan result ready event|WifiScanRequested|DirectWifiScanDone|OwnedVlessDone' > "$OUT_DIR/wifi-scans.log"
+    python3 - "$OUT_DIR/wifi-scans.log" <<'PYSCAN'
+import sys
+from pathlib import Path
+lines = Path(sys.argv[1]).read_text().splitlines()
+requests = [float(line.split()[0]) for line in lines if 'WifiScanRequested' in line]
+results = [float(line.split()[0]) for line in lines if 'Scan result ready event' in line]
+if len(requests) != 2 or not all(any(-0.5 < result - at < 5 for result in results) for at in requests):
+    raise SystemExit('Each Wi-Fi scan request needs a matching system completion.')
+PYSCAN
+    if [[ "$VLESS_SCAN" == direct ]]; then
+      grep -q 'DirectWifiScanDone bytes=314572800 ' "$OUT_DIR/wifi-scans.log"
+      PHASE=complete
+      exit 0
+    fi
+  fi
   if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
     grep -q 'TraceActive elapsedMs=' "$OUT_DIR/vless-tun-gc.log"
     grep -q 'TunGc elapsedMs=' "$OUT_DIR/vless-tun-gc.log"

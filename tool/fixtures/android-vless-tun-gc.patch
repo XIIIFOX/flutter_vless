@@ -95,8 +95,8 @@
 +            check(context.packageName == "com.github.tfox.flutter_vless.test")
 +            check(tunGcOptIn.createNewFile())
          }
-         start(fixture?.config() ?: profile())
-         await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
+         val scanMode = InstrumentationRegistry.getArguments().getString("wifiScanControl")
+         if (scanMode != null) {
 @@ -309,6 +320,19 @@
          assertTrue(captured())
          if (fixture != null) android.util.Log.i("FlutterVlessRecoveryTest",

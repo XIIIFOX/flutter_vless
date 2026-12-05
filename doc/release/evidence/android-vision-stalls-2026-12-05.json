@@ -436,5 +436,85 @@
         }
       }
     ]
+  },
+  "47513307490_direct": {
+    "mode": "direct",
+    "requested_scan_at_uptime_ms": [
+      285750,
+      305746
+    ],
+    "guest_status": "read_timeout",
+    "verified_bytes": 211812352,
+    "elapsed_ms": 46100,
+    "fresh_stream": {
+      "result": "verified",
+      "elapsed_after_timeout_ms": 486,
+      "captured": false,
+      "connected_events": 0
+    }
+  },
+  "47513307490_vpn": {
+    "mode": "vpn",
+    "requested_scan_at_uptime_ms": [
+      243885,
+      263879
+    ],
+    "guest_status": "verified_eof",
+    "verified_bytes": 314572800,
+    "elapsed_ms": 62530,
+    "mbit_s_through_eof_or_timeout": 40.24600031984647,
+    "cpu_windows": 11,
+    "sampled_seconds": 57.47,
+    "cpu_pct_mean": 21.193666260657736,
+    "cpu_pct_peak": 25.725338491295936,
+    "worker_rss_peak_mib": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 114.8125,
+      "libxray.so": 41.125,
+      "libtun2socks.so": 24.2421875
+    },
+    "worker_identities": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 1,
+      "libxray.so": 1,
+      "libtun2socks.so": 1
+    },
+    "tun_intervals": 11,
+    "tun_counters": {
+      "rx": {
+        "bytes": 314425040,
+        "packets": 246222,
+        "errors": 0,
+        "dropped": 0
+      },
+      "tx": {
+        "bytes": 2926006,
+        "packets": 56151,
+        "errors": 0,
+        "dropped": 0
+      }
+    }
+  },
+  "47514593809_direct": {
+    "mode": "direct",
+    "requested_scan_at_uptime_ms": [
+      248781,
+      267578
+    ],
+    "guest_status": "verified_eof",
+    "verified_bytes": 314572800,
+    "elapsed_ms": 60647,
+    "longest_block_ms": 1733,
+    "mbit_s_through_eof_or_timeout": 41.49557933615842
+  },
+  "47515262006_direct": {
+    "mode": "direct",
+    "requested_scan_at_uptime_ms": [
+      296135,
+      316112
+    ],
+    "guest_status": "verified_eof",
+    "verified_bytes": 314572800,
+    "elapsed_ms": 60685,
+    "longest_block_ms": 371,
+    "mbit_s_through_eof_or_timeout": 41.469595451923865
   }
 }

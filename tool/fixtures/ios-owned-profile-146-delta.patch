@@ -1,0 +1,903 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+index 39d1a3d..c566d46 100644
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -4,6 +4,10 @@ import UIKit
+ import Network
+ import NetworkExtension
+ import flutter_vless_privacy
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++import CryptoKit
++import XRay
++#endif
+ #endif
+ #if FLUTTER_VLESS_ACCEPTANCE_TESTING
+ import NetworkExtension
+@@ -226,9 +230,25 @@ import NetworkExtension
+ #if FLUTTER_VLESS_IOS_OWNED_PERF_RUNNER
+ private enum OwnedPerformanceRunner {
+   enum Phase: String {
+-    case preflight, create, smoke, first, reconnect, collect
+-    var seconds: Int { self == .first ? 2700 : 10 }
++    case preflight, create, smoke, first, reconnect, collect, direct
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++    case loopbackSmoke = "loopback-smoke", loopbackFirst = "loopback-first", loopbackReconnect = "loopback-reconnect"
++    case loopbackReplace = "loopback-replace", loopbackBalancer = "loopback-balancer"
++#endif
++    var seconds: Int {
++      switch self {
++      case .first: return 2700
++      case .direct: return 30
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++      case .loopbackFirst: return 2700
++#endif
++      default: return 10
++      }
++    }
+     var bytes: Int { seconds * 5 * 1024 * 1024 }
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++    var localPeer: Bool { [.loopbackSmoke, .loopbackFirst, .loopbackReconnect, .loopbackReplace, .loopbackBalancer].contains(self) }
++#endif
+   }
+   enum Failure: String, Error {
+     case input, otherProfileActive, ambiguousProfile, unverifiedProfile, activationConfirmation, start, stop, timeout, transport, response, payload
+@@ -258,6 +278,37 @@ private enum OwnedPerformanceRunner {
+     }
+   }
+
++  struct DirectInput: Decodable {
++    let host: String
++    let port: Int
++    let bearer: String
++
++    func validateWiFi() throws {
++      let address = host.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
++      guard address.count == 4, address.map(String.init).joined(separator: ".") == host,
++            address[0] == 10 || (address[0] == 172 && (16...31).contains(address[1])) || (address[0] == 192 && address[1] == 168),
++            (1024...65535).contains(port),
++            bearer.range(of: #"^[A-Za-z0-9_-]{20,128}$"#, options: .regularExpression) != nil else { throw Failure.input }
++      var target = in_addr()
++      guard host.withCString({ inet_pton(AF_INET, $0, &target) }) == 1 else { throw Failure.input }
++      var interfaces: UnsafeMutablePointer<ifaddrs>?
++      guard getifaddrs(&interfaces) == 0 else { throw Failure.input }
++      defer { freeifaddrs(interfaces) }
++      var current = interfaces
++      while let record = current {
++        let interface = record.pointee
++        current = interface.ifa_next
++        guard String(cString: interface.ifa_name) == "en0", let sockaddr = interface.ifa_addr,
++              let netmask = interface.ifa_netmask, sockaddr.pointee.sa_family == sa_family_t(AF_INET),
++              netmask.pointee.sa_family == sa_family_t(AF_INET) else { continue }
++        let local = sockaddr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
++        let mask = netmask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
++        if mask != 0, target.s_addr != local, (target.s_addr & mask) == (local & mask) { return }
++      }
++      throw Failure.input
++    }
++  }
++
+   static var launchPhase: Phase? {
+     guard Bundle.main.bundleIdentifier == "dev.tfox.flutterXrayExample" else { return nil }
+     let flag = "--flutter-vless-owned-perf="
+@@ -322,6 +373,9 @@ private enum OwnedPerformanceRunner {
+             try store.read(TunnelSecretProfile.reference(in: metadata)) == config else { throw Failure.unverifiedProfile }
+       return manager
+     }
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++    guard !phase.localPeer else { throw Failure.unverifiedProfile }
++#endif
+     let manager = NETunnelProviderManager()
+     let settings = NETunnelProviderProtocol()
+     settings.providerBundleIdentifier = OwnedPerformanceProfile.provider
+@@ -414,7 +468,40 @@ private enum OwnedPerformanceRunner {
+   @MainActor static func run(_ phase: Phase) async {
+     write("started", phase: phase)
+     var startDiagnostics: [String: Any] = [:]
++    var lastAppBackground: TimeInterval?
++    let lifecycle = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
++      lastAppBackground = ProcessInfo.processInfo.systemUptime
++    }
++    defer { NotificationCenter.default.removeObserver(lifecycle) }
+     do {
++      if phase == .direct {
++        let foregroundDeadline = ProcessInfo.processInfo.systemUptime + 12
++        while UIApplication.shared.applicationState != .active, ProcessInfo.processInfo.systemUptime < foregroundDeadline {
++          try await Task.sleep(nanoseconds: 200_000_000)
++        }
++        startDiagnostics["foreground"] = UIApplication.shared.applicationState == .active
++        let managers = try await NETunnelProviderManager.loadAllFromPreferences()
++        let owned = managers.filter(matches)
++        guard owned.count == 1, let manager = owned.first, !manager.isEnabled, !manager.isOnDemandEnabled,
++              !managers.contains(where: { active($0.connection.status) }) else { throw Failure.otherProfileActive }
++        let path = FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-perf-direct-input.json")
++        let bytes = try Data(contentsOf: path)
++        guard bytes.count <= 2048 else { throw Failure.input }
++        let input = try JSONDecoder().decode(DirectInput.self, from: bytes)
++        try input.validateWiFi()
++        let preexistingIdleMode = UIApplication.shared.isIdleTimerDisabled
++        UIApplication.shared.isIdleTimerDisabled = true
++        defer { UIApplication.shared.isIdleTimerDisabled = preexistingIdleMode }
++        do {
++          let receipt = try await OwnedPerformanceTransfer(phase: phase, bearer: input.bearer,
++            host: input.host, port: Network.NWEndpoint.Port(rawValue: UInt16(input.port))!).run()
++          write("complete", phase: phase, fields: receipt.merging(["ownedVpnDisabled": true]) { value, _ in value })
++        } catch let incomplete as OwnedPerformanceTransfer.Incomplete {
++          startDiagnostics.merge(incomplete.receipt) { _, reported in reported }
++          throw incomplete.cause
++        }
++        return
++      }
+       if phase == .collect {
+         let count = copyOwnedResources()
+         write("collected", phase: phase, fields: ["files": count])
+@@ -438,11 +525,25 @@ private enum OwnedPerformanceRunner {
+       let wasIdleDisabled = UIApplication.shared.isIdleTimerDisabled
+       UIApplication.shared.isIdleTimerDisabled = true
+       defer { UIApplication.shared.isIdleTimerDisabled = wasIdleDisabled }
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++      let peer = try phase.localPeer ? OwnedPerformanceLocalPeer(phase: phase) : nil
++      defer { peer?.stop() }
++      if let peer { startDiagnostics["loopbackTransport"] = peer.session.transport.rawValue }
++#endif
+       do {
+         try await setEnabled(true, manager: manager)
+         startDiagnostics["profileFlags"] = profileFlags(manager)
+         let requestedAt = ProcessInfo.processInfo.systemUptime
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++        if let peer {
++          guard let tunnel = manager.connection as? NETunnelProviderSession else { throw Failure.start }
++          try tunnel.startTunnel(options: peer.session.override)
++        } else {
++          try manager.connection.startVPNTunnel()
++        }
++#else
+         try manager.connection.startVPNTunnel()
++#endif
+         let deadline = requestedAt + 40
+         var statuses = [manager.connection.status.rawValue]
+         while manager.connection.status != .connected, ProcessInfo.processInfo.systemUptime < deadline {
+@@ -460,7 +561,49 @@ private enum OwnedPerformanceRunner {
+         startDiagnostics["requestedAt"] = requestedAt
+         startDiagnostics["connectedAt"] = readyAt
+         write("tunnel-connected", phase: phase, fields: ["requestedAt": requestedAt, "connectedAt": readyAt])
+-        let receipt = try await OwnedPerformanceTransfer(phase: phase, bearer: input.bearer).run()
++        var bearer = input.bearer
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++        if let peer { bearer = peer.bearer }
++#endif
++        var receipt = try await OwnedPerformanceTransfer(phase: phase, bearer: bearer).run()
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++        if let peer, phase == .loopbackBalancer {
++          guard receipt["verifiedBytes"] as? Int == phase.bytes, let first = receipt["verifiedOriginNode"] as? String else { throw Failure.payload }
++          let next = try await OwnedPerformanceTransfer(phase: phase, bearer: peer.bearer).run()
++          guard next["verifiedBytes"] as? Int == phase.bytes, let second = next["verifiedOriginNode"] as? String,
++                Set([first, second]) == ["a", "b"] else { throw Failure.payload }
++          receipt = next.merging(["verifiedNodes": [first, second], "totalVerifiedBytes": 2 * phase.bytes]) { value, _ in value }
++        }
++        if let peer, phase == .loopbackReplace {
++          guard receipt["verifiedBytes"] as? Int == phase.bytes else { throw Failure.payload }
++          startDiagnostics["beforeVerifiedBytes"] = phase.bytes
++          let state = await ownedHEVState(manager, ticket: peer.session.id)
++          guard let state, state.ready, state.running else { throw Failure.start }
++          let requested = ProcessInfo.processInfo.systemUptime
++          let response = await ownedHEVMessage(manager, action: "replace", ticket: peer.session.id, timeout: 7)
++          guard response == "stopped" else { throw Failure.stop }
++          let deadline = requested + 25
++          var recovered: HEVState?
++          while ProcessInfo.processInfo.systemUptime < deadline {
++            if let current = await ownedHEVState(manager, ticket: peer.session.id), current.generation > state.generation,
++               current.ready, current.running {
++              recovered = current
++              break
++            }
++            try await Task.sleep(nanoseconds: 100_000_000)
++          }
++          guard let recovered else { throw Failure.timeout }
++          let ready = ProcessInfo.processInfo.systemUptime
++          let evidence: [String: Any] = ["beforeVerifiedBytes": phase.bytes, "beforeHEVGeneration": state.generation,
++            "afterHEVGeneration": recovered.generation, "replacementRequestedAt": requested, "replacementReadyAt": ready,
++            "replacementReadyMs": (ready - requested) * 1_000]
++          startDiagnostics.merge(evidence) { _, reported in reported }
++          receipt = try await OwnedPerformanceTransfer(phase: phase, bearer: bearer).run()
++          receipt.merge(evidence) { _, reported in reported }
++          if let first = receipt["firstBodyAt"] as? TimeInterval { receipt["replacementFirstBodyMs"] = (first - requested) * 1_000 }
++        }
++        if let peer { receipt["loopbackTransport"] = peer.session.transport.rawValue }
++#endif
+         let copied = copyOwnedResources()
+         let message = await collectFromProvider(manager)
+         try await stop(manager)
+@@ -486,14 +629,52 @@ private enum OwnedPerformanceRunner {
+       let ns = error as NSError
+       startDiagnostics["reason"] = (error as? Failure)?.rawValue ?? "system"
+       startDiagnostics["code"] = ns.code
++      startDiagnostics["appStateAtReceipt"] = UIApplication.shared.applicationState.rawValue
++      if let background = lastAppBackground,
++         let end = startDiagnostics["transferEndedAt"] as? TimeInterval, background <= end {
++        startDiagnostics["secondsFromLastAppBackground"] = end - background
++      }
+       write("failed", phase: phase, fields: startDiagnostics)
+     }
+   }
+
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++  private struct HEVState {
++    let generation: UInt64
++    let ready: Bool
++    let running: Bool
++  }
++
++  @MainActor private static func ownedHEVState(_ manager: NETunnelProviderManager, ticket: UUID) async -> HEVState? {
++    guard let response = await ownedHEVMessage(manager, action: "state", ticket: ticket, timeout: 1) else { return nil }
++    let parts = response.split(separator: ",")
++    guard parts.count == 3, let generation = UInt64(parts[0]), ["0", "1"].contains(parts[1]), ["0", "1"].contains(parts[2]) else { return nil }
++    return HEVState(generation: generation, ready: parts[1] == "1", running: parts[2] == "1")
++  }
++
++  @MainActor private static func ownedHEVMessage(_ manager: NETunnelProviderManager, action: String, ticket: UUID, timeout: TimeInterval) async -> String? {
++    guard matches(manager), let session = manager.connection as? NETunnelProviderSession else { return nil }
++    return await withCheckedContinuation { result in
++      var complete = false
++      func finish(_ bytes: Data?) {
++        guard !complete else { return }
++        complete = true
++        result.resume(returning: bytes.flatMap { String(data: $0, encoding: .utf8) })
++      }
++      do {
++        try session.sendProviderMessage(Data("owned-loopback-hev-\(action):\(ticket.uuidString)".utf8)) { response in
++          DispatchQueue.main.async { finish(response) }
++        }
++        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { finish(nil) }
++      } catch { finish(nil) }
++    }
++  }
++#endif
++
+   private static let csvHeader = "uptime_ns,pid,cpu_us,footprint_bytes,generation,ready,hev_running,up_packets,up_bytes,down_packets,down_bytes\n"
+
+   private static func storeResourceCSV(_ data: Data?) -> Bool {
+-    guard let data, data.count <= 512_000, data.starts(with: csvHeader.utf8),
++    guard let data, data.count <= 512_000, data.last == 10, data.starts(with: csvHeader.utf8),
+           data.dropFirst(csvHeader.utf8.count).allSatisfy({ (48...57).contains($0) || $0 == 44 || $0 == 10 }) else { return false }
+     let destination = FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-perf-provider.csv")
+     do { try data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return true }
+@@ -549,8 +730,12 @@ private enum OwnedPerformanceRunner {
+     throw Failure.input
+   }
+
++  static func waitingOnLocalWiFi(reason: String, kind: String, code: Int) {
++    write("waiting", phase: .direct, fields: ["pathReason": reason, "networkErrorKind": kind, "networkErrorCode": code])
++  }
++
+   static func progress(phase: Phase, bytes: Int) {
+-    if bytes / (100 * 1024 * 1024) % 3 == 0 { _ = copyOwnedResources() }
++    if phase != .direct, bytes / (100 * 1024 * 1024) % 3 == 0 { _ = copyOwnedResources() }
+     write("transferring", phase: phase, fields: ["verifiedBytes": bytes])
+   }
+ }
+@@ -566,7 +751,7 @@ private final class OwnedPerformanceTransfer {
+   private let phase: OwnedPerformanceRunner.Phase
+   private let bearer: String
+   private let worker = DispatchQueue(label: "owned-ios-perf-http")
+-  private let connection = NWConnection(host: NWEndpoint.Host(OwnedPerformanceProfile.destination), port: 18080, using: .tcp)
++  private let connection: NWConnection
+   private let pattern = Data((0..<65536).map { UInt8(($0 * 29 + 17) % 251) })
+   private var result: CheckedContinuation<[String: Any], Error>?
+   private var timeout: DispatchWorkItem?
+@@ -578,10 +763,16 @@ private final class OwnedPerformanceTransfer {
+   private var firstBodyAt: TimeInterval?
+   private var lastBodyAt: TimeInterval?
+   private var maximumBodyGap: TimeInterval = 0
++  private var lastWait: [String: Any] = [:]
++  private var lastUnsatisfiedPath: TimeInterval?
++  private var verifiedOriginNode: String?
+
+-  init(phase: OwnedPerformanceRunner.Phase, bearer: String) {
++  init(phase: OwnedPerformanceRunner.Phase, bearer: String, host: String = OwnedPerformanceProfile.destination, port: Network.NWEndpoint.Port = 18080) {
+     self.phase = phase
+     self.bearer = bearer
++    let parameters = NWParameters.tcp
++    if phase == .direct { parameters.requiredInterfaceType = .wifi }
++    connection = NWConnection(host: Network.NWEndpoint.Host(host), port: port, using: parameters)
+   }
+
+   func run() async throws -> [String: Any] {
+@@ -592,10 +783,17 @@ private final class OwnedPerformanceTransfer {
+         self.connection.stateUpdateHandler = { [weak self] state in
+           switch state {
+           case .ready: self?.sendRequest()
+-          case .failed, .cancelled: self?.finish(.failure(OwnedPerformanceRunner.Failure.transport))
++          case .waiting(let error): self?.recordWait(error)
++          case .failed(let error):
++            self?.recordWait(error)
++            self?.finish(.failure(OwnedPerformanceRunner.Failure.transport))
++          case .cancelled: self?.finish(.failure(OwnedPerformanceRunner.Failure.transport))
+           default: break
+           }
+         }
++        self.connection.pathUpdateHandler = { [weak self] path in
++          if path.status != .satisfied { self?.lastUnsatisfiedPath = ProcessInfo.processInfo.systemUptime }
++        }
+         let timeout = DispatchWorkItem { [weak self] in self?.finish(.failure(OwnedPerformanceRunner.Failure.timeout)) }
+         self.timeout = timeout
+         self.worker.asyncAfter(deadline: .now() + Double(self.phase.seconds + 25), execute: timeout)
+@@ -604,12 +802,28 @@ private final class OwnedPerformanceTransfer {
+     }
+   }
+
++  private func recordWait(_ error: NWError) {
++    let kind: String
++    let code: Int
++    switch error {
++    case .posix(let value): kind = "posix"; code = Int(value.rawValue)
++    case .dns(let value): kind = "dns"; code = Int(value)
++    case .tls(let value): kind = "tls"; code = Int(value)
++    @unknown default: kind = "other"; code = 0
++    }
++    let reason = connection.currentPath.map { String(describing: $0.unsatisfiedReason) } ?? "unavailable"
++    lastWait = ["pathReason": reason, "networkErrorKind": kind, "networkErrorCode": code]
++    if phase == .direct { OwnedPerformanceRunner.waitingOnLocalWiFi(reason: reason, kind: kind, code: code) }
++  }
++
+   private func sendRequest() {
+     guard result != nil else { return }
+     let request = "GET /fv/\(phase.rawValue) HTTP/1.1\r\nHost: \(OwnedPerformanceProfile.destination):18080\r\nAuthorization: Bearer \(bearer)\r\nConnection: close\r\n\r\n"
+     connection.send(content: Data(request.utf8), completion: .contentProcessed { [weak self] error in
+-      if error != nil { self?.finish(.failure(OwnedPerformanceRunner.Failure.transport)) }
+-      else { self?.receive() }
++      if let error {
++        self?.recordWait(error)
++        self?.finish(.failure(OwnedPerformanceRunner.Failure.transport))
++      } else { self?.receive() }
+     })
+   }
+
+@@ -619,11 +833,17 @@ private final class OwnedPerformanceTransfer {
+       guard let self else { return }
+       do {
+         if let bytes { try self.consume(bytes) }
+-        if error != nil { throw OwnedPerformanceRunner.Failure.transport }
++        if let error {
++          self.recordWait(error)
++          throw OwnedPerformanceRunner.Failure.transport
++        }
+         if end {
+           guard self.verified == self.phase.bytes, let first = self.firstBodyAt else { throw OwnedPerformanceRunner.Failure.payload }
+-          self.finish(.success(["verifiedBytes": self.verified, "firstBodyAt": first, "transferStartedAt": self.start,
+-                                "transferEndedAt": ProcessInfo.processInfo.systemUptime, "maximumBodyGap": self.maximumBodyGap]))
++          var report: [String: Any] = ["verifiedBytes": self.verified, "firstBodyAt": first, "transferStartedAt": self.start,
++            "transferEndedAt": ProcessInfo.processInfo.systemUptime, "maximumBodyGap": self.maximumBodyGap,
++            "usesWiFi": self.connection.currentPath?.usesInterfaceType(.wifi) ?? false]
++          if let node = self.verifiedOriginNode { report["verifiedOriginNode"] = node }
++          self.finish(.success(report))
+         } else { self.receive() }
+       } catch { self.finish(.failure(error)) }
+     }
+@@ -645,6 +865,10 @@ private final class OwnedPerformanceTransfer {
+           lines.contains(where: { $0.lowercased() == "x-fv-phase: \(phase.rawValue)" }) else {
+       throw OwnedPerformanceRunner.Failure.response
+     }
++    for node in ["a", "b"] where lines.contains(where: { $0.lowercased() == "x-fv-node: \(node)" }) {
++      guard verifiedOriginNode == nil else { throw OwnedPerformanceRunner.Failure.response }
++      verifiedOriginNode = node
++    }
+     checkedHeader = true
+     let tail = headers[split.upperBound...]
+     headers = Data()
+@@ -691,6 +915,7 @@ private final class OwnedPerformanceTransfer {
+     timeout?.cancel()
+     timeout = nil
+     connection.stateUpdateHandler = nil
++    connection.pathUpdateHandler = nil
+     connection.cancel()
+     switch value {
+     case .success: result.resume(with: value)
+@@ -698,8 +923,225 @@ private final class OwnedPerformanceTransfer {
+       var coverage: [String: Any] = ["verifiedBytes": verified, "expectedBytes": phase.bytes, "transferStartedAt": start,
+         "transferEndedAt": ProcessInfo.processInfo.systemUptime, "maximumBodyGap": maximumBodyGap]
+       if let firstBodyAt { coverage["firstBodyAt"] = firstBodyAt }
++      coverage.merge(lastWait) { _, reported in reported }
++      if let pathChanged = lastUnsatisfiedPath, let end = coverage["transferEndedAt"] as? TimeInterval {
++        coverage["secondsFromLastUnsatisfiedPath"] = end - pathChanged
++      }
+       result.resume(throwing: Incomplete(cause: cause, receipt: coverage))
+     }
+   }
+ }
+ #endif
++
++#if FLUTTER_VLESS_IOS_OWNED_PERF_RUNNER && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++private final class OwnedPerformanceLocalPeer {
++  private final class DiscardLog: NSObject, XRayLoggerProtocol {
++    func logInput(_ _: String?) {}
++  }
++
++  let session: OwnedPerformanceLoopback.Session
++  let bearer: String
++  private let origins: [OwnedPerformanceLoopbackOrigin]
++  private let logger = DiscardLog()
++
++  private static func credentials() throws -> OwnedPerformanceLoopback.Credentials {
++    let source = FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-loopback-tls-input.json")
++    defer { try? FileManager.default.removeItem(at: source) }
++    let bytes = try Data(contentsOf: source)
++    guard bytes.count <= 16_384 else { throw OwnedPerformanceRunner.Failure.input }
++    let tls = try JSONDecoder().decode(OwnedPerformanceLoopback.Credentials.self, from: bytes)
++    guard tls.certificate.first == "-----BEGIN CERTIFICATE-----", tls.certificate.last == "-----END CERTIFICATE-----",
++          let der = Data(base64Encoded: tls.certificate.dropFirst().dropLast().joined()),
++          SHA256.hash(data: der).map({ String(format: "%02x", $0) }).joined() == tls.pin,
++          let first = tls.key.first, let last = tls.key.last,
++          ["-----BEGIN PRIVATE KEY-----", "-----BEGIN EC PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----"].contains(first),
++          first.replacingOccurrences(of: "BEGIN", with: "END") == last else {
++      throw OwnedPerformanceRunner.Failure.input
++    }
++    return tls
++  }
++
++  init(phase: OwnedPerformanceRunner.Phase) throws {
++    let prefix = "--flutter-vless-owned-loopback-transport="
++    let args = ProcessInfo.processInfo.arguments.filter { $0.hasPrefix(prefix) }
++    guard args.count <= 1,
++          let transport = OwnedPerformanceLoopback.Transport(rawValue: args.first.map { String($0.dropFirst(prefix.count)) } ?? "raw"),
++          transport.balancing == (phase == .loopbackBalancer) else { throw OwnedPerformanceRunner.Failure.input }
++    let tls = try transport.tls ? Self.credentials() : nil
++    guard let session = OwnedPerformanceLoopback.Session(id: UUID(), transport: transport, replaceHEV: phase == .loopbackReplace,
++        pin: tls?.pin, secondID: transport.balancing ? UUID() : nil) else { throw OwnedPerformanceRunner.Failure.input }
++    self.session = session
++    bearer = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
++    let config = try session.configuration(peer: true, credentials: tls)
++    let first = try OwnedPerformanceLoopbackOrigin(phase: phase, bearer: bearer, node: "a", port: OwnedPerformanceLoopback.originPort)
++    if transport.balancing {
++      do {
++        let second = try OwnedPerformanceLoopbackOrigin(phase: phase, bearer: bearer, node: "b", port: OwnedPerformanceLoopback.secondOriginPort)
++        origins = [first, second]
++      } catch {
++        first.stop()
++        throw error
++      }
++    } else { origins = [first] }
++    var error: NSError?
++    XRaySetMemoryLimit()
++    guard XRayStartPrivate(config, logger, &error) else {
++      origins.forEach { $0.stop() }
++      XRayStop()
++      throw OwnedPerformanceRunner.Failure.start
++    }
++  }
++
++  func stop() {
++    XRayStop()
++    origins.forEach { $0.stop() }
++  }
++}
++
++/// One authenticated, paced HTTP origin bound to IPv4 loopback on the phone.
++private final class OwnedPerformanceLoopbackOrigin {
++  private let phase: OwnedPerformanceRunner.Phase
++  private let bearer: String
++  private let node: String
++  private let listener: Int32
++  private let queue = DispatchQueue(label: "owned-ios-loopback-origin")
++  private let lock = NSLock()
++  private var running = true
++  private var client: Int32?
++
++  init(phase: OwnedPerformanceRunner.Phase, bearer: String, node: String, port: Int) throws {
++    self.phase = phase
++    self.bearer = bearer
++    self.node = node
++    let socket = Darwin.socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
++    guard socket >= 0 else { throw OwnedPerformanceRunner.Failure.transport }
++    var reuse: Int32 = 1
++    guard Darwin.setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
++      Darwin.close(socket)
++      throw OwnedPerformanceRunner.Failure.transport
++    }
++    var address = sockaddr_in()
++    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
++    address.sin_family = sa_family_t(AF_INET)
++    address.sin_port = UInt16(port).bigEndian
++    address.sin_addr.s_addr = inet_addr(OwnedPerformanceLoopback.address)
++    let bound = withUnsafePointer(to: &address) {
++      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(socket, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
++    }
++    guard bound == 0, Darwin.fcntl(socket, F_SETFL, O_NONBLOCK) == 0, Darwin.listen(socket, 1) == 0 else {
++      Darwin.close(socket)
++      throw OwnedPerformanceRunner.Failure.transport
++    }
++    listener = socket
++    queue.async { self.serve() }
++  }
++
++  func stop() {
++    lock.lock()
++    running = false
++    if let client { Darwin.shutdown(client, SHUT_RDWR) }
++    lock.unlock()
++    queue.sync {}
++  }
++
++  private func permitted() -> Bool {
++    lock.lock(); defer { lock.unlock() }
++    return running
++  }
++
++  private func serve() {
++    defer { Darwin.close(listener) }
++    var complete = 0
++    let requests = phase == .loopbackReplace ? 2 : 1
++    while permitted() {
++      var event = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
++      guard Darwin.poll(&event, 1, 200) > 0, (event.revents & Int16(POLLIN)) != 0 else { continue }
++      var remote = sockaddr_in()
++      var length = socklen_t(MemoryLayout<sockaddr_in>.size)
++      let socket = withUnsafeMutablePointer(to: &remote) {
++        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.accept(listener, $0, &length) }
++      }
++      guard socket >= 0 else { continue }
++      guard remote.sin_addr.s_addr == inet_addr(OwnedPerformanceLoopback.address), Darwin.fcntl(socket, F_SETFL, 0) == 0 else {
++        Darwin.close(socket)
++        continue
++      }
++      lock.lock()
++      guard running else { lock.unlock(); Darwin.close(socket); return }
++      client = socket
++      lock.unlock()
++      let finished = respond(socket, attempt: complete + 1)
++      lock.lock()
++      client = nil
++      Darwin.close(socket)
++      lock.unlock()
++      if finished {
++        complete += 1
++        if complete == requests { return }
++      }
++    }
++  }
++
++  private func respond(_ socket: Int32, attempt: Int) -> Bool {
++    var noSignal: Int32 = 1
++    var timeout = timeval(tv_sec: 6, tv_usec: 0)
++    guard Darwin.setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size)) == 0,
++          Darwin.setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0,
++          Darwin.setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0 else { return false }
++    var request = Data()
++    var chunk = [UInt8](repeating: 0, count: 1024)
++    let delimiter = Data([13, 10, 13, 10])
++    while request.range(of: delimiter) == nil, request.count < 4096 {
++      let count = chunk.withUnsafeMutableBytes { Darwin.recv(socket, $0.baseAddress, $0.count, 0) }
++      guard count > 0 else { return false }
++      request.append(contentsOf: chunk.prefix(count))
++    }
++    guard request.count <= 4096, request.range(of: delimiter) != nil,
++          let text = String(data: request, encoding: .ascii) else { return false }
++    let lines = text.components(separatedBy: "\r\n")
++    guard lines.first == "GET /fv/\(phase.rawValue) HTTP/1.1",
++          lines.contains("Host: \(OwnedPerformanceProfile.destination):18080"),
++          lines.contains("Authorization: Bearer \(bearer)") else { return false }
++    let response = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(phase.bytes)\r\nX-FV-Phase: \(phase.rawValue)\r\nX-FV-Node: \(node)\r\nConnection: close\r\n\r\n"
++    let responseBytes = Data(response.utf8)
++    guard responseBytes.withUnsafeBytes({ sendAll(socket, $0) }) == responseBytes.count else { return false }
++    let start = ProcessInfo.processInfo.systemUptime
++    var frame = (0..<65536).map { UInt8(($0 * 29 + 17) % 251) }
++    var written = 0
++    var largestWrite: TimeInterval = 0
++    for sequence in 0..<(80 * phase.seconds) {
++      let scheduled = start + Double(sequence) / 80
++      let delay = scheduled - ProcessInfo.processInfo.systemUptime
++      if delay > 0 { Thread.sleep(forTimeInterval: delay) }
++      guard permitted() else { break }
++      var header = UInt64(sequence).bigEndian
++      withUnsafeBytes(of: &header) { frame.replaceSubrange(0..<8, with: $0) }
++      let before = ProcessInfo.processInfo.systemUptime
++      let sent = frame.withUnsafeBytes { sendAll(socket, $0) }
++      largestWrite = max(largestWrite, ProcessInfo.processInfo.systemUptime - before)
++      written += sent
++      guard sent == frame.count else { break }
++    }
++    Darwin.shutdown(socket, SHUT_WR)
++    let summary: [String: Any] = ["phase": phase.rawValue, "attempt": attempt, "node": node, "offeredBytes": phase.bytes, "writtenBytes": written,
++      "duration": ProcessInfo.processInfo.systemUptime - start, "largestWriteSeconds": largestWrite]
++    let destination = FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-loopback-origin-\(node)-\(attempt).json")
++    if let data = try? JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys]) {
++      try? data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++    }
++    return true
++  }
++
++  private func sendAll(_ socket: Int32, _ data: UnsafeRawBufferPointer) -> Int {
++    guard let bytes = data.baseAddress else { return 0 }
++    var remaining = data.count
++    while remaining > 0 {
++      let sent = Darwin.send(socket, bytes.advanced(by: data.count - remaining), remaining, 0)
++      if sent < 0, errno == EINTR { continue }
++      guard sent > 0 else { break }
++      remaining -= sent
++    }
++    return data.count - remaining
++  }
++}
++#endif
+diff --git a/example/ios/Runner/Info.plist b/example/ios/Runner/Info.plist
+index 74bce78..ff3d762 100644
+--- a/example/ios/Runner/Info.plist
++++ b/example/ios/Runner/Info.plist
+@@ -36,6 +36,8 @@
+ 	<true/>
+ 	<key>NSFaceIDUsageDescription</key>
+ 	<string>Authenticate to change your VPN connection.</string>
++	<key>NSLocalNetworkUsageDescription</key>
++	<string>Measure Wi-Fi against the owned Example performance fixture.</string>
+ 	<key>UIApplicationSceneManifest</key>
+ 	<dict>
+ 		<key>UIApplicationSupportsMultipleScenes</key>
+diff --git a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+index 8b0b4e5..f5e2255 100644
+--- a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+@@ -18,3 +18,148 @@ public enum OwnedPerformanceProfile {
+             && configuration.providerConfiguration?[key] as? String == identity
+     }
+ }
++
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++/// Fixed loopback-only experiment. The provider accepts named types, UUIDs
++/// and a public pin, and independently reconstructs its routing boundary.
++public enum OwnedPerformanceLoopback {
++    public enum ConfigurationError: Error { case tlsCredentials }
++    public enum Transport: String, CaseIterable {
++        case raw, ws, xhttp
++        case visionTLS = "vision-tls", webSocketTLS = "ws-tls", xhttpH2TLS = "xhttp-h2-tls"
++        case visionTLSBalancer = "vision-tls-balancer"
++
++        public var tls: Bool { [.visionTLS, .webSocketTLS, .xhttpH2TLS, .visionTLSBalancer].contains(self) }
++        public var balancing: Bool { self == .visionTLSBalancer }
++        fileprivate var vision: Bool { self == .visionTLS || self == .visionTLSBalancer }
++        fileprivate var alpn: [String] {
++            switch self {
++            case .visionTLS, .visionTLSBalancer: return ["h2", "http/1.1"]
++            case .webSocketTLS: return ["http/1.1"]
++            case .xhttpH2TLS: return ["h2"]
++            default: return []
++            }
++        }
++        fileprivate var network: String {
++            switch self {
++            case .raw, .visionTLS, .visionTLSBalancer: return "raw"
++            case .ws, .webSocketTLS: return "ws"
++            case .xhttp, .xhttpH2TLS: return "xhttp"
++            }
++        }
++    }
++
++    public static let optionsKey = "flutterVlessOwnedPerformanceLoopbackV1"
++    public static let address = "127.0.0.1"
++    public static let peerPort = 54829
++    public static let originPort = 54830
++    public static let secondPeerPort = 54831
++    public static let secondOriginPort = 54832
++    public static let sni = "ios.owned.fixture.invalid"
++
++    /// The private key belongs only to the Runner process hosting the peer.
++    public struct Credentials: Decodable {
++        public let certificate: [String]
++        public let key: [String]
++        public let pin: String
++    }
++
++    public struct Session {
++        public let id: UUID
++        public let transport: Transport
++        public let replaceHEV: Bool
++        public let pin: String?
++        public let secondID: UUID?
++
++        public init?(id: UUID, transport: Transport, replaceHEV: Bool = false, pin: String? = nil, secondID: UUID? = nil) {
++            guard transport.tls == (pin != nil), transport.balancing == (secondID != nil), secondID != id,
++                  pin.map({ $0.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil }) ?? true else { return nil }
++            self.id = id
++            self.transport = transport
++            self.replaceHEV = replaceHEV
++            self.pin = pin
++            self.secondID = secondID
++        }
++
++        public init?(override: NSObject) {
++            guard let input = override as? [String: String], Set(input.keys) == ["profile", "id", "transport", "replaceHEV", "pin", "secondID"],
++                  input["profile"] == OwnedPerformanceProfile.identity,
++                  let idString = input["id"], let id = UUID(uuidString: idString),
++                  let flag = input["replaceHEV"], flag == "0" || flag == "1",
++                  let pin = input["pin"], let second = input["secondID"],
++                  let transportName = input["transport"], let transport = Transport(rawValue: transportName),
++                  second.isEmpty || UUID(uuidString: second) != nil else { return nil }
++            self.init(id: id, transport: transport, replaceHEV: flag == "1", pin: pin.isEmpty ? nil : pin, secondID: UUID(uuidString: second))
++        }
++
++        public var override: [String: NSObject] {
++            [OwnedPerformanceLoopback.optionsKey: ["profile": OwnedPerformanceProfile.identity, "id": id.uuidString,
++                "transport": transport.rawValue, "replaceHEV": replaceHEV ? "1" : "0", "pin": pin ?? "",
++                "secondID": secondID?.uuidString ?? ""] as NSDictionary]
++        }
++
++        private func stream(peer: Bool, credentials: Credentials?) throws -> [String: Any] {
++            var settings: [String: Any] = ["network": transport.network, "security": transport.tls ? "tls" : "none"]
++            if transport.network == "ws" { settings["wsSettings"] = ["path": "/owned-performance"] }
++            if transport.network == "xhttp" { settings["xhttpSettings"] = ["path": "/owned-performance", "mode": "stream-up"] }
++            if transport.tls {
++                var tls: [String: Any] = ["alpn": transport.alpn, "minVersion": "1.3"]
++                if peer {
++                    guard let credentials, credentials.pin == pin else { throw ConfigurationError.tlsCredentials }
++                    tls["certificates"] = [["certificate": credentials.certificate, "key": credentials.key]]
++                } else {
++                    guard let pin else { throw ConfigurationError.tlsCredentials }
++                    tls["serverName"] = OwnedPerformanceLoopback.sni
++                    tls["disableSystemRoot"] = true
++                    tls["pinnedPeerCertSha256"] = pin
++                    if transport.vision { tls["fingerprint"] = "chrome" }
++                }
++                settings["tlsSettings"] = tls
++            }
++            return settings
++        }
++
++        public func configuration(peer: Bool, credentials: Credentials? = nil) throws -> Data {
++            let address = OwnedPerformanceLoopback.address
++            let wire = try stream(peer: peer, credentials: credentials)
++            var nodes = [("a", id, OwnedPerformanceLoopback.peerPort, OwnedPerformanceLoopback.originPort)]
++            if let secondID { nodes.append(("b", secondID, OwnedPerformanceLoopback.secondPeerPort, OwnedPerformanceLoopback.secondOriginPort)) }
++            let blocked = ["protocol": "blackhole", "tag": "blocked"]
++            var inbounds: [[String: Any]] = []
++            var outbounds: [[String: Any]] = [blocked]
++            let fixtureRoute: [String: Any] = ["type": "field", "network": "tcp", "ip": [OwnedPerformanceProfile.destination + "/32"], "port": "18080"]
++            var routing: [String: Any] = ["domainStrategy": "AsIs"]
++            var rules: [[String: Any]] = []
++            if !peer { inbounds.append(["listen": address, "port": 10808, "protocol": "socks", "settings": ["udp": false]]) }
++            for (node, id, inboundPort, originPort) in nodes {
++                var client = ["id": id.uuidString]
++                if transport.vision { client["flow"] = "xtls-rprx-vision" }
++                if peer {
++                    let inbound = "owned-peer-" + node
++                    let outbound = "owned-origin-" + node
++                    inbounds.append(["listen": address, "port": inboundPort, "protocol": "vless", "tag": inbound,
++                        "settings": ["clients": [client], "decryption": "none"], "streamSettings": wire])
++                    let finalRules: [[String: Any]] = [["action": "allow", "ip": [address + "/32"], "port": String(originPort), "network": "tcp"], ["action": "block", "delay": 0]]
++                    outbounds.append(["protocol": "freedom", "tag": outbound, "settings": ["redirect": "\(address):\(originPort)", "finalRules": finalRules]])
++                    rules.append(fixtureRoute.merging(["inboundTag": [inbound], "outboundTag": outbound]) { first, _ in first })
++                } else {
++                    client["encryption"] = "none"
++                    let endpoint: [String: Any] = ["address": address, "port": inboundPort, "users": [client]]
++                    outbounds.append(["protocol": "vless", "tag": "owned-node-" + node, "settings": ["vnext": [endpoint]], "streamSettings": wire])
++                }
++            }
++            if !peer {
++                var rule = fixtureRoute
++                if transport.balancing {
++                    rule["balancerTag"] = "owned-round-robin"
++                    routing["balancers"] = [["tag": "owned-round-robin", "selector": ["owned-node-a", "owned-node-b"], "strategy": ["type": "roundRobin"]]]
++                } else { rule["outboundTag"] = "owned-node-a" }
++                rules.append(rule)
++            }
++            routing["rules"] = rules
++            return try JSONSerialization.data(withJSONObject: ["log": ["loglevel": "warning"], "inbounds": inbounds,
++                "outbounds": outbounds, "routing": routing], options: .sortedKeys)
++        }
++    }
++}
++#endif
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+index 7f5f665..776f82a 100644
+--- a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+@@ -82,6 +82,10 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+     private var hevStopSignal: DispatchGroup?
+     private var nativeRuntimeEpoch: TunnelSessionAdmission.Epoch?
+     private var nativeRuntimeToken: TunnelEndpointPlanAdmission.Token?
++    #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++    // Owned by watchdogQueue and set only by the explicit loopback start option.
++    private var ownedHEVTest: (epoch: TunnelSessionAdmission.Epoch, ticket: UUID, used: Bool)?
++    #endif
+
+     #if FLUTTER_VLESS_ACCEPTANCE_TESTING
+     // Watchdog-queue owned; deliberately never reset during this provider's life.
+@@ -311,15 +315,41 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+         // Cold-start failures occur before route installation and cannot claim
+         // an established protective tunnel. Legacy plaintext never becomes a
+         // fallback; opening the app performs its transactional migration.
+-        let config = try TunnelSecretProfile.load(providerConfiguration,
++        let storedConfig = try TunnelSecretProfile.load(providerConfiguration,
+             providerBundleIdentifier: ownedPerformance ? OwnedPerformanceProfile.secretProvider : (configuration.providerBundleIdentifier ?? ""))
++        #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++        let config: Data
++        let ownedLoopbackSession: OwnedPerformanceLoopback.Session?
++        if let override = options?[OwnedPerformanceLoopback.optionsKey] {
++            guard ownedPerformance, let session = OwnedPerformanceLoopback.Session(override: override),
++                  providerConfiguration["vpnRouting"] == nil else {
++                throw tunnelError("Invalid owned loopback fixture options")
++            }
++            config = try session.configuration(peer: false)
++            ownedLoopbackSession = session
++        } else {
++            config = storedConfig
++            ownedLoopbackSession = nil
++        }
++        #else
++        let config = storedConfig
++        #endif
+         ownedPerformanceStage("keychain", configuration: configuration)
+         let routingIntent = try NativeRoutingIntent.parse(providerConfiguration["vpnRouting"])
+         if routingIntent != nil { try NativeRoutingSpec.requireRuntime(FLVlessCoreRoutingCapability()) }
+         try NativeRoutingSpec.validateSource(config, intent: routingIntent)
+-        let options = try VlessNativeOptions(providerConfiguration["options"] as? [String: Any])
++        var optionValues = providerConfiguration["options"] as? [String: Any]
++        #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++        let testingReplacement = ownedLoopbackSession?.replaceHEV == true
++        if testingReplacement {
++            optionValues?["reconnect"] = ["enabled": true, "initialDelayMs": 500, "maxDelayMs": 2_000, "maxAttempts": 3]
++        }
++        #else
++        let testingReplacement = false
++        #endif
++        let options = try VlessNativeOptions(optionValues)
+         if ownedPerformance {
+-            guard !options.reconnectEnabled, !options.enableOnDemand, !options.quickAccessEnabled,
++            guard options.reconnectEnabled == testingReplacement, !options.enableOnDemand, !options.quickAccessEnabled,
+                   let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: OwnedPerformanceProfile.group) else {
+                 throw tunnelError("Invalid owned performance options")
+             }
+@@ -350,6 +380,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+         try watchdogQueue.sync {
+             guard sessionAdmission.isCurrent(epoch) else { throw CancellationError() }
+             _ = try endpointAdmission.begin(epoch)
++            #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++            ownedHEVTest = ownedLoopbackSession.flatMap { $0.replaceHEV ? (epoch, $0.id, false) : nil }
++            #endif
+             runtimeSource = source; physicalPath = nil; observedPhysicalPath = false
+             selectedAttempt = 0; pathObserver?.cancel(); pathObserver = observer
+         }
+@@ -1322,7 +1355,46 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+     }
+     #endif
+
++    #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++    private func ownedHEVMessage(_ data: Data, completion: ((Data?) -> Void)?) -> Bool {
++        guard let message = String(data: data, encoding: .utf8), message.hasPrefix("owned-loopback-hev-") else { return false }
++        let fields = message.split(separator: ":", omittingEmptySubsequences: false)
++        guard fields.count == 2, let ticket = UUID(uuidString: String(fields[1])),
++              let config = protocolConfiguration as? NETunnelProviderProtocol,
++              OwnedPerformanceProfile.matches(config) else { completion?(nil); return true }
++        watchdogQueue.async {
++            guard let test = self.ownedHEVTest, test.ticket == ticket,
++                  self.sessionAdmission.permitsRuntime(test.epoch),
++                  let spec = self.runtimeSpec, spec.epoch == test.epoch,
++                  self.endpointAdmission.ownsRuntime(spec.token) else { completion?(nil); return }
++            if fields[0] == "owned-loopback-hev-state" {
++                let result = "\(spec.token.generation),\(self.isForwardingReady() ? 1 : 0),\(self.hevLifecycle.isRunning ? 1 : 0)"
++                completion?(Data(result.utf8))
++                return
++            }
++            guard fields[0] == "owned-loopback-hev-replace", !test.used, !self.runtimeRecoveryInFlight,
++                  !self.watchdogSuspended, self.isForwardingReady(), self.hevLifecycle.isRunning else { completion?(nil); return }
++            self.ownedHEVTest?.used = true
++            self.runtimeQueue.async {
++                guard self.sessionAdmission.permitsRuntime(test.epoch), self.nativeRuntimeEpoch == test.epoch,
++                      self.nativeRuntimeToken == spec.token, self.hevLifecycle.isRunning else { completion?(nil); return }
++                self.requestHEVStop()
++                guard self.hevLifecycle.waitForExit(timeout: hevShutdownTimeoutSeconds) else { completion?(nil); return }
++                self.watchdogQueue.async {
++                    guard self.sessionAdmission.permitsRuntime(test.epoch), self.runtimeSpec?.token == spec.token else { completion?(nil); return }
++                    self.performTunnelHealthCheck(trigger: "owned-loopback-hev-stop", epoch: test.epoch)
++                    completion?(Data("stopped".utf8))
++                }
++            }
++        }
++        return true
++    }
++    #endif
++
+     open override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
++        #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++        if ownedHEVMessage(messageData, completion: completionHandler) { return }
++        #endif
+         #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+         if messageData == Data("owned-performance-resources-v1".utf8) {
+             guard let configuration = protocolConfiguration as? NETunnelProviderProtocol,

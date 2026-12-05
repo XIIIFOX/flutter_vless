@@ -243,6 +243,7 @@ def serve(args):
             try:
                 with owned_peer(binary, config_path) as peer:
                     wait_for_peer(peer, phone["host"], phone["port"])
+                    write_json_new(run_directory / "owned-pids.json", {"peer_pid": peer.pid, "supervisor_pid": os.getpid()})
                     receipt({"peer_ready": 1})
                     print(f"receipts={run_directory.name}/{receipts_path.name}", flush=True)
                     print("owned_peer_ready=1", flush=True)

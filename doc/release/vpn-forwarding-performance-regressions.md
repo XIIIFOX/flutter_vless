@@ -70,7 +70,7 @@ leave the viewport or the app goes inactive. Reduced-motion mode shows the
 static indicator. All 15 Example status tests passed, including frame
 position, traffic updates during the sweep and those pause/resume cases.
 
-| macOS foreground Example mode | Frames/s | Mean CPU early / late | Peak CPU | Peak RSS |
+| macOS foreground Example mode | Frames/s | Median CPU early / late | Peak CPU | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
 | First animation-off control | 1.0 | 0.40% / 0.40% | 0.78% | 146.41 MiB |
 | Legacy animation | 60.5 | 9.16% / 9.21% | 10.10% | 147.83 MiB |
@@ -80,6 +80,25 @@ position, traffic updates during the sweep and those pause/resume cases.
 These are historical hosted Example UI measurements from the synthetic
 Connected fixture. They count the frontend process and exclude VPN traffic.
 The controls ran for 45 seconds each and the limited animation for 180.
+
+On December 2 the two mobile devices each completed two connections with
+the indicator in view. Each result averages two 18-second windows in the
+Example process. Memory averages the per-window medians. iOS reports physical
+footprint and Android reports RSS. The HTTP source ran inside Example, so
+the loaded figures include application work at different achieved rates.
+
+| Platform and activity | CPU off / legacy / limited | Memory off / legacy / limited, MiB | HTTP off / legacy / limited, Mbit/s |
+| --- | ---: | ---: | ---: |
+| iPhone 13 Pro Max, connected idle | 1.38 / 29.62 / 7.64% | 130.97 / 131.65 / 131.91 | — |
+| iPhone 13 Pro Max, HTTP | 12.75 / 34.53 / 18.73% | 133.10 / 132.66 / 132.10 | 17.82 / 10.13 / 14.67 |
+| Android API 35 emulator, connected idle | 0.47 / 11.74 / 5.08% | 175.99 / 172.99 / 173.66 | — |
+| Android API 35 emulator, HTTP | 2.55 / 10.10 / 4.75% | 173.25 / 173.64 / 173.82 | 27.25 / 23.40 / 20.61 |
+
+Example reached Connected and then the first HTTP response in 992 / 1,132 ms
+on iPhone and 772 / 779 ms on Android. The second connection took 854 / 901 ms
+and 794 / 802 ms respectively. The visible sweep costs an extra 6.26 CPU
+points on iPhone and 4.61 on Android at idle. A matched-rate test would be
+needed to isolate its effect while transferring data.
 
 ## Confirmed mobile findings
 
@@ -368,6 +387,17 @@ peer. The guest log records a Wi-Fi scan within ten seconds before each
 read timeout. The time correlation alone leaves the cause open.
 [Measurements and TCP queues](evidence/android-vision-stalls-2026-12-05.json)
 
+The [Wi-Fi scan control](https://github.com/XIIIFOX/flutter_vless/actions/runs/47513307490)
+requested scans after 100 and 200 MiB on separate API 35 guests. Both scans
+completed in both guests. With VPN capture absent, the second scan coincided
+with a stalled direct TLS read. The last complete block brought the verified
+total to 211,812,352 bytes. The host socket entered TCP persist and a fresh
+TLS connection verified the token and EOF 486 ms after timeout. The Vision
+guest verified all 314,572,800 bytes and EOF in 62.530 seconds. Its three
+processes averaged 21.19% CPU with a 25.73% peak across 11 intervals.
+This reproduces a single-flow timeout on the emulator independently of the
+VPN. The experiment leaves the cause of each earlier timeout open.
+
 ### Android Vision at two packet rates
 
 The owned ARM64 API 35 emulator ran three 120-second full-tunnel Vision legs
@@ -580,6 +610,20 @@ at 27.00 Mbit/s, with a maximum delivery gap of 3.50 s. Provider CPU averaged
 at 14.19 MiB. The intentional shutdown interrupted the expected 45-minute
 body. The sender and receiver counts at shutdown cannot measure packet loss.
 
+Build 144 reached Connected in 317 ms and the first body byte in 343 ms.
+The phone verified 8,166,138,904 bytes in 1,880.41 seconds at 34.74 Mbit/s
+before reporting a transport error. The largest observed body gap was
+2.91 seconds. CPU averaged 37.64% across 375 provider windows and peaked
+at 49.88%. First and last minute means were 44.50% and 35.56%. Physical
+footprint started at 9.88 MiB, ended at 14.69 MiB and peaked at 15.10 MiB.
+The same HEV generation was ready at the last sample, 4.95 s before the
+error. The app then disconnected and disabled its test manager. Sender
+progress was 8,168,210,432 bytes at shutdown. The session missed its
+duration, speed and full-payload targets. The transport error lacks the
+socket code required to attribute it. The attempted direct Wi-Fi control
+reported `localNetworkDenied` before receiving any payload.
+[Device measurements and sender progress](evidence/ios-physical-lan-2026-12-05.json)
+
 #### Reproducing the iPhone run
 
 The [device overlay](../../tool/fixtures/ios-owned-profile-142.patch)
@@ -620,6 +664,40 @@ uses only the first condition.
    `serve --mode reconnect` separately after confirming the test tunnel
    stopped. Pass both origin receipts to the checker using
    `--reconnect-server`. It records the fresh peer process explicitly.
+
+#### Isolating the provider from the Wi-Fi peer
+
+Apply the [146 delta](../../tool/fixtures/ios-owned-profile-146-delta.patch)
+after the 142 overlay. Add `FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE` to both
+existing fixture build conditions. The saved test manager still intercepts
+only `198.18.0.10/32`. The separate Runner hosts an authenticated Xray
+peer and a paced origin on loopback. A direct Wi-Fi comparison requires
+Local Network permission for Example. The loopback phases are independent
+of that permission. The delta records network error codes, path changes
+and app background events for future interrupted runs.
+
+1. Generate a two-hour certificate with
+   [prepare_owned_tls.py](../../tool/fixtures/ios_owned_profile/prepare_owned_tls.py).
+   Pass the pinned Xray executable and a new private output path.
+   Copy the input over USB to `tmp/fv-ios-owned-loopback-tls-input.json`
+   in the Example container before each TLS leg. Runner removes the file
+   on read and sends only the leaf certificate pin to the provider.
+2. Use `--flutter-vless-owned-loopback-transport=vision-tls`, `ws-tls`
+   or `xhttp-h2-tls` with the owned profile consent argument and
+   `--flutter-vless-owned-perf=loopback-smoke`, `loopback-first` or
+   `loopback-reconnect`. These phases measure 10, 2,700 and 10 seconds
+   respectively. The outer transport uses TLS. The inner HTTP body is
+   plaintext, so the nested HTTPS fast path requires a separate test.
+3. Select `loopback-balancer` with `vision-tls-balancer` to check two
+   peers with distinct ports and replies. `loopback-replace` requests an
+   HEV replacement and times delivery through the new generation. Preserve
+   each `tmp/fv-ios-owned-loopback-origin-<node>-<attempt>.json` alongside
+   the phone receipts and restore the ordinary build after the last phase.
+
+The [host verifier](../../tool/fixtures/ios_owned_profile/verify_loopback_tls.py)
+exercised all seven configurations against the pinned Core. Wrong certificate
+pins blocked delivery on each TLS transport. The two-peer case reached
+both distinct origins.
 
 ### Capture the lead-up to a late Go CPU spike
 
@@ -678,6 +756,12 @@ execution must share the same VM for the arm64 test.
 [Apple provider deployment](https://developer.apple.com/documentation/technotes/tn3134-network-extension-provider-deployment)
 and [GitHub runner signing](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners)
 describe those constraints.
+
+On December 5 the local Example, XrayTunnel and VlessControls development
+profiles each excluded the hosted Intel runner. None of the four installed
+Mac profiles permitted that runner. The repository and the dedicated Actions
+environment had no team signing credentials configured. Local signing of
+build 150 covers the development Mac.
 
 Once provisioned, the first smoke should verify the saved test manager and
 the identity of the actual provider process from the signed bundle. The
@@ -1234,6 +1318,17 @@ to 224 MiB and returned to 192 MiB at 44.15 s. CPU averaged 5.43%.
 The source, receiver and traffic generator run in separate processes.
 This comparison measures the embedded Xray client. A separate check
 is needed for the signed provider and packet path under real video traffic.
+
+An additional arm64 replay loaded the CocoaPods framework directly from the
+signed Release 150 bundle, with the same weak compatibility definitions as
+the provider. The framework's strong desktop entry points took effect.
+The 770,000-entry Vision profile verified 838,860,800 bytes at 41.942 Mbit/s
+over 160 seconds. Process CPU averaged 5.61%, peaked at 7.60% and averaged
+5.53% in the last minute. RSS rose from 538.69 to 543.27 MiB. The soft
+limit started at 192 MiB, rose to 352 MiB after 2.01 seconds and fell to
+320 and 288 MiB after 54.15 and 84.26 seconds respectively. Eight GC
+cycles ran during traffic. The measurement includes framework code in the
+fixture process.
 
 ## Native Windows configuration matrix
 

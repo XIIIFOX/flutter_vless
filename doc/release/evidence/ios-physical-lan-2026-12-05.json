@@ -1,0 +1,160 @@
+{
+  "deviceModel": "iPhone 13 Pro Max",
+  "fixturePolicy": "oneIPv4Route, ordinary HEV and Xray",
+  "offered_mbit_s": 41.94304,
+  "resourceIntervalSeconds": 5,
+  "phases": [
+    {
+      "phase": "direct",
+      "stage": "failed",
+      "reason": "timeout",
+      "verifiedBytes": 0,
+      "expectedBytes": 157286400,
+      "maximumBodyGap": 0,
+      "pathReason": "localNetworkDenied",
+      "networkErrorKind": "posix",
+      "networkErrorCode": 50,
+      "foreground": true,
+      "transferElapsedSeconds": 57.99105112510733,
+      "mbit_s": 0.0
+    },
+    {
+      "phase": "first",
+      "stage": "failed",
+      "reason": "transport",
+      "verifiedBytes": 8166138904,
+      "expectedBytes": 14155776000,
+      "maximumBodyGap": 2.9124100416665897,
+      "disconnected": true,
+      "enabledAfterCleanup": false,
+      "transferElapsedSeconds": 1880.408352166647,
+      "osConnectedMs": 316.8591666035354,
+      "firstBodyMs": 343.3345416560769,
+      "mbit_s": 34.74198099403589,
+      "provider": {
+        "snapshotsAcrossSession": {
+          "samples": 376,
+          "cpuWindows": 375,
+          "measuredSeconds": 1875.4951910409998,
+          "cpuMeanOneCorePct": 37.636172322479155,
+          "cpuPeakOneCorePct": 49.8829762165956,
+          "readiness": 375,
+          "hevRunning": 375,
+          "firstMiB": 9.876617431640625,
+          "lastMiB": 14.689163208007812,
+          "peakMiB": 15.095413208007812,
+          "providerSampledDownloadBytes": 8416656587,
+          "providerSampledUploadBytes": 100579302,
+          "providerProcessCount": 1,
+          "generationCount": 1
+        },
+        "wholeTransfer": {
+          "samples": 375,
+          "cpuWindows": 374,
+          "measuredSeconds": 1870.0461066659998,
+          "cpuMeanOneCorePct": 37.6397302981427,
+          "cpuPeakOneCorePct": 49.8829762165956,
+          "readiness": 375,
+          "hevRunning": 375,
+          "firstMiB": 13.095367431640625,
+          "lastMiB": 14.689163208007812,
+          "peakMiB": 15.095413208007812,
+          "providerSampledDownloadBytes": 8395287576,
+          "providerSampledUploadBytes": 100317000,
+          "providerProcessCount": 1,
+          "generationCount": 1
+        },
+        "first60": {
+          "samples": 11,
+          "cpuWindows": 10,
+          "measuredSeconds": 50.00845325,
+          "cpuMeanOneCorePct": 44.50202426526759,
+          "cpuPeakOneCorePct": 47.25433202665341,
+          "readiness": 11,
+          "hevRunning": 11,
+          "firstMiB": 13.095367431640625,
+          "lastMiB": 13.845367431640625,
+          "peakMiB": 13.923492431640625,
+          "providerSampledDownloadBytes": 237242948,
+          "providerSampledUploadBytes": 2856480,
+          "providerProcessCount": 1,
+          "generationCount": 1
+        },
+        "last60": {
+          "samples": 12,
+          "cpuWindows": 11,
+          "measuredSeconds": 55.005585249999996,
+          "cpuMeanOneCorePct": 35.559096246503444,
+          "cpuPeakOneCorePct": 45.52453708024428,
+          "readiness": 12,
+          "hevRunning": 12,
+          "firstMiB": 15.032913208007812,
+          "lastMiB": 14.689163208007812,
+          "peakMiB": 15.032913208007812,
+          "providerSampledDownloadBytes": 210121376,
+          "providerSampledUploadBytes": 2527880,
+          "providerProcessCount": 1,
+          "generationCount": 1
+        }
+      }
+    }
+  ],
+  "lan": {
+    "origin": [
+      {
+        "status": 1,
+        "offered_bytes": 14155776000,
+        "written_bytes": 8168210432,
+        "duration_s": 1880.534480666,
+        "mbit_s": 34.74846333732606,
+        "maximum_write_gap_s": 3.185763542000018
+      }
+    ],
+    "sourceWindows": [
+      {
+        "phase_id": 1,
+        "windows": 311,
+        "latest_written_bytes": 8152678400,
+        "latest_elapsed_s": 1869.483350625,
+        "cumulative_mbit_s": 34.88740735679479,
+        "window_mbit_s": {
+          "minimum": 18.805656270360643,
+          "median": 36.40432649770997,
+          "maximum": 41.71781282915229,
+          "p95": 39.65427332762353
+        },
+        "recent_12_windows_mbit_s": 32.695969972671406,
+        "recent_12_windows_elapsed_s": 76.96919229199989,
+        "max_write_gap_s": 3.185763542000018,
+        "windows_with_write_gap_ge_1s": 12,
+        "max_write_call_s": 3.185753083999998,
+        "share_of_time_in_write": 0.998548382858242
+      }
+    ],
+    "tcp": [
+      {
+        "samples": 57,
+        "paired_samples": 56,
+        "paired_tcp_tx_retransmit_share": 0.003589404934742579,
+        "rtt_avg_ms": {
+          "minimum": 14.53,
+          "median": 35.72,
+          "maximum": 84.16,
+          "p95": 69.56
+        },
+        "send_window": {
+          "minimum": 795712,
+          "median": 795712,
+          "maximum": 795712,
+          "p95": 795712
+        },
+        "receive_size": {
+          "minimum": 131584,
+          "median": 131584,
+          "maximum": 131584,
+          "p95": 131584
+        }
+      }
+    ]
+  }
+}

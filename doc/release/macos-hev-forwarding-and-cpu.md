@@ -25,10 +25,11 @@ provider logs requested and unexpected HEV exits with the worker generation.
 
 Example 131 used both the read gate and the same hardened HEV archive as 130.
 The VPN provider also selected `GOGC=100` and a soft Go memory limit of 96 MiB.
-The original mobile budget is `GOGC=10` and 30 MiB. The desktop setting is
-enabled for the macOS packet tunnel when using the candidate SDK and build flag
-`FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY=1`. The app proxy path and the mobile
-SDKs continue using the existing setter. GC appeared in the live 130 profile.
+The original mobile budget is `GOGC=10` and 30 MiB. Build 131 enabled its
+desktop setting for the macOS packet tunnel with the candidate SDK and
+`FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY=1`. Its app proxy path still used
+the mobile setter. The [current desktop policy](vpn-forwarding-performance-regressions.md#desktop-sdk-response-to-a-growing-live-heap)
+applies to the provider, proxy and server delay checks. GC appeared in the live 130 profile.
 A separate loopback test with a 36 MiB live Go heap, equal rate and byte-exact
 results demonstrated the CPU and RSS tradeoff of the new settings.
 

@@ -395,18 +395,44 @@ private struct OwnedVisionFixture {
         pressure = arguments[4] == "pressure"
     }
 
-    func startCore() throws -> UInt16 {
+    func startCore(phase: String, phaseStarted: Double) throws -> [String: Any] {
         let assets = URL(fileURLWithPath: "example/macos/Runner/xray", isDirectory: true).standardizedFileURL
         let raw = try Data(contentsOf: configuration, options: .mappedIfSafe)
         guard (1...64 * 1024 * 1024).contains(raw.count) else { throw FixtureFailure("Invalid Vision fixture config length") }
+        func startupSnapshot() throws -> [String: Any] {
+            let elapsed = ProcessInfo.processInfo.systemUptime - phaseStarted
+            var usage = rusage()
+            guard getrusage(RUSAGE_SELF, &usage) == 0,
+                  let runtime = NativeFixture.runtimeMetrics(elapsed: elapsed, pressure: pressure) else {
+                throw FixtureFailure("Could not capture the Vision startup memory policy")
+            }
+            return ["go_runtime": runtime, "process_rss_high_water_bytes": usage.ru_maxrss,
+                    "phase_elapsed_s": elapsed]
+        }
         var error: NSError?
         XRaySetDesktopVPNMemoryLimit()
+        let beforeStart = try startupSnapshot()
+        let beforePolicy = XRayGetRuntimeMemoryPolicy()
+        guard phase != "first_connection" || beforePolicy == "gogc=100 gomemlimit_bytes=201326592" else {
+            throw FixtureFailure("A fresh Vision process must start at the 192 MiB desktop policy")
+        }
         guard XRaySetAssetLocation(assets.path, &error), XRayStartPrivate(raw, nil, &error) else {
             throw error ?? POSIXError(.EIO) as NSError
         }
+        let beforeRefresh: [String: Any]
+        let afterRefresh: [String: Any]
+        do {
+            beforeRefresh = try startupSnapshot()
+            XRayRefreshDesktopMemoryLimit()
+            afterRefresh = try startupSnapshot()
+        } catch {
+            XRayStop()
+            throw error
+        }
         print("MACOS_HEV_XRAY_MEMORY_POLICY=\(XRayGetRuntimeMemoryPolicy())")
         print("MACOS_HEV_XRAY_VERSION=\(XRayGetVersion())")
-        return socksPort
+        return ["before_core_start": beforeStart, "before_immediate_refresh": beforeRefresh,
+                "after_immediate_refresh": afterRefresh]
     }
 }
 
@@ -433,7 +459,7 @@ private enum NativeFixture {
         return pressure ? limit >= 192 * mib && limit <= 384 * mib && limit % (32 * mib) == 0 : limit == 192 * mib
     }
 
-    private static func runtimeMetrics(elapsed: Double, pressure: Bool) -> [String: Any]? {
+    static func runtimeMetrics(elapsed: Double, pressure: Bool) -> [String: Any]? {
         let raw = Data(XRayGetDesktopVPNRuntimeMetrics().utf8)
         guard var metrics = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any],
               metrics["gogc"] as? Int == 100, let limit = metrics["memory_limit_bytes"] as? Int,
@@ -520,7 +546,8 @@ private enum NativeFixture {
         let phaseStarted = ProcessInfo.processInfo.systemUptime
         let origin = try sharedOrigin ?? PacketBridgeProbe.openLoopbackListener()
         defer { if sharedOrigin == nil { close(origin.fd) } }
-        let port = try vision?.startCore() ?? PacketBridgeProbe.startEmbeddedCore(originPort: origin.port, policy: .coreDesktop)
+        let startupMemory = try vision?.startCore(phase: phase, phaseStarted: phaseStarted)
+        let port = try vision?.socksPort ?? PacketBridgeProbe.startEmbeddedCore(originPort: origin.port, policy: .coreDesktop)
         var workerLaunched = false
         var workerStopped = false
         defer { if !workerLaunched || workerStopped { XRayStop() } }
@@ -797,6 +824,7 @@ private enum NativeFixture {
         row["go_runtime_start"] = initialRuntimeMetrics
         row["go_runtime_windows"] = periodicRuntimeMetrics
         row["go_runtime_end"] = finalRuntimeMetrics
+        row["vision_startup_memory"] = startupMemory
         let processCPU = (previous.cpuSeconds - first.cpuSeconds) / elapsed * 100
         let clientCPU = (previous.clientCPU - first.clientCPU) / elapsed * 100
         let sourceCPU = (previous.originCPU - first.originCPU) / elapsed * 100

@@ -1548,6 +1548,46 @@ end. The adaptive budget settled at 288 MiB and the process recorded
 140 collections during traffic.
 [SDK evidence](evidence/macos-adaptive-gc-2026-12-05.json)
 
+#### Memory pressure after connection
+
+The same embedded macOS client ran with a fixed 192 MiB Go limit, the
+adaptive policy and the fixed limit again. Each 170-second trial verified
+891,289,600 bytes through 2,720 separate Vision TLS connections. Every
+five-second window had positive traffic. With 480,000 routing entries
+already loaded, the fixture retained another 96 MiB of pointer-bearing
+objects in steps beginning at 60 s. It released those objects at 124 s.
+All six trials passed the transfer and pressure checks.
+
+| Client and policy | Mbit/s | CPU mean / 5 s peak | CPU with all objects held | Collections while held | Median footprint while held (MiB) | Peak sampled RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, fixed before | 41.930 | 32.48 / 107.55% | 104.42% | 341 | 292.91 | 347.34 |
+| Apple Silicon, adaptive | 41.911 | 6.48 / 13.03% | 4.86% | 1 | 321.21 | 327.17 |
+| Apple Silicon, fixed after | 41.907 | 35.72 / 117.35% | 101.33% | 344 | 299.55 | 356.64 |
+| Intel, fixed before | 41.928 | 57.29 / 182.76% | 156.26% | 238 | 248.00 | 343.34 |
+| Intel, adaptive | 41.918 | 14.90 / 44.47% | 13.24% | 1 | 277.83 | 364.57 |
+| Intel, fixed after | 41.943 | 48.01 / 180.04% | 166.14% | 226 | 248.59 | 346.87 |
+
+The first budget increase followed the first allocation by 2.10 s on
+Apple Silicon and 4.19 s on Intel. In the fixed controls, sustained
+collection began 16.58–16.85 s after the first allocation. Adaptive
+limits reached 320 MiB and fell to 288 MiB before the short trials ended.
+The adaptive client used 28–30 MiB more charged memory than the first
+fixed control while holding all objects. Darwin footprint and resident
+memory count pages differently. These objects reproduce pressure on Go
+with a known lifetime. The original video session has no heap snapshot
+identifying the retained objects.
+
+To reproduce, use [the standalone driver](../../tool/test_macos_desktop_retention.sh)
+with `build`, an Apple producer checkout at `a56429a7` and a new work
+directory. Run `short` or `long` with that directory and the pinned
+Xray peer executable. The long case adds pressure from minute 41, releases
+it at minute 46 and observes the remaining 14 minutes. The SDK client,
+peer and verifier run separately over loopback. The measured CPU covers
+the client process. HEV and the system Network Extension are outside
+this test.
+[Hosted controls](https://github.com/XIIIFOX/flutter_vless/actions/runs/47521881048) ·
+[Results and policy transitions](evidence/macos-adaptive-gc-2026-12-05.json)
+
 ## Native Windows configuration matrix
 
 All 16 legs on Windows x64 transferred 75 MiB and completed 240 connections

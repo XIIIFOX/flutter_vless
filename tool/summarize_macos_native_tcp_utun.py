@@ -13,7 +13,7 @@ parser.add_argument('first', type=int)
 parser.add_argument('reconnect', type=int)
 parser.add_argument('--legacy-30', action='store_true', help='Reanalyze older GOGC=10 / 30 MiB runs')
 parser.add_argument('--vision', choices=('normal', 'pressure'), help='Verify the dedicated owned Vision profile')
-parser.add_argument('--endpoint', choices=('default', 'nodelay'), help='Check a separate 10s + 10s diagnostic')
+parser.add_argument('--endpoint', choices=('default', 'nodelay', 'steady'), help='Check a separate diagnostic and ten-second reconnect')
 parser.add_argument('--shipped-runtime', action='store_true', help='Verify the published HEV and Xray comparison')
 parser.add_argument('--long-shipped-normal', action='store_true', help='Verify the one-hour published normal profile')
 parser.add_argument('--long-prepared-normal', action='store_true', help='Verify the one-hour prepared normal profile')
@@ -31,7 +31,7 @@ if args.endpoint and (args.vision != 'normal' or long_normal or args.shipped_run
     parser.error('Endpoint mode requires the normal released fixture')
 if args.vision:
     if args.endpoint:
-        expected_durations = 10, 10
+        expected_durations = (180, 10) if args.endpoint == 'steady' else (10, 10)
     elif long_normal:
         expected_durations = 3600, 10
     elif args.shipped_runtime:

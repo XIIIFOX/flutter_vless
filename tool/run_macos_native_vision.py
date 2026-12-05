@@ -143,7 +143,7 @@ def main():
     parser.add_argument('--probe', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile', choices=('normal', 'pressure'), required=True)
-    parser.add_argument('--endpoint', choices=('default', 'nodelay'), help='Run 10s first + 10s reconnect on the released normal fixture')
+    parser.add_argument('--endpoint', choices=('default', 'nodelay', 'steady'), help='Run 10s first (180s for steady) + 10s reconnect')
     parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
     parser.add_argument('--long-prepared-normal', action='store_true', help='Run one hour of the prepared normal profile')
@@ -165,7 +165,7 @@ def main():
     pressure = args.profile == 'pressure'
     long_normal = (args.long_shipped_normal or args.long_prepared_normal) and not pressure
     if args.endpoint:
-        duration, reconnect, deadline = 10, 10, 45
+        duration, reconnect, deadline = (180, 10, 225) if args.endpoint == 'steady' else (10, 10, 45)
     elif long_normal:
         duration, reconnect, deadline = 3600, 10, 3700
     elif args.shipped_runtime:

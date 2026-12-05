@@ -36,6 +36,7 @@ on:
           - macos-released-default
           - macos-released-pressure
           - macos-released-endpoint
+          - macos-hev-nagle-compare
           - macos-released-smoke
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
@@ -123,8 +124,8 @@ on:
 
 jobs:
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint"]'), inputs.validation)
-    name: Default Release Example ${{ inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-hev-nagle-compare"]'), inputs.validation)
+    name: Default Release Example ${{ inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
@@ -175,6 +176,13 @@ jobs:
           dir=build/default-runtime
           python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
             --profile pressure --output "$dir/vision-pressure"
+      - name: Build a test-only HEV with Nagle disabled on the accepted lwIP session
+        if: inputs.validation == 'macos-hev-nagle-compare'
+        run: bash tool/build_hev_nagle_comparison.sh
+      - name: Compare HEV in six short transfers and a three-minute transfer per binary
+        if: inputs.validation == 'macos-hev-nagle-compare'
+        timeout-minutes: 14
+        run: python3 tool/test_hev_nagle_comparison.py build/default-runtime
       - name: Confirm the merged Example build and repeat the native Vision transfer
         if: inputs.validation == 'macos-released-smoke'
         run: |
@@ -198,6 +206,7 @@ jobs:
             build/default-runtime/vision-normal/*.log
             build/default-runtime/vision-pressure/*.json
             build/default-runtime/endpoint-*/native-tcp-utun.json
+            build/default-runtime/hev-compare-*/native-tcp-utun.json
             build/default-runtime/vision-pressure/*.log
             build/default-runtime/udp-*.log
 

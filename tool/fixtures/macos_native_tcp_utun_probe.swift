@@ -451,7 +451,7 @@ private struct OwnedVisionFixture {
         let extended = arguments.count == 6 && arguments[5] == longFlag &&
             arguments[4] == "normal"
         let endpoint = !shippedRuntime && arguments.count == 6 && arguments[4] == "normal" &&
-            ["--endpoint-default", "--endpoint-nodelay"].contains(arguments[5])
+            ["--endpoint-default", "--endpoint-nodelay", "--endpoint-steady"].contains(arguments[5])
         guard arguments.count == 5 || extended || endpoint, arguments[1].hasPrefix("/"),
               let origin = UInt16(arguments[2]), let socks = UInt16(arguments[3]),
               origin > 1023, socks > 1023, origin != socks,
@@ -566,7 +566,8 @@ private enum NativeFixture {
         let longNormal = vision?.longNormal == true
         let endpoint = vision?.endpointMode != nil
         let soak = shippedRuntime || longNormal || endpoint || (vision?.pressure ?? defaultSoak)
-        let first = endpoint ? 10 : longNormal ? 3600 : (shippedRuntime ? (vision?.shippedDuration ?? 600) : (soak ? 2700 : 30))
+        let endpointSeconds = vision?.endpointMode == "steady" ? 180 : 10
+        let first = endpoint ? endpointSeconds : longNormal ? 3600 : (shippedRuntime ? (vision?.shippedDuration ?? 600) : (soak ? 2700 : 30))
         let reconnect = soak ? 10 : 5
         let sharedOrigin = try vision.map { try PacketBridgeProbe.openLoopbackListener(port: $0.originPort) }
         defer { if let sharedOrigin { close(sharedOrigin.fd) } }

@@ -21,10 +21,10 @@ PRESERVE = ('CI', 'GITHUB_ACTIONS', 'GITHUB_REF', 'GITHUB_EVENT_NAME', 'RUNNER_E
             'RUNNER_OS', 'RUNNER_ARCH')
 
 
-def configurations(core, pressure):
+def configurations(core, pressure, certificate_lifetime='1h'):
     used = set()
     origin, socks, server_port, decoy_port = [fixture.unused_port(socket.SOCK_STREAM, used) for _ in range(4)]
-    cert, pin = fixture.certificate(core)
+    cert, pin = fixture.certificate(core, lifetime=certificate_lifetime)
     case = next(case for case in fixture.CASES if case.name == 'vless-raw-reality-vision')
     server, client = fixture.peers(core, case, server_port, socks, origin, cert, pin, decoy_port)
     allow = {'type': 'field', 'ip': [f'{DESTINATION}/32'], 'port': '80', 'network': 'tcp'}
@@ -72,21 +72,27 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile', choices=('normal', 'pressure'), required=True)
     parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
+    parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
     args = parser.parse_args()
+    if args.long_shipped_normal and not args.shipped_runtime:
+        parser.error('The long normal profile requires the published runtime fixture')
     verify_runner()
     core, probe, output = (path.resolve() for path in (args.core, args.probe, args.output))
     if f'Xray {fixture.VERSION} ' not in fixture.command(core, 'version'):
         raise SystemExit('The owned peer requires the pinned Xray')
     output.mkdir(mode=0o700)
     pressure = args.profile == 'pressure'
-    if args.shipped_runtime:
+    long_normal = args.long_shipped_normal and not pressure
+    if long_normal:
+        duration, reconnect, deadline = 3600, 10, 3700
+    elif args.shipped_runtime:
         duration, reconnect, deadline = (90, 10, 180) if pressure else (600, 10, 700)
     else:
         duration, reconnect, deadline = (2700, 10, 2800) if pressure else (30, 5, 90)
 
     with tempfile.TemporaryDirectory(prefix='macos-native-vision-') as scratch, ExitStack() as stack:
         private = Path(scratch)
-        (origin, socks), client, server, decoy = configurations(core, pressure)
+        (origin, socks), client, server, decoy = configurations(core, pressure, '3h' if long_normal else '1h')
         client_path = private / 'client.json'
         with client_path.open('x') as stream:
             json.dump(client, stream, separators=(',', ':'))
@@ -96,6 +102,8 @@ def main():
         command = ['sudo', '-n', '--preserve-env=' + ','.join(PRESERVE), '/usr/bin/python3',
                    str(ROOT / 'tool/run_apple_runtime_probe.py'), '--timeout', str(deadline), '--',
                    str(probe), '--owned-vision', str(client_path), str(origin), str(socks), args.profile]
+        if long_normal:
+            command.append('--long-shipped-normal')
         with (output / 'native-tcp-utun.log').open('xb') as log, subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT) as child:
@@ -117,6 +125,8 @@ def main():
                  str(probe_status), str(duration), str(reconnect), '--vision', args.profile]
     if args.shipped_runtime:
         summarize.append('--shipped-runtime')
+    if long_normal:
+        summarize.append('--long-shipped-normal')
     subprocess.run(summarize, check=True)
 
 

@@ -80,7 +80,7 @@ on:
         default: '300'
         options: ['60', '300']
       macos_native_tcp_utun_soak:
-        description: Run the hosted Intel native TCP fixture for 45 minutes
+        description: Extend the Intel native TCP fixture to 45 minutes or the published Vision normal profile to 60 minutes
         type: boolean
         default: false
       macos_apple_development_signing:
@@ -346,7 +346,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: ${{ fromJSON((inputs.validation == 'macos-native-vision-replay' || inputs.validation == 'macos-native-vision-shipped') && '["macos-26-intel","macos-26"]' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && '["macos-26"]' || '["macos-26-intel"]') }}
-    timeout-minutes: ${{ (inputs.validation == 'macos-native-vision-replay' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || (inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak)) && 75 || 50 }}
+    timeout-minutes: ${{ (inputs.validation == 'macos-native-vision-replay' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || (inputs.macos_native_tcp_utun_soak && (inputs.validation == 'macos-intel-native-tcp-utun-smoke' || inputs.validation == 'macos-native-vision-shipped'))) && 75 || 50 }}
     permissions:
       contents: read
     env:
@@ -466,6 +466,7 @@ jobs:
               "$package/Package.resolved" >> "$output/shipped.hev.txt"
             bash tool/test_macos_packet_bridge.sh "$hev" --compile-native-tcp-utun-shipped "$xray" "$output/utun-probe"
             set -- --shipped-runtime
+            if [[ "$NATIVE_TCP_UTUN_SOAK" == true ]]; then set -- "$@" --long-shipped-normal; fi
           else
             bash tool/test_macos_packet_bridge.sh "$output/hev/slice" --compile-native-tcp-utun \
               "$output/xray/sdk/XRay.xcframework/macos-arm64_x86_64" "$output/utun-probe"

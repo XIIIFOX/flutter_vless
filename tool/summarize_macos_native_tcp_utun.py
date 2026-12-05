@@ -14,13 +14,18 @@ parser.add_argument('reconnect', type=int)
 parser.add_argument('--legacy-30', action='store_true', help='Reanalyze older GOGC=10 / 30 MiB runs')
 parser.add_argument('--vision', choices=('normal', 'pressure'), help='Verify the dedicated owned Vision profile')
 parser.add_argument('--shipped-runtime', action='store_true', help='Verify the published HEV and Xray comparison')
+parser.add_argument('--long-shipped-normal', action='store_true', help='Verify the one-hour published normal profile')
 args = parser.parse_args()
 if args.legacy_30 and args.vision:
     parser.error('The legacy policy is only available for the original native TCP fixture')
 if args.shipped_runtime and not args.vision:
     parser.error('The published runtime comparison requires a Vision profile')
+if args.long_shipped_normal and not (args.shipped_runtime and args.vision == 'normal'):
+    parser.error('The long normal mode requires the published normal Vision profile')
 if args.vision:
-    if args.shipped_runtime:
+    if args.long_shipped_normal:
+        expected_durations = 3600, 10
+    elif args.shipped_runtime:
         expected_durations = (90, 10) if args.vision == 'pressure' else (600, 10)
     else:
         expected_durations = (2700, 10) if args.vision == 'pressure' else (30, 5)

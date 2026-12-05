@@ -387,9 +387,12 @@ private struct OwnedVisionFixture {
     let originPort: UInt16
     let socksPort: UInt16
     let pressure: Bool
+    let longNormal: Bool
 
     init(_ arguments: [String]) throws {
-        guard arguments.count == 5, arguments[1].hasPrefix("/"),
+        let extended = shippedRuntime && arguments.count == 6 && arguments[5] == "--long-shipped-normal" &&
+            arguments[4] == "normal"
+        guard arguments.count == 5 || extended, arguments[1].hasPrefix("/"),
               let origin = UInt16(arguments[2]), let socks = UInt16(arguments[3]),
               origin > 1023, socks > 1023, origin != socks,
               ["normal", "pressure"].contains(arguments[4]) else {
@@ -399,6 +402,12 @@ private struct OwnedVisionFixture {
         originPort = origin
         socksPort = socks
         pressure = arguments[4] == "pressure"
+        longNormal = extended
+    }
+
+    var shippedDuration: Int {
+        if pressure { return 90 }
+        return longNormal ? 3600 : 600
     }
 
     func startCore(phase: String, phaseStarted: Double) throws -> [String: Any] {
@@ -495,7 +504,7 @@ private enum NativeFixture {
             throw FixtureFailure("Use the short, sustained, or dedicated owned Vision fixture")
         }
         let soak = shippedRuntime || (vision?.pressure ?? defaultSoak)
-        let first = shippedRuntime ? (vision?.pressure == true ? 90 : 600) : (soak ? 2700 : 30)
+        let first = shippedRuntime ? (vision?.shippedDuration ?? 600) : (soak ? 2700 : 30)
         let reconnect = soak ? 10 : 5
         let sharedOrigin = try vision.map { try PacketBridgeProbe.openLoopbackListener(port: $0.originPort) }
         defer { if let sharedOrigin { close(sharedOrigin.fd) } }

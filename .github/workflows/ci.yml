@@ -877,7 +877,12 @@ jobs:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: "NO"
         run: |
           flutter build macos --config-only
-          xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+          products="$GITHUB_WORKSPACE/build/macos-example-products"
+          xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug \
+            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO \
+            CONFIGURATION_BUILD_DIR="$products" build
+          python3 ../tool/test_check_macos_xray_bindings.py
+          python3 ../tool/check_macos_xray_bindings.py "$products"
       - name: Test macOS protection policies, runtime and HEV packets
         timeout-minutes: 15
         env:

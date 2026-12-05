@@ -395,7 +395,14 @@ def direct_origin_event(handler, event, value=1):
             handler.server.direct_only_evidence[owner][event] += value
 
 
-def save_direct_evidence(path, record, error=None):
+def observe_direct_origin(origin, label):
+    with origin.direct_only_lock:
+        origin.direct_only_active = label
+        origin.direct_only_evidence[label] = dict(accepts=0, get_allowed=0, get_blocked=0, get_other=0,
+            headers_completed=0, body_bytes=0, errors=0, last_error_class=None)
+
+
+def save_direct_evidence(path, record, error=None, note="DIRECT_ONLY_EVIDENCE"):
     # Only fixed labels, booleans, byte counts and exception classes; no body,
     # raw native output, profile contents or exception messages are retained.
     encoded = json.dumps(record, sort_keys=True)
@@ -406,7 +413,7 @@ def save_direct_evidence(path, record, error=None):
     except OSError:
         encoded = json.dumps({"diagnostic": "evidence write failed"})
     if error is not None and hasattr(error, "add_note"):
-        error.add_note("DIRECT_ONLY_EVIDENCE " + encoded)
+        error.add_note(note + " " + encoded)
 
 
 def direct_failure_evidence(label, stage, process, state, origin, requests):
@@ -1288,10 +1295,7 @@ def direct_only_gate(probe, directory, address, dns, origin, results):
     origin.direct_only_lock = threading.Lock()  # Publish after every observer field exists.
     for index, shape in enumerate(("freedom-default", "block-default", "selector-round-robin")):
         label = "vpn-direct-only-" + shape
-        with origin.direct_only_lock:
-            origin.direct_only_active = label
-            origin.direct_only_evidence[label] = dict(accepts=0, get_allowed=0, get_blocked=0, get_other=0,
-                headers_completed=0, body_bytes=0, errors=0, last_error_class=None)
+        observe_direct_origin(origin, label)
         profile, stop, state, guard_stop = [directory / (label + suffix) for suffix in (".json", ".stop", ".state.json", ".guard-stop")]
         for stale in (stop, state, guard_stop):
             stale.unlink(missing_ok=True)
@@ -1481,6 +1485,36 @@ def occupied_private_ports():
         yield
 
 
+def native_routing_payloads(label, stage, process, state, origin):
+    for case, expected, failure in (
+        ("alias", "DIRECT-FIXTURE", "Source-inbound alias did not match its caller rule"),
+        ("fallback", "PROXY-FIXTURE", "Explicit non-first default did not receive unmatched traffic"),
+    ):
+        # Keep the first request decisive. Distinguish a wrong route from
+        # a short HTTP body without publishing response contents.
+        key = f"{label}-{stage}-{case}"
+        observe_direct_origin(origin, key)
+        detail = {}
+        try:
+            body = request(case + ".invalid", True, diagnostic=detail)
+            if body != expected:
+                kinds = {"DIRECT-FIXTURE": "direct", "PROXY-FIXTURE": "proxy", "": "empty"}
+                detail.update(body_kind=kinds.get(body, "other"), body_bytes=len(body.encode()),
+                              expected_prefix=bool(body) and expected.startswith(body))
+                raise AssertionError(failure)
+        except Exception as error:
+            try:
+                evidence = direct_failure_evidence(key, stage, process, state, origin, [detail])
+                save_direct_evidence(state.parent / (key + ".evidence.log"), evidence, error, "NATIVE_ROUTING_EVIDENCE")
+            except Exception:
+                if hasattr(error, "add_note"):
+                    error.add_note("NATIVE_ROUTING_EVIDENCE capture failed")
+            raise
+        finally:
+            with origin.direct_only_lock:
+                origin.direct_only_active = None
+
+
 def native_routing_gate(probe, directory, address, dns, origin, results):
     # This is a separate opt-in profile. The preceding ordinary-input isolation
     # assertions remain untouched and do not run with an aliased adapter.
@@ -1504,11 +1538,8 @@ def native_routing_gate(probe, directory, address, dns, origin, results):
                 while "START_RETURN=1" not in log_path.read_text(errors="replace"):
                     assert process.poll() is None and time.monotonic() < deadline, "Native routing VPN did not become ready"
                     time.sleep(0.1)
-                def payloads():
-                    assert request("alias.invalid", True) == "DIRECT-FIXTURE", "Source-inbound alias did not match its caller rule"
-                    assert request("fallback.invalid", True) == "PROXY-FIXTURE", "Explicit non-first default did not receive unmatched traffic"
                 traffic_before = await_traffic_baseline(state, True)
-                payloads()
+                native_routing_payloads(label, "startup", process, state, origin)
                 results.append(dict(mode=label, check="native source alias and explicit non-first fallback", passed=True))
                 counters = await_traffic_counters(state, traffic_before, True, True)
                 results.append(dict(mode=label, check="owned traffic counter sample", actual=counters, passed=True))
@@ -1521,11 +1552,11 @@ def native_routing_gate(probe, directory, address, dns, origin, results):
                     while "REJECTED_ROUTING_PRESERVED=1" not in log_path.read_text(errors="replace"):
                         assert process.poll() is None and time.monotonic() < deadline, "Invalid routing selection replaced live workers"
                         time.sleep(0.1)
-                    payloads()
+                    native_routing_payloads(label, "rejected", process, state, origin)
                     results.append(dict(mode=label, check="invalid routing candidate preserves both caller paths", passed=True))
                     kill_worker(process.pid, "xray.exe")
                     await_state(state, False); await_state(state, True, timeout=60)
-                    payloads()
+                    native_routing_payloads(label, "recovered", process, state, origin)
                     direct_only_dns(dns, True)
                     results.append(dict(mode=label, check="native routing selection and private guards survive worker recovery", passed=True))
                 stop.touch()

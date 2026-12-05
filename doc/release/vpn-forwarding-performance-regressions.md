@@ -7,9 +7,72 @@ Preserved source and reports can be recovered from test-branch checkpoint
 
 [Machine-readable baselines](evidence/vpn-performance-2026-12-04.json) preserve the comparable counters.
 
-For current measurements, see the [connection and recovery table](#first-connection-repeat-connection-and-active-load),
+For the new runtime pins, see the [release verification](#released-runtimes-in-example).
+For the earlier builds, see the [connection and recovery table](#first-connection-repeat-connection-and-active-load),
 the [sustained load table](#sustained-forwarding-checkpoints-by-platform)
 and the [controlled spike comparison](#memory-pressure-after-connection).
+
+## Released runtimes in Example
+
+The numbers below the [baseline](#symptoms-and-baseline) heading describe
+the versions tested at the time. In particular, the older published macOS
+pair used a 1500-byte MTU and lacked the desktop memory policy. Those
+measurements remain useful controls.
+
+The [release catalog](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/release/README.md#native-runtimes)
+lists the pinned libraries. Their upstream Xray version is unchanged, so
+the version string alone cannot distinguish the new builds. We compared
+the public downloads with their build outputs. For macOS we also verified
+the contents of the bundled XCFramework and the HEV package resolved by
+Xcode, then inspected the compiled host and packet tunnel.
+
+The [initial Release build](https://github.com/XIIIFOX/flutter_vless/actions/runs/47541832011)
+and [linker trace](https://github.com/XIIIFOX/flutter_vless/actions/runs/47542528820)
+found weak, empty desktop memory functions inside the extension. In a
+minimal executable linked to a dynamic library those functions could mask
+the real implementations. With a full r2 framework an isolated setter
+probe reached 192 MiB with both linkage patterns. The earlier CPU spike
+cannot be attributed to shadowing from this evidence.
+
+The revised Apple packages omit local fallbacks for entry points supplied
+by a complete SDK. The test checks that the macOS extension defines the
+real functions or imports them directly from the inspected plugin framework.
+The compatibility tests still exercise older and partial SDKs. The same
+change protects iOS routing and diagnostics. iOS retains its mobile Go
+limit of 30 MiB.
+
+Hosted Macs built unsigned Release apps. The transfer fixture uses the
+resolved libraries, the production Swift bridge, a dedicated utun interface
+and an owned REALITY/Vision peer. It cannot activate a signed Apple Network
+Extension. Each run checks a first session and a separate ten-second
+reconnect. These measurements exclude the Flutter UI and cannot rule out
+spikes from other traffic patterns or real server failures.
+
+### Windows Server with the published r2 executable
+
+The [45-minute Wintun run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47543467517)
+verified 14,155,776,000 bytes at 41.94 Mbit/s on each Windows Server 2022
+machine. All 540 five-second samples per transport made progress. No
+worker was replaced. CPU is the sum for Xray and tun2socks as a percentage
+of one logical CPU. Peak means the highest sampled interval.
+
+| Transport | CPU 0–15 / 15–30 / 30–45 min | CPU mean / p95 / peak | Peak / final RSS, MiB | Start / stop, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Vision | 13.25 / 13.23 / 13.19% | 13.22 / 16.20 / 22.50% | 91.49 / 65.46 | 1492 / 461 |
+| WebSocket TLS | 19.99 / 19.49 / 19.40% | 19.63 / 23.12 / 40.00% | 85.86 / 63.27 | 1780 / 719 |
+| XHTTP H2 TLS | 18.91 / 18.60 / 18.81% | 18.77 / 22.19 / 25.94% | 96.79 / 73.62 | 1676 / 562 |
+
+The [initial Windows 2025 recovery check](https://github.com/XIIIFOX/flutter_vless/actions/runs/47542298869/attempts/1)
+failed on the first response after killing the Xray worker. The initial
+trace could not distinguish a wrong route from an incomplete HTTP body.
+One unchanged retry and [three runs with response and origin diagnostics](https://github.com/XIIIFOX/flutter_vless/actions/runs/47544318829)
+passed, including the first request after recovery. Each instrumented run
+verified 191 checks. The cause remains open.
+
+The [Windows receipts](evidence/windows-published-r2-2026-12-05.json)
+include every attempt, startup, reconnect, balancer recovery and five-second
+samples. WebSocket and XHTTP used more CPU than in the earlier candidate run
+on different machines. These comparisons cannot isolate the effect of r2.
 
 ## Symptoms and baseline
 
@@ -2084,7 +2147,7 @@ The [1.1.8+2 review commit](https://github.com/XIIIFOX/flutter_vless/pull/30)
 at `a98d006b` passed [all 11 standard jobs](https://github.com/XIIIFOX/flutter_vless/actions/runs/47522271821).
 The [main commit](https://github.com/XIIIFOX/flutter_vless/commit/369900f8f02dfcf28a0e7bec67778673638c6387)
 has the identical file tree. Its [push validation](https://github.com/XIIIFOX/flutter_vless/actions/runs/47540040208)
-runs separately.
+passed all 11 jobs.
 The review includes the production fixes and regression tests. The
 manual soak drivers, diagnostic overlays and measurement receipts live
 on this performance branch. Example resolves platform plugins from the

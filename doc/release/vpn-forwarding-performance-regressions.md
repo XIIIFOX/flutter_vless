@@ -339,6 +339,35 @@ pause remains open. Sender and receiver now preserve a failed block's
 complete-byte lower bound and timing before teardown.
 [Android stalled Vision transfer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47401619089)
 
+### One Android TLS flow stops while new connections succeed
+
+The controlled origin offered 5 MiB/s. CPU sums the VPN service, Xray and
+tun2socks over complete guest intervals inside each transfer. For a timeout
+the byte count includes only completely verified 1 MiB blocks. The elapsed
+time includes the final read deadline. Each worker kept one identity, with
+zero observed TUN errors or drops during the sampled intervals.
+
+| Run | smaps | Elapsed | Verified bytes | CPU mean / peak | Peak tun2socks RSS | Result |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| [47405140009](https://github.com/XIIIFOX/flutter_vless/actions/runs/47405140009) | On | 521.478 s | 2,680,160,256 | 33.76% / 37.90% | 22.38 MiB | Read timeout |
+| [47510958199](https://github.com/XIIIFOX/flutter_vless/actions/runs/47510958199) | On | 602.517 s | 3,145,728,000 | 25.13% / 28.30% | 21.88 MiB | Exact EOF, 41.77 Mbit/s |
+| Same matrix, separate VM | Off | 510.729 s | 2,621,440,000 | 45.34% / 52.22% | 22.75 MiB | Read timeout, fresh TLS verified after 2.516 s |
+| [47511839132](https://github.com/XIIIFOX/flutter_vless/actions/runs/47511839132) | On | 508.839 s | 2,614,099,968 | 39.80% / 44.53% | 23.88 MiB | Read timeout, fresh TLS verified after 2.522 s |
+
+Both fresh probes matched the origin token and EOF while the original socket
+was still open. There was one Connected event and zero local probe failures.
+The maximum live TUN heap reported by GC was 2–3 MiB. Removing smaps collection
+was insufficient to prevent the timeout.
+
+The final run sampled three host TCP sockets. The emulator-facing socket
+stopped acknowledging new data and entered TCP persist with 4,172,621 bytes
+queued. Next, the peer accumulated 11,656,011 unread bytes from the origin.
+The origin entered persist with 3,030,175 bytes queued. Its write then timed
+out. This sequence locates the initial backpressure downstream of the host
+peer. The guest log records a Wi-Fi scan within ten seconds before each
+read timeout. The time correlation alone leaves the cause open.
+[Measurements and TCP queues](evidence/android-vision-stalls-2026-12-05.json)
+
 ### Android Vision at two packet rates
 
 The owned ARM64 API 35 emulator ran three 120-second full-tunnel Vision legs
@@ -542,6 +571,14 @@ Across two provider CPU windows (10.49 s total), the mean was 23.83% of
 one core and the peak was 24.36%. Physical footprint rose from 9.66 to
 13.44 MiB. The one five-second window wholly inside payload verification
 averaged 23.25% CPU. The short run missed the offered 41.94 Mbit/s.
+
+In the next session on build 142, Connected took 203 ms. A manual pause
+ended the run after 1,052.83 seconds. The iPhone verified 3,552,675,988 bytes
+at 27.00 Mbit/s, with a maximum delivery gap of 3.50 s. Provider CPU averaged
+32.53% of one core and peaked at 51.92%. First and last minute means were
+32.41% and 32.95%. Physical footprint went from 9.56 to 14.13 MiB and peaked
+at 14.19 MiB. The intentional shutdown interrupted the expected 45-minute
+body. The sender and receiver counts at shutdown cannot measure packet loss.
 
 #### Reproducing the iPhone run
 
@@ -1156,6 +1193,47 @@ Both round-robin peers independently logged 21,600 sessions and verified
 WebSocket's last 15-minute mean increased by 2.13 percentage points
 from the first. Its 15-minute endpoint RSS held near 183 MiB.
 These trials ran Xray outside Network Extension.
+
+### Desktop SDK response to a growing live heap
+
+An ordinary macOS build previously used the mobile 30 MiB limit and GOGC 10
+in both the app and the provider. Example 131 used an explicit 96 MiB
+desktop policy. Testing a larger routing table exposed the same failure
+mode at a fixed 192 MiB. A 209 MiB live heap forced repeated collection
+even though every download still completed.
+
+The [desktop policy](../../third_party/xray-mobile/desktop_vpn_memory.go)
+starts at 192 MiB and GOGC 100. It counts the last marked live heap and
+runtime overhead. It leaves 25% headroom, rounds up in 32 MiB steps and
+caps the Go soft limit at 384 MiB. The existing watchdog and proxy polling
+refresh it. Each 30 seconds of lower demand permits a 32 MiB decrease.
+Free pages and unmarked allocations cannot trigger increases. There is
+no additional polling timer or forced collection. RSS includes runtime
+and native allocations outside the Go heap and can exceed the soft limit.
+Very large live heaps can still exhaust the available headroom.
+
+The app and provider both call the optional desktop policy through the
+normal SwiftPM and CocoaPods paths. The pinned public 26.11.9-r1 SDK has
+neither desktop entry point. Its weak fallbacks retain Go's process defaults,
+which can use more memory. The adaptive policy requires a rebuilt SDK.
+The iOS budget remains 30 MiB. The explicit `--baseline-96` SDK build
+recreates the policy used for earlier Intel comparisons.
+
+The same embedded SDK and identical Vision configuration ran three times
+on Apple Silicon with 770,000 synthetic routing entries. Each 30-second
+trial delivered exactly 157,286,400 bytes over 480 TLS connections.
+
+| SDK policy | Rate | Mean process CPU | GC events during traffic | Peak sampled RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 192 MiB fixed, before | 41.929 Mbit/s | 111.30% | 837 | 547.05 MiB |
+| Adaptive, up to 352 MiB | 41.934 Mbit/s | 5.43% | 1 | 538.75 MiB |
+| 192 MiB fixed, after | 41.929 Mbit/s | 111.56% | 831 | 547.39 MiB |
+
+With 480,000 entries and 150 seconds of traffic, the adaptive budget rose
+to 224 MiB and returned to 192 MiB at 44.15 s. CPU averaged 5.43%.
+The source, receiver and traffic generator run in separate processes.
+This comparison measures the embedded Xray client. A separate check
+is needed for the signed provider and packet path under real video traffic.
 
 ## Native Windows configuration matrix
 

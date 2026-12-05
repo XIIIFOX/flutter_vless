@@ -1,0 +1,440 @@
+{
+  "47405140009": {
+    "guest_status": "read_timeout",
+    "origin_failure": {
+      "complete_body_bytes": 2701131776,
+      "since_body_start_s": 520.954,
+      "error": "ConnectionResetError"
+    },
+    "guest_wifi_scan_completed": "19:23:15.881",
+    "guest_timed_out": "19:23:24.985",
+    "verified_bytes": 2680160256,
+    "elapsed_ms": 521478,
+    "mbit_s_through_eof_or_timeout": 41.116369334852095,
+    "cpu_windows": 97,
+    "sampled_seconds": 517.11,
+    "cpu_pct_mean": 33.75684090425635,
+    "cpu_pct_peak": 37.89868667917448,
+    "worker_rss_peak_mib": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 114.74609375,
+      "libxray.so": 43.75,
+      "libtun2socks.so": 22.375
+    },
+    "worker_identities": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 1,
+      "libxray.so": 1,
+      "libtun2socks.so": 1
+    },
+    "tun_intervals": 97,
+    "tun_counters": {
+      "rx": {
+        "bytes": 2793762300,
+        "packets": 2288943,
+        "errors": 0,
+        "dropped": 0
+      },
+      "tx": {
+        "bytes": 33090234,
+        "packets": 634505,
+        "errors": 0,
+        "dropped": 0
+      }
+    },
+    "tun_gc_events": 92,
+    "tun_gc_live_peak_mib": 3
+  },
+  "47510958199_on": {
+    "guest_status": "verified_eof",
+    "verified_bytes": 3145728000,
+    "elapsed_ms": 602517,
+    "mbit_s_through_eof_or_timeout": 41.76782397841057,
+    "cpu_windows": 114,
+    "sampled_seconds": 598.14,
+    "cpu_pct_mean": 25.13458387668439,
+    "cpu_pct_peak": 28.298279158699806,
+    "worker_rss_peak_mib": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 115.01953125,
+      "libxray.so": 43.24609375,
+      "libtun2socks.so": 21.875
+    },
+    "worker_identities": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 1,
+      "libxray.so": 1,
+      "libtun2socks.so": 1
+    },
+    "tun_intervals": 114,
+    "tun_counters": {
+      "rx": {
+        "bytes": 3277821200,
+        "packets": 2694583,
+        "errors": 0,
+        "dropped": 0
+      },
+      "tx": {
+        "bytes": 39127929,
+        "packets": 751332,
+        "errors": 0,
+        "dropped": 0
+      }
+    },
+    "tun_gc_events": 106,
+    "tun_gc_live_peak_mib": 2
+  },
+  "47510958199_off": {
+    "guest_status": "read_timeout",
+    "fresh_stream": {
+      "result": "verified",
+      "elapsed_after_timeout_ms": 2516,
+      "captured": true,
+      "connected_events": 1
+    },
+    "origin_failure": {
+      "complete_body_bytes": 2643460096,
+      "since_body_start_s": 510.528,
+      "error": "TimeoutError"
+    },
+    "guest_wifi_scan_completed": "11:00:05.652",
+    "guest_timed_out": "11:00:15.218",
+    "verified_bytes": 2621440000,
+    "elapsed_ms": 510729,
+    "mbit_s_through_eof_or_timeout": 41.061933040810295,
+    "cpu_windows": 94,
+    "sampled_seconds": 505.03,
+    "cpu_pct_mean": 45.34186087955171,
+    "cpu_pct_peak": 52.22222222222223,
+    "worker_rss_peak_mib": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 114.7578125,
+      "libxray.so": 44.0,
+      "libtun2socks.so": 22.74609375
+    },
+    "worker_identities": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 1,
+      "libxray.so": 1,
+      "libtun2socks.so": 1
+    },
+    "tun_intervals": 94,
+    "tun_counters": {
+      "rx": {
+        "bytes": 2733738963,
+        "packets": 2175746,
+        "errors": 0,
+        "dropped": 0
+      },
+      "tx": {
+        "bytes": 29954398,
+        "packets": 574438,
+        "errors": 0,
+        "dropped": 0
+      }
+    },
+    "tun_gc_events": 87,
+    "tun_gc_live_peak_mib": 3
+  },
+  "47511839132": {
+    "guest_status": "read_timeout",
+    "fresh_stream": {
+      "result": "verified",
+      "elapsed_after_timeout_ms": 2522,
+      "captured": true,
+      "connected_events": 1
+    },
+    "origin_failure": {
+      "complete_body_bytes": 2637168640,
+      "since_body_start_s": 508.205,
+      "error": "TimeoutError"
+    },
+    "guest_wifi_scan_completed": "11:10:52.787",
+    "guest_timed_out": "11:11:01.543",
+    "verified_bytes": 2614099968,
+    "elapsed_ms": 508839,
+    "mbit_s_through_eof_or_timeout": 41.09905047372548,
+    "cpu_windows": 94,
+    "sampled_seconds": 506.59,
+    "cpu_pct_mean": 39.80339130263132,
+    "cpu_pct_peak": 44.528301886792455,
+    "worker_rss_peak_mib": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 114.4921875,
+      "libxray.so": 44.375,
+      "libtun2socks.so": 23.875
+    },
+    "worker_identities": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 1,
+      "libxray.so": 1,
+      "libtun2socks.so": 1
+    },
+    "tun_intervals": 94,
+    "tun_counters": {
+      "rx": {
+        "bytes": 2726110629,
+        "packets": 2225820,
+        "errors": 0,
+        "dropped": 0
+      },
+      "tx": {
+        "bytes": 32304301,
+        "packets": 619187,
+        "errors": 0,
+        "dropped": 0
+      }
+    },
+    "tun_gc_events": 88,
+    "tun_gc_live_peak_mib": 3,
+    "preceding_tcp_samples": [
+      {
+        "host_epoch_ms": 1796469052179,
+        "complete_bytes": 2612002816,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "recv_queue": 0,
+            "send_queue": 0,
+            "bytes_sent": 2615511645,
+            "snd_wnd": 11668480
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 0,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "recv_queue": 0,
+            "send_queue": 0,
+            "bytes_sent": 2645936131,
+            "snd_wnd": 2603008
+          }
+        }
+      },
+      {
+        "host_epoch_ms": 1796469053195,
+        "complete_bytes": 2618294272,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "recv_queue": 0,
+            "send_queue": 0,
+            "bytes_sent": 2620761565,
+            "snd_wnd": 11668480
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 0,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "recv_queue": 0,
+            "send_queue": 0,
+            "bytes_sent": 2651268363,
+            "snd_wnd": 559104
+          }
+        }
+      },
+      {
+        "host_epoch_ms": 1796469054210,
+        "complete_bytes": 2623537152,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "timer": "on",
+            "recv_queue": 0,
+            "send_queue": 1049984,
+            "bytes_sent": 2627010136,
+            "snd_wnd": 9591808
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 3082213,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 2601029,
+            "bytes_sent": 2651844740
+          }
+        }
+      },
+      {
+        "host_epoch_ms": 1796469055226,
+        "complete_bytes": 2628780032,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "timer": "on",
+            "recv_queue": 0,
+            "send_queue": 1049984,
+            "bytes_sent": 2632260056,
+            "snd_wnd": 6394880
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 6234981,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 4172621,
+            "bytes_sent": 2651844740
+          }
+        }
+      },
+      {
+        "host_epoch_ms": 1796469056241,
+        "complete_bytes": 2634022912,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "timer": "on",
+            "recv_queue": 0,
+            "send_queue": 1049984,
+            "bytes_sent": 2637509976,
+            "snd_wnd": 1168384
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 11536234,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 4172621,
+            "bytes_sent": 2651844740
+          }
+        }
+      },
+      {
+        "host_epoch_ms": 1796469057257,
+        "complete_bytes": 2637168640,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 3030175,
+            "bytes_sent": 2637681086
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 11656011,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 4172621,
+            "bytes_sent": 2651844740
+          }
+        }
+      },
+      {
+        "host_epoch_ms": 1796469058273,
+        "complete_bytes": 2637168640,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 3030175,
+            "bytes_sent": 2637681086
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 11656011,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 4172621,
+            "bytes_sent": 2651844740
+          }
+        }
+      },
+      {
+        "host_epoch_ms": 1796469059288,
+        "complete_bytes": 2637168640,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 3030175,
+            "bytes_sent": 2637681086
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 11656011,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 4172621,
+            "bytes_sent": 2651844740
+          }
+        }
+      },
+      {
+        "host_epoch_ms": 1796469060303,
+        "complete_bytes": 2637168640,
+        "sockets": {
+          "origin_tx": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 3030175,
+            "bytes_sent": 2637681086
+          },
+          "peer_from_origin": {
+            "state": "ESTAB",
+            "timer": "keepalive",
+            "recv_queue": 11656011,
+            "send_queue": 0,
+            "bytes_sent": 397,
+            "snd_wnd": 65536
+          },
+          "peer_to_guest": {
+            "state": "ESTAB",
+            "timer": "persist",
+            "recv_queue": 0,
+            "send_queue": 4172621,
+            "bytes_sent": 2651844740
+          }
+        }
+      }
+    ]
+  }
+}

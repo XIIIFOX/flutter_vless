@@ -15,6 +15,9 @@ private struct FixtureLogMessage: ExpressibleByStringInterpolation {
 private struct Log {func info(_ text:FixtureLogMessage){};func error(_ text:FixtureLogMessage){}}
 private let pluginLog=Log()
 private func pluginDebug(_ text:String){}
+#if MACOS
+private func XRayRefreshDesktopMemoryLimit() {}
+#endif
 private enum NativeLogPrivacy {static func operationError(_ error:Error)->NSError {error as NSError}}
 private enum Status:Int {case invalid,disconnected,connecting,connected,reasserting,disconnecting}
 private final class Session {}

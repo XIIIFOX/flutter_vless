@@ -17,8 +17,8 @@
 #include <sys/sysctl.h>
 #include <unistd.h>
 
-static inline bool fixture_native_intel(void) {
-#if defined(__x86_64__)
+static inline bool fixture_native_supported_arch(void) {
+#if defined(__x86_64__) || defined(__arm64__)
     int translated = 0;
     size_t size = sizeof(translated);
     if (sysctlbyname("sysctl.proc_translated", &translated, &size, NULL, 0) == 0)

@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
 """Check the dedicated Darwin TCP benchmark and preserve its raw measurements."""
+import argparse
 import json
 import math
-import sys
 from pathlib import Path
 
 
-output = Path(sys.argv[1])
-probe_status, first, reconnect = map(int, sys.argv[2:])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('output', type=Path)
+parser.add_argument('probe_status', type=int)
+parser.add_argument('first', type=int)
+parser.add_argument('reconnect', type=int)
+parser.add_argument('--legacy-30', action='store_true', help='Reanalyze older GOGC=10 / 30 MiB runs')
+args = parser.parse_args()
+output, probe_status, first, reconnect = args.output, args.probe_status, args.first, args.reconnect
+expected_policy = ('gogc=10 gomemlimit_bytes=31457280' if args.legacy_30 else
+                   'gogc=100 gomemlimit_bytes=201326592')
 soak = first == 2700
+runner_receipt = output / 'runner.txt'
+runner_arch = next(iter(runner_receipt.read_text().splitlines()), None) if runner_receipt.is_file() else None
 lines = (output / 'native-tcp-utun.log').read_text().splitlines()
 invalid_receipts = 0
 
@@ -45,19 +55,23 @@ routes_restored = (len(route_cleanup) == 1 and route_cleanup[0].get('close_errno
 phases = {'first_connection': first, 'reconnected': reconnect}
 bytes_per_second = 5 * 1024**2
 transfer_verified = ([row.get('phase') for row in rows] == list(phases) and
-                     [row.get('verified_bytes') for row in rows] == [s * bytes_per_second for s in phases.values()] and
-                     all(row.get('core_memory_policy') == 'gogc=10 gomemlimit_bytes=31457280' for row in rows))
+                     [row.get('verified_bytes') for row in rows] == [s * bytes_per_second for s in phases.values()])
+memory_policy_verified = (len(rows) == len(phases) and
+                          all(row.get('core_memory_policy') == expected_policy for row in rows))
 performance_verified = transfer_verified and all(
     numeric(row, 'mbit_s', 'maximum_verified_progress_gap_s') and
     abs(row['mbit_s'] - 41.94304) <= 0.4194304 and 0 <= row['maximum_verified_progress_gap_s'] < 1 for row in rows)
 worker_lifecycle_verified = ([row.get('phase') for row in hev_exits] == list(phases) and
                              all(row.get('result') == 0 and row.get('stop_requested') is True for row in hev_exits))
 report = {
-    'scope': 'hosted Intel kernel TCP, owned utun and production HEV/Swift bridge',
+    'scope': 'hosted macOS kernel TCP, owned utun and production HEV/Swift bridge',
+    'runner_arch': runner_arch,
     'signed_network_extension': False,
     'exact_owned_host_route_restored': routes_restored,
     'expected_phase_seconds': phases,
     'exact_transfer_verified': transfer_verified,
+    'expected_core_memory_policy': expected_policy,
+    'core_memory_policy_verified': memory_policy_verified,
     'throughput_and_gap_verified': performance_verified,
     'worker_lifecycle_verified': worker_lifecycle_verified,
     'client_tcp_info_scope': 'Kernel counters for the bound client socket; exact application bytes are separate',
@@ -116,7 +130,7 @@ if soak:
 (output / 'native-tcp-utun.json').write_text(json.dumps(report, indent=2) + '\n')
 if (probe_status or invalid_receipts or first_failures or failed_phases or
     not (routes_restored and worker_lifecycle_verified and lines.count(pass_marker) == 1 and
-         performance_verified and continuity_verified)):
+         memory_policy_verified and performance_verified and continuity_verified)):
     raise SystemExit('Native TCP did not qualify; raw windows and ownership receipts were retained.')
 
 if soak and report['cpu']['residual_mean_and_last_60s_below_target'] is not True:

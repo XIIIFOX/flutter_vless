@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the same routing-enabled Xray SDK as macOS Example 131 for a local comparison.
+# Build the desktop SDK, optionally reproducing Example 131's smaller budget.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -7,18 +7,15 @@ producer_checkout="${1:?Pass the pinned Apple SDK producer checkout}"
 output="${2:?Pass a new output directory}"
 shift 2
 metrics_enabled=0
-experimental_192=0
+desktop_budget=192
 for option in "$@"; do
     case "$option" in
         --runtime-metrics) metrics_enabled=1 ;;
-        --experimental-192) experimental_192=1 ;;
+        --experimental-192) desktop_budget=192 ;;
+        --baseline-96) desktop_budget=96 ;;
         *) echo "Unknown option: $option" >&2; exit 2 ;;
     esac
 done
-if [[ "$experimental_192" == 1 && "$metrics_enabled" == 0 ]]; then
-    echo 'The 192 MiB experiment requires --runtime-metrics' >&2
-    exit 2
-fi
 producer_revision=a56429a73d0229ffd5ac5223bfabdcd6a7c19724
 
 test "$(git -C "$producer_checkout" rev-parse HEAD)" = "$producer_revision"
@@ -33,21 +30,18 @@ git -C "$producer_checkout" archive "$producer_revision" -- \
     tool/build_apple_core_preview.sh | tar -x -C "$output/producer"
 cp "$root/third_party/xray-mobile/desktop_vpn_memory.go" \
     "$output/producer/third_party/xray-mobile/desktop_vpn_memory.go"
-desktop_budget=96
-if [[ "$experimental_192" == 1 ]]; then
-    desktop_budget=192
-    # Change only the isolated macOS SDK. Keep the 96 MiB source used by
-    # the existing workflow and mobile/proxy policy unchanged.
+if [[ "$desktop_budget" == 96 ]]; then
+    # Rebuild the historical control only in the isolated producer checkout.
     python3 - "$output/producer/third_party/xray-mobile/desktop_vpn_memory.go" <<'PYTHON'
 from pathlib import Path
 import sys
 
 path = Path(sys.argv[1])
 source = path.read_text()
-before = 'const desktopVPNMemoryLimitBytes = 96 * 1024 * 1024'
+before = 'const desktopVPNMemoryLimitBytes = 192 * 1024 * 1024'
 if source.count(before) != 1:
-    raise SystemExit('Expected the original 96 MiB desktop policy')
-path.write_text(source.replace(before, 'const desktopVPNMemoryLimitBytes = 192 * 1024 * 1024'))
+    raise SystemExit('Expected the 192 MiB desktop policy')
+path.write_text(source.replace(before, 'const desktopVPNMemoryLimitBytes = 96 * 1024 * 1024'))
 PYTHON
 fi
 if [[ "$metrics_enabled" == 1 ]]; then
@@ -75,7 +69,9 @@ for required_arch in arm64 x86_64; do
 done
 xcrun clang -D"$metrics_define" -DFLVLESS_DESKTOP_BUDGET_MIB="$desktop_budget" -arch "$arch" -mmacosx-version-min=13.0 -fobjc-arc -fmodules \
     -fmodules-cache-path="$output/clang-cache" -I "$slice/Headers" \
-    "$root/tool/fixtures/macos_xray_gc_policy_probe.m" "$slice/libXRay.a" \
+    "$root/tool/fixtures/macos_xray_gc_policy_probe.m" \
+    "$root/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_core_compat/DesktopMemoryPolicy.m" \
+    "$slice/libXRay.a" -Wl,-dead_strip \
     -framework Foundation -lresolv -o "$output/verify-policy"
 "$output/verify-policy" | tee "$output/verify-policy.log"
 

@@ -1432,12 +1432,10 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         defer { rememberTunnelLog("Startup timing phase=core-start elapsedMs=\(coreTiming.elapsedMilliseconds())") }
         try ManagedServiceAssetPolicy.validate(xrayConfig, directory: geoAssetsDirectory, geodataCapability: FLVlessCoreGeodataLifetimeCapability(), xdriveCapability: FLVlessCoreXdriveLifetimeCapability())
         if routingMetadata != nil { try NativeRoutingSpec.requireRuntime(FLVlessCoreRoutingCapability()) }
-        #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY
         XRaySetDesktopVPNMemoryLimit()
+        #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY
         Logger(subsystem: Bundle.main.bundleIdentifier ?? "flutter_vless.XrayTunnel",
                category: "PacketTunnel").notice("Xray Go memory policy \(XRayGetRuntimeMemoryPolicy(), privacy: .public)")
-        #else
-        XRaySetMemoryLimit()
         #endif
 
         // Create an error pointer

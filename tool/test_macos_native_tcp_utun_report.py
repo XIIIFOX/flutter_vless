@@ -1,4 +1,4 @@
-"""Regression cases for incomplete and over-budget Intel hosted receipts."""
+"""Regression cases for hosted macOS native TCP receipts."""
 import json
 from pathlib import Path
 import subprocess
@@ -8,6 +8,8 @@ import unittest
 
 
 SCRIPT = Path(__file__).with_name('summarize_macos_native_tcp_utun.py')
+DESKTOP_POLICY = 'gogc=100 gomemlimit_bytes=201326592'
+LEGACY_POLICY = 'gogc=10 gomemlimit_bytes=31457280'
 
 
 def receipt(name, **fields):
@@ -15,15 +17,16 @@ def receipt(name, **fields):
 
 
 class NativeTCPReportTest(unittest.TestCase):
-    def run_report(self, rows, status=0):
+    def run_report(self, rows, status=0, policy_flag=(), runner_arch='x86_64'):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             (output / 'native-tcp-utun.log').write_text('\n'.join(rows))
-            call = subprocess.run([sys.executable, str(SCRIPT), directory, str(status), '2700', '10'],
+            (output / 'runner.txt').write_text(runner_arch + '\n')
+            call = subprocess.run([sys.executable, str(SCRIPT), directory, str(status), '2700', '10', *policy_flag],
                                   capture_output=True, text=True)
             return call.returncode, json.loads((output / 'native-tcp-utun.json').read_text())
 
-    def full_log(self, final_minute_cpu):
+    def full_log(self, final_minute_cpu, policy=DESKTOP_POLICY):
         rows = []
         for phase, seconds in [('first_connection', 2700), ('reconnected', 10)]:
             for t in range(5, seconds + 1, 5):
@@ -33,7 +36,7 @@ class NativeTCPReportTest(unittest.TestCase):
                                     remaining_cpu_one_core_percent=cpu, cpu_one_core_percent=cpu + 5,
                                     verified_bytes=5 * 5 * 1024**2))
             rows.append(receipt('MACOS_NATIVE_TCP_RESULT', phase=phase, verified_bytes=seconds * 5 * 1024**2,
-                                core_memory_policy='gogc=10 gomemlimit_bytes=31457280',
+                                core_memory_policy=policy,
                                 mbit_s=41.94, maximum_verified_progress_gap_s=0.1))
             rows.append(receipt('MACOS_NATIVE_TCP_HEV_EXIT', phase=phase, stop_requested=True, result=0))
         rows.append(receipt('MACOS_NATIVE_TCP_ROUTE_CLEANUP', closed_owned_fd=True, close_errno=0,
@@ -42,9 +45,44 @@ class NativeTCPReportTest(unittest.TestCase):
         return rows
 
     def test_exact_load_and_last_minute_below_threshold(self):
-        code, report = self.run_report(self.full_log(49.9))
+        for arch in ['x86_64', 'arm64']:
+            with self.subTest(arch=arch):
+                code, report = self.run_report(self.full_log(49.9), runner_arch=arch)
+                self.assertEqual(code, 0)
+                self.assertEqual(report['runner_arch'], arch)
+                self.assertTrue(report['core_memory_policy_verified'])
+                self.assertTrue(report['cpu']['residual_mean_and_last_60s_below_target'])
+
+    def test_one_phase_on_legacy_policy_fails_desktop_qualification(self):
+        rows = [row.replace(DESKTOP_POLICY, LEGACY_POLICY) if 'MACOS_NATIVE_TCP_RESULT=' in row and
+                '"reconnected"' in row else row for row in self.full_log(49.9)]
+        code, report = self.run_report(rows)
+        self.assertNotEqual(code, 0)
+        self.assertTrue(report['exact_transfer_verified'])
+        self.assertEqual(report['expected_core_memory_policy'], DESKTOP_POLICY)
+        self.assertFalse(report['core_memory_policy_verified'])
+
+    def test_legacy_reanalysis_requires_explicit_flag(self):
+        rows = self.full_log(49.9, policy=LEGACY_POLICY)
+        self.assertNotEqual(self.run_report(rows)[0], 0)
+        code, report = self.run_report(rows, policy_flag=('--legacy-30',))
         self.assertEqual(code, 0)
+        self.assertEqual(report['expected_core_memory_policy'], LEGACY_POLICY)
+        self.assertTrue(report['core_memory_policy_verified'])
+
+    def test_single_verified_gap_fails_with_exact_bytes_and_low_cpu(self):
+        rows = self.full_log(24)
+        for index, row in enumerate(rows):
+            if row.startswith('MACOS_HEV_PERF=') and '"elapsed_s": 310,' in row:
+                rows[index] = row.replace('"maximum_verified_progress_gap_s": 0.1',
+                                          '"maximum_verified_progress_gap_s": 1.36')
+                break
+        code, report = self.run_report(rows)
+        self.assertNotEqual(code, 0)
+        self.assertTrue(report['exact_transfer_verified'])
+        self.assertTrue(report['core_memory_policy_verified'])
         self.assertTrue(report['cpu']['residual_mean_and_last_60s_below_target'])
+        self.assertFalse(report['verified_continuity'])
 
     def test_final_minute_at_threshold_fails_after_writing_report(self):
         code, report = self.run_report(self.full_log(50))

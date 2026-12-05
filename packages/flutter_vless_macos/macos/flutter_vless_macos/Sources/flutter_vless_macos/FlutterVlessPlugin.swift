@@ -424,7 +424,7 @@ private actor ServerDelayRunner {
             let delayConfig = try Self.buildDelayConfigData(config: config, proxyPort: proxyPort, credentials: credentials)
 
             try ManagedServiceAssetPolicy.validate(delayConfig, directory: geoAssetsDirectory, geodataCapability: FLVlessCoreGeodataLifetimeCapability(), xdriveCapability: FLVlessCoreXdriveLifetimeCapability())
-            XRaySetMemoryLimit()
+            XRaySetDesktopVPNMemoryLimit()
             try configureXrayAssetLocation(geoAssetsDirectory)
             var startError: NSError?
             let started = XRayStartPrivate(delayConfig, logger, &startError)
@@ -569,7 +569,7 @@ private final class ProxyOnlyRunner {
         clearProxyCounterSession()
         logger.reset()
         do {
-            XRaySetMemoryLimit()
+            XRaySetDesktopVPNMemoryLimit()
             try configureXrayAssetLocation(geoAssetsDirectory)
             var startError: NSError?
             let started = XRayStartPrivate(preparedConfig, logger, &startError)

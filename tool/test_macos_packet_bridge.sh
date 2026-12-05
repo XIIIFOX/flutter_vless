@@ -25,6 +25,7 @@ UTUN_FLAGS=()
 if [[ "$MODE" == --compile-native-tcp-utun ]]; then
   [[ -n "$XRAY_SLICE" ]] || { echo 'The hosted native TCP probe requires an Xray slice' >&2; exit 2; }
   grep -Fq XRayGetRuntimeMemoryPolicy "$XRAY_SLICE/Headers/XRay.objc.h" || { echo "The hosted native TCP probe requires the prepared Go policy SDK" >&2; exit 2; }
+  grep -Fq XRayGetDesktopVPNRuntimeMetrics "$XRAY_SLICE/Headers/XRay.objc.h" || { echo 'The hosted native TCP probe requires the Go runtime metrics SDK' >&2; exit 2; }
   UTUN_FLAGS=(-D MACOS_HEV_NATIVE_TCP_UTUN -import-objc-header "$ROOT/tool/fixtures/macos_native_tcp_utun_probe.h")
   SOURCES+=("$ROOT/tool/fixtures/macos_native_tcp_utun_probe.swift")
 fi

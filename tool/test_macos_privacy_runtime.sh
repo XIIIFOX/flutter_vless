@@ -73,7 +73,8 @@ xcrun swiftc "${COMMON[@]}" -parse-as-library -I "$OUT/modules" -module-name flu
 COMPAT="$SOURCE/flutter_vless_macos_core_compat"
 xcrun clang -fobjc-arc -target "$(uname -m)-apple-macos13.0" -isysroot "$SDK" \
     -c "$COMPAT/FlutterVlessCoreCompat.m" -o "$OUT/modules/compat.o"
-xcrun swiftc "${COMMON[@]}" -I "$OUT/modules" -I "$SOURCE/CXRay/include" -framework AppKit -framework SystemConfiguration -framework NetworkExtension -lresolv -import-objc-header "$COMPAT/include/FlutterVlessCoreCompat.h" "$OUT/main.swift" "$SOURCE/flutter_vless_macos/BoundedNativeLogStore.swift" "$OUT/modules/privacy.o" "$OUT/modules/support.o" "$OUT/modules/compat.o" "$FRAMEWORK/macos-arm64_x86_64/libXRay.a" -o "$OUT/probe"
+xcrun clang -O2 -mmacosx-version-min=13.0 -c "$COMPAT/DesktopMemoryPolicy.m" -o "$OUT/modules/memory.o"
+xcrun swiftc "${COMMON[@]}" -I "$OUT/modules" -I "$SOURCE/CXRay/include" -framework AppKit -framework SystemConfiguration -framework NetworkExtension -lresolv -import-objc-header "$COMPAT/include/FlutterVlessCoreCompat.h" "$OUT/main.swift" "$SOURCE/flutter_vless_macos/BoundedNativeLogStore.swift" "$OUT/modules/privacy.o" "$OUT/modules/support.o" "$OUT/modules/compat.o" "$OUT/modules/memory.o" "$FRAMEWORK/macos-arm64_x86_64/libXRay.a" -o "$OUT/probe"
 echo 'PROBE_PHASE=macos-compile-complete'
 echo 'PROBE_PHASE=macos-runtime-begin'
 python3 "$ROOT/tool/run_apple_runtime_probe.py" --timeout 600 -- "$OUT/probe" 2>&1 | tee "$OUT/runtime.log"

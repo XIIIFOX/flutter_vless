@@ -1098,7 +1098,12 @@ extension PacketBridgeProbe {
         guard XRayStartPrivate(data, nil, &error) else { throw error ?? POSIXError(.EIO) as NSError }
         #if MACOS_HEV_DESKTOP_MEMORY
         if policy == .coreLimited || policy == .coreDesktop {
-            let expected = policy == .coreDesktop ? "gogc=100 gomemlimit_bytes=100663296" : "gogc=10 gomemlimit_bytes=31457280"
+            #if MACOS_HEV_NATIVE_TCP_UTUN
+            let desktop = "gogc=100 gomemlimit_bytes=201326592"
+            #else
+            let desktop = "gogc=100 gomemlimit_bytes=100663296"
+            #endif
+            let expected = policy == .coreDesktop ? desktop : "gogc=10 gomemlimit_bytes=31457280"
             let effective = XRayGetRuntimeMemoryPolicy()
             guard effective == expected else { throw POSIXError(.ERANGE) }
             print("MACOS_HEV_XRAY_MEMORY_POLICY=\(effective)")

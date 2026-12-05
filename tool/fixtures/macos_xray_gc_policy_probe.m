@@ -2,7 +2,7 @@
 #import "XRay.objc.h"
 
 #ifndef FLVLESS_DESKTOP_BUDGET_MIB
-#define FLVLESS_DESKTOP_BUDGET_MIB 96
+#define FLVLESS_DESKTOP_BUDGET_MIB 192
 #endif
 
 static void require(BOOL condition, NSString *message) {

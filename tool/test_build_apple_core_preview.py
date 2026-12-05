@@ -86,10 +86,11 @@ class ApplePreviewBuilderTest(unittest.TestCase):
         for name in (
             'classic_lifetime_patch.py', 'h3_lifetime_patch.py', 'darwin_interface_bind_patch.py',
             'xdrive_lifetime_patch.py', 'geodata_lifetime_patch.py', 'xhttp_listener_lifetime_patch.py',
-            'ws_tls_lifetime_patch.py', 'tcp_dns_lifetime_patch.py', 'pin-manifest.json',
+            'ws_tls_lifetime_patch.py', 'tcp_dns_lifetime_patch.py', 'observatory_lifetime_patch.py', 'pin-manifest.json',
             'overlay/main/native_services_cli.go', 'overlay/transport/internet/xdrive/native_lifetime.go',
             'overlay/transport/internet/native_service_lifetime.go', 'overlay/app/dns/native_classic_lifetime.go',
             'overlay/app/dns/native_classic_lifetime_test.go', 'overlay/app/dns/native_tcp_lifetime_test.go',
+            'overlay/app/observatory/native_probe_lifetime_test.go',
             'overlay/transport/internet/websocket/native_ws_lifetime_test.go',
         ):
             (classic / name).parent.mkdir(parents=True,exist_ok=True)

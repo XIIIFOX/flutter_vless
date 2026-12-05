@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.github.tfox.flutter_vless.xray.dto.XrayConfig
 import com.github.tfox.flutter_vless.xray.service.XraySocketProtector
+import com.github.tfox.flutter_vless.xray.service.OwnedNativeWorker
 import com.github.tfox.flutter_vless.xray.service.NativeRoutingSelection
 import com.github.tfox.flutter_vless.xray.service.NativeRoutingSpec
 import com.github.tfox.flutter_vless.xray.service.NativeRoutingPreparation
@@ -26,6 +27,7 @@ import java.util.concurrent.TimeUnit
 object XrayCoreManager {
     @Volatile private var xrayProcess: Process? = null
     @Volatile private var balancerProcess: NativeBalancerProcess? = null
+    @Volatile private var ownedVpnCoreWorker: OwnedNativeWorker? = null
     private var runtimeInputs: NativeRuntimeConfig.Inputs? = null
     private var lastProxyUplink: Long? = null
     private var lastProxyDownlink: Long? = null
@@ -476,7 +478,11 @@ object XrayCoreManager {
             Utilities.configureXrayAssets(context, builder.environment(), config.GEO_ASSETS_DIRECTORY)
             if (protector != null) builder.environment()["FLUTTER_VLESS_PROTECT_SOCKET"] = protector.socketName
             // The optional owner gate linearizes only launch admission, never readiness or success.
-            val process = if (admitStart == null) builder.start() else admitStart { builder.start() }
+            val process = when {
+                admitStart != null -> admitStart { builder.start() }
+                config.PROXY_ONLY -> builder.start()
+                else -> OwnedNativeWorker.start(builder).also { ownedVpnCoreWorker = it }.process
+            }
             xrayProcess = process
             val diagnostics = managedInbound?.let { NativeBalancerProcess(process, requireNotNull(balancerMaxLines)) }
             balancerProcess = diagnostics
@@ -523,9 +529,14 @@ object XrayCoreManager {
         if (process != null) {
             diagnostics?.closeInput()
             process.destroy()
-            if (!process.waitFor(1, TimeUnit.SECONDS)) process.destroyForcibly()
+            if (!process.waitFor(1, TimeUnit.SECONDS)) {
+                val owner = ownedVpnCoreWorker
+                if (owner?.process === process) owner.killIfStillOwned()
+                else process.destroyForcibly()
+            }
             if (!process.waitFor(1, TimeUnit.SECONDS)) { xrayProcess = process; return false }
         }
+        ownedVpnCoreWorker = null
         runtimeInputs?.close(); runtimeInputs = null
         return true
     }

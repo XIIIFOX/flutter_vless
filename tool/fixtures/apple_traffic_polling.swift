@@ -19,6 +19,10 @@ private struct FixtureLog {
 }
 private let pluginLog = FixtureLog()
 private func pluginDebug(_ message: String) {}
+#if MACOS
+private var memoryRefreshes = 0
+private func XRayRefreshDesktopMemoryLimit() { memoryRefreshes += 1 }
+#endif
 private enum NativeLogPrivacy {
     static func operationError(_ error: Error) -> NSError { error as NSError }
 }
@@ -81,7 +85,7 @@ private final class PollingHost {
     var fixtureTime: UInt64 = 1_000_000_000
     lazy var trafficClock: () -> UInt64 = { [unowned self] in self.fixtureTime }
     var lastTrafficLogDate = Date.distantPast
-    var lastProviderDebugLogDate = Date.distantPast
+    var didRequestProviderStartupSnapshot = false
     var lastNetworkSnapshotLogDate = Date.distantPast
     var lastAppNetworkProbeDate = Date.distantPast
     var didScheduleConnectedDiagnostics = false
@@ -178,7 +182,13 @@ private final class PollingHost {
         do {
             let (host, manager) = prepared()
             host.proxyOnlyRunner.isRunning = true
+#if MACOS
+            check(memoryRefreshes == 0, "ordinary VPN polls do not refresh the app-process Go budget")
+#endif
             host.timer!.fire()
+#if MACOS
+            check(memoryRefreshes == 1, "active proxy polling refreshes the Go budget once")
+#endif
             check(host.totalUpload == 70 && host.totalDownload == 80 && host.uploadSpeed == 7 && host.downloadSpeed == 8 && manager.replies.isEmpty,
                   "proxy counters remain synchronous and do not poll the VPN")
             host.stopTimer()

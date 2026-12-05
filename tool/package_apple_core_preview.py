@@ -26,8 +26,10 @@ XHTTP_HUB = 'transport/internet/splithttp/hub.go'
 TRANSPORT_DEADLINE_INPUTS = (
     'third_party/xray-native-dns/ws_tls_lifetime_patch.py',
     'third_party/xray-native-dns/tcp_dns_lifetime_patch.py',
+    'third_party/xray-native-dns/observatory_lifetime_patch.py',
     'third_party/xray-native-dns/overlay/transport/internet/websocket/native_ws_lifetime_test.go',
     'third_party/xray-native-dns/overlay/app/dns/native_tcp_lifetime_test.go',
+    'third_party/xray-native-dns/overlay/app/observatory/native_probe_lifetime_test.go',
 )
 PRODUCER_INPUTS = ('tool/build_apple_core_preview.sh', 'third_party/xray-mobile/go.mod',
                    'third_party/xray-mobile/go.sum', 'third_party/xray-vpn-routing/apply.py',

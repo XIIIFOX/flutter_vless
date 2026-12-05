@@ -69,6 +69,7 @@ def inputs():
     classic = root/'third_party/xray-native-dns'
     paths += [classic/name for name in ('classic_lifetime_patch.py','h3_lifetime_patch.py','darwin_interface_bind_patch.py','xdrive_lifetime_patch.py','geodata_lifetime_patch.py','xhttp_listener_lifetime_patch.py','ws_tls_lifetime_patch.py','tcp_dns_lifetime_patch.py','overlay/transport/internet/websocket/native_ws_lifetime_test.go','overlay/app/dns/native_tcp_lifetime_test.go','pin-manifest.json','overlay/main/native_services_cli.go','overlay/transport/internet/xdrive/native_lifetime.go', 'overlay/transport/internet/native_service_lifetime.go','overlay/app/dns/native_classic_lifetime.go','overlay/app/dns/native_classic_lifetime_test.go')]
     paths += sorted((classic/'overlay/transport/internet/xdrive').glob('*_test.go')) + sorted((classic/'overlay/app/geodata').glob('native_*.go'))
+    paths += [classic/'observatory_lifetime_patch.py', classic/'overlay/app/observatory/native_probe_lifetime_test.go']
     managed_core_test = classic/'overlay/core/native_managed_lifetime_test.go'
     if managed_core_test.exists(): paths.append(managed_core_test)
     if diagnostics: paths += [balancer/'apply.py', *sorted((balancer/'overlay').rglob('*.go'))]
@@ -172,6 +173,7 @@ if True:
     classic = root/'third_party/xray-native-dns'
     paths += [classic/name for name in ('classic_lifetime_patch.py','h3_lifetime_patch.py','darwin_interface_bind_patch.py','xdrive_lifetime_patch.py','geodata_lifetime_patch.py','xhttp_listener_lifetime_patch.py','ws_tls_lifetime_patch.py','tcp_dns_lifetime_patch.py','overlay/transport/internet/websocket/native_ws_lifetime_test.go','overlay/app/dns/native_tcp_lifetime_test.go','pin-manifest.json','overlay/main/native_services_cli.go','overlay/transport/internet/xdrive/native_lifetime.go', 'overlay/transport/internet/native_service_lifetime.go','overlay/app/dns/native_classic_lifetime.go','overlay/app/dns/native_classic_lifetime_test.go')]
     paths += sorted((classic/'overlay/transport/internet/xdrive').glob('*_test.go')) + sorted((classic/'overlay/app/geodata').glob('native_*.go'))
+    paths += [classic/'observatory_lifetime_patch.py', classic/'overlay/app/observatory/native_probe_lifetime_test.go']
     managed_core_test = classic/'overlay/core/native_managed_lifetime_test.go'
     if managed_core_test.exists(): paths.append(managed_core_test)
     balancer = root/'third_party/xray-balancer-diagnostics'

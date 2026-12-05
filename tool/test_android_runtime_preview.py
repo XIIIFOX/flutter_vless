@@ -24,8 +24,10 @@ HEAD = 'a' * 40
 TRANSPORT_LIFETIME_INPUTS = (
     'third_party/xray-native-dns/ws_tls_lifetime_patch.py',
     'third_party/xray-native-dns/tcp_dns_lifetime_patch.py',
+    'third_party/xray-native-dns/observatory_lifetime_patch.py',
     'third_party/xray-native-dns/overlay/transport/internet/websocket/native_ws_lifetime_test.go',
     'third_party/xray-native-dns/overlay/app/dns/native_tcp_lifetime_test.go',
+    'third_party/xray-native-dns/overlay/app/observatory/native_probe_lifetime_test.go',
 )
 
 

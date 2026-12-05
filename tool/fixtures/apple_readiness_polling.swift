@@ -15,6 +15,9 @@ private struct FixtureLogMessage: ExpressibleByStringInterpolation {
 private struct Log {func info(_ text:FixtureLogMessage){};func error(_ text:FixtureLogMessage){}}
 private let pluginLog=Log()
 private func pluginDebug(_ text:String){}
+#if MACOS
+private func XRayRefreshDesktopMemoryLimit() {}
+#endif
 private enum NativeLogPrivacy {static func operationError(_ error:Error)->NSError {error as NSError}}
 private enum Status:Int {case invalid,disconnected,connecting,connected,reasserting,disconnecting}
 private final class Session {}
@@ -55,7 +58,8 @@ private final class Host {
     var previousTrafficSampleTime:UInt64?;var previousTrafficUpload:Int?;var previousTrafficDownload:Int?
     var time:UInt64=1_000_000_000
     lazy var trafficClock:()->UInt64={[unowned self]in self.time}
-    var lastTrafficLogDate=Date.distantPast,lastProviderDebugLogDate=Date.distantPast
+    var lastTrafficLogDate=Date.distantPast
+    var didRequestProviderStartupSnapshot=false
     var lastNetworkSnapshotLogDate=Date.distantPast,lastAppNetworkProbeDate=Date.distantPast
     var didScheduleConnectedDiagnostics=false;var events:[String]=[]
     init(_ manager:PacketTunnelManager){packetTunnelManager=manager}

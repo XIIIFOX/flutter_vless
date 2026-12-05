@@ -10,9 +10,7 @@ import flutter_vless_macos_privacy
 import Network
 import CXRay
 import flutter_vless_macos_core_compat
-import Tun2SocksKitC
 import HevSocks5Tunnel
-import Tun2SocksKit
 import flutter_vless_macos_privacy
 import os
 import Darwin
@@ -21,69 +19,29 @@ private let tunnelLog = NativePrivacyLogger(
     subsystem: Bundle.main.bundleIdentifier ?? "flutter_vless.XrayTunnel",
     category: "PacketTunnel"
 )
-private let tunnelMTU = 1500
+#if FLUTTER_VLESS_MACOS_HARDENED_HEV
+let tunnelMTU = 4000
+#else
+let tunnelMTU = 1500
+#endif
+
+func supportsConfiguredTunnelMTU() -> Bool {
+    #if FLUTTER_VLESS_MACOS_HARDENED_HEV
+    return hev_socks5_tunnel_flutter_vless_max_mtu() == UInt32(tunnelMTU)
+    #else
+    return true
+    #endif
+}
+
+private func readHEVStats() -> (up: (packets: Int, bytes: Int), down: (packets: Int, bytes: Int)) {
+    var upPackets = 0, upBytes = 0, downPackets = 0, downBytes = 0
+    hev_socks5_tunnel_stats(&upPackets, &upBytes, &downPackets, &downBytes)
+    return ((upPackets, upBytes), (downPackets, downBytes))
+}
 private let dnsServers = [TunnelDNSPolicy.virtualServer]
 private let hevStartupGraceSeconds: TimeInterval = 0.25
 private let hevShutdownTimeoutSeconds: TimeInterval = 2
 private let watchdogIntervalSeconds: TimeInterval = 60
-
-/// macOS runs this extension in a separate process from the Flutter app, and the
-/// Runner console does not reliably show extension stdout. Keeping a small
-/// in-memory ring buffer lets the app ask the provider for the exact startup
-/// and health-check evidence that matters on a real device.
-private final class TunnelDebugStore {
-    static let shared = TunnelDebugStore()
-    private let lock = NSLock()
-    private var lines: [String] = []
-    private var options = try! VlessNativeOptions()
-    private var group: String?
-    private var fileURL: URL?
-
-    func configure(groupIdentifier: String?, options: VlessNativeOptions) {
-        lock.lock(); defer { lock.unlock() }
-        self.options = options; self.group = groupIdentifier
-        lines.removeAll()
-        guard let groupIdentifier, !groupIdentifier.isEmpty,
-              let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier) else { fileURL = nil; return }
-        NativeLogPrivacy.removeLegacyProviderLog(in: directory)
-        fileURL = directory.appendingPathComponent(NativeLogPrivacy.providerLogFilename)
-        if !options.diagnosticsEnabled, let fileURL { try? FileManager.default.removeItem(at: fileURL) }
-    }
-
-    private func currentOptions() -> VlessNativeOptions {
-        group.flatMap { VlessSystemControl.options(group: $0) } ?? options
-    }
-
-    func balancerDiagnosticsOptions() -> VlessNativeOptions? {
-        lock.lock(); defer { lock.unlock() }
-        let options = currentOptions()
-        return options.diagnosticsEnabled && options.recordBalancerSelections ? options : nil
-    }
-
-    func append(_ message: NativeDiagnosticMessage) {
-        lock.lock(); defer { lock.unlock() }
-        let options = currentOptions()
-        guard options.diagnosticsEnabled else {
-            lines.removeAll(); if let fileURL { try? FileManager.default.removeItem(at: fileURL) }; return
-        }
-        lines.append("\(ISO8601DateFormatter().string(from: Date())) \(message.text)")
-        while !lines.isEmpty && (lines.count > options.diagnosticsMaxLines || lines.reduce(0, { $0 + $1.utf8.count + 1 }) > options.diagnosticsMaxBytes) { lines.removeFirst() }
-        if let fileURL { try? lines.joined(separator: "\n").write(to: fileURL, atomically: true, encoding: .utf8) }
-    }
-
-    func snapshot() -> String {
-        lock.lock(); defer { lock.unlock() }
-        let options = currentOptions()
-        guard options.diagnosticsEnabled else { return "" }
-        return lines.suffix(options.diagnosticsMaxLines).joined(separator: "\n")
-    }
-
-    func logDirectoryURL() -> URL? {
-        lock.lock()
-        defer { lock.unlock() }
-        return fileURL?.deletingLastPathComponent()
-    }
-}
 
 private func rememberTunnelLog(_ message: NativeDiagnosticMessage) {
     TunnelDebugStore.shared.append(message)
@@ -93,11 +51,16 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
 
     private let logger = CustomXRayLogger()
     private let hevLifecycle = TunnelProcessLifecycle()
+    private lazy var packetFlowReadGate = TunnelPacketFlowReadGate(flow: packetFlow)
     private let watchdogQueue = DispatchQueue(label: "dev.tfox.flutter-vless.macos-watchdog", qos: .utility)
     private var lastTrafficLogDate: Date = .distantPast
     private var lastEndpointHealthCheck: Date = .distantPast
     private var hevLogURL: URL?
     private var watchdogTimer: DispatchSourceTimer?
+    #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
+    // Accessed only by the existing watchdog queue.
+    private var nextResourceSample = DispatchTime.now()
+    #endif
     private var pathObserver: TunnelPhysicalPathObserver?
     private let endpointAdmission = TunnelEndpointPlanAdmission()
     private let endpointCommitQueue = TunnelEndpointCommitQueue()
@@ -261,6 +224,11 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     open override func startTunnel(options: [String : NSObject]? = nil) async throws {
+        #if FLUTTER_VLESS_MACOS_HARDENED_HEV
+        guard supportsConfiguredTunnelMTU() else {
+            throw tunnelError("The hardened SOCKS5 worker does not support the configured tunnel MTU")
+        }
+        #endif
         let startupTiming = NativeDiagnosticTimer()
         guard let configuration = protocolConfiguration as? NETunnelProviderProtocol else {
             throw tunnelError("Missing tunnel provider configuration")
@@ -284,7 +252,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         let options = try VlessNativeOptions(providerConfiguration["options"] as? [String: Any])
         TunnelDebugStore.shared.configure(groupIdentifier: providerConfiguration["groupIdentifier"] as? String, options: options)
         rememberTunnelLog("Startup timing phase=keychain-setup elapsedMs=\(startupTiming.elapsedMilliseconds())")
-        defer { rememberTunnelLog("Startup timing phase=provider-admission elapsedMs=\(startupTiming.elapsedMilliseconds())") }
+        defer { TunnelDebugStore.shared.append("Startup timing phase=provider-admission elapsedMs=\(startupTiming.elapsedMilliseconds())", persistImmediately: true) }
         let epoch = sessionAdmission.begin()
         setForwardingReady(false, epoch: epoch)
         rememberTunnelLog("Starting Xray packet tunnel")
@@ -428,7 +396,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         forwardingLock.unlock()
         preparation?.cancel()
         cancelStartupDiscovery(epoch: stoppedEpoch)
-        rememberTunnelLog("Stopping Xray packet tunnel, reason=\(reason.rawValue)")
+        TunnelDebugStore.shared.append("Stopping Xray packet tunnel, reason=\(reason.rawValue)", persistImmediately: true)
         stopTunnelWatchdog(epoch: stoppedEpoch)
         let teardown = DispatchGroup()
         teardown.enter()
@@ -461,7 +429,10 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             }
             teardown.leave()
         }
-        teardown.notify(queue: .main, execute: completionHandler)
+        teardown.notify(queue: .main) {
+            TunnelDebugStore.shared.flushPending()
+            completionHandler()
+        }
     }
 
     private func setStartupPreparation(_ task: Task<TunnelPreparedConfig, Error>?, epoch: TunnelSessionAdmission.Epoch, token: TunnelEndpointPlanAdmission.Token) {
@@ -1033,7 +1004,8 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
 
     /// Lookup and final Core check run while the committed worker keeps serving.
     /// Only a validated candidate enters the FIFO drain/settings/start boundary.
-    private func refreshEndpointPlan(after delay: TimeInterval, epoch: TunnelSessionAdmission.Epoch, rotate: Bool) {
+    private func refreshEndpointPlan(after delay: TimeInterval, epoch: TunnelSessionAdmission.Epoch,
+                                     rotate: Bool, stalePlan: Bool = false) {
         guard sessionAdmission.permitsRuntime(epoch), !watchdogSuspended, !runtimeRecoveryInFlight,
               let source = runtimeSource, source.epoch == epoch, let rawPath = physicalPath else { return }
         guard runtimeSpec?.discovery?.isInvalidated != true else { return }
@@ -1043,6 +1015,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
         guard let token = try? endpointAdmission.refresh(epoch) else { return }
+        if stalePlan {
+            NSLog("Refreshing stale endpoint plan generation=\(token.generation)")
+        }
         cancelStartupDiscovery(epoch: epoch)
         if rotate {
             guard selectedAttempt < UInt64.max else { recoveryExhausted = true; return }
@@ -1236,7 +1211,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
                 completionHandler?(Data((isForwardingReady() ? "ready" : "recovering").utf8))
             } else if (message == "xray_traffic"){
                 logTrafficStats(context: "poll")
-                let stats = Socks5Tunnel.stats
+                let stats = readHEVStats()
                 completionHandler?("\(stats.up.bytes),\(stats.down.bytes)".data(using: .utf8))
             } else if (message == "xray_debug" || message == NativeLogPrivacy.snapshotCommand) {
                 // This bridge is intentionally part of the runtime API used by
@@ -1346,7 +1321,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             hevStopSignal = signal
             DispatchQueue.global(qos: .utility).async {
                 defer { signal.leave() }
-                if !self.hevLifecycle.waitForExit(timeout: 0) { Socks5Tunnel.quit() }
+                if !self.hevLifecycle.waitForExit(timeout: 0) { hev_socks5_tunnel_quit() }
             }
         }
     }
@@ -1381,7 +1356,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             bridge = existing
         } else {
             packetBridge?.shutdown()
-            bridge = try TunnelPacketBridge(flow: packetFlow, mtu: tunnelMTU) { [weak self] in
+            bridge = try TunnelPacketBridge(flow: packetFlowReadGate, mtu: tunnelMTU) { [weak self] in
                 self?.watchdogQueue.async { [weak self] in
                     guard let self, self.sessionAdmission.permitsRuntime(epoch), self.endpointAdmission.ownsRuntime(token), !self.watchdogSuspended else { return }
                     self.setForwardingReady(false, epoch: epoch)
@@ -1412,14 +1387,18 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
                 }
             }
             let exitedUnexpectedly = self.hevLifecycle.markExited(code: exitCode)
-            rememberTunnelLog("HEV socks5 tunnel exited with code \(exitCode)")
-            tunnelLog.error("HEV socks5 tunnel exited with code \(exitCode, privacy: .public)")
+            let outcome: NativeDiagnosticMessage = exitedUnexpectedly ? "unexpected" : "requested"
+            let message: NativeDiagnosticMessage = "HEV socks5 tunnel exited with code \(exitCode) outcome=\(outcome) generation=\(token.generation)"
+            TunnelDebugStore.shared.append(message, persistImmediately: true)
             NSLog("HEV_SOCKS5_TUNNEL_MAIN: \(exitCode)")
             if exitedUnexpectedly {
+                tunnelLog.error(message)
                 self.reportTerminalFailure(
                     "HEV socks5 tunnel exited unexpectedly with code \(exitCode)",
                     code: Int(exitCode), epoch: epoch, token: token
                 )
+            } else {
+                tunnelLog.info(message)
             }
         }
 
@@ -1442,9 +1421,11 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         defer { rememberTunnelLog("Startup timing phase=core-start elapsedMs=\(coreTiming.elapsedMilliseconds())") }
         try ManagedServiceAssetPolicy.validate(xrayConfig, directory: geoAssetsDirectory, geodataCapability: FLVlessCoreGeodataLifetimeCapability(), xdriveCapability: FLVlessCoreXdriveLifetimeCapability())
         if routingMetadata != nil { try NativeRoutingSpec.requireRuntime(FLVlessCoreRoutingCapability()) }
-        // This limits the Go runtime only. HEV session caps and bounded Swift/C
-        // diagnostics below protect the rest of the extension memory budget.
-        XRaySetMemoryLimit()
+        XRaySetDesktopVPNMemoryLimit()
+        #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY
+        Logger(subsystem: Bundle.main.bundleIdentifier ?? "flutter_vless.XrayTunnel",
+               category: "PacketTunnel").notice("Xray Go memory policy \(XRayGetRuntimeMemoryPolicy(), privacy: .public)")
+        #endif
 
         // Create an error pointer
         var error: NSError?
@@ -1479,6 +1460,7 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         }
 
         if started {
+            XRayRefreshDesktopMemoryLimit()
             rememberTunnelLog("XRay started successfully")
             tunnelLog.info("XRay started successfully")
         } else if let error = error {
@@ -1546,7 +1528,13 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
             )
             timer.setEventHandler { [weak self] in
                 guard let self, self.sessionAdmission.permitsRuntime(epoch), let current = self.runtimeSpec else { return }
-                if !self.endpointSpecIsFresh(current) { self.refreshEndpointPlan(after: 0, epoch: epoch, rotate: false) }
+                if self.isForwardingReady() { XRayRefreshDesktopMemoryLimit() }
+                #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
+                self.sampleRuntimeResources(planGeneration: current.token.generation)
+                #endif
+                if !self.endpointSpecIsFresh(current) {
+                    self.refreshEndpointPlan(after: 0, epoch: epoch, rotate: false, stalePlan: true)
+                }
                 else if Date().timeIntervalSince(self.lastEndpointHealthCheck) >= watchdogIntervalSeconds {
                     self.lastEndpointHealthCheck = Date()
                     self.performTunnelHealthCheck(trigger: "periodic", epoch: epoch)
@@ -1722,12 +1710,35 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         ])
     }
 
+    #if FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS
+    /// The diagnostic build samples the provider even when the Example UI is closed.
+    private func sampleRuntimeResources(planGeneration: UInt64) {
+        let now = DispatchTime.now()
+        guard now >= nextResourceSample else { return }
+        nextResourceSample = now + .seconds(5)
+        guard let sample = MacOSProviderResourceSample.current() else { return }
+        let ready = isForwardingReady()
+        let stats = readHEVStats()
+        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "flutter_vless.XrayTunnel",
+                         category: "GoRuntime")
+        let resources = "uptimeNs=\(now.uptimeNanoseconds) pid=\(getpid()) planGeneration=\(planGeneration)"
+            + " ready=\(ready ? 1 : 0) cpuUs=\(sample.cpuMicroseconds) rssBytes=\(sample.residentBytes)"
+            + " upPackets=\(stats.up.packets) upBytes=\(stats.up.bytes)"
+            + " downPackets=\(stats.down.packets) downBytes=\(stats.down.bytes)"
+        log.notice("Provider resources \(resources, privacy: .public)")
+        if ready {
+            let metrics = XRayGetDesktopVPNRuntimeMetrics()
+            log.notice("Xray runtime metrics uptimeNs=\(now.uptimeNanoseconds) \(metrics, privacy: .public)")
+        }
+    }
+    #endif
+
     private func logTrafficStats(context: String) {
         guard Date().timeIntervalSince(lastTrafficLogDate) >= 5 || context != "poll" else {
             return
         }
         lastTrafficLogDate = Date()
-        let stats = Socks5Tunnel.stats
+        let stats = readHEVStats()
         rememberTunnelLog("Traffic \(context): upPackets=\(stats.up.packets) upBytes=\(stats.up.bytes) downPackets=\(stats.down.packets) downBytes=\(stats.down.bytes)")
         runtimeQueue.async {
             if let bridge = self.packetBridge?.statistics() {

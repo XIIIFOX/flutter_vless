@@ -17,6 +17,7 @@ import java.io.DataOutputStream
 import java.io.FileDescriptor
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.SynchronousQueue
@@ -26,7 +27,8 @@ import java.util.Locale
 class XraySocketProtector private constructor(
     private val service: VpnService,
     private val protectFd: (Int) -> Boolean,
-    private val numericPreview: NumericPreview?
+    private val numericPreview: NumericPreview?,
+    private val physicalDnsQuery: ((ByteArray, Set<String>?) -> ByteArray?)? = null
 ) : Closeable {
     constructor(service: VpnService, protectFd: (Int) -> Boolean = service::protect) : this(service, protectFd, null)
 
@@ -38,8 +40,12 @@ class XraySocketProtector private constructor(
     @Volatile private var allowedPhysicalDnsNames: Set<String>? = null
     private val admission = Any()
     private val clients = mutableSetOf<LocalSocket>()
-    private val requests = ThreadPoolExecutor(0, 8, 10, TimeUnit.SECONDS, SynchronousQueue(),
-        { task -> Thread(task, "xray-protection-request").apply { isDaemon = true } })
+    private val requests = requestExecutor("xray-protection-request")
+    private val dnsRequests = requestExecutor("xray-physical-dns")
+
+    private fun requestExecutor(threadName: String) =
+        ThreadPoolExecutor(0, 8, 10, TimeUnit.SECONDS, SynchronousQueue(),
+            { task -> Thread(task, threadName).apply { isDaemon = true } })
     private val worker = Thread({ serve() }, "xray-socket-protector").apply {
         isDaemon = true
         start()
@@ -71,72 +77,104 @@ class XraySocketProtector private constructor(
         }
     }
 
-    private fun serveClient(accepted: LocalSocket) {
+    private fun serveClient(socket: LocalSocket) {
+        var dnsOwnsSocket = false
         try {
-            accepted.use { socket ->
-                socket.soTimeout = 2000
-                if (socket.peerCredentials.uid != Process.myUid()) return@use
-                val command = socket.inputStream.read()
-                val descriptors = socket.ancillaryFileDescriptors.orEmpty()
-                try {
-                    if (closed) return@use
-                    numericPreview?.let { mode ->
-                        if (!NativePreviewSocketPolicy.accepts(command, descriptors.size)) {
-                            socket.outputStream.write(0)
-                            return@use
-                        }
-                        val acknowledged = ParcelFileDescriptor.dup(descriptors.single()).use { owned ->
-                            mode.policy.protectBindAndAcknowledge(command, descriptors.size,
-                                protect = { protectFd(owned.fd) },
-                                bind = { mode.bind(owned.fileDescriptor) },
-                                acknowledge = {
-                                    socket.outputStream.write(1)
-                                    if (command == 'S'.code) verified.countDown()
-                                })
-                        }
-                        if (!acknowledged) socket.outputStream.write(0)
-                        return@use
+            socket.soTimeout = 2000
+            if (socket.peerCredentials.uid != Process.myUid()) return
+            val command = socket.inputStream.read()
+            val descriptors = socket.ancillaryFileDescriptors.orEmpty()
+            try {
+                if (closed) return
+                numericPreview?.let { mode ->
+                    if (!NativePreviewSocketPolicy.accepts(command, descriptors.size)) {
+                        socket.outputStream.write(0)
+                        return
                     }
-                    when (command) {
-                        'H'.code, 'P'.code -> {
-                            val accepted = descriptors.size == 1 && ParcelFileDescriptor.dup(descriptors[0]).use {
-                                protectFd(it.fd)
-                            }
-                            socket.outputStream.write(if (accepted) 1 else 0)
-                            if (command == 'H'.code && accepted) verified.countDown()
-                        }
-                        'D'.code -> {
-                            if (descriptors.isNotEmpty()) return@use
-                            val input = DataInputStream(socket.inputStream)
-                            val size = input.readUnsignedShort()
-                            require(size in 12..4096)
-                            val query = ByteArray(size).also { input.readFully(it) }
-                            val permittedNames = allowedPhysicalDnsNames
-                            if (!XrayPhysicalDns.isQueryAllowed(query, permittedNames)) return@use
-                            val network = physicalNetwork() ?: return@use
-                            val answer = XrayPhysicalDns.query(network, query, permittedNames)
-                            if (closed) return@use
-                            DataOutputStream(socket.outputStream).apply {
-                                writeShort(answer.size)
-                                write(answer)
-                            }
-                        }
+                    val acknowledged = ParcelFileDescriptor.dup(descriptors.single()).use { owned ->
+                        mode.policy.protectBindAndAcknowledge(command, descriptors.size,
+                            protect = { protectFd(owned.fd) },
+                            bind = { mode.bind(owned.fileDescriptor) },
+                            acknowledge = {
+                                socket.outputStream.write(1)
+                                if (command == 'S'.code) verified.countDown()
+                            })
                     }
-                } finally {
-                    descriptors.forEach { descriptor -> runCatching { Os.close(descriptor) } }
+                    if (!acknowledged) socket.outputStream.write(0)
+                    return
                 }
+                when (command) {
+                    'H'.code, 'P'.code -> {
+                        val protected = descriptors.size == 1 && ParcelFileDescriptor.dup(descriptors[0]).use {
+                            protectFd(it.fd)
+                        }
+                        socket.outputStream.write(if (protected) 1 else 0)
+                        if (command == 'H'.code && protected) verified.countDown()
+                    }
+                    'D'.code -> {
+                        if (descriptors.isNotEmpty()) return
+                        val input = DataInputStream(socket.inputStream)
+                        val size = input.readUnsignedShort()
+                        require(size in 12..4096)
+                        val query = ByteArray(size).also { input.readFully(it) }
+                        dnsOwnsSocket = handoffDns(socket, query)
+                    }
+                }
+            } finally {
+                descriptors.forEach { descriptor -> runCatching { Os.close(descriptor) } }
             }
         } catch (_: Exception) {
             // EOF, timeout and shutdown produce no positive acknowledgement.
         } finally {
-            synchronized(admission) { clients.remove(accepted) }
+            if (!dnsOwnsSocket) finishClient(socket)
         }
+    }
+
+    /** Keep slow physical resolution off the socket-protection workers. */
+    private fun handoffDns(socket: LocalSocket, query: ByteArray): Boolean = synchronized(admission) {
+        if (closed) return@synchronized false
+        try {
+            dnsRequests.execute { serveDns(socket, query) }
+            true
+        } catch (_: RejectedExecutionException) {
+            false
+        }
+    }
+
+    private fun serveDns(socket: LocalSocket, query: ByteArray) {
+        try {
+            val permittedNames = allowedPhysicalDnsNames
+            if (closed || !XrayPhysicalDns.isQueryAllowed(query, permittedNames)) return
+            val answer = if (physicalDnsQuery == null) {
+                val network = physicalNetwork() ?: return
+                XrayPhysicalDns.query(network, query, permittedNames)
+            } else physicalDnsQuery.invoke(query, permittedNames) ?: return
+            if (closed || !XrayPhysicalDns.isQueryAllowed(query, allowedPhysicalDnsNames)) return
+            DataOutputStream(socket.outputStream).apply {
+                writeShort(answer.size)
+                write(answer)
+            }
+        } catch (_: Exception) {
+            // Leave failed or revoked DNS requests unanswered.
+        } finally {
+            finishClient(socket)
+        }
+    }
+
+    private fun finishClient(socket: LocalSocket) {
+        if (synchronized(admission) { clients.remove(socket) }) runCatching { socket.close() }
     }
 
     /** Query current physical link properties on every resolver connection. */
     private fun physicalNetwork(): Network? = physicalNetwork(service)
 
     companion object {
+        internal fun forPhysicalDnsTest(
+            service: VpnService,
+            protectFd: (Int) -> Boolean,
+            physicalDnsQuery: (ByteArray, Set<String>?) -> ByteArray?
+        ): XraySocketProtector = XraySocketProtector(service, protectFd, null, physicalDnsQuery)
+
         /**
          * Explicit development-only numeric DNS preview capability. The caller
          * supplies an already selected physical Network and a fresh generation.
@@ -186,7 +224,7 @@ class XraySocketProtector private constructor(
         val owned = synchronized(admission) {
             if (closed) return
             closed = true
-            clients.toList()
+            clients.toList().also { clients.clear() }
         }
         // LocalSocketImpl.close() only closes the descriptor. On Linux a
         // concurrent native accept/read can retain its open-file reference;
@@ -195,6 +233,7 @@ class XraySocketProtector private constructor(
         runCatching { server.close() }
         owned.forEach(::shutdownAndClose)
         requests.shutdownNow()
+        dnsRequests.shutdownNow()
         worker.interrupt()
     }
 
@@ -208,9 +247,10 @@ class XraySocketProtector private constructor(
         require(timeoutMillis in 0..3000)
         if (!closed) return false
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
-        val remaining = (deadline - System.nanoTime()).coerceAtLeast(0)
-        if (!requests.awaitTermination(remaining, TimeUnit.NANOSECONDS)) return false
-        val waitMillis = TimeUnit.NANOSECONDS.toMillis((deadline - System.nanoTime()).coerceAtLeast(0))
+        fun remainingNanos(): Long = (deadline - System.nanoTime()).coerceAtLeast(0)
+        if (!requests.awaitTermination(remainingNanos(), TimeUnit.NANOSECONDS)) return false
+        if (!dnsRequests.awaitTermination(remainingNanos(), TimeUnit.NANOSECONDS)) return false
+        val waitMillis = TimeUnit.NANOSECONDS.toMillis(remainingNanos())
         if (waitMillis > 0) worker.join(waitMillis)
         return !worker.isAlive && synchronized(admission) { clients.isEmpty() }
     }

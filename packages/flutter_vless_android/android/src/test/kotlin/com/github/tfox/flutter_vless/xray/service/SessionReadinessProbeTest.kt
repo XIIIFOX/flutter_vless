@@ -1,5 +1,9 @@
 package com.github.tfox.flutter_vless.xray.service
 
+import com.github.tfox.flutter_vless.xray.core.ChallengeFailureReason
+import com.github.tfox.flutter_vless.xray.core.ReadinessFailure
+import com.github.tfox.flutter_vless.xray.core.ReadinessStage
+import com.github.tfox.flutter_vless.xray.core.StartupReadiness
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -71,6 +75,22 @@ class SessionReadinessProbeTest {
                 assertEquals(36, idle.getInputStream().readBytes().size)
             }
         }
+    }
+
+    @Test fun packetChallengeRejectsFullLengthWrongResponse() {
+        val relay = Mockito.mock(Socket::class.java)
+        Mockito.`when`(relay.getInputStream()).thenReturn(java.io.ByteArrayInputStream(ByteArray(36)))
+        SessionReadinessProbe("198.51.100.1").use { probe ->
+            StartupReadiness(isCurrent = { true }).use { readiness ->
+                val failure = assertThrows(ReadinessFailure::class.java) {
+                    probe.verify(readiness, ReadinessStage.PACKET_CHALLENGE) { relay }
+                }
+                assertEquals(ReadinessStage.PACKET_CHALLENGE, failure.stage)
+                assertEquals(ChallengeFailureReason.RESPONSE_MISMATCH, failure.challengeReason)
+                assertEquals((6L shl 32) or (4L shl 16), failure.diagnosticValue)
+            }
+        }
+        Mockito.verify(relay).close()
     }
 
     @Test(expected = IllegalStateException::class)

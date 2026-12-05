@@ -561,16 +561,16 @@ instrument bundled-geodata "$CLASS_PREFIX.BundledGeoAssetsDeviceTest" 2 0
 instrument traffic-counters "$CLASS_PREFIX.TrafficCountersDeviceTest" 3 0
 instrument native-options "$CLASS_PREFIX.NativeOptionsDeviceTest" 2 0
 instrument native-quick-tile "$CLASS_PREFIX.NativeQuickTileDeviceTest" 3 0
-instrument native-preview-broker "$CLASS_PREFIX.NativePreviewBrokerDeviceTest" 4 0
+instrument native-preview-broker "$CLASS_PREFIX.NativePreviewBrokerDeviceTest" 7 0
 if [ -n "$NATIVE_DNS_PREVIEW" ]; then
   instrument native-preview-runtime "$CLASS_PREFIX.NativePreviewRuntimeDeviceTest" 2 0 -e previewSha256 "$NATIVE_DNS_PREVIEW_SHA"
 fi
 instrument native-authorization "$CLASS_PREFIX.NativeLocalAuthorizationTest" 4 0
-instrument session-recovery "$CLASS_PREFIX.SessionRecoveryDeviceTest" 3 0
+instrument session-recovery "$CLASS_PREFIX.SessionRecoveryDeviceTest" 5 0
 instrument session-replacement "$CLASS_PREFIX.SessionReplacementDeviceTest" 1 0
 instrument port-compatibility "$CLASS_PREFIX.PortCompatibilityDeviceTest" 1 0
 instrument session-delay "$CLASS_PREFIX.SessionDelayDeviceTest" 1 0
-instrument caller-root-dns "$CLASS_PREFIX.CallerRootDnsDeviceTest" 6 0
+instrument caller-root-dns "$CLASS_PREFIX.CallerRootDnsDeviceTest" 8 0
 HOST_CLASS="$CLASS_PREFIX.ProtectedHostTrafficTest"
 instrument protected-host "$HOST_CLASS#hostUIDTCPAndUDPTraverseProxy,$HOST_CLASS#explicitHostExclusionAndProxyOnlyRemainExplicit,$HOST_CLASS#refusedProtectionStopsRuntimeBeforeVPN" 3 0
 instrument controlled-domain-routing "$CLASS_PREFIX.ControlledDomainRoutingTest#sniffedDomainRulesSelectDirectAndProxyAndSurviveRecovery" 1 0

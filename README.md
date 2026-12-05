@@ -95,9 +95,10 @@ flutter run -d android
 # Or select your iOS device or Windows target.
 ```
 
-iOS needs a signed real device for VPN mode, macOS needs the generated SwiftPM
-metadata prepared for macOS 13.0 plus a valid Apple Team on `Runner` and
-`XrayTunnel`, and Windows needs `example/windows/xray/xray.exe`.
+iOS needs a signed real device for VPN mode. macOS needs SwiftPM metadata
+prepared for macOS 13.0 and a valid Apple Team on `Runner` and `XrayTunnel`.
+On Windows, run `dart run flutter_vless:setup --platform windows --vpn` in
+`example/` to install the pinned runtime.
 
 For iOS or macOS, prepare SwiftPM metadata on macOS with
 `../tool/prepare_apple_swiftpm.sh`. For macOS, open

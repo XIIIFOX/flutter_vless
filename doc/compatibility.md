@@ -5,16 +5,18 @@ accepting a profile does not guarantee that its remote server is reachable.
 
 ## Versions and platforms
 
-The main package, platform interface and Android, macOS and Windows packages
-use `1.1.8`. The table lists their **Xray-core 26.11.9** runtime pins.
-Confirm the loaded Core with `getCoreVersion()`.
+The main package uses `1.1.8+2`. The platform interface and the Android,
+macOS and Windows packages use `1.1.8`. The table lists the runtime pins
+in this repository. `getCoreVersion()` reports upstream **Xray-core 26.11.9**.
+Check the [release checksums](release/README.md#native-runtimes) to identify
+the packaged revision.
 
 | Platform | Modes | Requirements | Runtime |
 | --- | --- | --- | --- |
-| Android | VPN, proxy-only | Android 6 / API 23+, VPN permission | Maven `26.11.9-protect1`; device and emulator ABIs |
-| iOS | VPN, proxy-only | iOS 15+, signed Packet Tunnel extension and App Group | `26.11.9-r1` SDK |
-| macOS | VPN, proxy-only | macOS 13+, signed Packet Tunnel extension and App Group | `26.11.9-r1` SDK |
-| Windows | VPN, proxy-only | Supported Flutter Windows toolchain; administrator privileges for VPN; local runtime/helpers | Managed `26.11.9-r1` companion |
+| Android | VPN, proxy-only | Android 6 / API 23+, VPN permission | Maven `26.11.9-protect2`, device and emulator ABIs |
+| iOS | VPN, proxy-only | iOS 15+, signed Packet Tunnel extension and App Group | `26.11.9-r2` SDK |
+| macOS | VPN, proxy-only | macOS 13+, signed Packet Tunnel extension and App Group | `26.11.9-r2` SDK and HEV `2.15.0-r1` |
+| Windows | VPN, proxy-only | Supported Flutter Windows toolchain, administrator privileges for VPN, local runtime/helpers | Managed `26.11.9-r2` companion |
 
 There is no Linux or web Flutter implementation. Linux CI validates shared Core
 behavior; it does not add a Linux platform backend. See the

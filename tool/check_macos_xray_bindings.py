@@ -40,13 +40,19 @@ def bindings(nm, linked, imports, required):
     return result
 
 
+def bundle_info(bundle):
+    return plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+
+
 def executable(bundle):
-    info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
-    return bundle / "Contents/MacOS" / info["CFBundleExecutable"]
+    return bundle / "Contents/MacOS" / bundle_info(bundle)["CFBundleExecutable"]
 
 
 def inspect(app):
     provider = app / "Contents/PlugIns/XrayTunnel.appex"
+    build = bundle_info(app)["CFBundleVersion"]
+    if not build or bundle_info(provider)["CFBundleVersion"] != build:
+        raise ValueError("The packet tunnel and Example have different build numbers")
     framework = Path("Contents/Frameworks/flutter_vless_macos.framework/flutter_vless_macos")
     arch = platform.machine()
 
@@ -68,7 +74,7 @@ def inspect(app):
             raise ValueError("The provider embeds a different flutter_vless_macos image")
         imports = {name: host["binary"] for name in host["bindings"]}
     tunnel = inspect_binary(executable(provider), (*DESKTOP, MTU), imports)
-    return dict(arch=arch, host=host, provider=tunnel)
+    return dict(arch=arch, build=build, host=host, provider=tunnel)
 
 
 if __name__ == "__main__":

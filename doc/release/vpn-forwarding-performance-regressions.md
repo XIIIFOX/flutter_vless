@@ -74,6 +74,27 @@ include every attempt, startup, reconnect, balancer recovery and five-second
 samples. WebSocket and XHTTP used more CPU than in the earlier candidate run
 on different machines. These comparisons cannot isolate the effect of r2.
 
+### Android emulator with the signed protect2 Maven release
+
+The [three 45-minute runs](https://github.com/XIIIFOX/flutter_vless/actions/runs/47548208393)
+verified the library hashes in the installed APK. Each emulator transferred
+14,155,776,000 verified bytes, reached EOF and kept one VPN session and
+worker generation. The TUN counters reported zero drops and errors.
+CPU and RSS sum the VPN service, Xray and tun2socks at each observation.
+100% is one logical CPU. Timings and RSS include the instrumented service.
+
+| Transport | Mbit/s | CPU 0–15 / 15–30 / 30–45 min | Mean / p95 / peak CPU | Peak / final RSS, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| raw-reality-vision | 41.911 | 12.51 / 12.52 / 13.29% | 12.78 / 13.37 / 65.11% | 231.23 / 230.34 |
+| websocket-tls | 41.926 | 12.56 / 12.31 / 11.90% | 12.25 / 13.38 / 15.40% | 183.68 / 182.46 |
+| xhttp-h2-tls | 41.911 | 25.33 / 26.85 / 25.47% | 25.88 / 26.50 / 76.97% | 220.45 / 219.60 |
+
+Vision and XHTTP reached 50% in three and five sampled intervals,
+respectively. Both peaks involved the unchanged tun2socks worker and
+Xray. The cause was not established. The [JSON receipt](evidence/android-protect2-load-2026-12-05.json)
+and [individual CPU and TUN samples](evidence/android-protect2-load-2026-12-05.csv)
+retain these peaks and the resident memory that remained after them.
+
 ## Symptoms and baseline
 
 | Observed case | Baseline evidence |

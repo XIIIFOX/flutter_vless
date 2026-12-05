@@ -13,7 +13,7 @@ import test_native_dns_context_runtime as processes
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE_TAG = 'v26.11.9'
-RELEASE_VERSION = '26.11.9-protect1'
+RELEASE_VERSION = '26.11.9-protect2'
 GO_VERSION = 'go1.27.3'
 ABIS = ('arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64')
 RUNTIME = 'android_runtime/xray_android'

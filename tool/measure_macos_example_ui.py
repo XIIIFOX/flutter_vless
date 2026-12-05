@@ -25,8 +25,14 @@ def stage():
     card = """  Widget _buildStatusCard() {
     return Card("""
     assert all(source.count(marker) == 1 for marker in (imported, connected, card))
+    fixture_imports = "macCpuAnimationMode, macCpuStatusCard"
+    if os.name == "nt":
+        tick = "      _phase.value = (start + timer.tick / _framesPerSweep) % 1;"
+        assert source.count(tick) == 1
+        source = source.replace(tick, "      macCpuAnimationTicks++;\n" + tick)
+        fixture_imports += ", macCpuAnimationTicks"
     main.write_text(
-        source.replace(imported, imported + "\nimport 'macos_example_ui_cpu.dart' show macCpuAnimationMode, macCpuStatusCard;")
+        source.replace(imported, imported + f"\nimport 'macos_example_ui_cpu.dart' show {fixture_imports};")
         .replace(connected, """else if (st.connectionState == VlessConnectionState.connected &&
                     macCpuAnimationMode != 'off')
                   macCpuAnimationMode == 'legacy'
@@ -50,7 +56,7 @@ def stage():
     }"""))
 
 
-def windows_foreground(pid):
+def windows_window(pid):
     import ctypes
     from ctypes import wintypes
 
@@ -60,9 +66,84 @@ def windows_foreground(pid):
     window = wintypes.HWND(ui.FindWindowW("FLUTTER_RUNNER_WIN32_WINDOW", None))
     owner = wintypes.DWORD()
     ui.GetWindowThreadProcessId(window, ctypes.byref(owner))
-    if owner.value != pid or not ui.IsWindowVisible(window) or ui.IsIconic(window):
+    if owner.value != pid:
+        raise RuntimeError("The Windows Example window does not belong to the measured process")
+    return ui, window
+
+
+def windows_foreground(pid):
+    ui, window = windows_window(pid)
+    if not ui.IsWindowVisible(window) or ui.IsIconic(window):
         raise RuntimeError("The measured Windows Example has no visible, restored window")
     return ui.GetForegroundWindow() == window.value
+
+
+def frame_counters(events):
+    marker = "FV_MAC_UI_FRAMES="
+    return [line.partition(marker)[2].strip().split(",")
+            for line in events.read_text().splitlines(keepends=True)
+            if marker in line and line.endswith("\n")]
+
+
+def windows_visibility(pid, events, minimized):
+    ui, window = windows_window(pid)
+    if not ui.ShowWindowAsync(window, 6 if minimized else 9):  # SW_MINIMIZE / SW_RESTORE
+        raise RuntimeError("Win32 refused to change the Example window state")
+    deadline = time.monotonic() + 8
+    while bool(ui.IsIconic(window)) != minimized:
+        if time.monotonic() > deadline:
+            raise RuntimeError("Windows Example did not complete minimize or restore")
+        time.sleep(0.2)
+    if not minimized:
+        ui.SetForegroundWindow(window)
+    # Allow layout and batched Flutter frame timings to settle. Three fresh
+    # five-second counters cover two full intervals wholly within this state.
+    time.sleep(3)
+    start_index = len(frame_counters(events))
+    deadline = time.monotonic() + 20
+    cpu_samples = []
+    while len(cpu_samples) < 3:
+        if time.monotonic() > deadline:
+            raise RuntimeError("Missing Flutter heartbeat during Windows visibility check")
+        if bool(ui.IsIconic(window)) != minimized or (not minimized and not windows_foreground(pid)):
+            raise RuntimeError("Windows Example lost the requested minimized or foreground state")
+        counters = frame_counters(events)[start_index:]
+        if len(counters) > len(cpu_samples):
+            cpu_samples.append(sample(pid))
+        time.sleep(0.2)
+    if len(counters) != 3 or any(len(row) != 4 for row in counters):
+        raise RuntimeError("Incomplete Windows animation counters")
+    states = [row[2] for row in counters]
+    frames, ticks = [], []
+    for left, right in zip(counters, counters[1:]):
+        if int(right[0]) - int(left[0]) != 5:
+            raise RuntimeError("Gap in Flutter counters during Windows visibility check")
+        frames.append(int(right[1]) - int(left[1]))
+        ticks.append(int(right[3]) - int(left[3]))
+    elapsed = cpu_samples[-1][0] - cpu_samples[0][0]
+    if minimized:
+        passed = ticks == [0, 0]
+    else:
+        passed = (all(state in ("resumed", "null") for state in states)
+                  and all(12 <= n / 5 <= 21 for n in frames)
+                  and all(14 <= n / 5 <= 17 for n in ticks))
+    return {"lifecycle": states, "window_seconds": 5, "frames": frames,
+            "timer_ticks": ticks, "fps": sum(frames) / 10,
+            "cpu_percent": 100 * (cpu_samples[-1][1] - cpu_samples[0][1]) / elapsed,
+            "passed": passed}
+
+
+def windows_adapters():
+    # Inventory only. This does not identify the adapter used by Flutter.
+    try:
+        raw = sp.check_output([
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+            "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_VideoController "
+            "-ErrorAction Stop | Select-Object Name,DriverVersion)",
+        ], stderr=sp.DEVNULL, timeout=15, text=True)
+        return json.loads(raw)
+    except (OSError, sp.SubprocessError, ValueError):
+        return []
 
 
 def sample(pid):
@@ -109,9 +190,7 @@ def measure(binary, mode, seconds, log, index):
             if os.name == "nt":
                 windows[-1]["win32_foreground"] = windows_foreground(process.pid)
             previous_time, previous_cpu = now, cpu
-        frame_marker = "FV_MAC_UI_FRAMES="
-        counters = [line.partition(frame_marker)[2].strip().split(",")
-                    for line in events.read_text().splitlines() if frame_marker in line]
+        counters = frame_counters(events)
         # Windows can leave the lifecycle unset. Verify HWND visibility above
         # and require the measured frame rate for each mode on both platforms.
         allowed_states = ("resumed", "null") if os.name == "nt" else ("resumed",)
@@ -123,7 +202,7 @@ def measure(binary, mode, seconds, log, index):
         if not expected[0] <= fps <= expected[1]:
             raise RuntimeError(f"The {mode} animation did not exhibit its expected frame rate: {fps:.2f}")
         early, late = windows[:6], windows[-6:]
-        return {
+        result = {
             "mode": mode, "iteration": index, "seconds": seconds, "fps": fps,
             "early_cpu_percent": median(row['cpu_percent'] for row in early),
             "late_cpu_percent": median(row['cpu_percent'] for row in late),
@@ -133,6 +212,16 @@ def measure(binary, mode, seconds, log, index):
             "peak_rss_mib": max(row['rss_bytes'] for row in windows) / 2**20,
             "windows": windows,
         }
+        if os.name == "nt" and mode == "limited":
+            # Separate these samples from the foreground CPU and FPS above.
+            result["visibility"] = {}
+            for label in ("minimized", "restored"):
+                try:
+                    phase = windows_visibility(process.pid, events, label == "minimized")
+                except RuntimeError as error:
+                    phase = {"passed": False, "error": str(error)}
+                result["visibility"][label] = phase
+        return result
     finally:
         if process.poll() is None:
             if os.name == "nt":
@@ -151,6 +240,10 @@ def measure(binary, mode, seconds, log, index):
 
 def run(binary, output):
     output.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        adapters = windows_adapters()
+        print("Installed Windows video controllers:", json.dumps(adapters), flush=True)
+        (output/"video-controllers.json").write_text(json.dumps(adapters, indent=2) + "\n")
     data = []
     for index, (mode, seconds) in enumerate(MODES, 1):
         result = measure(binary.resolve(), mode, seconds, output/f"{index}-{mode}.log", index)
@@ -170,6 +263,10 @@ def run(binary, output):
                 summary.write(f"| {row['mode']} | {row['seconds']} | {row['fps']:.1f} | {row['early_cpu_percent']:.2f} | "
                               f"{row['late_cpu_percent']:.2f} | {row['peak_cpu_percent']:.2f} | {row['early_rss_mib']:.2f} | "
                               f"{row['late_rss_mib']:.2f} | {row['peak_rss_mib']:.2f} |\n")
+    for result in data:
+        for label, phase in result.get("visibility", {}).items():
+            if not phase["passed"]:
+                raise RuntimeError(f"Windows {label} animation check failed. See example-ui-cpu.json")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ import 'main.dart' as example;
 
 final macCpuStatusCard = GlobalKey();
 final macCpuAnimationMode = Platform.environment['FV_CPU_ANIMATION']!;
+int macCpuAnimationTicks = 0;
 
 void _report(String message) {
   final file = Platform.environment['FV_CPU_FRAMES'];
@@ -60,8 +61,9 @@ Future<void> main() async {
   Timer.periodic(const Duration(seconds: 1), (timer) {
     backend.reportConnected(timer.tick);
     if (timer.tick % 5 == 0) {
+      final ticks = Platform.isWindows ? ',$macCpuAnimationTicks' : '';
       _report(
-        'FV_MAC_UI_FRAMES=${timer.tick},$frames,${binding.lifecycleState?.name}',
+        'FV_MAC_UI_FRAMES=${timer.tick},$frames,${binding.lifecycleState?.name}$ticks',
       );
     }
   });

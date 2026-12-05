@@ -146,6 +146,8 @@ jobs:
             ENABLE_DEBUG_DYLIB=NO \
             CONFIGURATION_BUILD_DIR="$GITHUB_WORKSPACE/build/macos-validation/example" build \
             2>&1 | tee "$GITHUB_WORKSPACE/build/macos-validation/example-build.log"
+          python3 ../tool/check_macos_xray_bindings.py "$GITHUB_WORKSPACE/build/macos-validation/example" \
+            | tee "$GITHUB_WORKSPACE/build/macos-validation/bindings.json"
       - name: Test macOS published runtime
         env:
           REQUIRE_CORE_PREFLIGHT: '1'

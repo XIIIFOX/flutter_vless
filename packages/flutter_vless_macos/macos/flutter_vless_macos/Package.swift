@@ -14,14 +14,34 @@ let xrayEnv = ProcessInfo.processInfo.environment
 let xrayBinaryURL = xrayEnv["FLUTTER_VLESS_MACOS_FRAMEWORK_URL"] ?? "https://github.com/XIIIFOX/flutter_vless/releases/download/\(xrayReleaseTag)/XRay.xcframework.zip"
 let xrayBinaryChecksum = xrayEnv["FLUTTER_VLESS_MACOS_FRAMEWORK_SHA256"] ?? xrayChecksum
 let xrayBinaryTarget: Target
+let localXrayPath: String?
 
 if FileManager.default.fileExists(atPath: xrayPackageLocalAbsolutePath) {
+    localXrayPath = xrayPackageLocalAbsolutePath
     xrayBinaryTarget = .binaryTarget(name: "XRay", path: xrayPackageLocalPath)
 } else if FileManager.default.fileExists(atPath: xrayRepoLocalAbsolutePath) {
+    localXrayPath = xrayRepoLocalAbsolutePath
     xrayBinaryTarget = .binaryTarget(name: "XRay", path: xrayRepoLocalPath)
 } else {
+    localXrayPath = nil
     xrayBinaryTarget = .binaryTarget(name: "XRay", url: xrayBinaryURL, checksum: xrayBinaryChecksum)
 }
+
+// In a CocoaPods host + SwiftPM tunnel, a weak definition inside the
+// executable can shadow the real function in the plugin's dynamic library.
+// Link directly if the pinned SDK or the selected local SDK exports the ABI.
+func xrayExports(_ names: [String]) -> Bool {
+    guard let localXrayPath else { return xrayBinaryChecksum == xrayChecksum }
+    let path = localXrayPath + "/macos-arm64_x86_64/Headers/XRay.objc.h"
+    guard let header = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+    return names.allSatisfy { header.contains($0 + "(") }
+}
+let hasDesktopPolicy = xrayExports(["XRaySetDesktopVPNMemoryLimit", "XRayRefreshDesktopMemoryLimit"])
+let hasCompleteCore = xrayExports([
+    "XRayCheckPrivate", "XRayRoutingCapability", "XRayCheckRoutingPrivate", "XRayStartRoutingPrivate",
+    "XRayDarwinInterfaceBindingCapability", "XRayGeodataLifetimeCapability", "XRayXdriveLifetimeCapability",
+    "XRayBalancerDiagnosticsCapability", "XRayStartBalancerDiagnosticsPrivate", "XRayReadBalancerDiagnostics"
+])
 
 let hevReleaseTag = "hev-macos-v2.15.0-r1"
 let hevChecksum = "61a15c6b1569e54f9657221c26c37051f2cf690d50c9252b0eff680dcfee3d71"
@@ -77,7 +97,12 @@ let package = Package(
     ],
     dependencies: hevPackages,
     targets: [
-        .target(name: "flutter_vless_macos_core_compat", publicHeadersPath: "include"),
+        .target(
+            name: "flutter_vless_macos_core_compat",
+            exclude: hasDesktopPolicy ? ["DesktopMemoryPolicy.m"] : [],
+            publicHeadersPath: "include",
+            cSettings: hasCompleteCore ? [.define("FLVLESS_COMPLETE_CORE")] : []
+        ),
         .target(
             name: "flutter_vless_macos",
             dependencies: [

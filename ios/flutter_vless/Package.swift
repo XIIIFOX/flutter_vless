@@ -14,14 +14,34 @@ let xrayEnv = ProcessInfo.processInfo.environment
 let xrayBinaryURL = xrayEnv["FLUTTER_VLESS_XRAY_URL"] ?? "https://github.com/XIIIFOX/flutter_vless/releases/download/\(xrayReleaseTag)/XRay.xcframework.zip"
 let xrayBinaryChecksum = xrayEnv["FLUTTER_VLESS_XRAY_CHECKSUM"] ?? xrayChecksum
 let xrayBinaryTarget: Target
+let localXrayPath: String?
 
 if FileManager.default.fileExists(atPath: xrayPackageLocalAbsolutePath) {
+    localXrayPath = xrayPackageLocalAbsolutePath
     xrayBinaryTarget = .binaryTarget(name: "XRay", path: xrayPackageLocalPath)
 } else if FileManager.default.fileExists(atPath: xrayRepoLocalAbsolutePath) {
+    localXrayPath = xrayRepoLocalAbsolutePath
     xrayBinaryTarget = .binaryTarget(name: "XRay", path: xrayRepoLocalPath)
 } else {
+    localXrayPath = nil
     xrayBinaryTarget = .binaryTarget(name: "XRay", url: xrayBinaryURL, checksum: xrayBinaryChecksum)
 }
+
+// Avoid weak definitions inside an extension shadowing the SDK's exports.
+// Preserve compatibility with local SDKs missing any of these entry points.
+func xrayExports(_ names: [String]) -> Bool {
+    guard let localXrayPath else { return xrayBinaryChecksum == xrayChecksum }
+    return ["ios-arm64", "ios-arm64_x86_64-simulator"].allSatisfy { slice in
+        let path = localXrayPath + "/\(slice)/XRay.framework/Headers/XRay.objc.h"
+        guard let header = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+        return names.allSatisfy { header.contains($0 + "(") }
+    }
+}
+let hasCompleteCore = xrayExports([
+    "XRayCheckPrivate", "XRayRoutingCapability", "XRayCheckRoutingPrivate", "XRayStartRoutingPrivate",
+    "XRayDarwinInterfaceBindingCapability", "XRayGeodataLifetimeCapability", "XRayXdriveLifetimeCapability",
+    "XRayBalancerDiagnosticsCapability", "XRayStartBalancerDiagnosticsPrivate", "XRayReadBalancerDiagnostics"
+])
 
 let package = Package(
     name: "flutter_vless",
@@ -38,7 +58,11 @@ let package = Package(
         .package(url: "https://github.com/EbrahimTahernejad/Tun2SocksKit", exact: "5.15.0")
     ],
     targets: [
-        .target(name: "flutter_vless_core_compat", publicHeadersPath: "include"),
+        .target(
+            name: "flutter_vless_core_compat",
+            publicHeadersPath: "include",
+            cSettings: hasCompleteCore ? [.define("FLVLESS_COMPLETE_CORE")] : []
+        ),
         .target(
             name: "flutter_vless",
             dependencies: [

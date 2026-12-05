@@ -13,15 +13,23 @@ parser.add_argument('first', type=int)
 parser.add_argument('reconnect', type=int)
 parser.add_argument('--legacy-30', action='store_true', help='Reanalyze older GOGC=10 / 30 MiB runs')
 parser.add_argument('--vision', choices=('normal', 'pressure'), help='Verify the dedicated owned Vision profile')
+parser.add_argument('--shipped-runtime', action='store_true', help='Verify the published HEV and Xray comparison')
 args = parser.parse_args()
 if args.legacy_30 and args.vision:
     parser.error('The legacy policy is only available for the original native TCP fixture')
-if args.vision and (args.first, args.reconnect) != ((2700, 10) if args.vision == 'pressure' else (30, 5)):
-    parser.error('The Vision profile has fixed transfer and reconnect durations')
+if args.shipped_runtime and not args.vision:
+    parser.error('The published runtime comparison requires a Vision profile')
+if args.vision:
+    if args.shipped_runtime:
+        expected_durations = (90, 10) if args.vision == 'pressure' else (600, 10)
+    else:
+        expected_durations = (2700, 10) if args.vision == 'pressure' else (30, 5)
+    if (args.first, args.reconnect) != expected_durations:
+        parser.error('The Vision profile has fixed transfer and reconnect durations')
 output, probe_status, first, reconnect = args.output, args.probe_status, args.first, args.reconnect
 expected_policy = ('gogc=10 gomemlimit_bytes=31457280' if args.legacy_30 else
                    'gogc=100 gomemlimit_bytes=201326592')
-soak = first == 2700
+soak = first == 2700 or args.shipped_runtime
 MIB = 1024**2
 runner_receipt = output / 'runner.txt'
 runner_arch = next(iter(runner_receipt.read_text().splitlines()), None) if runner_receipt.is_file() else None
@@ -72,12 +80,21 @@ phases = {'first_connection': first, 'reconnected': reconnect}
 bytes_per_second = 5 * 1024**2
 transfer_verified = ([row.get('phase') for row in rows] == list(phases) and
                      [row.get('verified_bytes') for row in rows] == [s * bytes_per_second for s in phases.values()])
-if args.vision == 'pressure':
+if args.shipped_runtime:
+    expected_policy = None
+    memory_policy_verified = None
+    policy_evidence_valid = (len(rows) == len(phases) and all(
+        row.get('runtime_variant') == 'published' and row.get('tunnel_mtu') == 1500 and
+        all(key in row and row[key] is None for key in ('core_memory_policy', 'go_runtime_start', 'go_runtime_end')) and
+        row.get('go_runtime_windows') == [] for row in rows))
+elif args.vision == 'pressure':
     expected_policy = 'gogc=100, adaptive memory limit in 32 MiB steps from 192 to 384 MiB'
     memory_policy_verified = len(rows) == len(phases) and all(adaptive_policy_verified(row) for row in rows)
+    policy_evidence_valid = memory_policy_verified
 else:
     memory_policy_verified = (len(rows) == len(phases) and
                               all(row.get('core_memory_policy') == expected_policy for row in rows))
+    policy_evidence_valid = memory_policy_verified
 performance_verified = transfer_verified and all(
     numeric(row, 'mbit_s', 'maximum_verified_progress_gap_s') and
     abs(row['mbit_s'] - 41.94304) <= 0.4194304 and 0 <= row['maximum_verified_progress_gap_s'] < 1 for row in rows)
@@ -92,6 +109,8 @@ report = {
     'exact_transfer_verified': transfer_verified,
     'expected_core_memory_policy': expected_policy,
     'core_memory_policy_verified': memory_policy_verified,
+    'core_memory_policy_availability': 'unavailable_in_published_sdk' if args.shipped_runtime else 'instrumented',
+    'runtime_variant_verified': policy_evidence_valid,
     'throughput_and_gap_verified': performance_verified,
     'worker_lifecycle_verified': worker_lifecycle_verified,
     'client_tcp_info_scope': 'Kernel counters for the bound client socket; exact application bytes are separate',
@@ -161,17 +180,19 @@ if args.vision:
                        peer_receipt.get('owned_peer_verified_acceptances') == len(phases) and
                        peer_receipt.get('peer_alive_at_probe_exit') is True)
     pressure_verified = None
-    if args.vision == 'pressure':
+    if args.vision == 'pressure' and not args.shipped_runtime:
         primary = next((row for row in rows if row.get('phase') == 'first_connection'), {})
         runtime = primary.get('go_runtime_windows', [])
         pressure_verified = (any(row.get('memory_limit_bytes', 0) > 192 * MIB for row in runtime) and
                              any(row.get('heap_live_bytes', 0) > 192 * MIB for row in runtime))
         vision_verified &= pressure_verified
+    if args.shipped_runtime:
+        vision_verified &= peer_receipt.get('synthetic_heap_domains') == (770000 if args.vision == 'pressure' else 0)
     report['vision'] = {'peer': peer_receipt, 'verified': vision_verified, 'pressure_verified': pressure_verified}
 (output / 'native-tcp-utun.json').write_text(json.dumps(report, indent=2) + '\n')
 if (probe_status or invalid_receipts or first_failures or failed_phases or
     not (routes_restored and worker_lifecycle_verified and lines.count(pass_marker) == 1 and
-         memory_policy_verified and performance_verified and continuity_verified and vision_verified)):
+         policy_evidence_valid and performance_verified and continuity_verified and vision_verified)):
     raise SystemExit('Native TCP did not qualify; raw windows and ownership receipts were retained.')
 
 if (soak or args.vision) and report['cpu']['residual_mean_and_last_60s_below_target'] is not True:

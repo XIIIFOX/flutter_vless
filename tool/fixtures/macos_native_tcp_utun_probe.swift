@@ -6,7 +6,13 @@ import CXRay
 
 private let source = "10.0.85.2"
 private let target = "192.0.2.1"
+#if MACOS_HEV_NATIVE_SHIPPED
+private let mtu = 1500
+private let shippedRuntime = true
+#else
 private let mtu = 4000
+private let shippedRuntime = false
+#endif
 
 private struct FixtureFailure: Error, CustomStringConvertible {
     let description: String
@@ -402,18 +408,18 @@ private struct OwnedVisionFixture {
         func startupSnapshot() throws -> [String: Any] {
             let elapsed = ProcessInfo.processInfo.systemUptime - phaseStarted
             var usage = rusage()
-            guard getrusage(RUSAGE_SELF, &usage) == 0,
-                  let runtime = NativeFixture.runtimeMetrics(elapsed: elapsed, pressure: pressure) else {
+            let runtime = NativeFixture.runtimeMetrics(elapsed: elapsed, pressure: pressure)
+            guard getrusage(RUSAGE_SELF, &usage) == 0, shippedRuntime || runtime != nil else {
                 throw FixtureFailure("Could not capture the Vision startup memory policy")
             }
-            return ["go_runtime": runtime, "process_rss_high_water_bytes": usage.ru_maxrss,
+            return ["go_runtime": runtime as Any? ?? NSNull(), "process_rss_high_water_bytes": usage.ru_maxrss,
                     "phase_elapsed_s": elapsed]
         }
         var error: NSError?
         XRaySetDesktopVPNMemoryLimit()
         let beforeStart = try startupSnapshot()
-        let beforePolicy = XRayGetRuntimeMemoryPolicy()
-        guard phase != "first_connection" || beforePolicy == "gogc=100 gomemlimit_bytes=201326592" else {
+        let beforePolicy = NativeFixture.effectiveMemoryPolicy()
+        guard shippedRuntime || phase != "first_connection" || beforePolicy == "gogc=100 gomemlimit_bytes=201326592" else {
             throw FixtureFailure("A fresh Vision process must start at the 192 MiB desktop policy")
         }
         guard XRaySetAssetLocation(assets.path, &error), XRayStartPrivate(raw, nil, &error) else {
@@ -429,7 +435,7 @@ private struct OwnedVisionFixture {
             XRayStop()
             throw error
         }
-        print("MACOS_HEV_XRAY_MEMORY_POLICY=\(XRayGetRuntimeMemoryPolicy())")
+        print("MACOS_HEV_XRAY_MEMORY_POLICY=\(NativeFixture.effectiveMemoryPolicy() ?? "unavailable")")
         print("MACOS_HEV_XRAY_VERSION=\(XRayGetVersion())")
         return ["before_core_start": beforeStart, "before_immediate_refresh": beforeRefresh,
                 "after_immediate_refresh": afterRefresh]
@@ -459,7 +465,18 @@ private enum NativeFixture {
         return pressure ? limit >= 192 * mib && limit <= 384 * mib && limit % (32 * mib) == 0 : limit == 192 * mib
     }
 
+    static func effectiveMemoryPolicy() -> String? {
+        #if MACOS_HEV_NATIVE_SHIPPED
+        return nil
+        #else
+        return XRayGetRuntimeMemoryPolicy()
+        #endif
+    }
+
     static func runtimeMetrics(elapsed: Double, pressure: Bool) -> [String: Any]? {
+        #if MACOS_HEV_NATIVE_SHIPPED
+        return nil
+        #else
         let raw = Data(XRayGetDesktopVPNRuntimeMetrics().utf8)
         guard var metrics = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any],
               metrics["gogc"] as? Int == 100, let limit = metrics["memory_limit_bytes"] as? Int,
@@ -467,15 +484,19 @@ private enum NativeFixture {
               metrics["gc_cycles"] as? Int != nil else { return nil }
         metrics["elapsed_s"] = elapsed
         return metrics
+        #endif
     }
 
     static func run(arguments: [String]) throws {
         try verifyRunner()
         let vision = try arguments.first == "--owned-vision" ? OwnedVisionFixture(arguments) : nil
-        let soak = vision?.pressure ?? (arguments == ["--sustained-seconds", "2700"])
-        guard vision != nil || arguments.isEmpty || soak else {
+        let defaultSoak = arguments == ["--sustained-seconds", "2700"]
+        guard shippedRuntime ? vision != nil : (vision != nil || arguments.isEmpty || defaultSoak) else {
             throw FixtureFailure("Use the short, sustained, or dedicated owned Vision fixture")
         }
+        let soak = shippedRuntime || (vision?.pressure ?? defaultSoak)
+        let first = shippedRuntime ? (vision?.pressure == true ? 90 : 600) : (soak ? 2700 : 30)
+        let reconnect = soak ? 10 : 5
         let sharedOrigin = try vision.map { try PacketBridgeProbe.openLoopbackListener(port: $0.originPort) }
         defer { if let sharedOrigin { close(sharedOrigin.fd) } }
         let before = try route(target)
@@ -507,9 +528,9 @@ private enum NativeFixture {
             guard ifindex != 0 else { throw FixtureFailure("The owned interface index is unavailable") }
             let flow = OwnedUtunFlow(fd: fd)
             let gate = TunnelPacketFlowReadGate(flow: flow)
-            try download(seconds: soak ? 2700 : 30, phase: "first_connection", ifindex: ifindex,
+            try download(seconds: first, phase: "first_connection", ifindex: ifindex,
                          flow: flow, gate: gate, soak: soak, vision: vision, sharedOrigin: sharedOrigin)
-            try download(seconds: soak ? 10 : 5, phase: "reconnected", ifindex: ifindex,
+            try download(seconds: reconnect, phase: "reconnected", ifindex: ifindex,
                          flow: flow, gate: gate, soak: soak, vision: vision, sharedOrigin: sharedOrigin)
         }
         let closeStatus = Darwin.close(fd)
@@ -805,14 +826,16 @@ private enum NativeFixture {
             throw FixtureFailure("The HEV worker did not finish")
         }
         var row = flow.statistics()
-        let memoryPolicy = XRayGetRuntimeMemoryPolicy()
+        let memoryPolicy = effectiveMemoryPolicy()
         let acks = row["pure_ack_packets"] as? Int ?? 0
         let up = row["up_packets"] as? Int ?? 0
         let down = row["down_packets"] as? Int ?? 0
         let dataSegments = row["down_data_segments"] as? Int ?? 0
         let callbacks = row["uplink_callbacks"] as? Int ?? 0
         row["phase"] = phase
-        row["core_memory_policy"] = memoryPolicy
+        row["core_memory_policy"] = memoryPolicy as Any? ?? NSNull()
+        row["runtime_variant"] = shippedRuntime ? "published" : "prepared"
+        row["tunnel_mtu"] = mtu
         row["transport"] = vision == nil ? "freedom" : "vless-raw-reality-vision"
         row["inner_tls"] = false
         row["verified_bytes"] = offered
@@ -821,9 +844,9 @@ private enum NativeFixture {
         row["maximum_verified_progress_gap_s"] = maxGap
         row["progress_gaps_at_least_250ms"] = gapEvents
         row["longest_progress_gaps"] = longestGaps.map(\.row)
-        row["go_runtime_start"] = initialRuntimeMetrics
+        row["go_runtime_start"] = initialRuntimeMetrics as Any? ?? NSNull()
         row["go_runtime_windows"] = periodicRuntimeMetrics
-        row["go_runtime_end"] = finalRuntimeMetrics
+        row["go_runtime_end"] = finalRuntimeMetrics as Any? ?? NSNull()
         row["vision_startup_memory"] = startupMemory
         let processCPU = (previous.cpuSeconds - first.cpuSeconds) / elapsed * 100
         let clientCPU = (previous.clientCPU - first.clientCPU) / elapsed * 100
@@ -864,13 +887,14 @@ private enum NativeFixture {
             row["origin_first_block_generated_uptime_s"] = originFirstGenerated
         }
         let policyPrefix = "gogc=100 gomemlimit_bytes="
-        let qualified = memoryPolicy.hasPrefix(policyPrefix) &&
-            validMemoryLimit(Int(memoryPolicy.dropFirst(policyPrefix.count)) ?? 0, pressure: pressure) &&
+        let policyVerified = memoryPolicy.map { policy in
+            policy.hasPrefix(policyPrefix) && validMemoryLimit(Int(policy.dropFirst(policyPrefix.count)) ?? 0, pressure: pressure)
+        } == true && initialRuntimeMetrics != nil && periodicRuntimeMetrics.count == seconds / 60 && finalRuntimeMetrics != nil
+        let qualified = (shippedRuntime || policyVerified) &&
             row["failed"] as? Bool == false && acks > 0 && down > 0 && dataSegments > 0 &&
             callbacks > 0 && tcp.tcpi_rxpackets > 0 &&
             (soak || (abs(rate - 41.94304) <= 0.4194304 && maxGap < 1)) &&
-            firstReceive != nil && firstBlockVerifiedAt != nil && originFirstGenerated != nil &&
-            initialRuntimeMetrics != nil && periodicRuntimeMetrics.count == seconds / 60 && finalRuntimeMetrics != nil
+            firstReceive != nil && firstBlockVerifiedAt != nil && originFirstGenerated != nil
         row["qualified"] = qualified
         emitReceipt("MACOS_NATIVE_TCP_MEASUREMENT", row)
         guard qualified else {

@@ -71,6 +71,7 @@ def main():
     parser.add_argument('--probe', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile', choices=('normal', 'pressure'), required=True)
+    parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
     args = parser.parse_args()
     verify_runner()
     core, probe, output = (path.resolve() for path in (args.core, args.probe, args.output))
@@ -78,7 +79,10 @@ def main():
         raise SystemExit('The owned peer requires the pinned Xray')
     output.mkdir(mode=0o700)
     pressure = args.profile == 'pressure'
-    duration, reconnect, deadline = (2700, 10, 2800) if pressure else (30, 5, 90)
+    if args.shipped_runtime:
+        duration, reconnect, deadline = (90, 10, 180) if pressure else (600, 10, 700)
+    else:
+        duration, reconnect, deadline = (2700, 10, 2800) if pressure else (30, 5, 90)
 
     with tempfile.TemporaryDirectory(prefix='macos-native-vision-') as scratch, ExitStack() as stack:
         private = Path(scratch)
@@ -109,8 +113,11 @@ def main():
         (output / 'vision-peer.json').write_text(json.dumps(peer_receipt, indent=2) + '\n')
     runner_source = output.parent / 'runner.txt'
     (output / 'runner.txt').write_text(runner_source.read_text())
-    subprocess.run([sys.executable, str(ROOT / 'tool/summarize_macos_native_tcp_utun.py'), str(output),
-                    str(probe_status), str(duration), str(reconnect), '--vision', args.profile], check=True)
+    summarize = [sys.executable, str(ROOT / 'tool/summarize_macos_native_tcp_utun.py'), str(output),
+                 str(probe_status), str(duration), str(reconnect), '--vision', args.profile]
+    if args.shipped_runtime:
+        summarize.append('--shipped-runtime')
+    subprocess.run(summarize, check=True)
 
 
 if __name__ == '__main__':

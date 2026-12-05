@@ -4,7 +4,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HEV_DIR="${1:?Pass the directory containing the HEV static library and Headers}"
 MODE="${2:-}"
 XRAY_SLICE="${3:-}"
-case "$MODE" in ''|--compile-only|--compile-embedded-udp|--compile-native-tcp-utun) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
+case "$MODE" in ''|--compile-only|--compile-embedded-udp|--compile-native-tcp-utun|--compile-native-tcp-utun-shipped) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
+OUT="${4:-$ROOT/build/macos_packet_bridge_probe}"
+mkdir -p "$OUT"
 XRAY_FLAGS=()
 if [[ -n "$XRAY_SLICE" ]]; then
   [[ -n "$MODE" ]] || { echo 'Pass a compile mode for an embedded Xray probe' >&2; exit 2; }
@@ -29,8 +31,23 @@ if [[ "$MODE" == --compile-native-tcp-utun ]]; then
   UTUN_FLAGS=(-D MACOS_HEV_NATIVE_TCP_UTUN -import-objc-header "$ROOT/tool/fixtures/macos_native_tcp_utun_probe.h")
   SOURCES+=("$ROOT/tool/fixtures/macos_native_tcp_utun_probe.swift")
 fi
-OUT="${4:-$ROOT/build/macos_packet_bridge_probe}"
-mkdir -p "$OUT"
+if [[ "$MODE" == --compile-native-tcp-utun-shipped ]]; then
+  [[ -n "$XRAY_SLICE" ]] || { echo 'The hosted shipped comparison requires the published Xray slice' >&2; exit 2; }
+  xray_exports=$(xcrun nm -gjU "$XRAY_SLICE/libXRay.a")
+  hev_exports=$(xcrun nm -gjU "$HEV_DIR/libhev-socks5-tunnel.a")
+  if grep -Eq '^_XRay(SetDesktopVPNMemoryLimit|RefreshDesktopMemoryLimit|GetRuntimeMemoryPolicy|GetDesktopVPNRuntimeMetrics)$' <<< "$xray_exports" ||
+     grep -Fxq '_hev_socks5_tunnel_flutter_vless_max_mtu' <<< "$hev_exports" ||
+     [[ -f "$HEV_DIR/Headers/fv-packet-mailbox.h" ]]; then
+    echo 'The shipped comparison cannot use a prepared Xray or hardened HEV archive' >&2
+    exit 2
+  fi
+  compat="$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_core_compat/DesktopMemoryPolicy.m"
+  xcrun clang -mmacosx-version-min=13.0 -c "$compat" -o "$OUT/desktop-compat.o"
+  XRAY_FLAGS+=("$OUT/desktop-compat.o")
+  UTUN_FLAGS=(-D MACOS_HEV_NATIVE_TCP_UTUN -D MACOS_HEV_NATIVE_SHIPPED
+              -import-objc-header "$ROOT/tool/fixtures/macos_native_tcp_utun_probe.h")
+  SOURCES+=("$ROOT/tool/fixtures/macos_native_tcp_utun_probe.swift")
+fi
 MAILBOX_FLAGS=()
 if [[ -f "$HEV_DIR/Headers/fv-packet-mailbox.h" ]]; then
   MAILBOX_FLAGS=(-D FLUTTER_VLESS_MACOS_PACKET_MAILBOX -D FLUTTER_VLESS_MACOS_PACKET_MAILBOX_TESTING)

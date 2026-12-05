@@ -17,7 +17,8 @@ def receipt(name, **fields):
 
 
 class NativeTCPReportTest(unittest.TestCase):
-    def run_report(self, rows, status=0, policy_flag=(), runner_arch='x86_64', vision_peer=None):
+    def run_report(self, rows, status=0, policy_flag=(), runner_arch='x86_64', vision_peer=None,
+                   shipped_runtime=False):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             (output / 'native-tcp-utun.log').write_text('\n'.join(rows))
@@ -26,14 +27,18 @@ class NativeTCPReportTest(unittest.TestCase):
             if vision_peer is not None:
                 (output / 'vision-peer.json').write_text(json.dumps(vision_peer))
                 vision_args = ['--vision', vision_peer['profile']]
-            call = subprocess.run([sys.executable, str(SCRIPT), directory, str(status), '2700', '10',
+            duration = '2700'
+            if shipped_runtime:
+                vision_args.append('--shipped-runtime')
+                duration = '90' if vision_peer['profile'] == 'pressure' else '600'
+            call = subprocess.run([sys.executable, str(SCRIPT), directory, str(status), duration, '10',
                                    *policy_flag, *vision_args],
                                   capture_output=True, text=True)
             return call.returncode, json.loads((output / 'native-tcp-utun.json').read_text())
 
-    def full_log(self, final_minute_cpu, policy=DESKTOP_POLICY):
+    def full_log(self, final_minute_cpu, policy=DESKTOP_POLICY, first_seconds=2700):
         rows = []
-        for phase, seconds in [('first_connection', 2700), ('reconnected', 10)]:
+        for phase, seconds in [('first_connection', first_seconds), ('reconnected', 10)]:
             for t in range(5, seconds + 1, 5):
                 cpu = final_minute_cpu if t > 2640 else 35
                 rows.append(receipt('MACOS_HEV_PERF', phase=phase, elapsed_s=t, window_s=5,
@@ -116,6 +121,33 @@ class NativeTCPReportTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertTrue(report['exact_transfer_verified'])
         self.assertFalse(report['vision']['pressure_verified'])
+
+    def test_published_vision_preserves_unknown_policy_and_rejects_misattribution(self):
+        transport = 'vless-raw-reality-vision'
+        for profile, seconds, domains in [('normal', 600, 0), ('pressure', 90, 770000)]:
+            with self.subTest(profile=profile):
+                peer = {'transport': transport, 'inner_tls': False, 'profile': profile,
+                        'owned_peer_verified_acceptances': 2, 'peer_alive_at_probe_exit': True,
+                        'synthetic_heap_domains': domains}
+                rows = []
+                for line in self.full_log(24, policy=None, first_seconds=seconds):
+                    if line.startswith('MACOS_NATIVE_TCP_RESULT='):
+                        name, encoded = line.split('=', 1)
+                        row = json.loads(encoded)
+                        row.update(transport=transport, inner_tls=False, runtime_variant='published', tunnel_mtu=1500,
+                                   go_runtime_start=None, go_runtime_end=None, go_runtime_windows=[])
+                        line = receipt(name, **row)
+                    rows.append(line)
+                code, report = self.run_report(rows, vision_peer=peer, shipped_runtime=True)
+                self.assertEqual(code, 0)
+                self.assertIsNone(report['core_memory_policy_verified'])
+                self.assertTrue(report['runtime_variant_verified'])
+                self.assertIsNone(report['vision']['pressure_verified'])
+                forged = [line.replace('"core_memory_policy": null', '"core_memory_policy": "fake-go-policy"')
+                          for line in rows]
+                code, report = self.run_report(forged, vision_peer=peer, shipped_runtime=True)
+                self.assertNotEqual(code, 0)
+                self.assertFalse(report['runtime_variant_verified'])
 
     def test_final_minute_at_threshold_fails_after_writing_report(self):
         code, report = self.run_report(self.full_log(50))

@@ -1420,6 +1420,29 @@ also fell 1.32% short of the target rate. There were no observed
 client retransmits, out-of-order bytes or bridge backpressure waits.
 Each transfer reached EOF and the owned routes were restored.
 
+#### Intel gap diagnosis
+
+The [instrumented Intel repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/47526665701)
+timestamped successful writes to Darwin's utun separately from the
+client's reads and comparisons. All four streams matched byte for byte
+and both reconnect speeds passed. The pressure job failed continuity.
+
+| Mac, profile, connection | First verified block, ms | Mbit/s | Whole CPU mean | Residual CPU mean / P95 / peak | RSS peak / end, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Intel, normal, first | 121 | 41.861 | 18.63% | 15.51 / 16.12 / 16.12% | 24.79 / 24.79 |
+| Intel, normal, repeat | 25 | 41.939 | 28.17% | 23.47 / 23.47 / 23.47% | 25.12 / 25.12 |
+| Intel, pressure, first | 8044 | 41.943 | 21.43% | 17.59 / 23.74 / 54.66% | 506.10 / 506.10 |
+| Intel, pressure, repeat | 15743 | 41.794 | 18.96% | 15.73 / 16.16 / 16.16% | 587.38 / 587.38 |
+
+At 422.41 s, block 33,444 showed a 4.177 s interval between successful
+comparisons. The client had already received the entire block 4.122 s
+before completing its comparison. A nonblocking utun write on another
+thread took 4.133 s to return over the same interval, with zero retries.
+The surrounding 25 MiB windows took 8.205 s and 1.786 s respectively.
+Residual CPU briefly reached 54.66% during catch-up at 117.41 Mbit/s.
+These timestamps point to an interruption of multiple threads. They
+do not isolate its cause or show the earlier failure to resume reads.
+
 #### Libraries downloaded by Example
 
 Both hosted architectures passed with the [published libraries](https://github.com/XIIIFOX/flutter_vless/actions/runs/47523078448).
@@ -1451,6 +1474,43 @@ and out-of-order bytes. Both architectures restored the test route.
 The large synthetic configuration drove up RSS, especially after
 reconnect. The available counters cannot assign that growth to a
 specific Go component.
+
+#### One hour with ordinary libraries
+
+The [one-hour replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47526057270)
+verified 18,874,368,000 bytes and EOF on each Mac at 41.942 Mbit/s.
+The 90-second pressure trials and all reconnects also verified every
+byte. Apple Silicon passed. Intel failed the CPU, progress and
+ten-second reconnect rate checks. The first Intel hour had one
+1.089 s gap and 313 of 720 residual CPU windows above 50%.
+
+| Mac, profile, connection | First verified block, ms | Mbit/s | Whole CPU mean | Residual CPU mean / P95 / peak | RSS peak / end, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Intel, normal, first | 102 | 41.942 | 69.15% | 60.11 / 118.47 / 172.23% | 29.55 / 29.54 |
+| Intel, normal, repeat | 221 | 40.108 | 142.43% | 113.58 / 116.04 / 116.04% | 29.77 / 29.77 |
+| Intel, pressure, first | 26868 | 41.535 | 133.12% | 113.24 / 143.55 / 143.55% | 680.64 / 680.61 |
+| Intel, pressure, repeat | 11188 | 41.713 | 124.41% | 107.78 / 112.57 / 112.57% | 856.55 / 856.55 |
+| Apple Silicon, normal, first | 73 | 41.942 | 25.15% | 19.57 / 25.22 / 28.78% | 38.61 / 38.61 |
+| Apple Silicon, normal, repeat | 230 | 41.762 | 26.08% | 22.57 / 25.47 / 25.47% | 40.91 / 40.91 |
+| Apple Silicon, pressure, first | 7065 | 41.900 | 24.07% | 20.67 / 26.96 / 26.96% | 724.80 / 724.78 |
+| Apple Silicon, pressure, repeat | 3871 | 41.655 | 24.13% | 20.79 / 21.02 / 21.02% | 780.62 / 780.62 |
+
+Intel CPU rose sharply from minute 49. Each row below uses elapsed
+time and packet-counter differences over the stated interval. System
+and user account for the whole process. HEV is part of residual CPU.
+
+| Minutes | Source CPU | Receiver CPU | HEV CPU | Residual CPU | System / user CPU | Down / up packets per second | End RSS, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0–42 | 1.41% | 5.20% | 14.13% | 49.12% | 43.60 / 12.13% | 3,604 / 1,845 | 28.4 |
+| 42–48 | 1.55% | 5.65% | 15.21% | 53.24% | 47.17 / 13.27% | 3,604 / 1,845 | 28.8 |
+| 48–60 | 5.53% | 12.96% | 27.23% | 102.00% | 96.59 / 23.90% | 3,601 / 1,843 | 29.5 |
+
+The 172.23% residual peak covers 25 MiB in 2.899 s at 72.33 Mbit/s.
+The last full minute averaged 118.80%. Costs rose in the independent
+source and receiver threads as well as HEV. The packet rate and
+resident memory changed little. Pressure after reconnect reached
+856.55 MiB RSS with 770,000 domains. Go metrics are unavailable in
+this build, so the data cannot attribute the late rise to GC.
 
 ### Concurrent HEV traffic statistics
 
@@ -1933,6 +1993,8 @@ from iOS physical footprint.
 | iPhone 13 Pro Max, signed Example 147, on-device Vision TLS peer | 45 min | 41.91 / 14,155,776,000 | 21.61% / 22.46% | 14.88 / 14.61 MiB physical footprint |
 | Apple Silicon, hosted Darwin Vision, 770,000 domains, rebuilt SDK and HEV | 45 min | 41.94 / 14,155,776,000 | 11.16% / 17.97% residual | 559.89 / 354.88 MiB RSS |
 | Intel, same hosted pressure profile, 1.075 s gap | 45 min | 41.94 / 14,155,776,000 | 17.40% / 33.47% residual | 483.19 / 483.19 MiB RSS |
+| Apple Silicon, hosted Darwin Vision, published libraries | 60 min | 41.94 / 18,874,368,000 | 19.57% / 28.78% residual | 38.61 / 38.61 MiB RSS |
+| Intel, same published libraries, CPU / gap / reconnect rate failed | 60 min | 41.94 / 18,874,368,000 | 60.11% / 172.23% residual | 29.55 / 29.54 MiB RSS |
 
 The Android baseline on a different hosted runner reached 61.52% CPU and
 74.00 MiB tun2socks RSS at the same offered rate. Later tests on that
@@ -1942,6 +2004,14 @@ The signed macOS provider still needs a provisioned runner for a sustained
 test. The hosted packet measurements include a Darwin utun test adapter.
 
 ## Runs
+
+The [1.1.8+2 review commit](https://github.com/XIIIFOX/flutter_vless/pull/30)
+at `a98d006b` passed [all 11 standard jobs](https://github.com/XIIIFOX/flutter_vless/actions/runs/47522271821).
+The review includes the production fixes and regression tests. The
+manual soak drivers, diagnostic overlays and measurement receipts live
+on this performance branch. Example resolves platform plugins from the
+checkout. Consumers of published packages also need updated platform
+packages to receive the Android and macOS wrapper changes.
 
 The [full test-branch validation](https://github.com/XIIIFOX/flutter_vless/actions/runs/47514897103)
 passed all 11 scheduled jobs on `d8d2cfbd`. These included Dart and Flutter,

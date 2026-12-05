@@ -29,7 +29,10 @@ bridge="$plugin/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/T
 hev="$(find "$output/packages/artifacts" -path '*/HevSocks5Tunnel.xcframework/macos-arm64_x86_64' -type d)"
 [[ -d "$hev" ]]
 base=https://github.com/XIIIFOX/flutter_vless/releases/download
-for tag in hev-macos-v2.15.0-r1 xray-macos-v26.11.9-r2; do
+HEV_TAG="$(sed -nE 's/^let hevReleaseTag = "(hev-macos-v2\.15\.0-r[12])"$/\1/p' "$plugin/flutter_vless_macos/Package.swift")"
+[[ "$HEV_TAG" == hev-macos-v2.15.0-r1 || "$HEV_TAG" == hev-macos-v2.15.0-r2 ]]
+export HEV_TAG
+for tag in "$HEV_TAG" xray-macos-v26.11.9-r2; do
   curl --retry 3 -fsSL "$base/$tag/manifest.json" -o "$output/$tag.json"
 done
 python3 - "$output" "$hev" "$xray" "$bridge" <<'PY'
@@ -42,7 +45,7 @@ def sha(path):
 
 receipt = {'arch': platform.machine(), 'consumer': os.environ['CONSUMER'], 'bridge_sha256': sha(bridge)}
 pins = (bridge.parents[2] / 'Package.swift').read_text()
-for tag, directory in [('hev-macos-v2.15.0-r1', hev), ('xray-macos-v26.11.9-r2', xray)]:
+for tag, directory in [(os.environ['HEV_TAG'], hev), ('xray-macos-v26.11.9-r2', xray)]:
     manifest = json.loads((output / (tag + '.json')).read_text())
     name = tag.split('-')[0]
     assert f'let {name}ReleaseTag = "{tag}"' in pins, tag

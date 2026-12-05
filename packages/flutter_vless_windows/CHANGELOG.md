@@ -1,3 +1,7 @@
+## Unreleased
+
+* Use the managed Xray x64 `26.11.9-r2` release with one-shot leastPing cleanup and cancellation of pending WebSocket/TLS and routed TCP DNS work. The root setup command verifies hashes before upgrading an existing managed executable.
+
 ## 1.1.8
 
 * Integrate with the managed Xray-core `26.11.9-r1` companion.

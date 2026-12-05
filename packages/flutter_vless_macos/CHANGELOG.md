@@ -1,3 +1,8 @@
+## Unreleased
+
+* Use Xray `26.11.9-r2` and HEV `2.15.0-r1` by default on Intel and Apple Silicon. The tunnel validates a 4000-byte MTU. The app and extension link directly to the desktop memory policy in the released SDK.
+* Resume packet reads after HEV restarts and coalesce diagnostic writes during sustained traffic.
+
 ## 1.1.8
 
 * Pin the universal Xray-core `26.11.9-r1` framework.

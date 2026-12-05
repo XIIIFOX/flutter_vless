@@ -5,6 +5,9 @@ tun2socks and Wintun. VPN mode requires administrator privileges.
 
 ## Runtime files
 
+The bundled Example on Windows x64 automatically prepares the pinned Core and
+VPN helpers when you build or run it. The first build needs network access.
+
 For a standard Flutter app,
 [`setup --platform windows`](../project-setup.md#windows) verifies the pinned
 runtime and configures CMake packaging. Choose `--vpn` to include the tunnel

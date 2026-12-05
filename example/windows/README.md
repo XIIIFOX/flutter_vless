@@ -15,10 +15,11 @@ Ordinary profiles without managed-service requirements can also use the
 Official archive SHA-256: `1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d`.
 This is a different artifact from the managed companion.
 
-The setup command below downloads and verifies the managed Core and VPN
-helpers, then configures CMake to bundle them. It can upgrade the previous
-managed r1 executable. If you supply `example/windows/xray/xray.exe`, setup
-uses that custom runtime. In that case, stage the files together.
+On Windows x64, building or running this Example downloads and verifies the
+managed Core and VPN helpers during CMake configuration. Later builds reuse
+the verified files. The installer upgrades the previous managed r1 executable.
+If you supply `example/windows/xray/xray.exe`, it preserves your custom
+runtime. In that case, stage the files together.
 
 ```text
 example/windows/xray/
@@ -40,7 +41,6 @@ directory. Runtime discovery is relative to the application, not CWD or AppData.
 ```bash
 cd example
 flutter pub get
-dart run flutter_vless:setup --platform windows --vpn
 flutter run -d windows
 # Or: flutter build windows
 ```
@@ -50,7 +50,7 @@ Wintun or machine-wide VPN protection.
 
 ## Notes
 
-- The plugin does not download native executables automatically.
+- Runtime files are downloaded at build time. The running app does not download executables.
 - Confirm both upload/download counters and real traffic after connecting.
 - Test caller routing and DNS policy, then await Stop and verify cleanup.
 

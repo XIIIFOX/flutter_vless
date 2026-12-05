@@ -7,6 +7,7 @@
 * Use the released Xray `26.11.9-r2` and HEV `2.15.0-r1` by default on Intel and Apple Silicon. The macOS packet tunnel uses a 4000-byte MTU. VPN, proxy and delay checks use a Go soft memory limit that adapts between 192 and 384 MiB.
 * Use Xray `26.11.9-r2` on iOS and Windows and `26.11.9-protect2` on Android. All four builds close one-shot leastPing probes and cancel pending WebSocket/TLS and routed TCP DNS work during shutdown.
 * Keep the iOS Go soft limit at 30 MiB. Windows setup upgrades the known previous managed executable after verifying its checksum and preserves custom runtimes.
+* Download and bundle the verified Xray and VPN helpers on the first Windows x64 Example build. Subsequent builds reuse matching files without downloading them again.
 * Link Apple extensions directly to the released Core functions for routing and diagnostics. On macOS, verify that both the app and its extension call the real Go memory functions even when CocoaPods and SwiftPM link different parts of the app.
 * Add tests for sustained proxy traffic, forwarding recovery and desktop Go memory pressure.
 * Recover an unresponsive Android VPN Core or tun2socks worker while keeping traffic protected by the VPN.

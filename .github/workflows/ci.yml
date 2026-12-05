@@ -116,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: ${{ fromJSON(inputs.validation == 'macos-adaptive-gc-replay' && '["intel","arm64"]' || inputs.validation == 'macos-other-transports-gc-long' && '["websocket-tls","xhttp-h2-tls","round-robin"]' || '["vision"]') }}
+        profile: ${{ fromJSON(inputs.validation == 'macos-adaptive-gc-replay' && (inputs.apple_runner == 'macos-26-intel' && '["intel"]' || inputs.apple_runner == 'macos-26' && '["arm64"]' || '["intel","arm64"]') || inputs.validation == 'macos-other-transports-gc-long' && '["websocket-tls","xhttp-h2-tls","round-robin"]' || '["vision"]') }}
     runs-on: ${{ (inputs.validation == 'macos-xray-gc-matrix' || matrix.profile == 'intel') && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: ${{ inputs.validation == 'macos-adaptive-gc-replay' && 80 || (inputs.validation == 'macos-xray-gc-matrix' || inputs.validation == 'macos-gc-budget-sweep' || inputs.validation == 'macos-vision-flight-cost') && 30 || 65 }}
     permissions:
@@ -163,6 +163,7 @@ jobs:
             tool/fixtures/macos_xray_sdk_client.m \
             packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_core_compat/DesktopMemoryPolicy.m \
             "$slice/libXRay.a" -Wl,-dead_strip -framework Foundation -lresolv -o "$output/embedded-client"
+          failed=0
           for profile in vision websocket xhttp round-robin long; do
             set --
             seconds=20
@@ -175,10 +176,14 @@ jobs:
               long) transport=vless-raw-reality-vision; mode=adaptive; seconds=2700 ;;
             esac
             destination="$output/embedded-$profile"
-            python3 tool/measure_macos_xray_gc.py --xray "$output/fixture/xray-legacy" \
+            if ! python3 tool/measure_macos_xray_gc.py --xray "$output/fixture/xray-legacy" \
               --client-xray "$output/embedded-client" --desktop-sdk "$mode" --transport "$transport" \
-              --seconds "$seconds" --heap-domains 770000 --gomaxprocs 4 --output "$destination" "$@"
+              --seconds "$seconds" --heap-domains 770000 --gomaxprocs 4 --output "$destination" "$@"; then
+              echo "::error::Embedded SDK checks failed for $profile"
+              failed=1
+            fi
           done
+          exit "$failed"
       - name: Verify pressure and transfer across four synthetic profiles
         if: inputs.validation == 'macos-xray-gc-matrix'
         run: |

@@ -48,6 +48,98 @@ Extension. Each run checks a first session and a separate ten-second
 reconnect. These measurements exclude the Flutter UI and cannot rule out
 spikes from other traffic patterns or real server failures.
 
+### macOS with the default Xray r2 and HEV r1
+
+The [one-hour traffic test](https://github.com/XIIIFOX/flutter_vless/actions/runs/47542902895)
+and [45-minute memory-pressure test](https://github.com/XIIIFOX/flutter_vless/actions/runs/47542906811)
+used fresh hosted Macs and the same offered rate of 41.94304 Mbit/s. A value
+before the slash reports the first session and the second value reports the
+ten-second reconnect, except in the two CPU columns, which show mean and
+peak for each session. Time to first block includes starting Xray and HEV.
+CPU excludes the measured traffic generator and receiver threads. RSS
+includes the entire process.
+
+| First attempt | First verified block, ms | Mbit/s | Initial CPU mean / peak | Reconnect CPU mean / peak | Peak RSS, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, 45 min under pressure | 6583 / 3684 | 41.942 / 41.473 | 9.07 / 17.95% | 10.37 / 11.23% | 561.06 / 603.14 |
+| Intel, 45 min under pressure | 5829 / 9140 | 41.941 / 41.538 | 21.73 / 45.38% | 23.00 / 24.28% | 512.05 / 611.46 |
+| Apple Silicon, 60 min | 128 / 196 | 41.943 / 41.292 | 8.94 / 11.48% | 11.13 / 11.29% | 38.98 / 41.63 |
+| Intel, 60 min | 57 / 117 | 41.943 / 41.968 | 16.20 / 24.47% | 21.14 / 23.56% | 29.85 / 30.28 |
+
+Both Intel cases passed on the first attempt. On Apple Silicon the long
+phase passed in each case and all bytes arrived, including the reconnect.
+Both reconnect rates missed the 1% tolerance. The original measurements
+remain in the [raw records](evidence/macos-default-r2-2026-12-05.json).
+On Intel under pressure the whole process briefly reached 98.01%. The
+generator and receiver accounted for 52.63 percentage points in that
+window. The recorded Go counters showed zero collections in the surrounding
+minute.
+
+On Apple Silicon the second 45-minute pressure run reached 41.941 Mbit/s
+and reconnected at 41.927 Mbit/s. Residual CPU averaged 11.49% and peaked
+at 19.34%. Peak process RSS was 575.31 MiB in the long session and
+602.61 MiB after reconnect. The second ordinary one-hour run on Apple
+Silicon delivered 41.942 Mbit/s, then 41.939 Mbit/s on reconnect. Residual
+CPU averaged 10.78% and peaked at 15.36%. Peak RSS was 38.72 MiB during
+the hour and 41.31 MiB after reconnect.
+
+In the [short transfer control](https://github.com/XIIIFOX/flutter_vless/actions/runs/47551131789)
+the final 2648-byte segment followed an acknowledgement for 3960 bytes
+after a gap of about 102 ms. On the [corrected origin-socket comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47553435281)
+all six first sessions and all six reconnects passed with the published
+libraries, including the three runs with default socket options.
+
+A separate [HEV experiment](https://github.com/XIIIFOX/flutter_vless/actions/runs/47554559952)
+compared the published worker against a test build with Nagle disabled
+on its lwIP socket. On Apple Silicon the control missed the rate budget in
+one first session and one reconnect. The experimental version passed all
+three pairs. The published r1 uses the default lwIP socket setting.
+On Intel, during trial four, the control verified 52,428,800 bytes and
+stopped HEV cleanly. After Xray restarted, the process exited with status
+139 before a second stream reached the remote peer. No usable stack was
+captured in that run. It cannot establish a crash in an installed extension
+or identify the component at fault. The [instrumented repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/47557233139)
+encountered the same exit during its first Intel control reconnect. macOS
+did not return a matching crash report. Apple Silicon completed the repeat.
+
+### Intel reconnect crash
+
+The [debugger run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47560755686/attempts/2)
+captured the first memory access fault after the third initial connection.
+The trace reaches Darwin's stack checker from the HEV session coroutine.
+In the published Intel archive, `hev_socks5_session_tcp_splice` reads the
+configured TCP buffer size, adds 40 bytes of metadata and immediately calls
+`___chkstk_darwin`. The 65,576-byte allocation uses an 86,016-byte task
+stack. This establishes which allocation faulted on Intel. The trace
+does not identify a Go garbage collection failure.
+
+The [worker-stop comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47560758845)
+captured the crash in two of six original trials and three of six trials
+that also waited explicitly for the HEV quit call to finish. Both groups
+used Xray r2 and HEV r1. Unrelated network failures, user-initiated tunnel
+stops, and the historical CPU spikes require their own evidence.
+
+The proposed HEV update puts the session buffers on the heap. It also
+disables Nagle on the accepted lwIP session to address the measured delay
+of a final partial TCP segment. The [producer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47562276532)
+checks stack use at compile time. The
+[repeated connection test](https://github.com/XIIIFOX/flutter_vless/actions/runs/47562280039)
+uses the combined candidate with the same Xray release, MTU and payload as
+the archived controls. Twelve separate processes on each architecture
+completed both 52,428,800-byte transfers. All 48 phases met the original
+rate and continuity checks. The table shows wall-time-weighted residual
+CPU across trials and the maximum sampled interval. Each pair of values
+in the last four columns describes the first connection and reconnect.
+
+| Candidate | Verified rate range, Mbit/s | Mean residual CPU | Peak residual CPU | Peak RSS, MiB | Longest final block receive, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Intel | 41.689–41.984 | 21.71 / 21.97% | 34.23 / 32.01% | 23.69 / 24.62 | 1.59 / 1.50 |
+| Apple Silicon | 41.604–41.988 | 9.67 / 9.57% | 16.30 / 15.77% | 35.66 / 36.67 | 1.05 / 1.00 |
+
+The existing iOS arm64 HEV library also allocates the 64 KiB TCP buffer on
+the task stack. Its generated instructions adjust the stack pointer directly.
+We have no matching fault trace from a physical iPhone.
+
 ### Windows Server with the published r2 executable
 
 The [45-minute Wintun run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47543467517)

@@ -376,6 +376,40 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
 
 }
 
+private struct OwnedVisionFixture {
+    let configuration: URL
+    let originPort: UInt16
+    let socksPort: UInt16
+    let pressure: Bool
+
+    init(_ arguments: [String]) throws {
+        guard arguments.count == 5, arguments[1].hasPrefix("/"),
+              let origin = UInt16(arguments[2]), let socks = UInt16(arguments[3]),
+              origin > 1023, socks > 1023, origin != socks,
+              ["normal", "pressure"].contains(arguments[4]) else {
+            throw FixtureFailure("Invalid owned Vision fixture arguments")
+        }
+        configuration = URL(fileURLWithPath: arguments[1])
+        originPort = origin
+        socksPort = socks
+        pressure = arguments[4] == "pressure"
+    }
+
+    func startCore() throws -> UInt16 {
+        let assets = URL(fileURLWithPath: "example/macos/Runner/xray", isDirectory: true).standardizedFileURL
+        let raw = try Data(contentsOf: configuration, options: .mappedIfSafe)
+        guard (1...64 * 1024 * 1024).contains(raw.count) else { throw FixtureFailure("Invalid Vision fixture config length") }
+        var error: NSError?
+        XRaySetDesktopVPNMemoryLimit()
+        guard XRaySetAssetLocation(assets.path, &error), XRayStartPrivate(raw, nil, &error) else {
+            throw error ?? POSIXError(.EIO) as NSError
+        }
+        print("MACOS_HEV_XRAY_MEMORY_POLICY=\(XRayGetRuntimeMemoryPolicy())")
+        print("MACOS_HEV_XRAY_VERSION=\(XRayGetVersion())")
+        return socksPort
+    }
+}
+
 private enum NativeFixture {
     static func verifyRunner() throws {
         let env = ProcessInfo.processInfo.environment
@@ -394,10 +428,16 @@ private enum NativeFixture {
         }
     }
 
-    private static func runtimeMetrics(elapsed: Double) -> [String: Any]? {
+    private static func validMemoryLimit(_ limit: Int, pressure: Bool) -> Bool {
+        let mib = 1024 * 1024
+        return pressure ? limit >= 192 * mib && limit <= 384 * mib && limit % (32 * mib) == 0 : limit == 192 * mib
+    }
+
+    private static func runtimeMetrics(elapsed: Double, pressure: Bool) -> [String: Any]? {
         let raw = Data(XRayGetDesktopVPNRuntimeMetrics().utf8)
         guard var metrics = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any],
-              metrics["gogc"] as? Int == 100, metrics["memory_limit_bytes"] as? Int == 192 * 1024 * 1024,
+              metrics["gogc"] as? Int == 100, let limit = metrics["memory_limit_bytes"] as? Int,
+              validMemoryLimit(limit, pressure: pressure),
               metrics["gc_cycles"] as? Int != nil else { return nil }
         metrics["elapsed_s"] = elapsed
         return metrics
@@ -405,10 +445,13 @@ private enum NativeFixture {
 
     static func run(arguments: [String]) throws {
         try verifyRunner()
-        let soak = arguments == ["--sustained-seconds", "2700"]
-        guard arguments.isEmpty || soak else {
-            throw FixtureFailure("Use no arguments for the short fixture or --sustained-seconds 2700")
+        let vision = try arguments.first == "--owned-vision" ? OwnedVisionFixture(arguments) : nil
+        let soak = vision?.pressure ?? (arguments == ["--sustained-seconds", "2700"])
+        guard vision != nil || arguments.isEmpty || soak else {
+            throw FixtureFailure("Use the short, sustained, or dedicated owned Vision fixture")
         }
+        let sharedOrigin = try vision.map { try PacketBridgeProbe.openLoopbackListener(port: $0.originPort) }
+        defer { if let sharedOrigin { close(sharedOrigin.fd) } }
         let before = try route(target)
         guard before == nil || ["default", "0.0.0.0"].contains(before?["destination"] ?? ""),
               fixture_addresses_unowned(inet_addr(source), inet_addr(target)),
@@ -439,9 +482,9 @@ private enum NativeFixture {
             let flow = OwnedUtunFlow(fd: fd)
             let gate = TunnelPacketFlowReadGate(flow: flow)
             try download(seconds: soak ? 2700 : 30, phase: "first_connection", ifindex: ifindex,
-                         flow: flow, gate: gate, soak: soak)
+                         flow: flow, gate: gate, soak: soak, vision: vision, sharedOrigin: sharedOrigin)
             try download(seconds: soak ? 10 : 5, phase: "reconnected", ifindex: ifindex,
-                         flow: flow, gate: gate, soak: soak)
+                         flow: flow, gate: gate, soak: soak, vision: vision, sharedOrigin: sharedOrigin)
         }
         let closeStatus = Darwin.close(fd)
         let closeError = closeStatus == 0 ? 0 : errno
@@ -472,14 +515,25 @@ private enum NativeFixture {
     }
 
     static func download(seconds: Int, phase: String, ifindex: UInt32,
-                         flow: OwnedUtunFlow, gate: TunnelPacketFlowReadGate, soak: Bool) throws {
+                         flow: OwnedUtunFlow, gate: TunnelPacketFlowReadGate, soak: Bool,
+                         vision: OwnedVisionFixture?, sharedOrigin: (fd: Int32, port: UInt16)?) throws {
         let phaseStarted = ProcessInfo.processInfo.systemUptime
-        let origin = try PacketBridgeProbe.openLoopbackListener()
-        defer { close(origin.fd) }
-        let port = try PacketBridgeProbe.startEmbeddedCore(originPort: origin.port, policy: .coreDesktop)
+        let origin = try sharedOrigin ?? PacketBridgeProbe.openLoopbackListener()
+        defer { if sharedOrigin == nil { close(origin.fd) } }
+        let port = try vision?.startCore() ?? PacketBridgeProbe.startEmbeddedCore(originPort: origin.port, policy: .coreDesktop)
         var workerLaunched = false
         var workerStopped = false
         defer { if !workerLaunched || workerStopped { XRayStop() } }
+        let pressure = vision?.pressure == true
+        let memoryQueue = DispatchQueue(label: "owned-vision-desktop-memory")
+        let memoryPoller: DispatchSourceTimer? = vision.map { _ in
+            let timer = DispatchSource.makeTimerSource(queue: memoryQueue)
+            timer.schedule(deadline: .now() + .seconds(2), repeating: .seconds(2), leeway: .milliseconds(200))
+            timer.setEventHandler { XRayRefreshDesktopMemoryLimit() }
+            timer.activate()
+            return timer
+        }
+        defer { if let memoryPoller { memoryPoller.cancel(); memoryQueue.sync {} } }
         let client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard client >= 0 else { throw FixtureFailure("The ordinary client socket could not open") }
         defer { close(client) }
@@ -614,7 +668,7 @@ private enum NativeFixture {
             diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client)
             throw FixtureFailure("The loopback origin did not acknowledge the nonce")
         }
-        let initialRuntimeMetrics = runtimeMetrics(elapsed: 0)
+        let initialRuntimeMetrics = runtimeMetrics(elapsed: 0, pressure: pressure)
         var periodicRuntimeMetrics: [[String: Any]] = []
         let first = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)
         startBulk.signal()
@@ -685,7 +739,7 @@ private enum NativeFixture {
                                   elapsed: sample.uptime - first.uptime, bridge: bridge,
                                   nativeProgressGap: soak ? windowGap : nil)
                 if (chunk + 1) % (60 * chunksPerSecond) == 0,
-                   let metrics = runtimeMetrics(elapsed: sample.uptime - first.uptime) {
+                   let metrics = runtimeMetrics(elapsed: sample.uptime - first.uptime, pressure: pressure) {
                     periodicRuntimeMetrics.append(metrics)
                 }
                 previousWindowReportSeconds = ProcessInfo.processInfo.systemUptime - now
@@ -717,7 +771,7 @@ private enum NativeFixture {
         let elapsed = previous.uptime - first.uptime
         let offered = chunks * blockSize
         let rate = Double(offered) * 8 / elapsed / 1e6
-        let finalRuntimeMetrics = runtimeMetrics(elapsed: elapsed)
+        let finalRuntimeMetrics = runtimeMetrics(elapsed: elapsed, pressure: pressure)
         guard stopWorker() else {
             diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client,
                                verifiedBytes: offered, first: first, maxGap: maxGap)
@@ -732,6 +786,8 @@ private enum NativeFixture {
         let callbacks = row["uplink_callbacks"] as? Int ?? 0
         row["phase"] = phase
         row["core_memory_policy"] = memoryPolicy
+        row["transport"] = vision == nil ? "freedom" : "vless-raw-reality-vision"
+        row["inner_tls"] = false
         row["verified_bytes"] = offered
         row["seconds"] = elapsed
         row["mbit_s"] = rate
@@ -779,7 +835,9 @@ private enum NativeFixture {
             row["phase_start_to_origin_first_block_generated_ms"] = (originFirstGenerated - phaseStarted) * 1000
             row["origin_first_block_generated_uptime_s"] = originFirstGenerated
         }
-        let qualified = memoryPolicy == "gogc=100 gomemlimit_bytes=201326592" &&
+        let policyPrefix = "gogc=100 gomemlimit_bytes="
+        let qualified = memoryPolicy.hasPrefix(policyPrefix) &&
+            validMemoryLimit(Int(memoryPolicy.dropFirst(policyPrefix.count)) ?? 0, pressure: pressure) &&
             row["failed"] as? Bool == false && acks > 0 && down > 0 && dataSegments > 0 &&
             callbacks > 0 && tcp.tcpi_rxpackets > 0 &&
             (soak || (abs(rate - 41.94304) <= 0.4194304 && maxGap < 1)) &&

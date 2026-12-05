@@ -29,6 +29,7 @@ on:
           - macos-intel-tcp-ack-delivery
           - macos-intel-native-tcp-utun-smoke
           - macos-apple-silicon-native-tcp-utun-soak
+          - macos-native-vision-replay
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
@@ -289,16 +290,20 @@ jobs:
             build/macos-xray-gc-matrix/budget-*/desktop-single/*.log
 
   macos-intel-desktop-vpn-soak:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-native-tcp-utun-smoke","macos-apple-silicon-native-tcp-utun-soak","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-tcp-ack-mode","macos-intel-tcp-ack-delivery","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && 'macOS Apple Silicon hosted native TCP over owned utun' || inputs.validation == 'macos-intel-native-tcp-utun-smoke' && 'macOS Intel hosted native TCP over owned utun' || inputs.validation == 'macos-intel-tcp-ack-delivery' && 'macOS Intel grouped TCP ACK delivery at 41.94 Mbit/s' || inputs.validation == 'macos-intel-tcp-ack-mode' && 'macOS Intel TCP ACK cadence at 41.94 Mbit/s' || inputs.validation == 'macos-intel-egress-dispatch' && 'macOS Intel Dispatch egress notifications at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
-    runs-on: ${{ inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: ${{ (inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || (inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak)) && 75 || 50 }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-native-tcp-utun-smoke","macos-apple-silicon-native-tcp-utun-soak","macos-native-vision-replay","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-tcp-ack-mode","macos-intel-tcp-ack-delivery","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ inputs.validation == 'macos-native-vision-replay' && format('macOS hosted native REALITY/Vision ({0})', matrix.runner) || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && 'macOS Apple Silicon hosted native TCP over owned utun' || inputs.validation == 'macos-intel-native-tcp-utun-smoke' && 'macOS Intel hosted native TCP over owned utun' || inputs.validation == 'macos-intel-tcp-ack-delivery' && 'macOS Intel grouped TCP ACK delivery at 41.94 Mbit/s' || inputs.validation == 'macos-intel-tcp-ack-mode' && 'macOS Intel TCP ACK cadence at 41.94 Mbit/s' || inputs.validation == 'macos-intel-egress-dispatch' && 'macOS Intel Dispatch egress notifications at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.validation == 'macos-native-vision-replay' && '["macos-26-intel","macos-26"]' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && '["macos-26"]' || '["macos-26-intel"]') }}
+    timeout-minutes: ${{ (inputs.validation == 'macos-native-vision-replay' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || (inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak)) && 75 || 50 }}
     permissions:
       contents: read
     env:
-      MACOS_NATIVE_TCP_CASE: ${{ inputs.validation == 'macos-intel-native-tcp-utun-smoke' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' }}
-      EXPECTED_MACOS_RUNNER_ARCH: ${{ inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && 'ARM64' || 'X64' }}
-      EXPECTED_MACOS_MACHINE: ${{ inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && 'arm64' || 'x86_64' }}
+      MACOS_NATIVE_TCP_CASE: ${{ inputs.validation == 'macos-intel-native-tcp-utun-smoke' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || inputs.validation == 'macos-native-vision-replay' }}
+      EXPECTED_MACOS_RUNNER_ARCH: ${{ matrix.runner == 'macos-26' && 'ARM64' || 'X64' }}
+      EXPECTED_MACOS_MACHINE: ${{ matrix.runner == 'macos-26' && 'arm64' || 'x86_64' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -323,7 +328,7 @@ jobs:
         if: env.MACOS_NATIVE_TCP_CASE == 'true' || contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-tcp-ack-mode","macos-intel-tcp-ack-delivery"]'), inputs.validation)
         with:
           go-version: '1.27.3'
-          architecture: ${{ inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && 'arm64' || 'x64' }}
+          architecture: ${{ matrix.runner == 'macos-26' && 'arm64' || 'x64' }}
           cache-dependency-path: build/apple-published-producer/third_party/xray-mobile/go.sum
       - uses: actions/checkout@v4
         if: inputs.validation == 'macos-intel-bridge-cpu'
@@ -389,6 +394,7 @@ jobs:
         shell: bash
         env:
           NATIVE_TCP_UTUN_SOAK: ${{ inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || inputs.macos_native_tcp_utun_soak }}
+          NATIVE_TCP_VISION: ${{ inputs.validation == 'macos-native-vision-replay' }}
         run: |
           set -euo pipefail
           [[ "$CI" == true && "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
@@ -398,6 +404,24 @@ jobs:
           bash tool/test_macos_packet_bridge.sh "$output/hev/slice" --compile-native-tcp-utun \
             "$output/xray/sdk/XRay.xcframework/macos-arm64_x86_64" "$output/utun-probe"
           shasum -a 256 "$output/utun-probe/probe" | tee "$output/utun-probe-sha.txt"
+          if [[ "$NATIVE_TCP_VISION" == true ]]; then
+            case "$RUNNER_ARCH" in
+              X64) asset=Xray-macos-64.zip; digest=488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0 ;;
+              ARM64) asset=Xray-macos-arm64-v8a.zip; digest=233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26 ;;
+              *) exit 2 ;;
+            esac
+            curl --fail --silent --show-error --location --max-time 60 \
+              "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/$asset" -o "$output/vision-peer.zip"
+            printf '%s  %s\n' "$digest" "$output/vision-peer.zip" | shasum -a 256 --check --status
+            unzip -p "$output/vision-peer.zip" xray > "$output/vision-peer"
+            chmod 755 "$output/vision-peer"
+            replay_status=0
+            for profile in normal pressure; do
+              python3 tool/run_macos_native_vision.py --core "$output/vision-peer" --probe "$output/utun-probe/probe" \
+                --profile "$profile" --output "$output/vision-$profile" || replay_status=$?
+            done
+            exit "$replay_status"
+          fi
           preserve=CI,GITHUB_ACTIONS,GITHUB_REF,GITHUB_EVENT_NAME,RUNNER_ENVIRONMENT,RUNNER_OS,RUNNER_ARCH
           first=30
           reconnect=5
@@ -640,7 +664,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && format('macos-apple-silicon-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak && format('macos-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-mode' && format('macos-intel-desktop-vpn-soak-tcp-ack-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-delivery' && format('macos-intel-desktop-vpn-soak-ack-delivery-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
+          name: ${{ inputs.validation == 'macos-native-vision-replay' && format('macos-native-vision-{0}-{1}', matrix.runner, github.run_attempt) || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && format('macos-apple-silicon-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak && format('macos-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-mode' && format('macos-intel-desktop-vpn-soak-tcp-ack-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-delivery' && format('macos-intel-desktop-vpn-soak-ack-delivery-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
           retention-days: 30
           path: |
             build/macos-intel-desktop-vpn-soak/*.txt
@@ -649,6 +673,8 @@ jobs:
             build/macos-intel-desktop-vpn-soak/hev/build-info.txt
             build/macos-intel-desktop-vpn-soak/xray/sdk-provenance.txt
             build/macos-intel-desktop-vpn-soak/xray/verify-*.log
+            build/macos-intel-desktop-vpn-soak/vision-*/*.json
+            build/macos-intel-desktop-vpn-soak/vision-*/*.log
             build/macos-intel-desktop-vpn-soak/xray/verify-policy.log
             build/published_apple_runtime/macos/result.json
             build/macos-intel-desktop-vpn-soak/measurement/

@@ -818,12 +818,13 @@ extension PacketBridgeProbe {
         }
     }
 
-    static func openLoopbackListener() throws -> (fd: Int32, port: UInt16) {
+    static func openLoopbackListener(port: UInt16 = 0) throws -> (fd: Int32, port: UInt16) {
         let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard listener >= 0 else { throw POSIXError(.EIO) }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }

@@ -17,12 +17,17 @@ def receipt(name, **fields):
 
 
 class NativeTCPReportTest(unittest.TestCase):
-    def run_report(self, rows, status=0, policy_flag=(), runner_arch='x86_64'):
+    def run_report(self, rows, status=0, policy_flag=(), runner_arch='x86_64', vision_peer=None):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             (output / 'native-tcp-utun.log').write_text('\n'.join(rows))
             (output / 'runner.txt').write_text(runner_arch + '\n')
-            call = subprocess.run([sys.executable, str(SCRIPT), directory, str(status), '2700', '10', *policy_flag],
+            vision_args = []
+            if vision_peer is not None:
+                (output / 'vision-peer.json').write_text(json.dumps(vision_peer))
+                vision_args = ['--vision', vision_peer['profile']]
+            call = subprocess.run([sys.executable, str(SCRIPT), directory, str(status), '2700', '10',
+                                   *policy_flag, *vision_args],
                                   capture_output=True, text=True)
             return call.returncode, json.loads((output / 'native-tcp-utun.json').read_text())
 
@@ -83,6 +88,34 @@ class NativeTCPReportTest(unittest.TestCase):
         self.assertTrue(report['core_memory_policy_verified'])
         self.assertTrue(report['cpu']['residual_mean_and_last_60s_below_target'])
         self.assertFalse(report['verified_continuity'])
+
+    def test_vision_pressure_requires_two_owned_acceptances_and_adaptation(self):
+        transport = 'vless-raw-reality-vision'
+        peer = {'transport': transport, 'inner_tls': False, 'profile': 'pressure',
+                'owned_peer_verified_acceptances': 2, 'peer_alive_at_probe_exit': True}
+
+        def pressure_log(limit):
+            rows = []
+            for line in self.full_log(24):
+                if line.startswith('MACOS_NATIVE_TCP_RESULT='):
+                    name, encoded = line.split('=', 1)
+                    row = json.loads(encoded)
+                    row.update(transport=transport, inner_tls=False,
+                               core_memory_policy=f'gogc=100 gomemlimit_bytes={limit}',
+                               go_runtime_windows=[{'memory_limit_bytes': limit, 'heap_live_bytes': 205 * 1024**2}])
+                    line = receipt(name, **row)
+                rows.append(line)
+            return rows
+
+        adapted = pressure_log(224 * 1024**2)
+        code, report = self.run_report(adapted, vision_peer=peer)
+        self.assertEqual(code, 0)
+        self.assertTrue(report['vision']['verified'])
+        self.assertNotEqual(self.run_report(adapted, vision_peer=dict(peer, owned_peer_verified_acceptances=1))[0], 0)
+        code, report = self.run_report(pressure_log(192 * 1024**2), vision_peer=peer)
+        self.assertNotEqual(code, 0)
+        self.assertTrue(report['exact_transfer_verified'])
+        self.assertFalse(report['vision']['pressure_verified'])
 
     def test_final_minute_at_threshold_fails_after_writing_report(self):
         code, report = self.run_report(self.full_log(50))

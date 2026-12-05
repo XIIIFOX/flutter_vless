@@ -20,8 +20,9 @@ git -C "$source" submodule status --recursive > "$out/submodules.txt"
 if grep -Eq '^[^ ]' "$out/submodules.txt"; then
   echo 'A submodule does not match the pinned HEV tree' >&2; exit 1
 fi
-git -C "$source" apply --check "$patch"
-git -C "$source" apply "$patch"
+stats_patch="$root/third_party/hev-macos-candidate/hev-stats-atomic.patch"
+git -C "$source" apply --check "$patch" "$stats_patch"
+git -C "$source" apply "$patch" "$stats_patch"
 
 # ZERO_AR_DATE removes archive member and symbol-table timestamps.
 export ZERO_AR_DATE=1

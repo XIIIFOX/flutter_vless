@@ -13,6 +13,22 @@ extension PacketBridgeProbe {
         print("IOS_HEV_MEMORY phase=\(phase) sessions=\(sessions) rssBytes=\(info.resident_size) footprintBytes=\(info.phys_footprint) peakRssBytes=\(usage.ru_maxrss)")
     }
 
+    static func measuredTransfer(connection: Int) throws {
+        func cpuSeconds() throws -> Double {
+            var usage = rusage()
+            guard getrusage(RUSAGE_SELF, &usage) == 0 else { throw POSIXError(.EIO) }
+            return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+                + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        }
+        let start = DispatchTime.now().uptimeNanoseconds
+        let initialCPU = try cpuSeconds()
+        try main()
+        let seconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000
+        let cpu = try cpuSeconds() - initialCPU
+        print(String(format: "IOS_HEV_TRANSFER connection=%d elapsedSeconds=%.3f cpuSeconds=%.3f averageCpuPercent=%.2f", connection, seconds, cpu, cpu / seconds * 100))
+        try memorySample("connection-\(connection)-stopped", sessions: 0)
+    }
+
     static func checkConcurrentSessions() throws {
         guard hev_socks5_tunnel_flutter_vless_session_buffers_version() == 1 else { throw POSIXError(.ENOTSUP) }
         let total = 24
@@ -48,6 +64,7 @@ extension PacketBridgeProbe {
         let serverDone = DispatchSemaphore(value: 0)
         let completion = DispatchSemaphore(value: 0)
         let payload = Data((0..<1024).map { UInt8($0 % 251) })
+        let replyPayload = Data((0..<65536).map { UInt8($0 % 251) })
         DispatchQueue.global().async {
             var peers = [Int32]()
             defer { peers.forEach { close($0) }; serverDone.signal() }
@@ -59,7 +76,7 @@ extension PacketBridgeProbe {
                       let methods = read(peer, Int(greeting[1])), methods.contains(0),
                       write(peer, Data([5, 0])), read(peer, 10) == Data([5, 1, 0, 1, 192, 0, 2, 1, 0, 80]),
                       write(peer, Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0])),
-                      read(peer, payload.count) == payload, write(peer, payload) else { return }
+                      read(peer, payload.count) == payload, write(peer, replyPayload) else { return }
             }
             releasePeers.wait()
         }
@@ -84,12 +101,22 @@ extension PacketBridgeProbe {
             let ack = syn[24..<28].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) } &+ 1
             try flow.send(tcp(sequence: 1001, ack: ack, flags: 16, sourcePort: port))
             try flow.send(tcp(sequence: 1001, ack: ack, flags: 24, payload: payload, sourcePort: port))
-            let echo = try flow.receive { packet in
-                guard packet.count >= 40, packet[22..<24] == portBytes, let reply = tcpPayload(packet) else { return false }
-                return reply.0 == ack && reply.1 == payload
+            var received = 0
+            let deadline = Date().addingTimeInterval(10)
+            while received < replyPayload.count {
+                guard Date() < deadline else { throw POSIXError(.ETIMEDOUT) }
+                let packet = try flow.receive { packet in
+                    packet.count >= 40 && packet[22..<24] == portBytes && tcpPayload(packet) != nil
+                }
+                let (sequence, data) = tcpPayload(packet)!
+                if sequence == ack &+ UInt32(received) {
+                    let end = received + data.count
+                    guard end <= replyPayload.count, data == replyPayload[received..<end] else { throw POSIXError(.EBADMSG) }
+                    received = end
+                }
+                try flow.send(tcp(sequence: UInt32(1001 + payload.count), ack: ack &+ UInt32(received),
+                                  flags: 16, sourcePort: port))
             }
-            guard tcpPayload(echo) != nil else { throw POSIXError(.EBADMSG) }
-            try flow.send(tcp(sequence: UInt32(1001 + payload.count), ack: ack &+ UInt32(payload.count), flags: 16, sourcePort: port))
             if [1, 8, 16, total].contains(i) { try memorySample("active", sessions: i) }
         }
         bridge.pause()
@@ -99,6 +126,6 @@ extension PacketBridgeProbe {
         releasePeers.signal()
         guard serverDone.wait(timeout: .now() + 5) == .success else { throw POSIXError(.ETIMEDOUT) }
         try memorySample("stopped", sessions: 0)
-        print("PASS 24 concurrent ordinary TCP sessions held through exact 1 KiB echoes")
+        print("PASS 24 concurrent ordinary TCP sessions held through exact 1 KiB requests and 64 KiB responses")
     }
 }

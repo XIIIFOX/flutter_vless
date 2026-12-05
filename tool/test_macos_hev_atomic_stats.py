@@ -65,12 +65,12 @@ void fixture_reset(void);
 void hev_socks5_tunnel_stats(size_t *, size_t *, size_t *, size_t *);
 
 enum { rounds = 200000 };
-static atomic_bool reader_ready;
+static atomic_uint readers_ready;
 static atomic_bool writer_done;
 
 static void *writer(void *unused) {
     (void)unused;
-    while (!atomic_load_explicit(&reader_ready, memory_order_acquire)) sched_yield();
+    while (atomic_load_explicit(&readers_ready, memory_order_acquire) != FIXTURE_READERS) sched_yield();
     for (size_t i = 0; i < rounds; ++i) {
         fixture_tx(17);
         if (i % 2 == 0) fixture_rx(41);
@@ -82,7 +82,7 @@ static void *writer(void *unused) {
 static void *reader(void *unused) {
     (void)unused;
     size_t tx = 0, tx_bytes = 0, rx = 0, rx_bytes = 0;
-    atomic_store_explicit(&reader_ready, true, memory_order_release);
+    atomic_fetch_add_explicit(&readers_ready, 1, memory_order_release);
     do {
         size_t next_tx, next_tx_bytes, next_rx, next_rx_bytes;
         hev_socks5_tunnel_stats(&next_tx, &next_tx_bytes, &next_rx, &next_rx_bytes);
@@ -99,11 +99,14 @@ static void *reader(void *unused) {
 
 int main(void) {
     fixture_reset();
-    pthread_t writer_thread, reader_thread;
+    pthread_t writer_thread, reader_threads[FIXTURE_READERS];
     assert(pthread_create(&writer_thread, NULL, writer, NULL) == 0);
-    assert(pthread_create(&reader_thread, NULL, reader, NULL) == 0);
+    for (unsigned int i = 0; i < FIXTURE_READERS; i++)
+        assert(pthread_create(&reader_threads[i], NULL, reader, NULL) == 0);
     assert(pthread_join(writer_thread, NULL) == 0);
-    assert(pthread_join(reader_thread, NULL) == 0);
+    for (unsigned int i = 0; i < FIXTURE_READERS; i++)
+        assert(pthread_join(reader_threads[i], NULL) == 0);
+    printf("Completed %d concurrent statistics reader(s)\n", FIXTURE_READERS);
 
     size_t tx, tx_bytes, rx, rx_bytes;
     hev_socks5_tunnel_stats(&tx, &tx_bytes, &rx, &rx_bytes);
@@ -125,6 +128,7 @@ def main():
     parser.add_argument("--source", type=Path, required=True, help="HEV hev-socks5-tunnel.c")
     parser.add_argument("--output", type=Path, required=True, help="New directory for compiler and sanitizer output")
     parser.add_argument("--expect-race", action="store_true", help="Run the original plain counter process as a negative control")
+    parser.add_argument("--readers", type=int, choices=range(1, 17), default=1)
     args = parser.parse_args()
     args.output.mkdir()
     operations = args.output / "operations.c"
@@ -132,7 +136,7 @@ def main():
     harness = args.output / "concurrent-test.c"
     harness.write_text(HARNESS)
     exe = args.output / "concurrent-test"
-    subprocess.run(["xcrun", "clang", "-O1", "-g", "-fsanitize=thread", "-pthread", str(operations), str(harness),
+    subprocess.run(["xcrun", "clang", "-O1", "-g", "-fsanitize=thread", "-pthread", f"-DFIXTURE_READERS={args.readers}", str(operations), str(harness),
                     "-o", str(exe)], check=True)
     env = dict(os.environ, TSAN_OPTIONS="halt_on_error=1:exitcode=66")
     result = subprocess.run([str(exe.resolve())], capture_output=True, text=True, env=env, timeout=30)

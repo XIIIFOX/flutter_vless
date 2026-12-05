@@ -24,10 +24,12 @@ final class PacketBridgeDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey:Any]?) -> Bool {
         DispatchQueue.global().async {
             do {
-                try PacketBridgeProbe.main()
                 #if IOS_HEV_SESSION_BUFFERS
-                try PacketBridgeProbe.main()
+                try PacketBridgeProbe.measuredTransfer(connection: 1)
+                try PacketBridgeProbe.measuredTransfer(connection: 2)
                 try PacketBridgeProbe.checkConcurrentSessions()
+                #else
+                try PacketBridgeProbe.main()
                 #endif
                 print("HEV_IOS_SIMULATOR_PACKET_BRIDGE_PASS")
                 fflush(stdout); exit(0)
@@ -91,7 +93,7 @@ for marker in ['PASS bulk integrity: 8 MiB download',
     assert marker in text, marker
 if os.environ.get('REQUIRE_IOS_HEV_SESSION_BUFFERS') == '1':
     assert text.count('PASS bulk integrity: 8 MiB download') == 2, 'Expected two complete lifecycles'
-    assert text.count('PASS 24 concurrent ordinary TCP sessions held through exact 1 KiB echoes') == 1
+    assert text.count('PASS 24 concurrent ordinary TCP sessions held through exact 1 KiB requests and 64 KiB responses') == 1
 assert 'FAIL' not in text, 'HEV packet proof reported failure'
 print('PASS iOS simulator HEV binary with test adapter: IPv4 TCP bulk, IPv6 TCP/UDP over IPv4 proxy, clean shutdown')
 PY

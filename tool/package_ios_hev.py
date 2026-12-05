@@ -17,7 +17,8 @@ LIB = 'libhev-socks5-tunnel.a'
 SIM = 'ios-arm64_x86_64-simulator'
 INPUTS = [
     '.github/workflows/build-ios-hev.yml', 'third_party/hev-ios/hev-session-buffers.patch',
-    'third_party/hev-macos-candidate/module.modulemap', 'tool/build_ios_hev.sh', 'tool/package_ios_hev.py',
+    'third_party/hev-macos-candidate/module.modulemap', 'third_party/hev-macos-candidate/hev-stats-atomic.patch',
+    'tool/build_ios_hev.sh', 'tool/package_ios_hev.py', 'tool/test_macos_hev_atomic_stats.py',
     'tool/package_apple_core_preview.py', 'tool/test_ios_packet_bridge.sh', 'tool/fixtures/ios_hev_sessions.swift',
     'tool/fixtures/macos_packet_bridge_probe.swift', 'tool/run_apple_runtime_probe.py',
     'packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift',
@@ -50,6 +51,12 @@ def package(build, device_log, simulator_log, out):
     git_bindings(ROOT, head, sources)
     if output('git', '-C', build/'source', 'rev-parse', 'HEAD') != UPSTREAM:
         raise ValueError('Unexpected upstream HEV revision')
+    tsan_log = build / 'counters' / 'tsan.log'
+    tsan = tsan_log.read_text().splitlines()
+    if ('Completed 4 concurrent statistics reader(s)' not in tsan or
+            'PASS independent counters and reset after writer stop' not in tsan or
+            any('WARNING: ThreadSanitizer' in line for line in tsan)):
+        raise ValueError('Missing concurrent traffic counter validation')
     simulator = simulator_log.read_text()
     if ('PROBE_PHASE=ios-hev-compile-complete' not in device_log.read_text()
             or simulator.count('PASS bulk integrity: 8 MiB download') != 2
@@ -58,6 +65,16 @@ def package(build, device_log, simulator_log, out):
             or 'HEV_IOS_SIMULATOR_PACKET_BRIDGE_PASS' not in simulator
             or 'PASS 24 concurrent ordinary TCP sessions' not in simulator or 'FAIL' in simulator):
         raise ValueError('The iPhone link and simulator transfer must pass')
+    for ordinal in (1, 2):
+        sample = re.search(rf'IOS_HEV_TRANSFER connection={ordinal} elapsedSeconds=([\d.]+) '
+                           r'cpuSeconds=([\d.]+) averageCpuPercent=([\d.]+)', simulator)
+        if not sample or not all(float(value) > 0 for value in sample.groups()):
+            raise ValueError(f'Missing transfer resource sample for connection {ordinal}')
+    for phase, count in [('before', 0), ('active', 1), ('active', 8), ('active', 16), ('active', 24), ('stopped', 0)]:
+        sample = re.search(rf'IOS_HEV_MEMORY phase={phase} sessions={count} rssBytes=(\d+) '
+                           r'footprintBytes=(\d+) peakRssBytes=(\d+)', simulator)
+        if not sample or not all(int(value) > 0 for value in sample.groups()):
+            raise ValueError(f'Missing memory sample for phase {phase}, sessions {count}')
     slices = {}
     with tempfile.TemporaryDirectory() as tmp:
         for target in ['arm64-apple-ios15.0', 'arm64-apple-ios15.0-simulator', 'x86_64-apple-ios15.0-simulator']:
@@ -93,7 +110,7 @@ def package(build, device_log, simulator_log, out):
                     submodules=(build / 'submodules.txt').read_text().splitlines(), source_sha256=sources,
                     xcode=output('xcodebuild', '-version'), archive=archive.name, archive_sha256=sha,
                     framework_sha256=files, slices=slices, device_link_sha256=digest(device_log),
-                    simulator_log_sha256=digest(simulator_log), simulator_runtime='arm64',
+                    simulator_log_sha256=digest(simulator_log), counter_tsan_sha256=digest(tsan_log), simulator_runtime='arm64',
                     physical_device_tested=False)
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     (out / 'SHA256SUMS').write_text(f'{sha}  {archive.name}\n')

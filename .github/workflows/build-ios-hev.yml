@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/build-ios-hev.yml'
       - 'third_party/hev-ios/**'
+      - 'third_party/hev-macos-candidate/hev-stats-atomic.patch'
+      - 'tool/test_macos_hev_atomic_stats.py'
       - 'tool/build_ios_hev.sh'
       - 'tool/package_ios_hev.py'
       - 'tool/test_ios_packet_bridge.sh'
@@ -34,6 +36,7 @@ jobs:
           mkdir -p build
           bash tool/build_ios_hev.sh build/ios-hev > build/ios-hev-build.log 2>&1 || { tail -100 build/ios-hev-build.log; exit 1; }
           cat build/ios-hev/*/stack.log
+          python3 tool/test_macos_hev_atomic_stats.py --source build/ios-hev/source/src/hev-socks5-tunnel.c --output build/ios-hev/counters --readers 4
       - name: Link the iPhone slice, exercise simulator transfers and reconnect
         env:
           REQUIRE_IOS_HEV_SESSION_BUFFERS: '1'
@@ -68,6 +71,7 @@ jobs:
             build/ios-hev-build.log
             build/ios-hev-device.log
             build/ios-hev/*/stack.log
+            build/ios-hev/counters/tsan.log
             build/ios_packet_bridge_probe/runtime.log
           if-no-files-found: ignore
           retention-days: 14

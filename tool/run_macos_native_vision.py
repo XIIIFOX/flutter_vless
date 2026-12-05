@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run the hosted Darwin TCP fixture through one owned VLESS REALITY/Vision peer."""
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,8 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 import test_protocol_runtime_matrix as fixture
 
@@ -65,6 +68,75 @@ def verify_runner():
         raise SystemExit('Run from the dedicated GitHub-hosted macOS Vision job')
 
 
+def sample_host(stream, stop):
+    datagram = b'c' * 128
+    datagrams = 4096
+    hash_block = b'v' * 65536
+    hash_blocks = 128
+    expected_hash = hashlib.sha256(hash_block * hash_blocks).digest()
+
+    def write(row):
+        stream.write(json.dumps(row, separators=(',', ':')) + '\n')
+        stream.flush()
+
+    interval_ns = 30_000_000_000
+    scheduled_ns = time.monotonic_ns() + 1_000_000_000
+    try:
+        sender, receiver = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        with sender, receiver:
+            sender.setblocking(False)
+            receiver.setblocking(False)
+            while not stop.wait(max(0, scheduled_ns - time.monotonic_ns()) / 1e9):
+                started_ns = time.monotonic_ns()
+                started_unix_ns = time.time_ns()
+                cpu_before = time.thread_time_ns()
+                for _ in range(datagrams):
+                    sender.send(datagram)
+                    if receiver.recv(len(datagram)) != datagram:
+                        raise ValueError('Calibration datagram mismatch')
+                cpu_after_socket = time.thread_time_ns()
+                after_socket_ns = time.monotonic_ns()
+                hasher = hashlib.sha256()
+                for _ in range(hash_blocks):
+                    hasher.update(hash_block)
+                if hasher.digest() != expected_hash:
+                    raise ValueError('Calibration hash mismatch')
+                cpu_after_sha = time.thread_time_ns()
+                finished_ns = time.monotonic_ns()
+                write({
+                    'scheduled_monotonic_ns': scheduled_ns,
+                    'started_monotonic_ns': started_ns,
+                    'started_unix_ns': started_unix_ns,
+                    'finished_monotonic_ns': finished_ns,
+                    'wake_delay_ns': max(0, started_ns - scheduled_ns),
+                    'datagrams': datagrams,
+                    'datagram_bytes': len(datagram),
+                    'socket_wall_ns': after_socket_ns - started_ns,
+                    'socket_thread_cpu_ns': cpu_after_socket - cpu_before,
+                    'sha256_bytes': len(hash_block) * hash_blocks,
+                    'sha256_wall_ns': finished_ns - after_socket_ns,
+                    'sha256_thread_cpu_ns': cpu_after_sha - cpu_after_socket,
+                })
+                scheduled_ns += interval_ns
+                if scheduled_ns <= finished_ns:
+                    scheduled_ns = finished_ns + interval_ns
+    except (OSError, ValueError) as error:
+        write({'error': str(error), 'monotonic_ns': time.monotonic_ns()})
+
+
+@contextmanager
+def host_calibration(path):
+    stop = threading.Event()
+    with path.open('x') as stream:
+        worker = threading.Thread(target=sample_host, args=(stream, stop), name='host-calibration')
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            worker.join()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--core', type=Path, required=True)
@@ -73,9 +145,12 @@ def main():
     parser.add_argument('--profile', choices=('normal', 'pressure'), required=True)
     parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
+    parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during the Intel published replay')
     args = parser.parse_args()
     if args.long_shipped_normal and not args.shipped_runtime:
         parser.error('The long normal profile requires the published runtime fixture')
+    if args.calibrate_host and not (args.long_shipped_normal and os.uname().machine == 'x86_64'):
+        parser.error('Host calibration requires the Intel one-hour published replay')
     verify_runner()
     core, probe, output = (path.resolve() for path in (args.core, args.probe, args.output))
     if f'Xray {fixture.VERSION} ' not in fixture.command(core, 'version'):
@@ -106,7 +181,9 @@ def main():
             command.append('--long-shipped-normal')
         with (output / 'native-tcp-utun.log').open('xb') as log, subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT) as child:
+                stderr=subprocess.STDOUT) as child, ExitStack() as capture:
+            if args.calibrate_host:
+                capture.enter_context(host_calibration(output / 'host-calibration.jsonl'))
             for line in child.stdout:
                 log.write(line)
                 log.flush()

@@ -39,8 +39,16 @@ class BulkOrigin(socketserver.BaseRequestHandler):
                 if b"\r\n\r\n" not in data or len(data) > 4096:
                     return
                 lines = data.split(b"\r\n")
+                if f"Host: {GUEST_HOST}:{DIRECT_PORT}".encode("ascii") not in lines[1:]:
+                    return
+                if lines[0] == b"GET /bulk-health HTTP/1.1":
+                    body = self.server.token.encode("ascii")
+                    connection.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
+                                       str(len(body)).encode("ascii") + b"\r\n\r\n" + body)
+                    print("SUSTAINED NEW STREAM probe sent", flush=True)
+                    return
                 match = re.fullmatch(rb"GET /bulkstream/([0-9]{2,4}) HTTP/1.1", lines[0])
-                if match is None or f"Host: {GUEST_HOST}:{DIRECT_PORT}".encode("ascii") not in lines[1:]:
+                if match is None:
                     return
                 duration = int(match[1])
                 if 10 <= duration <= 600 or duration == 2700:

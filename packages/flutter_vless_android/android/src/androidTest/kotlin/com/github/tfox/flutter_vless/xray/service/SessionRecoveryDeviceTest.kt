@@ -232,6 +232,27 @@ class SessionRecoveryDeviceTest {
             return XrayConfig(REMARK = "Owned VLESS test", V2RAY_FULL_JSON_CONFIG = config.toString())
         }
 
+        // A second socket distinguishes one stalled stream from a currently
+        // unreachable tunnel. This diagnostic never changes the original verdict.
+        fun checkFreshStream(): String {
+            val expected = ("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${token.length}\r\n\r\n" + token)
+                .toByteArray(Charsets.US_ASCII)
+            return try {
+                Socket().use { raw ->
+                    raw.connect(InetSocketAddress("10.0.2.2", 18083), 1500)
+                    secure(raw).use { tls ->
+                        tls.outputStream.write("GET /bulk-health HTTP/1.1\r\nHost: 10.0.2.2:18083\r\nConnection: close\r\n\r\n"
+                            .toByteArray(Charsets.US_ASCII))
+                        val response = ByteArray(expected.size)
+                        DataInputStream(tls.inputStream).readFully(response)
+                        if (response.contentEquals(expected) && tls.inputStream.read() == -1) "verified" else "unexpected"
+                    }
+                }
+            } catch (error: Exception) {
+                error.javaClass.simpleName
+            }
+        }
+
         fun secure(connected: Socket): SSLSocket {
             val der = android.util.Base64.decode(data.getString("certificate"), android.util.Base64.DEFAULT)
             val cert = CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(der))
@@ -325,6 +346,16 @@ class SessionRecoveryDeviceTest {
                             android.util.Log.e("FlutterVlessRecoveryTest", failure)
                             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                                 putString("ownedVlessReadFailure", failure)
+                            })
+                            val fresh = fixture.checkFreshStream()
+                            val after = runCatching { snapshot() }.getOrNull()
+                            val freshResult = "SustainedFreshStream result=$fresh" +
+                                " finishedAtMs=${android.os.SystemClock.elapsedRealtime()}" +
+                                " captured=${runCatching { captured() }.getOrNull()}" +
+                                " connectedEvents=${after?.lineSequence()?.count { it == "CONNECTED" }}"
+                            android.util.Log.i("FlutterVlessRecoveryTest", freshResult)
+                            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                                putString("ownedVlessFreshStream", freshResult)
                             })
                         }
                         throw error

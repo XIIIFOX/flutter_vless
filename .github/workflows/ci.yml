@@ -11,6 +11,7 @@ on:
           - all
           - android-emulator
           - android-vless-transports
+          - android-vless-observer-ab
           - apple-runtime
           - macos-native-runtime
           - macos-live-vpn-preflight
@@ -63,7 +64,7 @@ on:
         default: all
         options: [all, vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
       android_vless_tun_diagnostics:
-        description: Record tun2socks GC in a 45-minute Vision replay
+        description: Record tun2socks GC during a Vision replay
         type: boolean
         default: false
       macos_tunnel_probe_seconds:
@@ -1583,19 +1584,30 @@ jobs:
           retention-days: 7
 
   android-vless-transports:
-    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'android-vless-transports'
-    name: Android owned VLESS (${{ matrix.transport }})
+    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'android-vless-transports' || inputs.validation == 'android-vless-observer-ab')
+    name: Android owned VLESS (${{ matrix.transport }}${{ inputs.validation == 'android-vless-observer-ab' && format(', smaps {0}', matrix.smaps) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
     strategy:
       fail-fast: false
       matrix:
         transport: ${{ fromJSON((inputs.android_vless_transport == '' || inputs.android_vless_transport == 'all') && '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]' || format('["{0}"]', inputs.android_vless_transport)) }}
+        smaps: ${{ fromJSON(inputs.validation == 'android-vless-observer-ab' && '["on","off"]' || '["on"]') }}
     steps:
       - name: Require the authorized branch and hosted runner
         run: |
           test "$GITHUB_REF" = refs/heads/fr/macos-connected-progress-cpu
           test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: Require matched ten-minute Vision observer controls
+        if: inputs.validation == 'android-vless-observer-ab'
+        env:
+          TRANSPORT: ${{ matrix.transport }}
+          SECONDS_PER_TEST: ${{ inputs.android_vless_soak_seconds }}
+          TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics }}
+        run: |
+          test "$TRANSPORT" = vless-raw-reality-vision
+          test "$SECONDS_PER_TEST" = 600
+          test "$TUN_DIAGNOSTICS" = true
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -1607,7 +1619,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$FIXTURE_TRANSPORT" = vless-raw-reality-vision
-          test "$FIXTURE_SECONDS" = 2700
+          [[ "$FIXTURE_SECONDS" == 2700 || "$FIXTURE_SECONDS" == 600 ]]
           git apply --check tool/fixtures/android-vless-tun-gc.patch
           git apply tool/fixtures/android-vless-tun-gc.patch
       - uses: actions/setup-java@v4
@@ -1654,6 +1666,7 @@ jobs:
           FIXTURE_TRANSPORT: ${{ matrix.transport }}
           ANDROID_VLESS_SOAK_SECONDS: ${{ inputs.android_vless_soak_seconds }}
           ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics }}
+          ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
         with:
           api-level: 35
           target: google_apis
@@ -1673,7 +1686,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-vless-${{ matrix.transport }}
+          name: android-vless-${{ matrix.transport }}${{ inputs.validation == 'android-vless-observer-ab' && format('-smaps-{0}', matrix.smaps) || '' }}
           path: build/android-security-emulator.*/
           retention-days: 7
 

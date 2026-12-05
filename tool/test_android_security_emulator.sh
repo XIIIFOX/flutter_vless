@@ -18,6 +18,7 @@ VLESS_SAMPLER_PID=""
 VLESS_GC_LOG_PID=""
 VLESS_SECONDS="${ANDROID_VLESS_SOAK_SECONDS:-600}"
 VLESS_TUN_DIAGNOSTICS="${ANDROID_VLESS_TUN_DIAGNOSTICS:-false}"
+VLESS_SMAPS="${ANDROID_VLESS_SMAPS:-on}"
 VLESS_IDLE_SECONDS=0
 usage() {
   cat <<'USAGE'
@@ -71,9 +72,10 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 case "$VLESS_TUN_DIAGNOSTICS" in true|false) ;; *) echo 'Invalid Android TUN diagnostics flag.' >&2; exit 2 ;; esac
+case "$VLESS_SMAPS" in on|off) ;; *) echo 'Invalid Android smaps mode.' >&2; exit 2 ;; esac
 if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
-  if [ "$VLESS_TRANSPORT" != vless-raw-reality-vision ] || [ "$VLESS_SECONDS" != 2700 ]; then
-    echo 'Android TUN diagnostics require the owned 45-minute Vision replay.' >&2
+  if [[ "$VLESS_TRANSPORT" != vless-raw-reality-vision || ( "$VLESS_SECONDS" != 2700 && "$VLESS_SECONDS" != 600 ) ]]; then
+    echo 'Android TUN diagnostics require an owned 10- or 45-minute Vision replay.' >&2
     exit 2
   fi
   VLESS_IDLE_SECONDS=120
@@ -630,7 +632,7 @@ if [ -n "$VLESS_TRANSPORT" ]; then
     "$ADB" -s "$SERIAL" logcat -v brief -s 'FlutterVlessTunGcTest:I' > "$OUT_DIR/vless-tun-gc.log" 2>&1 &
     VLESS_GC_LOG_PID=$!
     instrumentation_args+=(-e traceTunGc true -e idleAfterSeconds "$VLESS_IDLE_SECONDS")
-    resource_args+=(--tun-smaps)
+    if [[ "$VLESS_SMAPS" == on ]]; then resource_args+=(--tun-smaps); fi
   fi
   python3 "$ROOT_DIR/tool/android_vless_resources.py" "${resource_args[@]}" \
     > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &

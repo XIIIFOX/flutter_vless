@@ -156,6 +156,25 @@ class RuntimeVersionPinsTest(unittest.TestCase):
             with self.subTest(platform=platform):
                 self.assert_apple_pins(platform, self.read(package), self.read(podspec))
 
+    def test_release_notes_name_the_runtime_selected_by_each_default(self):
+        manifest = self.read('packages/flutter_vless_macos/macos/flutter_vless_macos/Package.swift')
+        hev, = re.findall(r'^let hevReleaseTag = "(hev-macos-v[0-9.]+-r[0-9]+)"$', manifest, re.M)
+        sha, = re.findall(r'^let hevChecksum = "([0-9a-f]{64})"$', manifest, re.M)
+        self.assertNotEqual(sha, '0' * 64)
+        self.assertIn(r'releases/download/\(hevReleaseTag)/HevSocks5Tunnel.xcframework.zip', manifest)
+        self.assertIn('checksum: hevChecksum', manifest)
+        catalog = self.read('doc/release/README.md')
+        apple_windows = self.core + '-' + self.apple_revision
+        root_notes = self.read('CHANGELOG.md').split('\n## ', 1)[0]
+        for revision in (self.runtime, apple_windows, hev.removeprefix('hev-macos-v')):
+            self.assertIn(revision, root_notes)
+            self.assertIn(revision, catalog)
+        self.assertIn('/releases/tag/' + hev, catalog)
+        for platform, expected in [('android', self.runtime), ('macos', hev.removeprefix('hev-macos-v')),
+                                    ('windows', apple_windows)]:
+            notes = self.read(f'packages/flutter_vless_{platform}/CHANGELOG.md').split('\n## ', 1)[0]
+            self.assertIn(expected, notes)
+
     def test_apple_pin_contract_rejects_stale_version_checksum_and_unused_url(self):
         checksum = 'a' * 64
         for platform in ['ios', 'macos']:

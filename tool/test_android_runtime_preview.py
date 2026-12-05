@@ -53,12 +53,12 @@ def elf(abi, tag=b'fresh H3 v26.11.9'):
 class AndroidPreviewControls(unittest.TestCase):
     def test_active_final_producer_version_and_all_entry_defaults_match(self):
         self.assertEqual(builder.CORE_TAG, 'v26.11.9')
-        self.assertEqual(builder.RELEASE_VERSION, '26.11.9-protect1')
+        self.assertEqual(builder.RELEASE_VERSION, '26.11.9-protect2')
         self.assertEqual(builder.preview_version(HEAD), '26.11.9-h3-preview.' + HEAD[:12])
         for name in ('tool/build_android_runtime_maven.sh', 'tool/publish_android_runtime_maven.sh', '.github/workflows/publish-android-runtime.yml'):
             source = (builder.ROOT / name).read_text()
-            self.assertIn('26.11.9-protect1', source, name)
-            self.assertNotIn('26.10.31-protect2', source, name)
+            self.assertIn('26.11.9-protect2', source, name)
+            self.assertNotIn('26.11.9-protect1', source, name)
         build = (builder.ROOT / 'packages/flutter_vless_android/android/build_xray.sh').read_text()
         self.assertIn('XRAY_VERSION="${XRAY_VERSION:-v26.11.9}"', build)
         self.assertIn('if [ "$XRAY_VERSION" != "v26.11.9" ]; then', build)
@@ -215,7 +215,7 @@ class AndroidPreviewControls(unittest.TestCase):
 
     def release_fixture(self):
         old_version = self.version
-        self.version = '26.11.9-protect1'
+        self.version = '26.11.9-protect2'
         new_core = self.root / 'build/security-android-routing.fixture/Core'
         shutil.copytree(self.core, new_core)
         self.core = new_core
@@ -256,7 +256,7 @@ class AndroidPreviewControls(unittest.TestCase):
     def test_final_release_requires_routing_and_signing_byte_provenance(self):
         self.release_fixture()
         checked = self.validate_release()
-        self.assertEqual('26.11.9-protect1', checked['version'])
+        self.assertEqual('26.11.9-protect2', checked['version'])
         self.assertEqual(1, checked['routing_capability_expected'])
         self.assertEqual(8, len(checked['signed_artifacts_sha256']))
 
@@ -311,7 +311,7 @@ class AndroidPreviewControls(unittest.TestCase):
         self.assertNotIn('SIGNING_IN_MEMORY_KEY', commands[0][2])
         self.assertEqual('synthetic-private-signing-key', commands[1][2]['SIGNING_IN_MEMORY_KEY'])
         self.assertNotIn('synthetic-private-signing-key', json.dumps(result))
-        self.assertEqual('26.11.9-protect1', result['version'])
+        self.assertEqual('26.11.9-protect2', result['version'])
 
     def test_final_release_central_bundle_roundtrip_and_corruption_rejected(self):
         self.release_fixture()

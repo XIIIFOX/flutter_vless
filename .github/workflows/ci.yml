@@ -275,6 +275,7 @@ jobs:
           retention-days: 30
           path: |
             build/macos-xray-gc-matrix/embedded-*/report.json
+            build/macos-xray-gc-matrix/embedded-*/embedded-*/startup.json
             build/macos-xray-gc-matrix/flight-receipts/*.json
             build/macos-xray-gc-matrix/*.txt
             build/macos-xray-gc-matrix/*.log

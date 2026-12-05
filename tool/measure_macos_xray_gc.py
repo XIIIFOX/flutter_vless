@@ -88,11 +88,29 @@ def running_core(core, out, role, config, environment):
         proc = subprocess.Popen([str(core), 'run', '-config', str(config_path)], env=environment,
                                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         try:
-            deadline = time.monotonic() + 20
-            while 'Xray 26.11.9 started' not in log_path.read_text(errors='replace'):
-                if proc.poll() is not None or time.monotonic() >= deadline:
-                    raise RuntimeError(f'{role} did not start. See {log_path}')
+            embedded = role == 'client' and 'FLVLESS_SDK_REFRESH' in environment
+            started = time.monotonic()
+            # Continue observing a late SDK startup so its transfer can be
+            # measured. The completed trial still enforces the 20 s deadline.
+            deadline = started + (60 if embedded else 20)
+            while True:
+                startup_log = log_path.read_text(errors='replace')
+                ready = 'Xray 26.11.9 started' in startup_log
+                if ready or proc.poll() is not None or time.monotonic() >= deadline:
+                    break
                 time.sleep(0.025)
+            if embedded:
+                startup = {
+                    'elapsed_s': time.monotonic() - started,
+                    'ready': ready, 'exit_code': proc.poll(),
+                    'gc_events': sum(line.startswith('gc ') for line in startup_log.splitlines()),
+                }
+                if proc.poll() is None:
+                    startup['cpu_s'], startup['rss_mib'] = process_sample(proc.pid)
+                (out / 'startup.json').write_text(json.dumps(startup) + '\n')
+            if not ready:
+                reason = 'deadline exceeded' if proc.poll() is None else f'exit {proc.returncode}'
+                raise RuntimeError(f'{role} did not start ({reason}). See {log_path}')
             yield proc, log_path
         finally:
             if proc.poll() is None:
@@ -315,6 +333,7 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
                     transitions.append({'elapsed_s': row['elapsed_s'], 'limit_mib': current})
                     previous = current
             result['embedded_sdk'] = {
+                'startup': json.loads((out / 'startup.json').read_text()),
                 'samples': len(samples),
                 'limit_changes': transitions,
                 'limits_mib': sorted({s['memory_limit_bytes'] // MIB for s in samples}),
@@ -350,6 +369,8 @@ def run(core, out, label, gc, limit, seconds, endpoints, config, heap_domains, p
 
 
 def check_embedded_trials(results, heap_domains):
+    if any(r['embedded_sdk']['startup']['elapsed_s'] > 20 for r in results):
+        raise RuntimeError('The embedded SDK missed its 20 s startup deadline')
     if len({r['client_config_sha256'] for r in results}) != 1:
         raise RuntimeError('The embedded SDK trials used different configurations')
     adaptive = next(r for r in results if r['policy'] == 'embedded-refresh')

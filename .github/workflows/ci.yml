@@ -80,7 +80,7 @@ on:
         default: '300'
         options: ['60', '300']
       macos_native_tcp_utun_soak:
-        description: Extend the Intel native TCP fixture to 45 minutes or the published Vision normal profile to 60 minutes
+        description: Extend the Intel native TCP or published Vision normal run, or retry prepared Vision on Intel only
         type: boolean
         default: false
       macos_apple_development_signing:
@@ -345,7 +345,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON((inputs.validation == 'macos-native-vision-replay' || inputs.validation == 'macos-native-vision-shipped') && '["macos-26-intel","macos-26"]' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && '["macos-26"]' || '["macos-26-intel"]') }}
+        runner: ${{ fromJSON((inputs.validation == 'macos-native-vision-shipped' || (inputs.validation == 'macos-native-vision-replay' && !inputs.macos_native_tcp_utun_soak)) && '["macos-26-intel","macos-26"]' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && '["macos-26"]' || '["macos-26-intel"]') }}
     timeout-minutes: ${{ (inputs.validation == 'macos-native-vision-replay' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || (inputs.macos_native_tcp_utun_soak && (inputs.validation == 'macos-intel-native-tcp-utun-smoke' || inputs.validation == 'macos-native-vision-shipped'))) && 75 || 50 }}
     permissions:
       contents: read

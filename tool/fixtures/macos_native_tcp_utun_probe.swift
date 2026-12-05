@@ -174,6 +174,37 @@ private struct TCPSegment {
     }
 }
 
+private struct DownlinkProgress {
+    private var lastDataWrite: (startedAt: Double, completedAt: Double)?
+    private(set) var payloadBytes = 0
+    private(set) var gapCount = 0
+    private var longestGaps: [(duration: Double, receipt: [String: Any])] = []
+
+    mutating func record(payload: Int, startedAt: Double, completedAt: Double) {
+        let beforeBytes = payloadBytes
+        payloadBytes += payload
+        if let lastDataWrite {
+            let gap = completedAt - lastDataWrite.completedAt
+            if gap >= 0.25 {
+                gapCount += 1
+                let receipt: [String: Any] = ["gap_s": gap,
+                                              "before_write_started_uptime_s": lastDataWrite.startedAt,
+                                              "before_write_completed_uptime_s": lastDataWrite.completedAt,
+                                              "after_write_started_uptime_s": startedAt,
+                                              "after_write_completed_uptime_s": completedAt,
+                                              "tcp_payload_bytes_before": beforeBytes,
+                                              "tcp_payload_bytes_after": payloadBytes]
+                longestGaps.append((gap, receipt))
+                longestGaps.sort { $0.duration > $1.duration }
+                if longestGaps.count > 8 { longestGaps.removeLast() }
+            }
+        }
+        lastDataWrite = (startedAt, completedAt)
+    }
+
+    var receipts: [[String: Any]] { longestGaps.map(\.receipt) }
+}
+
 /// A fixture adapter for our control fd. Production continues to read Apple's packetFlow.
 private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
     private let fd: Int32
@@ -190,6 +221,7 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
     private var largestUplinkBatch = 0
     private var downPackets = 0
     private var downDataSegments = 0
+    private var downlinkProgress = DownlinkProgress()
     private var ignoredPackets = 0
     private var acks = 0
     private var lastAck: (UInt32, UInt64)?
@@ -211,6 +243,7 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
             largestUplinkBatch = 0
             downPackets = 0
             downDataSegments = 0
+            downlinkProgress = DownlinkProgress()
             ignoredPackets = 0
             acks = 0
             lastAck = nil
@@ -254,6 +287,9 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
              "send_retries_total": sendRetries.values.reduce(0, +),
              "send_retries_by_errno": Dictionary(uniqueKeysWithValues: sendRetries.map { (String($0.key), $0.value) }),
              "foreign_downlink_packets": foreignDownlinkPackets,
+             "utun_downlink_tcp_payload_bytes_written": downlinkProgress.payloadBytes,
+             "utun_downlink_gaps_at_least_250ms": downlinkProgress.gapCount,
+             "utun_downlink_longest_gaps": downlinkProgress.receipts,
              "ack_advance_bytes_histogram": zip(["0", "1..1460", "1461..2920", "2921..8000", ">8000"],
                                                ackAdvance).reduce(into: [:]) { $0[$1.0] = $1.1 },
              "ack_arrival_gap_ms_histogram": zip(["<=0.2", "0.2..1", "1..2", "2..5", "5..20", ">20"],
@@ -346,10 +382,16 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
                 markFailure("utun_encode", detail: packet.count)
                 return false
             }
+            let writeStart = segment.payload > 0 ? ProcessInfo.processInfo.systemUptime : nil
             guard sendFrame(frame, retryDeadline: &retryDeadline) else { return false }
+            let writeEnd = writeStart.map { _ in ProcessInfo.processInfo.systemUptime }
             lock.withLock {
                 downPackets += 1
-                if segment.payload > 0 { downDataSegments += 1 }
+                if let writeStart, let writeEnd {
+                    downDataSegments += 1
+                    // This is TCP payload accepted by the kernel's utun socket, including any repeats.
+                    downlinkProgress.record(payload: segment.payload, startedAt: writeStart, completedAt: writeEnd)
+                }
             }
         }
         return true
@@ -732,6 +774,7 @@ private enum NativeFixture {
         var previous = first
         var firstReceive: Double?
         var firstBlockVerifiedAt: Double?
+        var finalBlockTiming: BlockReceiveTiming?
         // The progress gap still covers the nonce and the first block; only
         // the bulk-rate clock starts after the origin consumed the nonce.
         var latestProgress = nonceStarted
@@ -761,6 +804,7 @@ private enum NativeFixture {
                 firstReceive = timing.firstReceiveAt
                 firstBlockVerifiedAt = timing.verifiedAt
             }
+            if chunk + 1 == chunks { finalBlockTiming = timing }
             let now = timing.verifiedAt
             let gap = now - latestProgress
             maxGap = max(maxGap, gap)
@@ -853,6 +897,18 @@ private enum NativeFixture {
         row["maximum_verified_progress_gap_s"] = maxGap
         row["progress_gaps_at_least_250ms"] = gapEvents
         row["longest_progress_gaps"] = longestGaps.map(\.row)
+        if let timing = finalBlockTiming {
+            var last: [String: Any] = ["client_read_started_uptime_s": timing.readStartedAt,
+                                       "client_first_recv_uptime_s": timing.firstReceiveAt,
+                                       "client_last_recv_uptime_s": timing.lastReceiveAt,
+                                       "client_verified_uptime_s": timing.verifiedAt]
+            if let origin = originTiming.block(chunks - 1) {
+                last["origin_scheduled_uptime_s"] = origin.scheduledAt
+                last["origin_generated_uptime_s"] = origin.generatedAt
+                if let sent = origin.sendReturnedAt { last["origin_send_returned_uptime_s"] = sent }
+            }
+            row["last_verified_block_timing"] = last
+        }
         row["go_runtime_start"] = initialRuntimeMetrics as Any? ?? NSNull()
         row["go_runtime_windows"] = periodicRuntimeMetrics
         row["go_runtime_end"] = finalRuntimeMetrics as Any? ?? NSNull()

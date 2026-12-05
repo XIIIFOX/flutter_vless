@@ -145,19 +145,22 @@ def main():
     parser.add_argument('--profile', choices=('normal', 'pressure'), required=True)
     parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
-    parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during the Intel published replay')
+    parser.add_argument('--long-prepared-normal', action='store_true', help='Run one hour of the prepared normal profile')
+    parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during an Intel one-hour replay')
     args = parser.parse_args()
     if args.long_shipped_normal and not args.shipped_runtime:
         parser.error('The long normal profile requires the published runtime fixture')
-    if args.calibrate_host and not (args.long_shipped_normal and os.uname().machine == 'x86_64'):
-        parser.error('Host calibration requires the Intel one-hour published replay')
+    if args.long_prepared_normal and (args.shipped_runtime or args.profile != 'normal' or not args.calibrate_host):
+        parser.error('The long prepared replay requires the normal prepared profile and host calibration')
+    if args.calibrate_host and not ((args.long_shipped_normal or args.long_prepared_normal) and os.uname().machine == 'x86_64'):
+        parser.error('Host calibration requires an Intel one-hour replay')
     verify_runner()
     core, probe, output = (path.resolve() for path in (args.core, args.probe, args.output))
     if f'Xray {fixture.VERSION} ' not in fixture.command(core, 'version'):
         raise SystemExit('The owned peer requires the pinned Xray')
     output.mkdir(mode=0o700)
     pressure = args.profile == 'pressure'
-    long_normal = args.long_shipped_normal and not pressure
+    long_normal = (args.long_shipped_normal or args.long_prepared_normal) and not pressure
     if long_normal:
         duration, reconnect, deadline = 3600, 10, 3700
     elif args.shipped_runtime:
@@ -178,7 +181,7 @@ def main():
                    str(ROOT / 'tool/run_apple_runtime_probe.py'), '--timeout', str(deadline), '--',
                    str(probe), '--owned-vision', str(client_path), str(origin), str(socks), args.profile]
         if long_normal:
-            command.append('--long-shipped-normal')
+            command.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
         with (output / 'native-tcp-utun.log').open('xb') as log, subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT) as child, ExitStack() as capture:
@@ -203,7 +206,7 @@ def main():
     if args.shipped_runtime:
         summarize.append('--shipped-runtime')
     if long_normal:
-        summarize.append('--long-shipped-normal')
+        summarize.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
     subprocess.run(summarize, check=True)
 
 

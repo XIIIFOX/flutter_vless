@@ -30,6 +30,7 @@ on:
           - macos-intel-native-tcp-utun-smoke
           - macos-apple-silicon-native-tcp-utun-soak
           - macos-native-vision-replay
+          - macos-native-vision-replay-intel-calibrated
           - macos-native-vision-shipped
           - macos-native-vision-shipped-intel-calibrated
           - macos-intel-packet-mailbox
@@ -340,18 +341,18 @@ jobs:
             build/macos-xray-gc-matrix/budget-*/desktop-single/*.log
 
   macos-intel-desktop-vpn-soak:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-native-tcp-utun-smoke","macos-apple-silicon-native-tcp-utun-soak","macos-native-vision-replay","macos-native-vision-shipped","macos-native-vision-shipped-intel-calibrated","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-tcp-ack-mode","macos-intel-tcp-ack-delivery","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-    name: ${{ startsWith(inputs.validation, 'macos-native-vision-shipped') && format('macOS hosted native REALITY/Vision shipped ({0})', matrix.runner) || inputs.validation == 'macos-native-vision-replay' && format('macOS hosted native REALITY/Vision ({0})', matrix.runner) || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && 'macOS Apple Silicon hosted native TCP over owned utun' || inputs.validation == 'macos-intel-native-tcp-utun-smoke' && 'macOS Intel hosted native TCP over owned utun' || inputs.validation == 'macos-intel-tcp-ack-delivery' && 'macOS Intel grouped TCP ACK delivery at 41.94 Mbit/s' || inputs.validation == 'macos-intel-tcp-ack-mode' && 'macOS Intel TCP ACK cadence at 41.94 Mbit/s' || inputs.validation == 'macos-intel-egress-dispatch' && 'macOS Intel Dispatch egress notifications at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-intel-desktop-vpn-soak","macos-intel-native-tcp-utun-smoke","macos-apple-silicon-native-tcp-utun-soak","macos-native-vision-replay","macos-native-vision-replay-intel-calibrated","macos-native-vision-shipped","macos-native-vision-shipped-intel-calibrated","macos-intel-bridge-cpu","macos-intel-packet-rate","macos-intel-tcp-ack-mode","macos-intel-tcp-ack-delivery","macos-intel-packet-mailbox","macos-intel-egress-dispatch","macos-intel-hev-kqueue","macos-intel-hev-poll-skip"]'), inputs.validation) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    name: ${{ startsWith(inputs.validation, 'macos-native-vision-shipped') && format('macOS hosted native REALITY/Vision shipped ({0})', matrix.runner) || startsWith(inputs.validation, 'macos-native-vision-replay') && format('macOS hosted native REALITY/Vision ({0})', matrix.runner) || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && 'macOS Apple Silicon hosted native TCP over owned utun' || inputs.validation == 'macos-intel-native-tcp-utun-smoke' && 'macOS Intel hosted native TCP over owned utun' || inputs.validation == 'macos-intel-tcp-ack-delivery' && 'macOS Intel grouped TCP ACK delivery at 41.94 Mbit/s' || inputs.validation == 'macos-intel-tcp-ack-mode' && 'macOS Intel TCP ACK cadence at 41.94 Mbit/s' || inputs.validation == 'macos-intel-egress-dispatch' && 'macOS Intel Dispatch egress notifications at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-poll-skip' && 'macOS Intel empty poll suppression at 41.94 Mbit/s' || inputs.validation == 'macos-intel-hev-kqueue' && 'macOS Intel HEV event polling at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-mailbox' && 'macOS Intel shared packet queues at 41.94 Mbit/s' || inputs.validation == 'macos-intel-packet-rate' && 'macOS Intel segment size at fixed speed' || inputs.validation == 'macos-intel-bridge-cpu' && 'macOS Intel packet bridge CPU comparison' || 'macOS Intel Desktop Go policy at 41.94 Mbit/s' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         runner: ${{ fromJSON((inputs.validation == 'macos-native-vision-shipped' || (inputs.validation == 'macos-native-vision-replay' && !inputs.macos_native_tcp_utun_soak)) && '["macos-26-intel","macos-26"]' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && '["macos-26"]' || '["macos-26-intel"]') }}
-    timeout-minutes: ${{ (inputs.validation == 'macos-native-vision-replay' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || inputs.validation == 'macos-native-vision-shipped-intel-calibrated' || (inputs.macos_native_tcp_utun_soak && (inputs.validation == 'macos-intel-native-tcp-utun-smoke' || inputs.validation == 'macos-native-vision-shipped'))) && 75 || 50 }}
+    timeout-minutes: ${{ (startsWith(inputs.validation, 'macos-native-vision-replay') || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || inputs.validation == 'macos-native-vision-shipped-intel-calibrated' || (inputs.macos_native_tcp_utun_soak && (inputs.validation == 'macos-intel-native-tcp-utun-smoke' || inputs.validation == 'macos-native-vision-shipped'))) && 75 || 50 }}
     permissions:
       contents: read
     env:
-      MACOS_NATIVE_TCP_CASE: ${{ inputs.validation == 'macos-intel-native-tcp-utun-smoke' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || inputs.validation == 'macos-native-vision-replay' }}
+      MACOS_NATIVE_TCP_CASE: ${{ inputs.validation == 'macos-intel-native-tcp-utun-smoke' || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || startsWith(inputs.validation, 'macos-native-vision-replay') }}
       MACOS_NATIVE_SHIPPED_CASE: ${{ startsWith(inputs.validation, 'macos-native-vision-shipped') }}
       EXPECTED_MACOS_RUNNER_ARCH: ${{ matrix.runner == 'macos-26' && 'ARM64' || 'X64' }}
       EXPECTED_MACOS_MACHINE: ${{ matrix.runner == 'macos-26' && 'arm64' || 'x86_64' }}
@@ -446,8 +447,8 @@ jobs:
         shell: bash
         env:
           NATIVE_TCP_UTUN_SOAK: ${{ inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' || inputs.macos_native_tcp_utun_soak }}
-          NATIVE_TCP_VISION: ${{ inputs.validation == 'macos-native-vision-replay' || startsWith(inputs.validation, 'macos-native-vision-shipped') }}
-          NATIVE_TCP_CALIBRATE_HOST: ${{ inputs.validation == 'macos-native-vision-shipped-intel-calibrated' }}
+          NATIVE_TCP_VISION: ${{ startsWith(inputs.validation, 'macos-native-vision-replay') || startsWith(inputs.validation, 'macos-native-vision-shipped') }}
+          NATIVE_TCP_CALIBRATE_HOST: ${{ endsWith(inputs.validation, '-intel-calibrated') }}
         run: |
           set -euo pipefail
           [[ "$CI" == true && "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
@@ -455,6 +456,7 @@ jobs:
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/fr/macos-connected-progress-cpu ]]
           output="$PWD/build/macos-intel-desktop-vpn-soak"
           set --
+          profiles=(normal pressure)
           if [[ "$MACOS_NATIVE_SHIPPED_CASE" == true ]]; then
             package="$PWD/packages/flutter_vless_macos/macos/flutter_vless_macos"
             swift package --package-path "$package" resolve
@@ -476,6 +478,10 @@ jobs:
           else
             bash tool/test_macos_packet_bridge.sh "$output/hev/slice" --compile-native-tcp-utun \
               "$output/xray/sdk/XRay.xcframework/macos-arm64_x86_64" "$output/utun-probe"
+            if [[ "$NATIVE_TCP_CALIBRATE_HOST" == true ]]; then
+              profiles=(normal)
+              set -- --long-prepared-normal --calibrate-host
+            fi
           fi
           shasum -a 256 "$output/utun-probe/probe" | tee "$output/utun-probe-sha.txt"
           if [[ "$NATIVE_TCP_VISION" == true ]]; then
@@ -490,7 +496,7 @@ jobs:
             unzip -p "$output/vision-peer.zip" xray > "$output/vision-peer"
             chmod 755 "$output/vision-peer"
             replay_status=0
-            for profile in normal pressure; do
+            for profile in "${profiles[@]}"; do
               python3 tool/run_macos_native_vision.py --core "$output/vision-peer" --probe "$output/utun-probe/probe" \
                 --profile "$profile" --output "$output/vision-$profile" "$@" || replay_status=$?
             done
@@ -739,7 +745,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ startsWith(inputs.validation, 'macos-native-vision-shipped') && format('macos-native-vision-shipped-{0}-{1}', matrix.runner, github.run_attempt) || inputs.validation == 'macos-native-vision-replay' && format('macos-native-vision-{0}-{1}', matrix.runner, github.run_attempt) || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && format('macos-apple-silicon-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak && format('macos-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-mode' && format('macos-intel-desktop-vpn-soak-tcp-ack-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-delivery' && format('macos-intel-desktop-vpn-soak-ack-delivery-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
+          name: ${{ startsWith(inputs.validation, 'macos-native-vision-shipped') && format('macos-native-vision-shipped-{0}-{1}', matrix.runner, github.run_attempt) || startsWith(inputs.validation, 'macos-native-vision-replay') && format('macos-native-vision-{0}-{1}', matrix.runner, github.run_attempt) || inputs.validation == 'macos-apple-silicon-native-tcp-utun-soak' && format('macos-apple-silicon-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-native-tcp-utun-smoke' && inputs.macos_native_tcp_utun_soak && format('macos-native-tcp-utun-soak-{0}', github.run_attempt) || inputs.validation == 'macos-intel-egress-dispatch' && format('macos-intel-desktop-vpn-soak-egress-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-mode' && format('macos-intel-desktop-vpn-soak-tcp-ack-{0}', github.run_attempt) || inputs.validation == 'macos-intel-tcp-ack-delivery' && format('macos-intel-desktop-vpn-soak-ack-delivery-{0}', github.run_attempt) || 'macos-intel-desktop-vpn-soak' }}
           retention-days: 30
           path: |
             build/macos-intel-desktop-vpn-soak/*.txt

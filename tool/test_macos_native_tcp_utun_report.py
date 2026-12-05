@@ -18,7 +18,7 @@ def receipt(name, **fields):
 
 class NativeTCPReportTest(unittest.TestCase):
     def run_report(self, rows, status=0, policy_flag=(), runner_arch='x86_64', vision_peer=None,
-                   shipped_runtime=False, long_shipped_normal=False):
+                   shipped_runtime=False, long_shipped_normal=False, long_prepared_normal=False):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             (output / 'native-tcp-utun.log').write_text('\n'.join(rows))
@@ -33,6 +33,9 @@ class NativeTCPReportTest(unittest.TestCase):
                 duration = '90' if vision_peer['profile'] == 'pressure' else '600'
             if long_shipped_normal:
                 vision_args.append('--long-shipped-normal')
+                duration = '3600'
+            if long_prepared_normal:
+                vision_args.append('--long-prepared-normal')
                 duration = '3600'
             call = subprocess.run([sys.executable, str(SCRIPT), directory, str(status), duration, '10',
                                    *policy_flag, *vision_args],
@@ -160,6 +163,36 @@ class NativeTCPReportTest(unittest.TestCase):
         self.assertTrue(report['exact_transfer_verified'])
         self.assertTrue(report['verified_continuity'])
         self.assertFalse(report['cpu']['residual_mean_and_last_60s_below_target'])
+
+    def test_prepared_vision_hour_uses_rebuilt_runtime_and_checks_final_cpu(self):
+        transport = 'vless-raw-reality-vision'
+        peer = {'transport': transport, 'inner_tls': False, 'profile': 'normal',
+                'owned_peer_verified_acceptances': 2, 'peer_alive_at_probe_exit': True,
+                'synthetic_heap_domains': 0}
+
+        def prepared_log(last_cpu, mtu=4000):
+            updated = []
+            for line in self.full_log(last_cpu, first_seconds=3600):
+                if line.startswith('MACOS_NATIVE_TCP_RESULT='):
+                    name, encoded = line.split('=', 1)
+                    row = json.loads(encoded)
+                    count = 60 if row['phase'] == 'first_connection' else 0
+                    row.update(transport=transport, inner_tls=False, runtime_variant='prepared', tunnel_mtu=mtu,
+                               go_runtime_start={}, go_runtime_end={}, go_runtime_windows=[{}] * count)
+                    line = receipt(name, **row)
+                updated.append(line)
+            return updated
+
+        code, report = self.run_report(prepared_log(49.9), vision_peer=peer, long_prepared_normal=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(report['expected_phase_seconds'], {'first_connection': 3600, 'reconnected': 10})
+        self.assertTrue(report['runtime_variant_verified'])
+        code, report = self.run_report(prepared_log(50), vision_peer=peer, long_prepared_normal=True)
+        self.assertNotEqual(code, 0)
+        self.assertFalse(report['cpu']['residual_mean_and_last_60s_below_target'])
+        code, report = self.run_report(prepared_log(49.9, mtu=1500), vision_peer=peer, long_prepared_normal=True)
+        self.assertNotEqual(code, 0)
+        self.assertFalse(report['runtime_variant_verified'])
 
     def test_partial_or_malformed_window_preserves_failure_diagnostics(self):
         rows = [receipt('MACOS_HEV_PERF', phase='first_connection', elapsed_s=5),

@@ -15,6 +15,7 @@ parser.add_argument('--legacy-30', action='store_true', help='Reanalyze older GO
 parser.add_argument('--vision', choices=('normal', 'pressure'), help='Verify the dedicated owned Vision profile')
 parser.add_argument('--shipped-runtime', action='store_true', help='Verify the published HEV and Xray comparison')
 parser.add_argument('--long-shipped-normal', action='store_true', help='Verify the one-hour published normal profile')
+parser.add_argument('--long-prepared-normal', action='store_true', help='Verify the one-hour prepared normal profile')
 args = parser.parse_args()
 if args.legacy_30 and args.vision:
     parser.error('The legacy policy is only available for the original native TCP fixture')
@@ -22,8 +23,11 @@ if args.shipped_runtime and not args.vision:
     parser.error('The published runtime comparison requires a Vision profile')
 if args.long_shipped_normal and not (args.shipped_runtime and args.vision == 'normal'):
     parser.error('The long normal mode requires the published normal Vision profile')
+if args.long_prepared_normal and (args.shipped_runtime or args.vision != 'normal'):
+    parser.error('The long prepared mode requires the prepared normal Vision profile')
+long_normal = args.long_shipped_normal or args.long_prepared_normal
 if args.vision:
-    if args.long_shipped_normal:
+    if long_normal:
         expected_durations = 3600, 10
     elif args.shipped_runtime:
         expected_durations = (90, 10) if args.vision == 'pressure' else (600, 10)
@@ -34,7 +38,7 @@ if args.vision:
 output, probe_status, first, reconnect = args.output, args.probe_status, args.first, args.reconnect
 expected_policy = ('gogc=10 gomemlimit_bytes=31457280' if args.legacy_30 else
                    'gogc=100 gomemlimit_bytes=201326592')
-soak = first == 2700 or args.shipped_runtime
+soak = first == 2700 or long_normal or args.shipped_runtime
 MIB = 1024**2
 runner_receipt = output / 'runner.txt'
 runner_arch = next(iter(runner_receipt.read_text().splitlines()), None) if runner_receipt.is_file() else None
@@ -100,6 +104,12 @@ else:
     memory_policy_verified = (len(rows) == len(phases) and
                               all(row.get('core_memory_policy') == expected_policy for row in rows))
     policy_evidence_valid = memory_policy_verified
+    if args.long_prepared_normal:
+        policy_evidence_valid = memory_policy_verified and [row.get('phase') for row in rows] == list(phases) and all(
+            row.get('runtime_variant') == 'prepared' and row.get('tunnel_mtu') == 4000 and
+            all(isinstance(row.get(key), dict) for key in ('go_runtime_start', 'go_runtime_end')) and
+            isinstance(row.get('go_runtime_windows'), list) and
+            len(row['go_runtime_windows']) == phases[row['phase']] // 60 for row in rows)
 performance_verified = transfer_verified and all(
     numeric(row, 'mbit_s', 'maximum_verified_progress_gap_s') and
     abs(row['mbit_s'] - 41.94304) <= 0.4194304 and 0 <= row['maximum_verified_progress_gap_s'] < 1 for row in rows)
@@ -191,7 +201,7 @@ if args.vision:
         pressure_verified = (any(row.get('memory_limit_bytes', 0) > 192 * MIB for row in runtime) and
                              any(row.get('heap_live_bytes', 0) > 192 * MIB for row in runtime))
         vision_verified &= pressure_verified
-    if args.shipped_runtime:
+    if args.shipped_runtime or args.long_prepared_normal:
         vision_verified &= peer_receipt.get('synthetic_heap_domains') == (770000 if args.vision == 'pressure' else 0)
     report['vision'] = {'peer': peer_receipt, 'verified': vision_verified, 'pressure_verified': pressure_verified}
 (output / 'native-tcp-utun.json').write_text(json.dumps(report, indent=2) + '\n')

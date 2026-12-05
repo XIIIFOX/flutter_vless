@@ -432,7 +432,8 @@ private struct OwnedVisionFixture {
     let longNormal: Bool
 
     init(_ arguments: [String]) throws {
-        let extended = shippedRuntime && arguments.count == 6 && arguments[5] == "--long-shipped-normal" &&
+        let longFlag = shippedRuntime ? "--long-shipped-normal" : "--long-prepared-normal"
+        let extended = arguments.count == 6 && arguments[5] == longFlag &&
             arguments[4] == "normal"
         guard arguments.count == 5 || extended, arguments[1].hasPrefix("/"),
               let origin = UInt16(arguments[2]), let socks = UInt16(arguments[3]),
@@ -448,8 +449,7 @@ private struct OwnedVisionFixture {
     }
 
     var shippedDuration: Int {
-        if pressure { return 90 }
-        return longNormal ? 3600 : 600
+        pressure ? 90 : 600
     }
 
     func startCore(phase: String, phaseStarted: Double) throws -> [String: Any] {
@@ -545,8 +545,9 @@ private enum NativeFixture {
         guard shippedRuntime ? vision != nil : (vision != nil || arguments.isEmpty || defaultSoak) else {
             throw FixtureFailure("Use the short, sustained, or dedicated owned Vision fixture")
         }
-        let soak = shippedRuntime || (vision?.pressure ?? defaultSoak)
-        let first = shippedRuntime ? (vision?.shippedDuration ?? 600) : (soak ? 2700 : 30)
+        let longNormal = vision?.longNormal == true
+        let soak = shippedRuntime || longNormal || (vision?.pressure ?? defaultSoak)
+        let first = longNormal ? 3600 : (shippedRuntime ? (vision?.shippedDuration ?? 600) : (soak ? 2700 : 30))
         let reconnect = soak ? 10 : 5
         let sharedOrigin = try vision.map { try PacketBridgeProbe.openLoopbackListener(port: $0.originPort) }
         defer { if let sharedOrigin { close(sharedOrigin.fd) } }

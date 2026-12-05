@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ('app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/dns/nameserver_tcp.go', 'transport/internet/udp/dispatcher.go',
             'transport/internet/splithttp/dialer.go', 'transport/internet/splithttp/hub.go',
             'transport/internet/websocket/dialer.go', 'transport/internet/sockopt_darwin.go',
+            'app/observatory/observer.go',
             'core/xray.go', 'transport/internet/xdrive/xdrive.go', 'transport/internet/xdrive/client.go',
             'transport/internet/xdrive/drive.go', 'transport/internet/xdrive/s3.go',
             'transport/internet/xdrive/storage.go', 'app/geodata/geodata.go', 'app/geodata/download.go')

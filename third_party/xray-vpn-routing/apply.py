@@ -20,6 +20,7 @@ MANAGED_LIFETIME_PATCHES = (
     'xhttp_listener_lifetime_patch',
     'ws_tls_lifetime_patch',
     'tcp_dns_lifetime_patch',
+    'observatory_lifetime_patch',
 )
 
 
@@ -51,6 +52,7 @@ def managed_service_helpers():
              overlay / 'transport/internet/xdrive/native_lifetime.go',
              overlay / 'transport/internet/websocket/native_ws_lifetime_test.go',
              overlay / 'app/dns/native_tcp_lifetime_test.go',
+             overlay / 'app/observatory/native_probe_lifetime_test.go',
              *sorted((overlay / 'transport/internet/xdrive').glob('*_test.go')),
              *sorted((overlay / 'app/geodata').glob('native_*.go'))]
     core_test = overlay / 'core/native_managed_lifetime_test.go'

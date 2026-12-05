@@ -446,7 +446,6 @@
 			mainGroup = 33CC10E42044A3C60003C045;
 			packageReferences = (
 				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "FlutterGeneratedPluginSwiftPackage" */,
-				C10BEBDD2FC33CFE00223632 /* XCRemoteSwiftPackageReference "Tun2SocksKit" */,
 				900F113F5BF63E5C5CEBF2A3 /* XCLocalSwiftPackageReference "flutter_vless_macos" */,
 			);
 			productRefGroup = 33CC10EE2044A3C60003C045 /* Products */;
@@ -1304,17 +1303,6 @@
 			relativePath = ../../packages/flutter_vless_macos/macos/flutter_vless_macos;
 		};
 /* End XCLocalSwiftPackageReference section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		C10BEBDD2FC33CFE00223632 /* XCRemoteSwiftPackageReference "Tun2SocksKit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/EbrahimTahernejad/Tun2SocksKit";
-			requirement = {
-				kind = exactVersion;
-				version = 5.15.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		3CAD2501C254E6407166FDBA /* flutter-vless-controls */ = {

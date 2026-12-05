@@ -23,6 +23,8 @@ func FLVlessCheckCorePrivate(_ config: Data) -> Int64 {
     Boundary.events.append("ordinary-check"); Boundary.checked.append((config, nil)); return Boundary.checkCode
 }
 func XRaySetMemoryLimit() { Boundary.events.append("memory") }
+func XRaySetDesktopVPNMemoryLimit() { Boundary.events.append("memory") }
+func XRayRefreshDesktopMemoryLimit() {}
 func XRaySetAssetLocation(_ directory: String, _ error: inout NSError?) -> Bool { Boundary.events.append("assets"); return true }
 func XRayGetVersion() -> String { "synthetic" }
 func FLVlessStartCoreRoutingPrivate(_ config: Data, _ spec: Data, _ logger: NSObject, _ error: inout NSError?) -> Bool {

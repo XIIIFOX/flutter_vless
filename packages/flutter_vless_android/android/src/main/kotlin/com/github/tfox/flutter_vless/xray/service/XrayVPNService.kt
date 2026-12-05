@@ -44,6 +44,7 @@ class XrayVPNService : VpnService() {
     private var interfaceSignature: String? = null
     private var tun: ParcelFileDescriptor? = null
     private var process: Process? = null
+    private var ownedTunWorker: OwnedNativeWorker? = null
     private var protector: XraySocketProtector? = null
     private var readinessProbe: SessionReadinessProbe? = null
     private var config: XrayConfig? = null
@@ -532,7 +533,7 @@ class XrayVPNService : VpnService() {
             event(Event.CONNECTED)
             if (!publishConnected(owner)) return
             showForeground("Connected")
-            tick(owner, 0)
+            tick(owner, connectedAt)
         } catch (_: Exception) { if (recovery.owns(owner)) recover(if (tun == null) Event.TUN_FAILED else Event.WORKER_START_FAILED) }
         finally { candidate?.close() }
     }
@@ -566,8 +567,12 @@ class XrayVPNService : VpnService() {
         tunConfigFile = file
         val socket = File(noBackupFilesDir, "fd-${unique.take(12)}")
         socketFile = socket
-        val child = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libtun2socks.so").absolutePath,
-            "-sock-path", socket.absolutePath, "-config", file.absolutePath).directory(noBackupFilesDir).redirectErrorStream(true).start()
+        val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libtun2socks.so").absolutePath,
+            "-sock-path", socket.absolutePath, "-config", file.absolutePath)
+            .directory(noBackupFilesDir).redirectErrorStream(true)
+        val launch = OwnedNativeWorker.start(builder, closeInput = true)
+        val child = launch.process
+        ownedTunWorker = launch
         process = child
         event(Event.WORKERS_START)
         Thread({
@@ -627,11 +632,14 @@ class XrayVPNService : VpnService() {
         }
     }
 
-    private fun tick(owner: Long, count: Int) {
+    private fun tick(owner: Long, lastHealthCheckNanos: Long) {
         worker.schedule({
             if (!recovery.owns(owner)) return@schedule
             var checkedChild: Process? = null
-            if (count > 0 && count % 30 == 0 && config?.PROXY_ONLY == false) {
+            var healthBaselineNanos = lastHealthCheckNanos
+            // Slow stats commands and a loaded worker queue can delay status ticks.
+            // Keep the health cadence based on elapsed time and run at most once.
+            if (config?.PROXY_ONLY == false && System.nanoTime() - lastHealthCheckNanos >= HEALTH_INTERVAL_NANOS) {
                 val expectedChild = XrayCoreManager.currentCoreProcess()
                 try { checkedChild = checkAuthenticatedPath(owner, periodic = true) }
                 catch (error: Exception) {
@@ -644,6 +652,7 @@ class XrayVPNService : VpnService() {
                     return@schedule
                 }
                 if (checkedChild !== expectedChild) return@schedule
+                healthBaselineNanos = System.nanoTime()
             }
             fun healthOwnerCurrent(): Boolean {
                 if (!recovery.owns(owner)) return false
@@ -662,7 +671,7 @@ class XrayVPNService : VpnService() {
                 healthOwnerCurrent()
                 return@schedule
             }
-            if (healthOwnerCurrent()) tick(owner, count + 1)
+            if (healthOwnerCurrent()) tick(owner, healthBaselineNanos)
         }, 1, TimeUnit.SECONDS)
     }
 
@@ -729,9 +738,14 @@ class XrayVPNService : VpnService() {
         val child = process; process = null
         if (child != null) {
             child.destroy()
-            if (!child.waitFor(1, TimeUnit.SECONDS)) child.destroyForcibly()
+            if (!child.waitFor(1, TimeUnit.SECONDS)) {
+                val owner = ownedTunWorker
+                if (owner?.process === child) owner.killIfStillOwned()
+                else child.destroyForcibly()
+            }
             if (!child.waitFor(1, TimeUnit.SECONDS)) { process = child; return false }
         }
+        ownedTunWorker = null
         if (!XrayCoreManager.stopWorkers()) return false
         readinessProbe?.close(); readinessProbe = null
         protector?.close(); protector = null
@@ -816,6 +830,7 @@ class XrayVPNService : VpnService() {
         const val ACTION_MEASURE_DELAY = "com.github.tfox.flutter_vless.MEASURE_DELAY"
         internal const val ACTION_BALANCER_SELECTIONS = "com.github.tfox.flutter_vless.BALANCER_SELECTIONS"
         internal const val ACTION_DISABLE_BALANCER_SELECTIONS = "com.github.tfox.flutter_vless.DISABLE_BALANCER_SELECTIONS"
+        private val HEALTH_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(30)
         private const val DEFAULT_DELAY_URL = "https://www.gstatic.com/generate_204"
     }
 }

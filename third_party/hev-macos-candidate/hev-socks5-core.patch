@@ -1,0 +1,164 @@
+diff --git a/src/hev-socks5-udp.c b/src/hev-socks5-udp.c
+index d3190f9..9e43a15 100644
+--- a/src/hev-socks5-udp.c
++++ b/src/hev-socks5-udp.c
+@@ -175,6 +175,7 @@ hev_socks5_udp_recvmmsg_tcp (HevSocks5UDP *self, HevSocks5UDPMsg *msgv,
+         int addrlen;
+         int res;
+
++        msgv[i].truncated = false;
+         res = hev_task_io_socket_recv (fd, &udp, 5, nonblock, task_io_yielder,
+                                        self);
+         if (res > 0 && res < 5)
+@@ -236,9 +237,15 @@ hev_socks5_udp_recvmmsg_udp (HevSocks5UDP *self, HevSocks5UDPMsg *msgv,
+                              unsigned int num, int nonblock)
+ {
+     struct sockaddr_in6 taddr;
++    bool needs_peer = !HEV_SOCKS5 (self)->udp_associated;
++    int i, fd, res;
++
++    /* An initial truncated datagram must not establish the peer. */
++    if (needs_peer)
++        num = 1;
++
+     struct mmsghdr mvec[num];
+     struct iovec iov[num];
+-    int i, fd, res;
+
+     fd = hev_socks5_udp_get_fd (self);
+
+@@ -252,12 +259,13 @@ hev_socks5_udp_recvmmsg_udp (HevSocks5UDP *self, HevSocks5UDPMsg *msgv,
+         mvec[i].msg_hdr.msg_controllen = 0;
+         mvec[i].msg_hdr.msg_iov = &iov[i];
+         mvec[i].msg_hdr.msg_iovlen = 1;
++        mvec[i].msg_hdr.msg_flags = 0;
+
+         iov[i].iov_base = msgv[i].buf;
+         iov[i].iov_len = msgv[i].len;
+     }
+
+-    if (!HEV_SOCKS5 (self)->udp_associated) {
++    if (needs_peer) {
+         mvec[0].msg_hdr.msg_name = &taddr;
+         mvec[0].msg_hdr.msg_namelen = sizeof (taddr);
+     }
+@@ -270,7 +278,7 @@ hev_socks5_udp_recvmmsg_udp (HevSocks5UDP *self, HevSocks5UDPMsg *msgv,
+         return res;
+     }
+
+-    if (!HEV_SOCKS5 (self)->udp_associated) {
++    if (needs_peer && !(mvec[0].msg_hdr.msg_flags & MSG_TRUNC)) {
+         struct sockaddr *saddr = mvec[0].msg_hdr.msg_name;
+         socklen_t alen = mvec[0].msg_hdr.msg_namelen;
+         if (connect (fd, saddr, alen) < 0)
+@@ -280,16 +288,25 @@ hev_socks5_udp_recvmmsg_udp (HevSocks5UDP *self, HevSocks5UDPMsg *msgv,
+
+     for (i = 0; i < res; i++) {
+         HevSocks5UDPHdr *udp = msgv[i].buf;
+-        int addrlen = hev_socks5_addr_len (&udp->addr);
+-        int doff;
++        int addrlen, doff;
++
++        msgv[i].truncated = (mvec[i].msg_hdr.msg_flags & MSG_TRUNC) != 0;
++        if (msgv[i].truncated) {
++            LOG_D ("%p socks5 udp dropped truncated datagram", self);
++            msgv[i].addr = NULL;
++            msgv[i].len = 0;
++            continue;
++        }
+
+         msgv[i].len = mvec[i].msg_len;
+-        if (msgv[i].len < 4) {
++        if (msgv[i].len < 4 ||
++            (msgv[i].len == 4 && udp->addr.atype == HEV_SOCKS5_ADDR_TYPE_NAME)) {
+             msgv[i].addr = NULL;
+             msgv[i].len = 0;
+             continue;
+         }
+
++        addrlen = hev_socks5_addr_len (&udp->addr);
+         if (addrlen <= 0) {
+             LOG_D ("%p socks5 udp addr", self);
+             return -1;
+@@ -340,34 +357,41 @@ hev_socks5_udp_fwd_f (HevSocks5UDP *self, int fd, void *buf, unsigned int num,
+         struct sockaddr_in6 addr[res];
+         struct mmsghdr dvec[res];
+         struct iovec iov[res];
+-        int ret;
++        int ret, count = 0;
+
+         for (i = 0; i < res; i++) {
+             int family;
+
++            if (svec[i].truncated)
++                continue;
++
+             if (!svec[i].len || !svec[i].addr) {
+                 LOG_D ("%p socks5 udp invalid", self);
+                 return -1;
+             }
+
+             family = hev_socks5_get_addr_family (HEV_SOCKS5 (self));
+-            ret = hev_socks5_addr_into_sockaddr6 (svec[i].addr, &addr[i],
++            ret = hev_socks5_addr_into_sockaddr6 (svec[i].addr, &addr[count],
+                                                   &family);
+             if (ret < 0) {
+                 LOG_D ("%p socks5 udp sockaddr", self);
+                 return -1;
+             }
+
+-            dvec[i].msg_hdr.msg_name = (struct sockaddr *)&addr[i];
+-            dvec[i].msg_hdr.msg_namelen = sizeof (struct sockaddr_in6);
+-            dvec[i].msg_hdr.msg_control = NULL;
+-            dvec[i].msg_hdr.msg_controllen = 0;
+-            dvec[i].msg_hdr.msg_iov = &iov[i];
+-            dvec[i].msg_hdr.msg_iovlen = 1;
+-            iov[i].iov_base = svec[i].buf;
+-            iov[i].iov_len = svec[i].len;
++            dvec[count].msg_hdr.msg_name = (struct sockaddr *)&addr[count];
++            dvec[count].msg_hdr.msg_namelen = sizeof (struct sockaddr_in6);
++            dvec[count].msg_hdr.msg_control = NULL;
++            dvec[count].msg_hdr.msg_controllen = 0;
++            dvec[count].msg_hdr.msg_iov = &iov[count];
++            dvec[count].msg_hdr.msg_iovlen = 1;
++            iov[count].iov_base = svec[i].buf;
++            iov[count].iov_len = svec[i].len;
++            count++;
+         }
+
++        if (!count)
++            return 1;
++
+         if (!*bind) {
+             HevSocks5Class *skptr = HEV_OBJECT_GET_CLASS (self);
+             struct sockaddr *addr = dvec[0].msg_hdr.msg_name;
+@@ -379,7 +403,7 @@ hev_socks5_udp_fwd_f (HevSocks5UDP *self, int fd, void *buf, unsigned int num,
+             *bind = 1;
+         }
+
+-        res = hev_task_io_socket_sendmmsg (fd, dvec, res, MSG_WAITALL,
++        res = hev_task_io_socket_sendmmsg (fd, dvec, count, MSG_WAITALL,
+                                            task_io_yielder, self);
+     }
+     if (res <= 0) {
+diff --git a/src/hev-socks5-udp.h b/src/hev-socks5-udp.h
+index c65db6d..c821ffc 100644
+--- a/src/hev-socks5-udp.h
++++ b/src/hev-socks5-udp.h
+@@ -10,6 +10,8 @@
+ #ifndef __HEV_SOCKS5_UDP_H__
+ #define __HEV_SOCKS5_UDP_H__
+
++#include <stdbool.h>
++
+ #include "hev-socks5-proto.h"
+
+ #ifdef __cplusplus
+@@ -29,6 +31,7 @@ struct _HevSocks5UDPMsg
+     HevSocks5Addr *addr;
+     void *buf;
+     size_t len;
++    bool truncated; /* Receive-only: this slot was consumed without a payload. */
+ };
+
+ struct _HevSocks5UDPIface

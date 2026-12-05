@@ -86,6 +86,85 @@ class SessionRecoveryDeviceTest {
             assertFalse("Control traffic escaped directly", leak.get())
         }
     }
+    private data class WorkerIdentity(val pid: Int, val bootTicks: Long)
+
+    private fun ownedWorker(executable: String, command: String?): WorkerIdentity {
+        val lookup = ProcessBuilder("pidof", executable).start()
+        assertTrue("Owned worker lookup completed", lookup.waitFor(2, TimeUnit.SECONDS))
+        assertEquals(0, lookup.exitValue())
+        val candidates = lookup.inputStream.bufferedReader().use { it.readText().trim().split(Regex("\\s+")).map(String::toInt) }
+        return candidates.mapNotNull { pid ->
+            runCatching {
+                val state = java.io.File("/proc/$pid/status").useLines { lines ->
+                    lines.single { it.startsWith("Uid:") }.substringAfter(':').trim().split(Regex("\\s+"))
+                }
+                val invocation = java.io.File("/proc/$pid/cmdline").readText().split('\u0000')
+                if (state.first().toInt() != android.os.Process.myUid() || !invocation[0].endsWith("/$executable") ||
+                    (command != null && invocation.getOrNull(1) != command)) return@runCatching null
+                val stat = java.io.File("/proc/$pid/stat").readText().substringAfterLast(") ")
+                WorkerIdentity(pid, stat.trim().split(' ')[19].toLong())
+            }.getOrNull()
+        }.single()
+    }
+
+    @Test fun pausedTunWorkerRecoversWithoutAnExitOrLossOfCapture() =
+        verifyPausedWorkerRecovery("libtun2socks.so", null)
+
+    @Test fun pausedCoreRecoversWithoutAnExitOrLossOfCapture() =
+        verifyPausedWorkerRecovery("libxray.so", "run")
+
+    private fun verifyPausedWorkerRecovery(executable: String, command: String?) {
+        start(); await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
+        assertTrue(directProbe().contains("flutter-vless-protected-host"))
+        val previousWorker = ownedWorker(executable, command)
+        val previousConnectedEvents = snapshot().lineSequence().count { it == "CONNECTED" }
+        val lostTun = AtomicBoolean(false)
+        val escaped = AtomicBoolean(false)
+        val samplerActive = AtomicBoolean(true)
+        val sampler = Thread {
+            while (samplerActive.get()) {
+                if (!captured()) lostTun.set(true)
+                if (runCatching { directProbe() }.getOrDefault("").contains("flutter-vless-direct-bypass"))
+                    escaped.set(true)
+                Thread.sleep(100)
+            }
+        }
+        val started = android.os.SystemClock.elapsedRealtime()
+        android.os.Process.sendSignal(previousWorker.pid, 19) // SIGSTOP leaves the child alive.
+        try {
+            await("worker stopped at its original PID") {
+                val status = java.io.File("/proc/${previousWorker.pid}/status")
+                status.useLines { lines ->
+                    lines.any { it.startsWith("State:") && it.substringAfter(':').trimStart().startsWith("T") }
+                }
+            }
+            assertTrue("Paused worker still owns the captured path", captured())
+            assertEquals(previousWorker, ownedWorker(executable, command))
+            assertFalse("Paused worker unexpectedly returned a payload",
+                runCatching { directProbe() }.getOrDefault("").contains("flutter-vless-protected-host"))
+            sampler.start()
+            await("packet path recovery without worker exit as trigger") {
+                val latest = snapshot().lineSequence().toList()
+                latest.any { it.startsWith("RECOVERING") } &&
+                    latest.count { it == "CONNECTED" } > previousConnectedEvents
+            }
+            val replacement = ownedWorker(executable, command)
+            assertNotEquals(previousWorker, replacement)
+            assertTrue(directProbe().contains("flutter-vless-protected-host"))
+            android.util.Log.i("FlutterVlessRecoveryTest",
+                "PausedWorkerRecovery elapsedMs=${android.os.SystemClock.elapsedRealtime() - started}")
+        } finally {
+            // Recover only our original process if the test stopped it and it
+            // still exists. Never signal an unrelated worker or replacement.
+            if (runCatching { ownedWorker(executable, command) }.getOrNull() == previousWorker)
+                android.os.Process.sendSignal(previousWorker.pid, 18) // SIGCONT
+            samplerActive.set(false)
+            sampler.join(3000)
+        }
+        assertFalse("TUN disappeared while the paused worker recovered", lostTun.get())
+        assertFalse("Control traffic escaped the VPN during recovery", escaped.get())
+    }
+
     @Test fun invalidReplacementPreservesActiveSessionAndStopDisarmsSystemRestore() {
         start(profile().apply { BLOCKED_APPS.add("com.fluttervless.uninstalled.exclusion") }); await("initial ready") { snapshot().contains("CONNECTED") && captured() }
         start(profile().apply { V2RAY_FULL_JSON_CONFIG = """{"inbounds":[],"outbounds":[{"protocol":"unsupported-canary"}]}""" }, expectedCode = 1)

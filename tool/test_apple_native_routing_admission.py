@@ -50,7 +50,8 @@ def check_wiring(source):
     pair = 'try startXRay(xrayConfig: spec.config, geoAssetsDirectory: spec.geoAssetsDirectory, routingMetadata: spec.routingMetadata'
     native_line = ' '.join(native.split())
     assert pair in native_line and native_line.index(pair) < native_line.index('startSocks5Tunnel(')
-    assert start.index('NativeRoutingSpec.requireRuntime') < start.index('XRaySetMemoryLimit()')
+    memory_setter = 'XRaySetDesktopVPNMemoryLimit()' if 'import CXRay' in source else 'XRaySetMemoryLimit()'
+    assert start.index('NativeRoutingSpec.requireRuntime') < start.index(memory_setter)
     assert 'FLVlessStartCoreRoutingPrivate(xrayConfig, routingMetadata, logger, &error)' in start
     if 'FLVlessHasCoreBalancerDiagnostics()' in start:
         assert 'FLVlessStartCoreBalancerDiagnostics(xrayConfig, routingMetadata,' in start

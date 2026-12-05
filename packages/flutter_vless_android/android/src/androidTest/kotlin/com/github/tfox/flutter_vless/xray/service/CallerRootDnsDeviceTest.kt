@@ -8,6 +8,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ResultReceiver
 import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -30,6 +33,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
@@ -54,7 +58,7 @@ class CallerRootDnsDeviceTest {
     private fun activeVpn() = manager.getNetworkCapabilities(manager.activeNetwork)
         ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
 
-    private fun start(source: JSONObject, geoAssetsDirectory: String? = null): JSONObject {
+    private fun start(source: JSONObject, geoAssetsDirectory: String? = null, proxyPort: Int? = null): JSONObject {
         assertNull("Test APK requires VPN consent", VpnService.prepare(context))
         val connecting = AtomicBoolean(false)
         val connected = CountDownLatch(1)
@@ -72,15 +76,18 @@ class CallerRootDnsDeviceTest {
         try {
             context.startForegroundService(Intent(context, XrayVPNService::class.java)
                 .putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.START_SERVICE)
+                .putExtra("PROXY_ONLY", proxyPort != null)
                 .putExtra("V2RAY_CONFIG", XrayConfig(V2RAY_FULL_JSON_CONFIG = source.toString(),
-                    GEO_ASSETS_DIRECTORY = geoAssetsDirectory,
+                    GEO_ASSETS_DIRECTORY = geoAssetsDirectory, LOCAL_SOCKS5_PORT = proxyPort ?: 10807,
                     ANDROID_DNS_POLICY = "config", REMARK = "Caller DNS regression",
                     PLUGIN_OPTIONS_JSON = """{"reconnect":{"enabled":false}}""")))
             assertTrue("Fresh production session never became ready", connected.await(30, TimeUnit.SECONDS))
         } finally { context.unregisterReceiver(receiver) }
-        assertTrue("Production VPN did not capture traffic", activeVpn())
-        assertEquals(listOf(AndroidTunnelDnsPolicy.VIRTUAL_SERVER),
-            manager.getLinkProperties(manager.activeNetwork)?.dnsServers?.map { it.hostAddress })
+        assertEquals("Capture does not match the selected mode", proxyPort == null, activeVpn())
+        if (proxyPort == null) {
+            assertEquals(listOf(AndroidTunnelDnsPolicy.VIRTUAL_SERVER),
+                manager.getLinkProperties(manager.activeNetwork)?.dnsServers?.map { it.hostAddress })
+        }
         val runtime = context.noBackupFilesDir.listFiles().orEmpty().single {
             it.name.startsWith("xray-") && it.extension == "json"
         }.readText().let(::JSONObject)
@@ -501,6 +508,174 @@ class CallerRootDnsDeviceTest {
         }
     }
 
+    @Test fun ordinaryVpnSelectsEachBalancerStrategy() = verifyBalancerStrategies(proxyOnly = false)
+
+    @Test fun explicitProxyOnlySelectsEachBalancerStrategy() = verifyBalancerStrategies(proxyOnly = true)
+
+    private fun verifyBalancerStrategies(proxyOnly: Boolean) {
+        for (strategy in listOf("random", "roundRobin", "leastPing", "leastLoad")) {
+            DnsFixture(httpMarker = "balance-direct-$run").use { direct ->
+                DnsFixture(httpMarker = "balance-fast-$run").use { fast ->
+                    DnsFixture(httpMarker = "balance-slow-$run", probeDelayMs = 180).use { slow ->
+                        val proxyPort = if (proxyOnly) {
+                            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+                        } else null
+                        val source = balancerSource(strategy, proxyPort, direct, fast, slow)
+                        try {
+                            val started = android.os.SystemClock.elapsedRealtime()
+                            start(source, proxyPort = proxyPort)
+                            val fastMarker = requireNotNull(fast.httpMarker)
+                            val slowMarker = requireNotNull(slow.httpMarker)
+                            val directMarker = requireNotNull(direct.httpMarker)
+                            val groupMarkers = setOf(fastMarker, slowMarker)
+                            assertEquals("Explicit direct route", directMarker, routedMarker("192.0.2.81", proxyPort))
+                            if (strategy == "random" || strategy == "roundRobin") {
+                                val replies = List(if (strategy == "random") 32 else 12) {
+                                    routedMarker("192.0.2.80", proxyPort)
+                                }
+                                assertEquals("$strategy selected an unexpected backend or missed a member", groupMarkers, replies.toSet())
+                                if (strategy == "roundRobin") {
+                                    assertTrue("Round robin must alternate on fresh sockets",
+                                        replies.zipWithNext().all { (first, next) -> first != next })
+                                }
+                            } else {
+                                awaitBalanceState("$strategy probes and faster member") {
+                                    fast.healthReplies.get() > 0 && slow.healthReplies.get() > 0 &&
+                                        groupReply(proxyPort, groupMarkers) == fastMarker
+                                }
+                                fast.failHealthProbe.set(true)
+                                awaitBalanceState("$strategy alternate after primary probe rejection") {
+                                    fast.healthRefusals.get() > 0 && groupReply(proxyPort, groupMarkers) == slowMarker
+                                }
+                                slow.failHealthProbe.set(true)
+                                awaitBalanceState("$strategy blocking fallback after both probes fail") {
+                                    slow.healthRefusals.get() > 0 && groupReply(proxyPort, groupMarkers) == null
+                                }
+                                assertEquals("Direct route must survive group failure", directMarker,
+                                    routedMarker("192.0.2.81", proxyPort))
+                                val previous = fast.healthReplies.get()
+                                fast.failHealthProbe.set(false)
+                                awaitBalanceState("$strategy returning primary") {
+                                    fast.healthReplies.get() > previous && groupReply(proxyPort, groupMarkers) == fastMarker
+                                }
+                            }
+                            assertEquals("Direct route after group activity", directMarker, routedMarker("192.0.2.81", proxyPort))
+                            val mode = if (proxyOnly) "proxy-only" else "vpn"
+                            assertEquals("Capture mode after all route assertions", !proxyOnly, activeVpn())
+                            val elapsed = android.os.SystemClock.elapsedRealtime() - started
+                            android.util.Log.i("FlutterVlessBalancerTest", "StrategyPassed mode=$mode strategy=$strategy elapsedMs=$elapsed")
+                        } finally {
+                            if (proxyPort == null) stop() else stopBalancerProxy(proxyPort)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun balancerSource(
+        strategy: String, proxyPort: Int?, direct: DnsFixture, fast: DnsFixture, slow: DnsFixture,
+    ): JSONObject {
+        val inbounds = JSONArray()
+        if (proxyPort != null) {
+            inbounds.put(JSONObject().put("tag", "balance-client").put("listen", "127.0.0.1").put("port", proxyPort)
+                .put("protocol", "socks").put("settings", JSONObject().put("auth", "noauth")))
+        }
+        fun outbound(tag: String, fixture: DnsFixture) = JSONObject().put("tag", tag).put("protocol", "freedom")
+            .put("settings", JSONObject().put("redirect", "127.0.0.1:${fixture.port}"))
+        val selectors = JSONArray().put("balance-fast!").put("balance-slow!")
+        val policy = JSONObject().put("type", strategy)
+        val healthUrl = "http://192.0.2.99:18083/balance-health"
+        if (strategy == "leastLoad") policy.put("settings", JSONObject().put("expected", 1))
+        val rules = JSONArray()
+            .put(JSONObject().put("type", "field").put("ip", JSONArray().put("192.0.2.81/32")).put("outboundTag", "balance-direct"))
+            .put(JSONObject().put("type", "field").put("ip", JSONArray().put("192.0.2.80/32")).put("balancerTag", "balance-test"))
+        val group = JSONObject().put("tag", "balance-test").put("selector", selectors).put("strategy", policy)
+        // The published Core requires an Observatory for random or round robin with a fallback.
+        // Those two cases exercise selection without health filtering.
+        if (strategy == "leastPing" || strategy == "leastLoad") group.put("fallbackTag", "balance-deny")
+        // The VPN also captures Android background traffic. Only the two owned route targets may reach the fixtures.
+        val source = JSONObject().put("inbounds", inbounds).put("outbounds", JSONArray()
+            .put(JSONObject().put("tag", "balance-deny").put("protocol", "blackhole"))
+            .put(outbound("balance-direct", direct)).put(outbound("balance-fast!", fast)).put(outbound("balance-slow!", slow)))
+            .put("routing", JSONObject().put("rules", rules).put("balancers", JSONArray().put(group)))
+        if (strategy == "leastPing") {
+            source.put("observatory", JSONObject().put("subjectSelector", selectors)
+                .put("probeURL", healthUrl).put("probeInterval", "400ms").put("enableConcurrency", true))
+        }
+        if (strategy == "leastLoad") {
+            source.put("burstObservatory", JSONObject().put("subjectSelector", selectors).put("pingConfig", JSONObject()
+                .put("destination", healthUrl).put("httpMethod", "GET").put("interval", "10s")
+                .put("sampling", 1).put("timeout", "2s")))
+        }
+        return source
+    }
+
+    private fun routedMarker(host: String, proxyPort: Int?): String? {
+        val socket = if (proxyPort == null) Socket() else {
+            Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", proxyPort)))
+        }
+        var receivedResponse = false
+        return try {
+            socket.use {
+                it.soTimeout = 3000
+                it.connect(InetSocketAddress(host, 18083), 3000)
+                it.getOutputStream().write("GET /route HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n".toByteArray())
+                val input = DataInputStream(it.getInputStream().buffered())
+                val header = StringBuilder()
+                while (!header.endsWith("\r\n\r\n")) {
+                    val byte = input.read()
+                    if (byte < 0 && header.isEmpty()) return null
+                    receivedResponse = true
+                    check(byte >= 0 && header.length < 4096) { "Incomplete or oversized owned HTTP response header" }
+                    header.append(byte.toChar())
+                }
+                check(header.startsWith("HTTP/1.1 200 OK\r\n")) { "Unexpected owned HTTP response status" }
+                val length = header.lineSequence().single { it.startsWith("Content-Length: ") }
+                    .substringAfter("Content-Length: ").toInt()
+                check(length in 1..128) { "Unexpected owned marker length" }
+                ByteArray(length).also(input::readFully).toString(Charsets.US_ASCII)
+            }
+        } catch (error: SocketException) {
+            if (receivedResponse) throw error
+            null
+        }
+    }
+
+    private fun groupReply(proxyPort: Int?, markers: Set<String>): String? {
+        val response = routedMarker("192.0.2.80", proxyPort)
+        assertTrue("The group selected an unexpected route", response == null || response in markers)
+        return response
+    }
+
+    private fun awaitBalanceState(label: String, arrived: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(25)
+        while (System.nanoTime() < deadline) {
+            if (arrived()) return
+            Thread.sleep(150)
+        }
+        fail("No expected state within 25 seconds for $label")
+    }
+
+    private fun stopBalancerProxy(port: Int) {
+        val completed = CountDownLatch(1)
+        var result = -1
+        context.startService(Intent(context, XrayVPNService::class.java)
+            .putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)
+            .putExtra("stop_receiver", object : ResultReceiver(Handler(Looper.getMainLooper())) {
+                override fun onReceiveResult(resultCode: Int, resultData: android.os.Bundle?) {
+                    result = resultCode
+                    completed.countDown()
+                }
+            }))
+        assertTrue("Proxy stop acknowledgement", completed.await(8, TimeUnit.SECONDS))
+        assertEquals("Proxy stop result", 0, result)
+        assertFalse("Proxy stop retained VPN capture", activeVpn())
+        assertThrows(SocketException::class.java) {
+            Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 1000) }
+        }
+    }
+
     @Test fun callerAaaaAndIpv6TcpUdpTraverseAnIpv4Proxy() {
         // A documentation address can only reach this owned fixture through
         // the caller's IPv4 SOCKS proxy. No physical IPv6 origin is required.
@@ -769,6 +944,8 @@ class CallerRootDnsDeviceTest {
         private val probeDelayMs: Long = 0,
     ) : Closeable {
         val failHealthProbe = AtomicBoolean(false)
+        val healthReplies = AtomicInteger()
+        val healthRefusals = AtomicInteger()
         private val listener = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val port = listener.localPort
         private val lock = Any()
@@ -848,7 +1025,10 @@ class CallerRootDnsDeviceTest {
                 request.append(value.toChar())
             }
             val probe = request.startsWith("GET /balance-health ")
-            if (probe && failHealthProbe.get()) return
+            if (probe && failHealthProbe.get()) {
+                healthRefusals.incrementAndGet()
+                return
+            }
             if (probe && probeDelayMs > 0) Thread.sleep(probeDelayMs)
             val body = if (probe) ByteArray(0) else requireNotNull(httpMarker).toByteArray(Charsets.US_ASCII)
             val status = if (probe) "204 No Content" else "200 OK"
@@ -856,6 +1036,7 @@ class CallerRootDnsDeviceTest {
             output.write("HTTP/1.1 $status\r\nConnection: close\r\nContent-Length: ${body.size}\r\n\r\n".toByteArray())
             output.write(body)
             output.flush()
+            if (probe) healthReplies.incrementAndGet()
         }
 
         fun observations(): List<Pair<String, Int>> = synchronized(lock) { seen.toList() }

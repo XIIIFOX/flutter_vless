@@ -23,6 +23,37 @@ if FileManager.default.fileExists(atPath: xrayPackageLocalAbsolutePath) {
     xrayBinaryTarget = .binaryTarget(name: "XRay", url: xrayBinaryURL, checksum: xrayBinaryChecksum)
 }
 
+let hardenedHEV = xrayEnv["FLUTTER_VLESS_MACOS_HARDENED_HEV"] ?? "0"
+guard hardenedHEV == "0" || hardenedHEV == "1" else {
+    fatalError("FLUTTER_VLESS_MACOS_HARDENED_HEV must be 0 or 1")
+}
+let candidateHEVPath = "CandidateHEV/HevSocks5Tunnel.xcframework"
+let hevPackages: [Package.Dependency]
+let hevDependencies: [Target.Dependency]
+let hevTargets: [Target]
+let hevSwiftSettings: [SwiftSetting]
+if hardenedHEV == "1" {
+    let candidateInfo = packageDirectory.appendingPathComponent(candidateHEVPath + "/Info.plist")
+    guard FileManager.default.fileExists(atPath: candidateInfo.path) else {
+        fatalError("FLUTTER_VLESS_MACOS_HARDENED_HEV=1 requires \(candidateHEVPath) built with the MTU capability")
+    }
+    hevPackages = []
+    hevDependencies = [.target(name: "HevSocks5Tunnel")]
+    hevTargets = [.binaryTarget(name: "HevSocks5Tunnel", path: candidateHEVPath)]
+    hevSwiftSettings = [.define("FLUTTER_VLESS_MACOS_HARDENED_HEV")]
+} else {
+    hevPackages = [.package(url: "https://github.com/EbrahimTahernejad/Tun2SocksKit", exact: "5.15.0")]
+    hevDependencies = [.product(name: "Tun2SocksKit", package: "Tun2SocksKit")]
+    hevTargets = []
+    hevSwiftSettings = []
+}
+
+let desktopXrayPolicy = xrayEnv["FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY"] == "1"
+var desktopXraySettings: [SwiftSetting] = desktopXrayPolicy ? [.define("FLUTTER_VLESS_MACOS_DESKTOP_XRAY_POLICY")] : []
+if xrayEnv["FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS"] == "1" {
+    desktopXraySettings.append(.define("FLUTTER_VLESS_MACOS_DESKTOP_XRAY_METRICS"))
+}
+
 let package = Package(
     name: "flutter_vless_macos",
     platforms: [
@@ -33,9 +64,7 @@ let package = Package(
         .library(name: "flutter-vless-macos", targets: ["flutter_vless_macos"]),
         .library(name: "flutter-vless-macos-tunnel-support", targets: ["flutter_vless_macos_tunnel_support"])
     ],
-    dependencies: [
-        .package(url: "https://github.com/EbrahimTahernejad/Tun2SocksKit", exact: "5.15.0")
-    ],
+    dependencies: hevPackages,
     targets: [
         .target(name: "flutter_vless_macos_core_compat", publicHeadersPath: "include"),
         .target(
@@ -56,10 +85,9 @@ let package = Package(
                 "XRay",
                 "CXRay",
                 "flutter_vless_macos_privacy",
-                "flutter_vless_macos_core_compat",
-                .product(name: "Tun2SocksKit", package: "Tun2SocksKit"),
-                .product(name: "Tun2SocksKitC", package: "Tun2SocksKit")
-            ],
+                "flutter_vless_macos_core_compat"
+            ] + hevDependencies,
+            swiftSettings: hevSwiftSettings + desktopXraySettings,
             linkerSettings: [
                 .linkedLibrary("resolv")
             ]
@@ -75,5 +103,5 @@ let package = Package(
             dependencies: ["flutter_vless_macos_tunnel_support"]
         ),
         xrayBinaryTarget
-    ]
+    ] + hevTargets
 )

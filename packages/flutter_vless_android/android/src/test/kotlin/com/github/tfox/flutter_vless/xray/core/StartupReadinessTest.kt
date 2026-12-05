@@ -42,6 +42,37 @@ class StartupReadinessTest {
         }
     }
 
+    @Test(timeout = 5000) fun packetChallengeReadFailuresCarryOnlyFixedMetadata() {
+        val outcomes = listOf(
+            ChallengeFailureReason.END_OF_STREAM to null,
+            ChallengeFailureReason.READ_TIMEOUT to java.net.SocketTimeoutException("redacted timeout"),
+            ChallengeFailureReason.READ_IO to java.net.SocketException("redacted socket error")
+        )
+        StartupReadiness(isCurrent = { true }).use { phase ->
+            val socket = Mockito.mock(Socket::class.java)
+            for ((reason, peerError) in outcomes) {
+                val input = object : InputStream() {
+                    override fun read(): Int {
+                        if (peerError != null) throw peerError
+                        return -1
+                    }
+                }
+                val failure = assertThrows(ReadinessFailure::class.java) {
+                    phase.readFully(socket, input, ByteArray(1), ReadinessStage.PRIVATE_CHALLENGE)
+                }
+                assertEquals(ReadinessStage.PRIVATE_CHALLENGE, failure.stage)
+                assertEquals(reason, failure.challengeReason)
+                assertEquals((5L shl 32) or (reason.code.toLong() shl 16), failure.diagnosticValue)
+                assertEquals("Startup readiness failed", failure.message)
+            }
+            val ordinaryFailure = assertThrows(ReadinessFailure::class.java) {
+                phase.readFully(socket, java.io.ByteArrayInputStream(byteArrayOf()), ByteArray(1), ReadinessStage.SOCKS_AUTH)
+            }
+            assertEquals(3L shl 32, ordinaryFailure.diagnosticValue)
+            assertEquals((1L shl 32) or 111L, ReadinessFailure(ReadinessStage.LOCAL_CONNECT, 111).diagnosticValue)
+        }
+    }
+
     @Test(timeout = 5000) fun fragmentedReadsConsumeOneAbsoluteDeadline() {
         var clock = 0L; var reads = 0
         val socket = Mockito.mock(Socket::class.java)

@@ -5,6 +5,7 @@ import org.json.JSONObject
 import com.github.tfox.flutter_vless.xray.core.XrayServiceTags
 import com.github.tfox.flutter_vless.xray.core.StartupReadiness
 import com.github.tfox.flutter_vless.xray.core.ReadinessFailure
+import com.github.tfox.flutter_vless.xray.core.ChallengeFailureReason
 import com.github.tfox.flutter_vless.xray.core.ReadinessStage
 import java.io.Closeable
 import java.io.DataInputStream
@@ -82,7 +83,7 @@ internal class SessionReadinessProbe(val host: String, excludedPorts: Set<Int> =
             if (readiness == null) DataInputStream(client.getInputStream()).readFully(response)
             else readiness.readFully(client, client.getInputStream(), response, stage)
             if (!response.contentEquals(token)) {
-                if (readiness != null) throw ReadinessFailure(stage)
+                if (readiness != null) throw ReadinessFailure(stage, challengeReason = ChallengeFailureReason.RESPONSE_MISMATCH)
                 error("Local packet path mismatch")
             }
             readiness?.check()

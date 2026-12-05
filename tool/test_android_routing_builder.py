@@ -19,8 +19,10 @@ TAGS = 'flutter_vless_vpn_routing_cli,flutter_vless_vpn_routing,flutter_vless_ma
 BALANCER_TAGS = 'flutter_vless_balancer_diagnostics_cli,flutter_vless_balancer_diagnostics'
 TRANSPORT_LIFETIME_INPUTS = (
     'ws_tls_lifetime_patch.py', 'tcp_dns_lifetime_patch.py',
+    'observatory_lifetime_patch.py',
     'overlay/transport/internet/websocket/native_ws_lifetime_test.go',
     'overlay/app/dns/native_tcp_lifetime_test.go',
+    'overlay/app/observatory/native_probe_lifetime_test.go',
 )
 
 GO = r'''

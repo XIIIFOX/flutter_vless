@@ -58,6 +58,50 @@ final class TunnelPacketBridgeTests: XCTestCase {
         XCTAssertEqual(TunnelPacketBridge.decode(try read(bridge.workerDescriptor), mtu: 1500)?.family, AF_INET6)
     }
 
+    func testEndpointHandoffRecoversPacketFlowAfterRequestedHEVExit() throws {
+        let flow = TestPacketFlow()
+        let guardedFlow: TunnelPacketFlow = TunnelPacketFlowReadGate(flow: flow)
+        let session = TunnelSessionAdmission()
+        let epoch = session.begin()
+        XCTAssertTrue(session.activate(epoch))
+        let admission = TunnelEndpointPlanAdmission()
+        let first = try admission.begin(epoch)
+        XCTAssertTrue(admission.commit(first))
+        let lifecycle = TunnelProcessLifecycle()
+        let firstBridge = try TunnelPacketBridge(flow: guardedFlow, mtu: 1500) { XCTFail("First bridge failed") }
+        firstBridge.start()
+        lifecycle.beginStart()
+        lifecycle.markThreadEntered()
+
+        let next = try admission.refresh(epoch)
+        XCTAssertTrue(admission.ownsRuntime(first))
+        firstBridge.pause()
+        XCTAssertTrue(lifecycle.requestStop())
+        XCTAssertFalse(lifecycle.markExited(code: 0), "Endpoint handoff requested the old worker's exit")
+        firstBridge.shutdown()
+        XCTAssertTrue(admission.commit(next))
+        XCTAssertFalse(admission.ownsRuntime(first))
+
+        let replacement = try TunnelPacketBridge(flow: guardedFlow, mtu: 1500) { XCTFail("Replacement bridge failed") }
+        defer { replacement.shutdown() }
+        replacement.start()
+        lifecycle.beginStart()
+        lifecycle.markThreadEntered()
+        XCTAssertEqual(lifecycle.waitForStableStartup(gracePeriod: 0), .running)
+        XCTAssertEqual(flow.readCount, 1, "The old bridge has an outstanding packetFlow read")
+
+        flow.deliver([packet()], [AF_INET])
+        guard flow.waitForReadCount(2) else {
+            return XCTFail("Replacement HEV is running but packetFlow did not rearm")
+        }
+        var pending = pollfd(fd: replacement.workerDescriptor, events: Int16(POLLIN), revents: 0)
+        XCTAssertEqual(poll(&pending, 1, 0), 0, "The old completion must not send its packet to the new worker")
+        flow.deliver([packet(6)], [AF_INET6])
+        let fresh = try XCTUnwrap(TunnelPacketBridge.decode(try read(replacement.workerDescriptor), mtu: 1500))
+        XCTAssertEqual(fresh.data, packet(6))
+        XCTAssertEqual(fresh.family, AF_INET6)
+    }
+
     func testShutdownIsIdempotentAndLateCallbackDoesNotRearmRead() throws {
         let flow = TestPacketFlow()
         let bridge = try TunnelPacketBridge(flow: flow, mtu: 1500) { XCTFail("Bridge failed") }
@@ -84,6 +128,27 @@ final class TunnelPacketBridgeTests: XCTestCase {
         XCTAssertTrue(flow.waitForWrites(1))
         bridge.pause()
         XCTAssertEqual(flow.written.count, 1)
+    }
+
+    func testWorkerDatagramsRemainIndependentAcrossBufferReuse() throws {
+        let flow = TestPacketFlow()
+        let bridge = try TunnelPacketBridge(flow: flow, mtu: 4000) { XCTFail("Bridge failed") }
+        defer { bridge.shutdown() }
+        bridge.start()
+        let packets = (0..<32).map { index -> (Data, Int32) in
+            let family = index.isMultiple(of: 2) ? AF_INET : AF_INET6
+            var data = packet(family == AF_INET ? 4 : 6, count: index.isMultiple(of: 3) ? 4000 : 1500)
+            data[data.count - 1] = UInt8(index)
+            return (data, family)
+        }
+        for (index, item) in packets.enumerated() {
+            let frame = try XCTUnwrap(TunnelPacketBridge.encode(item.0, family: item.1, mtu: 4000))
+            XCTAssertEqual(frame.withUnsafeBytes { send(bridge.workerDescriptor, $0.baseAddress, $0.count, 0) }, frame.count)
+            XCTAssertTrue(flow.waitForWrites(index + 1))
+        }
+        let retained = flow.written
+        XCTAssertEqual(retained.map { $0.0 }, packets.map { $0.0 })
+        XCTAssertEqual(retained.map { $0.1 }, packets.map { $0.1 })
     }
 
     func testBurstSurvivesBackpressureWithoutLossOrReordering() throws {
@@ -193,7 +258,10 @@ private final class TestPacketFlow: TunnelPacketFlow {
 
     func readPackets(completionHandler: @escaping @Sendable ([Data], [NSNumber]) -> Void) {
         condition.lock()
-        XCTAssertNil(completion, "Only one outstanding packet read is allowed")
+        guard completion == nil else {
+            condition.unlock()
+            return XCTFail("Only one outstanding packet read is allowed")
+        }
         completion = completionHandler
         reads += 1
         condition.broadcast()

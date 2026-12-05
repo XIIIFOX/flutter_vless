@@ -1,0 +1,27 @@
+--- a/src/hev-main.c
++++ b/src/hev-main.c
+@@ -113,6 +113,12 @@
+     return hev_socks5_tunnel_main_from_file (config_path, tun_fd);
+ }
+
++unsigned int
++hev_socks5_tunnel_flutter_vless_max_mtu (void)
++{
++    return UDP_SOCKS5_RECV_BUF_SIZE >= 4234 ? 4000 : 0;
++}
++
+ void
+ hev_socks5_tunnel_quit (void)
+ {
+--- a/src/hev-main.h
++++ b/src/hev-main.h
+@@ -83,6 +83,9 @@
+ void hev_socks5_tunnel_stats (size_t *tx_packets, size_t *tx_bytes,
+                               size_t *rx_packets, size_t *rx_bytes);
+
++/* Available with the patched SOCKS relay and bounded UDP packet buffers. */
++unsigned int hev_socks5_tunnel_flutter_vless_max_mtu (void);
++
+ #ifdef __cplusplus
+ }
+ #endif

@@ -35,6 +35,7 @@ on:
           - macos-native-vision-shipped-intel-calibrated
           - macos-released-default
           - macos-released-pressure
+          - macos-released-smoke
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
@@ -121,8 +122,8 @@ on:
 
 jobs:
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && (inputs.validation == 'macos-released-default' || inputs.validation == 'macos-released-pressure')
-    name: Default Release Example ${{ inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke"]'), inputs.validation)
+    name: Default Release Example ${{ inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
@@ -169,6 +170,16 @@ jobs:
           dir=build/default-runtime
           python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
             --profile pressure --output "$dir/vision-pressure"
+      - name: Confirm the merged Example build and repeat the native Vision transfer
+        if: inputs.validation == 'macos-released-smoke'
+        run: |
+          set -euo pipefail
+          dir=build/default-runtime
+          build="$(sed -nE 's/^version: .*\+([0-9]+)$/\1/p' build/consumer/example/pubspec.yaml)"
+          test -n "$build"
+          test "$(jq -r .build "$dir/release.json")" = "$build"
+          python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
+            --profile normal --output "$dir/vision-normal"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -681,7 +681,11 @@ private enum NativeFixture {
         defer { flow.pause() }
         let bridge = try makeProbeBridge(flow: gate, mtu: mtu) { flow.markFailure("swift_bridge_failure") }
         defer { if !workerLaunched || workerStopped { bridge.shutdown() } }
+        #if MACOS_PROBE_JOIN_QUIT
+        let workerStop = ProbeWorkerStop()
+        #else
         let workerDone = DispatchSemaphore(value: 0)
+        #endif
         let serverDone = DispatchGroup()
         let originReady = DispatchSemaphore(value: 0)
         let startBulk = DispatchSemaphore(value: 0)
@@ -695,7 +699,14 @@ private enum NativeFixture {
         workerLaunched = true
         DispatchQueue.global().async {
             hevCPU.start()
-            defer { hevCPU.stop(); workerDone.signal() }
+            defer {
+                hevCPU.stop()
+                #if MACOS_PROBE_JOIN_QUIT
+                workerStop.workerDidExit()
+                #else
+                workerDone.signal()
+                #endif
+            }
             let config = """
             tunnel:
               mtu: \(mtu)
@@ -722,8 +733,18 @@ private enum NativeFixture {
             flow.expectWorkerStop()
             bridge.pause()
             flow.pause()
+            #if MACOS_PROBE_JOIN_QUIT
+            workerStop.requestQuit { hev_socks5_tunnel_quit() }
+            let result = workerStop.wait(until: .now() + 5)
+            workerStopped = result.drained
+            emitReceipt("MACOS_NATIVE_TCP_JOIN_QUIT", [
+                "phase": phase, "worker_exited": result.workerExited, "quit_finished": result.quitFinished,
+                "quit_pending_on_worker_join": result.quitPendingWhenWorkerExited,
+            ])
+            #else
             DispatchQueue.global().async { hev_socks5_tunnel_quit() }
             workerStopped = workerDone.wait(timeout: .now() + 5) == .success
+            #endif
             if !workerStopped { flow.markFailure("hev_stop_timeout", error: ETIMEDOUT) }
             return workerStopped
         }

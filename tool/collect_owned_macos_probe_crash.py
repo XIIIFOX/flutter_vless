@@ -79,7 +79,7 @@ if __name__=='__main__':
     result=NONE
     try:
         binary=Path(sys.argv[1]).resolve(strict=True)
-        if binary.name=='probe' and binary.parent.name in ('tcp','tcp-nodelay') and binary.parent.parent.name=='default-runtime':
+        if binary.name=='probe' and binary.parent.name in ('tcp','tcp-nodelay','tcp-joined') and binary.parent.parent.name=='default-runtime':
             result=collect(binary,int(sys.argv[2]),float(sys.argv[3]))
     except (OSError,ValueError,KeyError,subprocess.SubprocessError): pass
     print(json.dumps(result))

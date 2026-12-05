@@ -49,6 +49,15 @@ if [[ "$MODE" == --compile-native-tcp-utun-shipped ]]; then
   SOURCES+=("$ROOT/tool/fixtures/macos_native_tcp_utun_probe.swift")
 fi
 MAILBOX_FLAGS=()
+case "${FLUTTER_VLESS_HEV_JOIN_QUIT:-0}" in
+  0) ;;
+  1)
+    [[ "$MODE" == --compile-native-tcp-utun ]] || { echo 'Quit join requires the native TCP probe' >&2; exit 2; }
+    UTUN_FLAGS+=(-D MACOS_PROBE_JOIN_QUIT)
+    SOURCES+=("$ROOT/tool/fixtures/macos_probe_worker_stop.swift")
+    ;;
+  *) echo 'FLUTTER_VLESS_HEV_JOIN_QUIT must be 0 or 1' >&2; exit 2 ;;
+esac
 if [[ -f "$HEV_DIR/Headers/fv-packet-mailbox.h" ]]; then
   MAILBOX_FLAGS=(-D FLUTTER_VLESS_MACOS_PACKET_MAILBOX -D FLUTTER_VLESS_MACOS_PACKET_MAILBOX_TESTING)
 fi

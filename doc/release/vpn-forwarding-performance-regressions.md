@@ -1285,6 +1285,45 @@ intervals. The measurements narrow the cause to investigate to system
 work and scheduling. Attributing that time requires CPU stack samples.
 [Connection timings, minute samples and progress gaps](evidence/macos-native-tcp-2026-12-05.json)
 
+### Encrypted VLESS on the hosted Darwin packet path
+
+An owned REALITY/Vision peer authenticates two separate transfers through
+Darwin TCP, a dedicated utun, the Swift bridge, HEV and embedded Xray.
+The application sends a nonce and verifies each 64 KiB block and EOF.
+The normal profile verifies 150 MiB and 25 MiB in 30- and five-second
+transfers. The pressure profile loads 770,000 synthetic domain entries and
+verifies 13,500 MiB and 50 MiB in 45-minute and ten-second transfers.
+The bulk rate excludes initialization. The first-block timer includes
+loading the routing configuration. The remote side runs on loopback,
+the inner payload is plaintext and the hosted fixture uses its own
+packet adapter in place of an installed Network Extension.
+
+#### First replay with deferred memory refresh
+
+Both machines completed every byte in the
+[first Vision replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47515186068).
+They verified both peer sessions and restored their routes. The bound
+client reported zero retransmissions and zero out-of-order bytes.
+
+| Mac, profile, connection | First verified block, ms | Mbit/s | Whole CPU mean | Residual CPU mean / P95 / peak | RSS peak / end, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Intel, normal, first | 68 | 41.955 | 31.91% | 26.18 / 30.44 / 30.44% | 24.75 / 24.75 |
+| Intel, normal, repeat | 128 | 41.857 | 35.02% | 28.63 / 28.63 / 28.63% | 25.01 / 25.01 |
+| Intel, pressure, first | 11077 | 41.942 | 21.64% | 17.83 / 24.34 / 84.85% | 514.55 / 514.55 |
+| Intel, pressure, repeat | 4769 | 41.244 | 26.52% | 22.00 / 22.65 / 22.65% | 572.47 / 572.47 |
+| Apple Silicon, normal, first | 28 | 41.924 | 8.89% | 7.25 / 7.92 / 7.92% | 36.59 / 36.59 |
+| Apple Silicon, normal, repeat | 16 | 42.007 | 8.75% | 7.29 / 7.29 / 7.29% | 37.33 / 37.33 |
+| Apple Silicon, pressure, first | 4776 | 41.942 | 11.87% | 8.90 / 10.52 / 56.45% | 553.95 / 411.34 |
+| Apple Silicon, pressure, repeat | 4060 | 41.751 | 13.70% | 10.61 / 11.28 / 11.28% | 624.30 / 624.30 |
+
+Apple Silicon passed. Intel missed the one-second progress check once
+at 1.009 s. The origin produced that block 998.7 ms behind schedule.
+First receive followed generation by 2.61 ms. Its pressure reconnect
+missed the 1% rate tolerance, with 40.72 Mbit/s in the second five
+seconds. Both machines peaked in the first five seconds after Core
+startup. In this fixture the first memory adjustment waited two seconds.
+The production provider refreshes immediately after successful startup.
+
 ### Concurrent HEV traffic statistics
 
 The macOS provider reads traffic totals from a thread outside HEV. In the
@@ -1486,6 +1525,27 @@ none of the five embedded clients signalled readiness within the startup
 check. The observer then gained separate exit, elapsed time, GC, CPU
 and RSS receipts at startup. A failed check now preserves the other
 profiles and leaves the overall job failed.
+
+The [Intel repeat with startup receipts](https://github.com/XIIIFOX/flutter_vless/actions/runs/47516492896)
+finished all 13 trials. The cold starts took 5.68–8.54 s with 99–117
+collections each. The fixed-before WebSocket trial missed the speed target
+at 40.775 Mbit/s. That failure kept the overall job red. All other short
+trials met the configured speed check. Each short trial verified all
+104,857,600 bytes. Every adaptive trial met the CPU and rate gates.
+
+| Intel profile | CPU mean % fixed / adaptive / fixed | GC events fixed / adaptive / fixed | Mbit/s fixed / adaptive / fixed | Peak RSS MiB fixed / adaptive / fixed |
+| --- | ---: | ---: | ---: | ---: |
+| Vision | 165.40 / 7.56 / 155.05 | 297 / 1 / 275 | 41.805 / 41.698 / 41.942 | 504 / 503 / 491 |
+| WebSocket TLS | 128.57 / 7.40 / 134.38 | 216 / 2 / 220 | 40.775 / 41.649 / 41.643 | 533 / 498 / 510 |
+| XHTTP H2 TLS | 114.43 / 6.20 / 120.30 | 185 / 1 / 173 | 41.788 / 41.943 / 41.666 | 470 / 535 / 520 |
+| Two-node round robin | 152.16 / 10.70 / 143.01 | 201 / 2 / 215 | 41.741 / 41.746 / 41.844 | 497 / 557 / 522 |
+
+The Intel adaptive Vision client verified 14,155,776,000 bytes in 45 minutes
+at 41.941 Mbit/s, with positive traffic in all 540 windows. CPU averaged
+8.31% and peaked at 36.82%. Minute 42 averaged 7.66% and the final minute
+averaged 7.80%. RSS started at 494.18 MiB and peaked at 499.40 MiB at the
+end. The adaptive budget settled at 288 MiB and the process recorded
+140 collections during traffic.
 [SDK evidence](evidence/macos-adaptive-gc-2026-12-05.json)
 
 ## Native Windows configuration matrix
@@ -1699,6 +1759,14 @@ predates diagnostic build 135. The signed, sustained macOS and iPhone checks
 remain open.
 
 ## Runs
+
+The [full test-branch validation](https://github.com/XIIIFOX/flutter_vless/actions/runs/47514897103)
+passed all 11 scheduled jobs on `d8d2cfbd`. These included Dart and Flutter,
+Android native and emulator, Apple host policy and Xcode, Windows plugin,
+and Core DNS and acceptance timing on Linux, macOS and Windows. The
+subsequent Windows animation checks and the Android scan controls ran
+separately. Production application and plugin sources matched this revision
+at the time of those checks.
 
 - [Intel packet bridge at fixed MSS](https://github.com/XIIIFOX/flutter_vless/actions/runs/47322200141)
 - [Windows 45-minute load and recovery](https://github.com/XIIIFOX/flutter_vless/actions/runs/47319065070)

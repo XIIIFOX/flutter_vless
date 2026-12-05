@@ -5,10 +5,14 @@
 * Restore inbound forwarding on macOS when the VPN provider replaces its HEV worker while a packet read is pending.
 * Use a desktop Go memory policy for macOS VPN, proxy and server delay checks. New desktop SDK builds start with a 192 MiB soft limit, raise it up to 384 MiB as retained memory grows and lower it as pressure subsides. SDKs without the desktop setter use Go's process defaults.
 * Close each one-shot HTTP probe connection in the managed Xray build for leastPing balancing.
-* Add sustained proxy and tunnel tests that record throughput, CPU and memory.
+* Add tests for sustained proxy traffic, forwarding recovery and desktop Go memory pressure.
 * Recover an unresponsive Android VPN Core or tun2socks worker while keeping traffic protected by the VPN.
 * Keep Android socket protection responsive when the physical DNS resolver is busy.
 * Coalesce iOS and macOS tunnel diagnostic writes while keeping new entries immediately visible in diagnostic snapshots.
+
+The [incident report](https://github.com/XIIIFOX/flutter_vless/blob/fr/macos-connected-progress-cpu/doc/release/macos-hev-forwarding-and-cpu.md)
+and [performance measurements](https://github.com/XIIIFOX/flutter_vless/blob/fr/macos-connected-progress-cpu/doc/release/vpn-forwarding-performance-regressions.md)
+cover the affected configurations, reproduction steps, first connections and sustained transfers.
 
 ## 1.1.8+1
 

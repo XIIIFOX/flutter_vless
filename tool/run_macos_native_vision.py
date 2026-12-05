@@ -60,10 +60,10 @@ def configurations(core, pressure, certificate_lifetime='1h'):
 def verify_runner():
     expected = {'CI': 'true', 'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
                 'RUNNER_ENVIRONMENT': 'github-hosted', 'RUNNER_OS': 'macOS',
-                'GITHUB_JOB': 'macos-intel-desktop-vpn-soak',
                 'GITHUB_REF': 'refs/heads/fr/macos-connected-progress-cpu'}
     arches = {'X64': 'x86_64', 'ARM64': 'arm64'}
-    if (any(os.environ.get(key) != value for key, value in expected.items()) or
+    if (os.environ.get('GITHUB_JOB') not in ('macos-intel-desktop-vpn-soak', 'macos-released-default') or
+            any(os.environ.get(key) != value for key, value in expected.items()) or
             arches.get(os.environ.get('RUNNER_ARCH')) != os.uname().machine or os.geteuid() == 0):
         raise SystemExit('Run from the dedicated GitHub-hosted macOS Vision job')
 
@@ -146,14 +146,14 @@ def main():
     parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
     parser.add_argument('--long-prepared-normal', action='store_true', help='Run one hour of the prepared normal profile')
-    parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during an Intel one-hour replay')
+    parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during a one-hour replay')
     args = parser.parse_args()
     if args.long_shipped_normal and not args.shipped_runtime:
         parser.error('The long normal profile requires the published runtime fixture')
     if args.long_prepared_normal and (args.shipped_runtime or args.profile != 'normal' or not args.calibrate_host):
         parser.error('The long prepared replay requires the normal prepared profile and host calibration')
-    if args.calibrate_host and not ((args.long_shipped_normal or args.long_prepared_normal) and os.uname().machine == 'x86_64'):
-        parser.error('Host calibration requires an Intel one-hour replay')
+    if args.calibrate_host and not (args.long_shipped_normal or args.long_prepared_normal):
+        parser.error('Host calibration requires a one-hour replay')
     verify_runner()
     core, probe, output = (path.resolve() for path in (args.core, args.probe, args.output))
     if f'Xray {fixture.VERSION} ' not in fixture.command(core, 'version'):

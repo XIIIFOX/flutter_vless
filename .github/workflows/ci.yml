@@ -33,6 +33,7 @@ on:
           - macos-native-vision-replay-intel-calibrated
           - macos-native-vision-shipped
           - macos-native-vision-shipped-intel-calibrated
+          - macos-released-default
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
@@ -108,6 +109,9 @@ on:
         type: choice
         default: build
         options: [build, published]
+      runtime_consumer_sha:
+        description: Exact Example commit to test with macos-released-default
+        type: string
   pull_request:
   push:
     branches:
@@ -115,6 +119,60 @@ on:
       - master
 
 jobs:
+  macos-released-default:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && inputs.validation == 'macos-released-default'
+    name: Default Release Example and one hour of Vision (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    permissions:
+      contents: read
+    env:
+      CONSUMER: ${{ inputs.runtime_consumer_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require an exact consumer revision
+        run: '[[ "$CONSUMER" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.runtime_consumer_sha }}
+          path: build/consumer
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Verify the native libraries selected by the default Example
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
+        run: bash tool/check_released_macos_example.sh
+      - name: Verify 18,874,368,000 bytes and a separate reconnect
+        run: |
+          set -euo pipefail
+          dir=build/default-runtime
+          python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
+            --profile normal --output "$dir/vision-normal" --long-prepared-normal --calibrate-host
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: default-release-${{ matrix.runner }}-${{ github.run_attempt }}
+          retention-days: 30
+          path: |
+            build/default-runtime/*.txt
+            build/default-runtime/*.json
+            build/default-runtime/vision-normal/*.json
+            build/default-runtime/vision-normal/*.jsonl
+            build/default-runtime/vision-normal/*.log
+            build/default-runtime/udp-*.log
+
   macos-retention-ramp:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-retention-ramp' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
     name: Check a live increase in memory demand (${{ matrix.runner }})

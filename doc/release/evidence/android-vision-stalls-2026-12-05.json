@@ -567,5 +567,128 @@
         "block_elapsed_ms": 4729
       }
     ]
+  },
+  "47514093023": {
+    "guest_status": "verified_eof",
+    "verified_bytes": 14155776000,
+    "elapsed_ms": 2702007,
+    "mbit_s_through_eof_or_timeout": 41.91188549844615,
+    "cpu_windows": 517,
+    "sampled_seconds": 2697.64,
+    "cpu_pct_mean": 13.373541317596121,
+    "cpu_pct_peak": 15.547024952015356,
+    "worker_rss_peak_mib": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 112.71875,
+      "libxray.so": 44.5,
+      "libtun2socks.so": 25.5
+    },
+    "worker_identities": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 1,
+      "libxray.so": 1,
+      "libtun2socks.so": 1
+    },
+    "tun_intervals": 517,
+    "tun_counters": {
+      "rx": {
+        "bytes": 14718022350,
+        "packets": 10778246,
+        "errors": 0,
+        "dropped": 0
+      },
+      "tx": {
+        "bytes": 89764826,
+        "packets": 1715195,
+        "errors": 0,
+        "dropped": 0
+      }
+    },
+    "tun_gc_events": 344,
+    "tun_gc_live_peak_mib": 4,
+    "load_windows": {
+      "windows": 517,
+      "seconds": 2697.64,
+      "cpu_mean_percent": 13.373541317596121,
+      "cpu_p95_percent": 14.393939393939393,
+      "cpu_peak_percent": 15.547024952015356,
+      "cpu_ge_50_windows": 0,
+      "end_rss_mib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 112.0546875,
+        "libxray.so": 44.5,
+        "libtun2socks.so": 25.5
+      }
+    },
+    "fifteen_minute_windows": [
+      {
+        "windows": 172,
+        "seconds": 898.32,
+        "cpu_mean_percent": 13.408362276248997,
+        "cpu_p95_percent": 14.39539347408829,
+        "cpu_peak_percent": 14.971209213051825,
+        "cpu_ge_50_windows": 0,
+        "end_rss_mib": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 111.40234375,
+          "libxray.so": 44.0,
+          "libtun2socks.so": 24.5
+        }
+      },
+      {
+        "windows": 172,
+        "seconds": 896.72,
+        "cpu_mean_percent": 13.37987331608529,
+        "cpu_p95_percent": 14.340344168260039,
+        "cpu_peak_percent": 15.547024952015356,
+        "cpu_ge_50_windows": 0,
+        "end_rss_mib": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 112.3828125,
+          "libxray.so": 44.375,
+          "libtun2socks.so": 25.0
+        }
+      },
+      {
+        "windows": 173,
+        "seconds": 902.6,
+        "cpu_mean_percent": 13.33259472634611,
+        "cpu_p95_percent": 14.39539347408829,
+        "cpu_peak_percent": 14.971209213051823,
+        "cpu_ge_50_windows": 0,
+        "end_rss_mib": {
+          "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 112.0546875,
+          "libxray.so": 44.5,
+          "libtun2socks.so": 25.5
+        }
+      }
+    ],
+    "minutes_42_44": {
+      "windows": 23,
+      "seconds": 120.01,
+      "cpu_mean_percent": 13.55720356636947,
+      "cpu_p95_percent": 14.666666666666668,
+      "cpu_peak_percent": 14.750957854406131,
+      "cpu_ge_50_windows": 0,
+      "end_rss_mib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 111.49609375,
+        "libxray.so": 44.5,
+        "libtun2socks.so": 25.5
+      }
+    },
+    "positive_checkpoints": 270,
+    "guest_max_50Mib_checkpoint_gap_s": 10.047,
+    "idle": {
+      "windows": 22,
+      "seconds": 114.18,
+      "cpu_mean_percent": 0.3065335435277632,
+      "cpu_p95_percent": 0.7707129094412332,
+      "cpu_peak_percent": 0.9633911368015415,
+      "cpu_ge_50_windows": 0,
+      "end_rss_mib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 112.2265625,
+        "libxray.so": 44.5,
+        "libtun2socks.so": 25.5
+      }
+    },
+    "tun_gc_load_cpu_ms": 504.605,
+    "tun_gc_missing_ids_in_load": 0,
+    "requested_underlay": "cellular",
+    "ready_generations": "1/1"
   }
 }

@@ -1,499 +1,1050 @@
-[
-  {
-    "mode": "off",
-    "iteration": 1,
-    "seconds": 45,
-    "fps": 1.0,
-    "early_cpu_percent": 2.343746859601965,
-    "late_cpu_percent": 3.1250153938331664,
-    "peak_cpu_percent": 4.06273376970111,
-    "early_rss_mib": 103.435546875,
-    "late_rss_mib": 104.05078125,
-    "peak_rss_mib": 105.29296875,
-    "windows": [
+{
+  "47515781116": {
+    "windows_2025": [
       {
-        "elapsed_s": 5.000193999999965,
-        "window_s": 5.000193999999965,
-        "cpu_percent": 3.1248787547043393,
-        "rss_bytes": 107716608,
-        "win32_foreground": true
+        "mode": "off",
+        "iteration": 1,
+        "seconds": 45,
+        "fps": 1.0,
+        "early_cpu_percent": 2.343746859601965,
+        "late_cpu_percent": 3.1250153938331664,
+        "peak_cpu_percent": 4.06273376970111,
+        "early_rss_mib": 103.435546875,
+        "late_rss_mib": 104.05078125,
+        "peak_rss_mib": 105.29296875,
+        "windows": [
+          {
+            "elapsed_s": 5.000193999999965,
+            "window_s": 5.000193999999965,
+            "cpu_percent": 3.1248787547043393,
+            "rss_bytes": 107716608,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 10.000506299999984,
+            "window_s": 5.000312300000019,
+            "cpu_percent": 1.2499219298762552,
+            "rss_bytes": 108650496,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 15.000572699999964,
+            "window_s": 5.00006639999998,
+            "cpu_percent": 1.8749751003306752,
+            "rss_bytes": 109621248,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 20.000284999999963,
+            "window_s": 4.999712299999999,
+            "cpu_percent": 4.06273376970111,
+            "rss_bytes": 110096384,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 25.000251899999967,
+            "window_s": 4.999966900000004,
+            "cpu_percent": 2.8125186188732547,
+            "rss_bytes": 107630592,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 30.000271699999985,
+            "window_s": 5.000019800000018,
+            "cpu_percent": 1.2499950500195973,
+            "rss_bytes": 108269568,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 35.000253999999984,
+            "window_s": 4.999982299999999,
+            "cpu_percent": 3.437512168793078,
+            "rss_bytes": 108470272,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 40.000551400000006,
+            "window_s": 5.000297400000022,
+            "cpu_percent": 2.812332722449656,
+            "rss_bytes": 109740032,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 45.000649299999964,
+            "window_s": 5.0000978999999575,
+            "cpu_percent": 3.7499265764376655,
+            "rss_bytes": 110407680,
+            "win32_foreground": true
+          }
+        ]
       },
       {
-        "elapsed_s": 10.000506299999984,
-        "window_s": 5.000312300000019,
-        "cpu_percent": 1.2499219298762552,
-        "rss_bytes": 108650496,
-        "win32_foreground": true
+        "mode": "legacy",
+        "iteration": 2,
+        "seconds": 45,
+        "fps": 63.31111111111111,
+        "early_cpu_percent": 141.83394036840298,
+        "late_cpu_percent": 144.86120912668315,
+        "peak_cpu_percent": 153.7469342861297,
+        "early_rss_mib": 106.556640625,
+        "late_rss_mib": 106.609375,
+        "peak_rss_mib": 108.27734375,
+        "windows": [
+          {
+            "elapsed_s": 5.001739299999997,
+            "window_s": 5.001739299999997,
+            "cpu_percent": 140.26370786658163,
+            "rss_bytes": 110694400,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 10.00039559999999,
+            "window_s": 4.998656299999993,
+            "cpu_percent": 123.47068151094942,
+            "rss_bytes": 112373760,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 15.000882999999988,
+            "window_s": 5.000487399999997,
+            "cpu_percent": 146.86068402052177,
+            "rss_bytes": 111706112,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 20.000564699999984,
+            "window_s": 4.9996816999999965,
+            "cpu_percent": 139.38387317736658,
+            "rss_bytes": 113537024,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 25.001726700000006,
+            "window_s": 5.001162000000022,
+            "cpu_percent": 143.40417287022433,
+            "rss_bytes": 110346240,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 30.000355899999988,
+            "window_s": 4.998629199999982,
+            "cpu_percent": 145.97752119721196,
+            "rss_bytes": 111759360,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 35.00045560000001,
+            "window_s": 5.000099700000021,
+            "cpu_percent": 153.7469342861297,
+            "rss_bytes": 111947776,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 40.00021509999999,
+            "window_s": 4.999759499999982,
+            "cpu_percent": 152.19482057087,
+            "rss_bytes": 111357952,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 45.0003926,
+            "window_s": 5.000177500000007,
+            "cpu_percent": 143.74489705615431,
+            "rss_bytes": 111816704,
+            "win32_foreground": true
+          }
+        ]
       },
       {
-        "elapsed_s": 15.000572699999964,
-        "window_s": 5.00006639999998,
-        "cpu_percent": 1.8749751003306752,
-        "rss_bytes": 109621248,
-        "win32_foreground": true
+        "mode": "limited",
+        "iteration": 3,
+        "seconds": 180,
+        "fps": 15.977777777777778,
+        "early_cpu_percent": 36.40072454075896,
+        "late_cpu_percent": 35.313798386940945,
+        "peak_cpu_percent": 45.62050911708307,
+        "early_rss_mib": 103.646484375,
+        "late_rss_mib": 81.099609375,
+        "peak_rss_mib": 105.79296875,
+        "windows": [
+          {
+            "elapsed_s": 5.000584500000002,
+            "window_s": 5.000584500000002,
+            "cpu_percent": 33.121128140120405,
+            "rss_bytes": 109871104,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 10.00067039999999,
+            "window_s": 5.000085899999988,
+            "cpu_percent": 36.87436649838365,
+            "rss_bytes": 108244992,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 15.000633300000004,
+            "window_s": 4.999962900000014,
+            "cpu_percent": 30.937729557953233,
+            "rss_bytes": 109498368,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 20.000619099999994,
+            "window_s": 4.99998579999999,
+            "cpu_percent": 36.87510472529749,
+            "rss_bytes": 107462656,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 25.002068899999983,
+            "window_s": 5.001449799999989,
+            "cpu_percent": 35.92708258313427,
+            "rss_bytes": 109117440,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 30.00031729999995,
+            "window_s": 4.998248399999966,
+            "cpu_percent": 37.20053209040216,
+            "rss_bytes": 107229184,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 35.000437699999964,
+            "window_s": 5.000120400000014,
+            "cpu_percent": 32.186724943663265,
+            "rss_bytes": 108691456,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 40.00057129999999,
+            "window_s": 5.0001336000000265,
+            "cpu_percent": 40.62391452900357,
+            "rss_bytes": 110186496,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 45.00034850000003,
+            "window_s": 4.99977720000004,
+            "cpu_percent": 40.001782479426964,
+            "rss_bytes": 108429312,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 50.000986400000045,
+            "window_s": 5.000637900000015,
+            "cpu_percent": 37.807676496632446,
+            "rss_bytes": 109633536,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 55.000571099999945,
+            "window_s": 4.9995846999999,
+            "cpu_percent": 33.12775159104781,
+            "rss_bytes": 107134976,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 60.000307599999985,
+            "window_s": 4.99973650000004,
+            "cpu_percent": 38.4395257630074,
+            "rss_bytes": 108695552,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 65.00181860000004,
+            "window_s": 5.0015110000000504,
+            "cpu_percent": 35.926642968494555,
+            "rss_bytes": 110931968,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 70.00055600000002,
+            "window_s": 4.998737399999982,
+            "cpu_percent": 40.32268228373044,
+            "rss_bytes": 108130304,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 75.00024779999995,
+            "window_s": 4.999691799999937,
+            "cpu_percent": 27.814214468180168,
+            "rss_bytes": 109826048,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 80.00021269999996,
+            "window_s": 4.999964900000009,
+            "cpu_percent": 35.62525008925556,
+            "rss_bytes": 107929600,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 85.00046319999996,
+            "window_s": 5.000250499999993,
+            "cpu_percent": 36.24818396598336,
+            "rss_bytes": 109395968,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 90.00033890000003,
+            "window_s": 4.999875700000075,
+            "cpu_percent": 31.563284663256255,
+            "rss_bytes": 107511808,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 95.000205,
+            "window_s": 4.999866099999963,
+            "cpu_percent": 38.12602101484306,
+            "rss_bytes": 109043712,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 100.0002632,
+            "window_s": 5.000058200000012,
+            "cpu_percent": 33.12461442948796,
+            "rss_bytes": 108597248,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 105.00171710000001,
+            "window_s": 5.001453900000001,
+            "cpu_percent": 44.9869187037793,
+            "rss_bytes": 106500096,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 110.00035980000001,
+            "window_s": 4.998642700000005,
+            "cpu_percent": 35.00950367986891,
+            "rss_bytes": 108134400,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 115.00070390000002,
+            "window_s": 5.000344100000007,
+            "cpu_percent": 34.685112970525324,
+            "rss_bytes": 104083456,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 120.0002404,
+            "window_s": 4.9995364999999765,
+            "cpu_percent": 30.00278125782274,
+            "rss_bytes": 103628800,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 125.00046479999997,
+            "window_s": 5.000224399999979,
+            "cpu_percent": 34.373457319235655,
+            "rss_bytes": 98643968,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 130.00036819999997,
+            "window_s": 4.999903399999994,
+            "cpu_percent": 35.62568828829777,
+            "rss_bytes": 96972800,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 135.0005435,
+            "window_s": 5.0001753000000235,
+            "cpu_percent": 40.62357573743446,
+            "rss_bytes": 96215040,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 140.00058040000005,
+            "window_s": 5.000036900000055,
+            "cpu_percent": 37.49972325204199,
+            "rss_bytes": 93040640,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 145.0001957,
+            "window_s": 4.9996152999999595,
+            "cpu_percent": 35.00269310720795,
+            "rss_bytes": 92622848,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 150.00068789999995,
+            "window_s": 5.00049219999994,
+            "cpu_percent": 45.62050911708307,
+            "rss_bytes": 90316800,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 155.00169939999995,
+            "window_s": 5.001011500000004,
+            "cpu_percent": 35.30535772613197,
+            "rss_bytes": 87277568,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 160.0003208,
+            "window_s": 4.998621400000047,
+            "cpu_percent": 35.32223904774991,
+            "rss_bytes": 87429120,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 165.00065669999998,
+            "window_s": 5.000335899999982,
+            "cpu_percent": 40.30979198817438,
+            "rss_bytes": 84041728,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 170.00041089999996,
+            "window_s": 4.999754199999984,
+            "cpu_percent": 31.56405168878112,
+            "rss_bytes": 86036480,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 175.00051019999995,
+            "window_s": 5.000099299999988,
+            "cpu_percent": 38.74923044028355,
+            "rss_bytes": 83030016,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 180.00014289999996,
+            "window_s": 4.9996327000000065,
+            "cpu_percent": 31.252295793648962,
+            "rss_bytes": 83890176,
+            "win32_foreground": true
+          }
+        ]
       },
       {
-        "elapsed_s": 20.000284999999963,
-        "window_s": 4.999712299999999,
-        "cpu_percent": 4.06273376970111,
-        "rss_bytes": 110096384,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 25.000251899999967,
-        "window_s": 4.999966900000004,
-        "cpu_percent": 2.8125186188732547,
-        "rss_bytes": 107630592,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 30.000271699999985,
-        "window_s": 5.000019800000018,
-        "cpu_percent": 1.2499950500195973,
-        "rss_bytes": 108269568,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 35.000253999999984,
-        "window_s": 4.999982299999999,
-        "cpu_percent": 3.437512168793078,
-        "rss_bytes": 108470272,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 40.000551400000006,
-        "window_s": 5.000297400000022,
-        "cpu_percent": 2.812332722449656,
-        "rss_bytes": 109740032,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 45.000649299999964,
-        "window_s": 5.0000978999999575,
-        "cpu_percent": 3.7499265764376655,
-        "rss_bytes": 110407680,
-        "win32_foreground": true
+        "mode": "off",
+        "iteration": 4,
+        "seconds": 45,
+        "fps": 1.0222222222222221,
+        "early_cpu_percent": 2.500020456353793,
+        "late_cpu_percent": 0.6250277138587969,
+        "peak_cpu_percent": 3.7500411004504084,
+        "early_rss_mib": 103.91796875,
+        "late_rss_mib": 104.814453125,
+        "peak_rss_mib": 105.83203125,
+        "windows": [
+          {
+            "elapsed_s": 5.000594200000023,
+            "window_s": 5.000594200000023,
+            "cpu_percent": 3.1246286691289464,
+            "rss_bytes": 108843008,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 10.000354900000048,
+            "window_s": 4.999760700000024,
+            "cpu_percent": 2.187604698760872,
+            "rss_bytes": 109088768,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 15.000372300000095,
+            "window_s": 5.000017400000047,
+            "cpu_percent": 1.2499956500151261,
+            "rss_bytes": 109830144,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 20.000485700000013,
+            "window_s": 5.000113399999918,
+            "cpu_percent": 2.8124362139467136,
+            "rss_bytes": 110411776,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 25.000430900000083,
+            "window_s": 4.99994520000007,
+            "cpu_percent": 3.7500411004504084,
+            "rss_bytes": 107925504,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 30.000457700000084,
+            "window_s": 5.0000268000000005,
+            "cpu_percent": 0.3124983250089779,
+            "rss_bytes": 108662784,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 35.0003081000001,
+            "window_s": 4.999850400000014,
+            "cpu_percent": 0.625018700559519,
+            "rss_bytes": 109641728,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 40.000569799999994,
+            "window_s": 5.000261699999896,
+            "cpu_percent": 0.0,
+            "rss_bytes": 110170112,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 45.0002760000001,
+            "window_s": 4.999706200000105,
+            "cpu_percent": 0.6250367271580747,
+            "rss_bytes": 110972928,
+            "win32_foreground": true
+          }
+        ]
       }
     ]
   },
-  {
-    "mode": "legacy",
-    "iteration": 2,
-    "seconds": 45,
-    "fps": 63.31111111111111,
-    "early_cpu_percent": 141.83394036840298,
-    "late_cpu_percent": 144.86120912668315,
-    "peak_cpu_percent": 153.7469342861297,
-    "early_rss_mib": 106.556640625,
-    "late_rss_mib": 106.609375,
-    "peak_rss_mib": 108.27734375,
-    "windows": [
+  "47517010175": {
+    "windows_2025": [
       {
-        "elapsed_s": 5.001739299999997,
-        "window_s": 5.001739299999997,
-        "cpu_percent": 140.26370786658163,
-        "rss_bytes": 110694400,
-        "win32_foreground": true
+        "mode": "off",
+        "iteration": 1,
+        "seconds": 45,
+        "fps": 1.0,
+        "early_cpu_percent": 1.4062576439389483,
+        "late_cpu_percent": 1.7187755801322084,
+        "peak_cpu_percent": 3.7502393402747485,
+        "early_rss_mib": 104.263671875,
+        "late_rss_mib": 104.783203125,
+        "peak_rss_mib": 106.65625,
+        "windows": [
+          {
+            "elapsed_s": 5.00032669999996,
+            "window_s": 5.00032669999996,
+            "cpu_percent": 1.874877495504459,
+            "rss_bytes": 109113344,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 10.000224000000003,
+            "window_s": 4.999897300000043,
+            "cpu_percent": 0.6250128377636822,
+            "rss_bytes": 109883392,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 15.000466499999902,
+            "window_s": 5.000242499999899,
+            "cpu_percent": 1.249939377940195,
+            "rss_bytes": 110608384,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 20.000223599999913,
+            "window_s": 4.999757100000011,
+            "cpu_percent": 1.5625759099377015,
+            "rss_bytes": 108650496,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 25.00050049999993,
+            "window_s": 5.000276900000017,
+            "cpu_percent": 0.0,
+            "rss_bytes": 108904448,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 30.00032920000001,
+            "window_s": 4.99982870000008,
+            "cpu_percent": 2.5000856529344295,
+            "rss_bytes": 109543424,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 35.00039519999996,
+            "window_s": 5.000065999999947,
+            "cpu_percent": 1.8749752503267156,
+            "rss_bytes": 110202880,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 40.00060189999999,
+            "window_s": 5.000206700000035,
+            "cpu_percent": 0.0,
+            "rss_bytes": 110952448,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 45.00028279999992,
+            "window_s": 4.99968089999993,
+            "cpu_percent": 3.7502393402747485,
+            "rss_bytes": 111837184,
+            "win32_foreground": true
+          }
+        ]
       },
       {
-        "elapsed_s": 10.00039559999999,
-        "window_s": 4.998656299999993,
-        "cpu_percent": 123.47068151094942,
-        "rss_bytes": 112373760,
-        "win32_foreground": true
+        "mode": "legacy",
+        "iteration": 2,
+        "seconds": 45,
+        "fps": 63.266666666666666,
+        "early_cpu_percent": 162.0579893395996,
+        "late_cpu_percent": 164.2258191850048,
+        "peak_cpu_percent": 175.35275748606287,
+        "early_rss_mib": 107.9375,
+        "late_rss_mib": 107.263671875,
+        "peak_rss_mib": 108.55078125,
+        "windows": [
+          {
+            "elapsed_s": 5.000204599999961,
+            "window_s": 5.000204599999961,
+            "cpu_percent": 150.3063494641811,
+            "rss_bytes": 113070080,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 10.001973999999905,
+            "window_s": 5.001769399999944,
+            "cpu_percent": 163.6920726493327,
+            "rss_bytes": 112914432,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 15.000945399999978,
+            "window_s": 4.998971400000073,
+            "cpu_percent": 160.97061487488972,
+            "rss_bytes": 113823744,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 20.000321299999996,
+            "window_s": 4.999375900000018,
+            "cpu_percent": 163.14536380430945,
+            "rss_bytes": 113754112,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 25.000423899999987,
+            "window_s": 5.000102599999991,
+            "cpu_percent": 156.2467938157912,
+            "rss_bytes": 113291264,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 30.000612199999978,
+            "window_s": 5.000188299999991,
+            "cpu_percent": 165.30627456570016,
+            "rss_bytes": 110489600,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 35.00153999999998,
+            "window_s": 5.0009277999999995,
+            "cpu_percent": 166.8440404198597,
+            "rss_bytes": 111943680,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 40.0003921,
+            "window_s": 4.998852100000022,
+            "cpu_percent": 175.35275748606287,
+            "rss_bytes": 113004544,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 45.00175509999997,
+            "window_s": 5.001362999999969,
+            "cpu_percent": 151.20878048644033,
+            "rss_bytes": 111579136,
+            "win32_foreground": true
+          }
+        ]
       },
       {
-        "elapsed_s": 15.000882999999988,
-        "window_s": 5.000487399999997,
-        "cpu_percent": 146.86068402052177,
-        "rss_bytes": 111706112,
-        "win32_foreground": true
+        "mode": "limited",
+        "iteration": 3,
+        "seconds": 180,
+        "fps": 16.044444444444444,
+        "early_cpu_percent": 37.34403504854768,
+        "late_cpu_percent": 37.81138342498106,
+        "peak_cpu_percent": 44.6712575307622,
+        "early_rss_mib": 102.6875,
+        "late_rss_mib": 82.578125,
+        "peak_rss_mib": 105.1875,
+        "windows": [
+          {
+            "elapsed_s": 5.000292100000024,
+            "window_s": 5.000292100000024,
+            "cpu_percent": 36.87284588834302,
+            "rss_bytes": 108949504,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 10.000265600000034,
+            "window_s": 4.99997350000001,
+            "cpu_percent": 35.93769046975942,
+            "rss_bytes": 107139072,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 15.000646800000027,
+            "window_s": 5.0003811999999925,
+            "cpu_percent": 35.30980798023964,
+            "rss_bytes": 108601344,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 20.000642600000106,
+            "window_s": 4.999995800000079,
+            "cpu_percent": 39.062532812526946,
+            "rss_bytes": 106762240,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 25.00028240000006,
+            "window_s": 4.9996397999999544,
+            "cpu_percent": 37.81522420875234,
+            "rss_bytes": 108212224,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 30.002100400000018,
+            "window_s": 5.0018179999999575,
+            "cpu_percent": 44.6712575307622,
+            "rss_bytes": 106545152,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 35.0002154,
+            "window_s": 4.998114999999984,
+            "cpu_percent": 41.89079282889663,
+            "rss_bytes": 108105728,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 40.000627800000075,
+            "window_s": 5.000412400000073,
+            "cpu_percent": 41.5590722077237,
+            "rss_bytes": 109191168,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 45.00018750000004,
+            "window_s": 4.999559699999963,
+            "cpu_percent": 31.5652796385252,
+            "rss_bytes": 107671552,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 50.000475800000004,
+            "window_s": 5.000288299999966,
+            "cpu_percent": 38.122801839246215,
+            "rss_bytes": 109215744,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 55.000409500000046,
+            "window_s": 4.999933700000042,
+            "cpu_percent": 35.00046410615375,
+            "rss_bytes": 107118592,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 60.00027140000009,
+            "window_s": 4.999861900000042,
+            "cpu_percent": 36.876018515631095,
+            "rss_bytes": 108650496,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 65.0004196000001,
+            "window_s": 5.000148200000012,
+            "cpu_percent": 34.37398115519847,
+            "rss_bytes": 106840064,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 70.00055940000004,
+            "window_s": 5.000139799999943,
+            "cpu_percent": 34.0615476391284,
+            "rss_bytes": 108306432,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 75.0002684000001,
+            "window_s": 4.999709000000053,
+            "cpu_percent": 36.252109872794215,
+            "rss_bytes": 109645824,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 80.00055160000011,
+            "window_s": 5.000283200000013,
+            "cpu_percent": 35.62298231428163,
+            "rss_bytes": 107528192,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 85.0006221000001,
+            "window_s": 5.0000704999999925,
+            "cpu_percent": 39.68694041414022,
+            "rss_bytes": 109252608,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 90.00026390000005,
+            "window_s": 4.999641799999949,
+            "cpu_percent": 33.75241802322753,
+            "rss_bytes": 107335680,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 95.00016420000009,
+            "window_s": 4.999900300000036,
+            "cpu_percent": 34.37568545116765,
+            "rss_bytes": 108650496,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 100.00058850000005,
+            "window_s": 5.000424299999963,
+            "cpu_percent": 40.30907937152483,
+            "rss_bytes": 110297088,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 105.00061820000008,
+            "window_s": 5.000029700000027,
+            "cpu_percent": 37.499777251322925,
+            "rss_bytes": 108433408,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 110.0003382000001,
+            "window_s": 4.999720000000025,
+            "cpu_percent": 27.50154008624469,
+            "rss_bytes": 109834240,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 115.00043720000008,
+            "window_s": 5.000098999999977,
+            "cpu_percent": 38.43673895256891,
+            "rss_bytes": 107401216,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 120.00025070000004,
+            "window_s": 4.999813499999959,
+            "cpu_percent": 31.876188981849282,
+            "rss_bytes": 107266048,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 125.00045680000005,
+            "window_s": 5.000206100000014,
+            "cpu_percent": 33.123634643779894,
+            "rss_bytes": 105840640,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 130.0005543000001,
+            "window_s": 5.000097500000038,
+            "cpu_percent": 39.37423220247175,
+            "rss_bytes": 107048960,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 135.00031250000006,
+            "window_s": 4.999758199999974,
+            "cpu_percent": 40.00193449355232,
+            "rss_bytes": 105963520,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 140.00052500000004,
+            "window_s": 5.000212499999975,
+            "cpu_percent": 32.18613208938636,
+            "rss_bytes": 101076992,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 145.00050190000002,
+            "window_s": 4.999976899999979,
+            "cpu_percent": 40.62518768836729,
+            "rss_bytes": 99516416,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 150.00037780000002,
+            "window_s": 4.999875900000006,
+            "cpu_percent": 34.68836096511911,
+            "rss_bytes": 94240768,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 155.00057960000004,
+            "window_s": 5.0002018000000135,
+            "cpu_percent": 38.12346133710033,
+            "rss_bytes": 93691904,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 160.00059570000008,
+            "window_s": 5.000016100000039,
+            "cpu_percent": 36.56238226912881,
+            "rss_bytes": 91549696,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 165.0003226,
+            "window_s": 4.999726899999928,
+            "cpu_percent": 35.939463013470316,
+            "rss_bytes": 86294528,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 170.00041520000002,
+            "window_s": 5.000092600000016,
+            "cpu_percent": 37.49930551286178,
+            "rss_bytes": 86884352,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 175.00038000000006,
+            "window_s": 4.999964800000043,
+            "cpu_percent": 40.00028160198213,
+            "rss_bytes": 83824640,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 180.00055800000007,
+            "window_s": 5.000178000000005,
+            "cpu_percent": 40.93604267688066,
+            "rss_bytes": 84713472,
+            "win32_foreground": true
+          }
+        ],
+        "visibility": {
+          "minimized": {
+            "lifecycle": [
+              "hidden",
+              "hidden",
+              "hidden"
+            ],
+            "window_seconds": 5,
+            "frames": [
+              0,
+              0
+            ],
+            "timer_ticks": [
+              0,
+              0
+            ],
+            "fps": 0.0,
+            "cpu_percent": 0.4671549368405522,
+            "passed": true
+          },
+          "restored": {
+            "lifecycle": [
+              "resumed",
+              "resumed",
+              "resumed"
+            ],
+            "window_seconds": 5,
+            "frames": [
+              83,
+              83
+            ],
+            "timer_ticks": [
+              79,
+              78
+            ],
+            "fps": 16.6,
+            "cpu_percent": 34.62202445997612,
+            "passed": true
+          }
+        }
       },
       {
-        "elapsed_s": 20.000564699999984,
-        "window_s": 4.9996816999999965,
-        "cpu_percent": 139.38387317736658,
-        "rss_bytes": 113537024,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 25.001726700000006,
-        "window_s": 5.001162000000022,
-        "cpu_percent": 143.40417287022433,
-        "rss_bytes": 110346240,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 30.000355899999988,
-        "window_s": 4.998629199999982,
-        "cpu_percent": 145.97752119721196,
-        "rss_bytes": 111759360,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 35.00045560000001,
-        "window_s": 5.000099700000021,
-        "cpu_percent": 153.7469342861297,
-        "rss_bytes": 111947776,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 40.00021509999999,
-        "window_s": 4.999759499999982,
-        "cpu_percent": 152.19482057087,
-        "rss_bytes": 111357952,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 45.0003926,
-        "window_s": 5.000177500000007,
-        "cpu_percent": 143.74489705615431,
-        "rss_bytes": 111816704,
-        "win32_foreground": true
+        "mode": "off",
+        "iteration": 4,
+        "seconds": 45,
+        "fps": 1.0,
+        "early_cpu_percent": 2.3436205032745154,
+        "late_cpu_percent": 1.7186609671651198,
+        "peak_cpu_percent": 3.4376487814392602,
+        "early_rss_mib": 103.30078125,
+        "late_rss_mib": 103.85546875,
+        "peak_rss_mib": 104.984375,
+        "windows": [
+          {
+            "elapsed_s": 5.000709799999981,
+            "window_s": 5.000709799999981,
+            "cpu_percent": 1.8747338627808465,
+            "rss_bytes": 108011520,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 10.000473499999998,
+            "window_s": 4.999763700000017,
+            "cpu_percent": 3.1251476944800305,
+            "rss_bytes": 109088768,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 15.000257099999999,
+            "window_s": 4.999783600000001,
+            "cpu_percent": 3.4376487814392602,
+            "rss_bytes": 109494272,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 20.000546499999928,
+            "window_s": 5.000289399999929,
+            "cpu_percent": 1.5624095677342418,
+            "rss_bytes": 107188224,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 25.000256199999967,
+            "window_s": 4.9997097000000394,
+            "cpu_percent": 0.0,
+            "rss_bytes": 108085248,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 30.000243499999897,
+            "window_s": 4.99998729999993,
+            "cpu_percent": 2.8125071437681846,
+            "rss_bytes": 108552192,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 35.000533099999984,
+            "window_s": 5.000289600000087,
+            "cpu_percent": 0.9374457031448574,
+            "rss_bytes": 109248512,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 40.00024469999994,
+            "window_s": 4.999711599999955,
+            "cpu_percent": 1.8751081562384686,
+            "rss_bytes": 109801472,
+            "win32_foreground": true
+          },
+          {
+            "elapsed_s": 45.000478399999906,
+            "window_s": 5.000233699999967,
+            "cpu_percent": 1.8749123665959977,
+            "rss_bytes": 110084096,
+            "win32_foreground": true
+          }
+        ]
       }
-    ]
-  },
-  {
-    "mode": "limited",
-    "iteration": 3,
-    "seconds": 180,
-    "fps": 15.977777777777778,
-    "early_cpu_percent": 36.40072454075896,
-    "late_cpu_percent": 35.313798386940945,
-    "peak_cpu_percent": 45.62050911708307,
-    "early_rss_mib": 103.646484375,
-    "late_rss_mib": 81.099609375,
-    "peak_rss_mib": 105.79296875,
-    "windows": [
+    ],
+    "video_controllers": [
       {
-        "elapsed_s": 5.000584500000002,
-        "window_s": 5.000584500000002,
-        "cpu_percent": 33.121128140120405,
-        "rss_bytes": 109871104,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 10.00067039999999,
-        "window_s": 5.000085899999988,
-        "cpu_percent": 36.87436649838365,
-        "rss_bytes": 108244992,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 15.000633300000004,
-        "window_s": 4.999962900000014,
-        "cpu_percent": 30.937729557953233,
-        "rss_bytes": 109498368,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 20.000619099999994,
-        "window_s": 4.99998579999999,
-        "cpu_percent": 36.87510472529749,
-        "rss_bytes": 107462656,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 25.002068899999983,
-        "window_s": 5.001449799999989,
-        "cpu_percent": 35.92708258313427,
-        "rss_bytes": 109117440,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 30.00031729999995,
-        "window_s": 4.998248399999966,
-        "cpu_percent": 37.20053209040216,
-        "rss_bytes": 107229184,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 35.000437699999964,
-        "window_s": 5.000120400000014,
-        "cpu_percent": 32.186724943663265,
-        "rss_bytes": 108691456,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 40.00057129999999,
-        "window_s": 5.0001336000000265,
-        "cpu_percent": 40.62391452900357,
-        "rss_bytes": 110186496,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 45.00034850000003,
-        "window_s": 4.99977720000004,
-        "cpu_percent": 40.001782479426964,
-        "rss_bytes": 108429312,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 50.000986400000045,
-        "window_s": 5.000637900000015,
-        "cpu_percent": 37.807676496632446,
-        "rss_bytes": 109633536,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 55.000571099999945,
-        "window_s": 4.9995846999999,
-        "cpu_percent": 33.12775159104781,
-        "rss_bytes": 107134976,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 60.000307599999985,
-        "window_s": 4.99973650000004,
-        "cpu_percent": 38.4395257630074,
-        "rss_bytes": 108695552,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 65.00181860000004,
-        "window_s": 5.0015110000000504,
-        "cpu_percent": 35.926642968494555,
-        "rss_bytes": 110931968,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 70.00055600000002,
-        "window_s": 4.998737399999982,
-        "cpu_percent": 40.32268228373044,
-        "rss_bytes": 108130304,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 75.00024779999995,
-        "window_s": 4.999691799999937,
-        "cpu_percent": 27.814214468180168,
-        "rss_bytes": 109826048,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 80.00021269999996,
-        "window_s": 4.999964900000009,
-        "cpu_percent": 35.62525008925556,
-        "rss_bytes": 107929600,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 85.00046319999996,
-        "window_s": 5.000250499999993,
-        "cpu_percent": 36.24818396598336,
-        "rss_bytes": 109395968,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 90.00033890000003,
-        "window_s": 4.999875700000075,
-        "cpu_percent": 31.563284663256255,
-        "rss_bytes": 107511808,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 95.000205,
-        "window_s": 4.999866099999963,
-        "cpu_percent": 38.12602101484306,
-        "rss_bytes": 109043712,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 100.0002632,
-        "window_s": 5.000058200000012,
-        "cpu_percent": 33.12461442948796,
-        "rss_bytes": 108597248,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 105.00171710000001,
-        "window_s": 5.001453900000001,
-        "cpu_percent": 44.9869187037793,
-        "rss_bytes": 106500096,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 110.00035980000001,
-        "window_s": 4.998642700000005,
-        "cpu_percent": 35.00950367986891,
-        "rss_bytes": 108134400,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 115.00070390000002,
-        "window_s": 5.000344100000007,
-        "cpu_percent": 34.685112970525324,
-        "rss_bytes": 104083456,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 120.0002404,
-        "window_s": 4.9995364999999765,
-        "cpu_percent": 30.00278125782274,
-        "rss_bytes": 103628800,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 125.00046479999997,
-        "window_s": 5.000224399999979,
-        "cpu_percent": 34.373457319235655,
-        "rss_bytes": 98643968,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 130.00036819999997,
-        "window_s": 4.999903399999994,
-        "cpu_percent": 35.62568828829777,
-        "rss_bytes": 96972800,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 135.0005435,
-        "window_s": 5.0001753000000235,
-        "cpu_percent": 40.62357573743446,
-        "rss_bytes": 96215040,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 140.00058040000005,
-        "window_s": 5.000036900000055,
-        "cpu_percent": 37.49972325204199,
-        "rss_bytes": 93040640,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 145.0001957,
-        "window_s": 4.9996152999999595,
-        "cpu_percent": 35.00269310720795,
-        "rss_bytes": 92622848,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 150.00068789999995,
-        "window_s": 5.00049219999994,
-        "cpu_percent": 45.62050911708307,
-        "rss_bytes": 90316800,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 155.00169939999995,
-        "window_s": 5.001011500000004,
-        "cpu_percent": 35.30535772613197,
-        "rss_bytes": 87277568,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 160.0003208,
-        "window_s": 4.998621400000047,
-        "cpu_percent": 35.32223904774991,
-        "rss_bytes": 87429120,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 165.00065669999998,
-        "window_s": 5.000335899999982,
-        "cpu_percent": 40.30979198817438,
-        "rss_bytes": 84041728,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 170.00041089999996,
-        "window_s": 4.999754199999984,
-        "cpu_percent": 31.56405168878112,
-        "rss_bytes": 86036480,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 175.00051019999995,
-        "window_s": 5.000099299999988,
-        "cpu_percent": 38.74923044028355,
-        "rss_bytes": 83030016,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 180.00014289999996,
-        "window_s": 4.9996327000000065,
-        "cpu_percent": 31.252295793648962,
-        "rss_bytes": 83890176,
-        "win32_foreground": true
-      }
-    ]
-  },
-  {
-    "mode": "off",
-    "iteration": 4,
-    "seconds": 45,
-    "fps": 1.0222222222222221,
-    "early_cpu_percent": 2.500020456353793,
-    "late_cpu_percent": 0.6250277138587969,
-    "peak_cpu_percent": 3.7500411004504084,
-    "early_rss_mib": 103.91796875,
-    "late_rss_mib": 104.814453125,
-    "peak_rss_mib": 105.83203125,
-    "windows": [
-      {
-        "elapsed_s": 5.000594200000023,
-        "window_s": 5.000594200000023,
-        "cpu_percent": 3.1246286691289464,
-        "rss_bytes": 108843008,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 10.000354900000048,
-        "window_s": 4.999760700000024,
-        "cpu_percent": 2.187604698760872,
-        "rss_bytes": 109088768,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 15.000372300000095,
-        "window_s": 5.000017400000047,
-        "cpu_percent": 1.2499956500151261,
-        "rss_bytes": 109830144,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 20.000485700000013,
-        "window_s": 5.000113399999918,
-        "cpu_percent": 2.8124362139467136,
-        "rss_bytes": 110411776,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 25.000430900000083,
-        "window_s": 4.99994520000007,
-        "cpu_percent": 3.7500411004504084,
-        "rss_bytes": 107925504,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 30.000457700000084,
-        "window_s": 5.0000268000000005,
-        "cpu_percent": 0.3124983250089779,
-        "rss_bytes": 108662784,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 35.0003081000001,
-        "window_s": 4.999850400000014,
-        "cpu_percent": 0.625018700559519,
-        "rss_bytes": 109641728,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 40.000569799999994,
-        "window_s": 5.000261699999896,
-        "cpu_percent": 0.0,
-        "rss_bytes": 110170112,
-        "win32_foreground": true
-      },
-      {
-        "elapsed_s": 45.0002760000001,
-        "window_s": 4.999706200000105,
-        "cpu_percent": 0.6250367271580747,
-        "rss_bytes": 110972928,
-        "win32_foreground": true
+        "Name": "Microsoft Hyper-V Video",
+        "DriverVersion": "10.0.26100.1150"
       }
     ]
   }
-]
+}

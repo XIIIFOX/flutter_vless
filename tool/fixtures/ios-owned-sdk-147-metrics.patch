@@ -1,0 +1,64 @@
+diff --git a/ios/build_xray_ios.sh b/ios/build_xray_ios.sh
+index b647289..9e0aabc 100755
+--- a/ios/build_xray_ios.sh
++++ b/ios/build_xray_ios.sh
+@@ -18,6 +18,12 @@ case "${XRAY_BALANCER_DIAGNOSTICS:-0}" in
+     *) echo "Error: XRAY_BALANCER_DIAGNOSTICS must be 0 or 1." >&2; exit 1 ;;
+ esac
+
++case "${XRAY_IOS_RUNTIME_METRICS:-0}" in
++    0) ;;
++    1) BIND_TAGS+=,flutter_vless_ios_runtime_metrics ;;
++    *) echo "Error: XRAY_IOS_RUNTIME_METRICS must be 0 or 1." >&2; exit 1 ;;
++esac
++
+ if ! command -v go >/dev/null 2>&1; then
+     echo "Error: Go is required."
+     exit 1
+@@ -60,8 +66,16 @@ python3 "$REPO_ROOT/tool/prepare_apple_classic_core.py" \
+ MOBILE_VERSION="$(go list -m -f '{{.Version}}' golang.org/x/mobile)"
+ go get -tool "golang.org/x/mobile/cmd/gobind@$MOBILE_VERSION"
+ mkdir -p "$BUILD_DIR/tools"
+-GOBIN="$BUILD_DIR/tools" go install "golang.org/x/mobile/cmd/gomobile@$MOBILE_VERSION"
+-GOBIN="$BUILD_DIR/tools" go install "golang.org/x/mobile/cmd/gobind@$MOBILE_VERSION"
++if [[ -n "${XRAY_CACHED_MOBILE_TOOLS:-}" ]]; then
++    for name in gomobile gobind; do
++        go version -m "$XRAY_CACHED_MOBILE_TOOLS/$name" | awk -v expected="$MOBILE_VERSION" \
++            '$1 == "mod" && $2 == "golang.org/x/mobile" && $3 == expected { matched = 1 } END { exit !matched }'
++        cp "$XRAY_CACHED_MOBILE_TOOLS/$name" "$BUILD_DIR/tools/$name"
++    done
++else
++    GOBIN="$BUILD_DIR/tools" go install "golang.org/x/mobile/cmd/gomobile@$MOBILE_VERSION"
++    GOBIN="$BUILD_DIR/tools" go install "golang.org/x/mobile/cmd/gobind@$MOBILE_VERSION"
++fi
+ export PATH="$BUILD_DIR/tools:$PATH"
+ go mod tidy
+
+@@ -136,7 +150,7 @@ gomobile bind \
+     -tags="$BIND_TAGS" \
+     -a \
+     -ldflags="-s -w -extldflags -lresolv" \
+-    -target=ios \
++    -target="${XRAY_IOS_TARGET:-ios}" \
+     -iosversion="$IOS_VERSION" \
+     -o "$OUTPUT_XCFRAMEWORK" \
+     github.com/EbrahimTahernejad/xray-mobile
+diff --git a/third_party/xray-mobile/desktop_vpn_memory.go b/third_party/xray-mobile/desktop_vpn_memory.go
+index 0ee18a5..896feb2 100644
+--- a/third_party/xray-mobile/desktop_vpn_memory.go
++++ b/third_party/xray-mobile/desktop_vpn_memory.go
+@@ -1,3 +1,5 @@
++//go:build macos || (darwin && !ios)
++
+ package XRay
+
+ import (
+diff --git a/third_party/xray-mobile/desktop_vpn_metrics.go b/third_party/xray-mobile/desktop_vpn_metrics.go
+index b67d15f..c988c20 100644
+--- a/third_party/xray-mobile/desktop_vpn_metrics.go
++++ b/third_party/xray-mobile/desktop_vpn_metrics.go
+@@ -1,3 +1,3 @@
+-//go:build macos || (darwin && !ios)
++//go:build macos || (darwin && !ios) || (ios && flutter_vless_ios_runtime_metrics)
+
+ package XRay

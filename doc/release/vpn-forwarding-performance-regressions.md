@@ -100,6 +100,17 @@ The frontend runs independently of the Wintun workers. Their numbers come
 from separate workloads and cannot be added to infer simultaneous CPU use.
 [Windows per-window CPU, memory and focus](evidence/windows-example-ui-2026-12-05.json)
 
+The [minimize and restore replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/47517010175)
+reported a Microsoft Hyper-V Video adapter. Across the full visible
+interval, the limited animation averaged 36.87% of one core at 16.04
+frames/s. The legacy animation averaged 161.45% at 63.27 frames/s.
+Peak RSS was 105.19 and 108.55 MiB respectively. During ten seconds
+minimized, there were zero animation timer callbacks and zero frames,
+with 0.47% CPU. After restore, 157 callbacks and 166 frames were
+recorded over ten seconds at 34.62% CPU. The lifecycle moved from
+`hidden` to `resumed`. This verifies that the real Windows window
+can suspend and restart the sweep even when its initial state is unset.
+
 On December 2 the two mobile devices each completed two connections with
 the indicator in view. Each result averages two 18-second windows in the
 Example process. Memory averages the per-window medians. iOS reports physical
@@ -432,6 +443,29 @@ finished its direct transfer in 60.647 s with a 1,733 ms maximum block,
 but the harness counted a second test completion for the EOF notification.
 The corrected fixture writes the receipt to the device log.
 
+The [cellular emulator control](https://github.com/XIIIFOX/flutter_vless/actions/runs/47514093023)
+carried REALITY Vision over the simulated mobile network. The hosted
+guest verified 14,155,776,000 bytes over 270 consecutive 50 MiB checkpoints
+and EOF in 2,702.007 seconds, including startup and shutdown at the stream.
+The rate was 41.912 Mbit/s. The largest interval between checkpoints was
+10.047 seconds. One VPN generation completed the transfer and another
+120.104 seconds of connected idle. The 517 complete load samples counted
+10,778,246 RX and 1,715,195 TX packets with zero TUN drops or errors.
+
+| Interval | Service + Xray + tun2socks CPU mean / peak | tun2socks RSS at last sample |
+| --- | ---: | ---: |
+| Minutes 0–15 | 13.41% / 14.97% | 24.50 MiB |
+| Minutes 15–30 | 13.38% / 15.55% | 25.00 MiB |
+| Minutes 30–45 | 13.33% / 14.97% | 25.50 MiB |
+| Minutes 42–44 | 13.56% / 14.75% | 25.50 MiB |
+| Connected idle | 0.31% / 0.96% | 25.50 MiB |
+
+CPU averaged 13.37% overall. Peak RSS by process was 112.72 MiB for the
+service, 44.50 MiB for Xray and 25.50 MiB for tun2socks. All 344 consecutive
+TUN collections reported 505 ms total GC CPU and at most 4 MiB of live heap.
+Different VM hardware, network and packet rates preclude attributing
+the CPU difference between the Wi-Fi and cellular runs to a code change.
+
 ### Android Vision at two packet rates
 
 The owned ARM64 API 35 emulator ran three 120-second full-tunnel Vision legs
@@ -732,6 +766,26 @@ The [host verifier](../../tool/fixtures/ios_owned_profile/verify_loopback_tls.py
 exercised all seven configurations against the pinned Core. Wrong certificate
 pins blocked delivery on each TLS transport. The two-peer case reached
 both distinct origins.
+
+#### Recording Go pressure on iPhone
+
+The signed 147 fixture adds one read-only runtime metrics getter to the
+same iOS Core and retains the 30 MiB mobile policy. In a separate checkout
+of `588fdd3c`, apply the [SDK delta](../../tool/fixtures/ios-owned-sdk-147-metrics.patch).
+Build `ios/build_xray_ios.sh` with `XRAY_IOS_RUNTIME_METRICS=1`,
+`XRAY_IOS_TARGET=ios/arm64` and `XRAY_BALANCER_DIAGNOSTICS=0`.
+Apply the [provider delta](../../tool/fixtures/ios-owned-profile-147-metrics-delta.patch)
+after the 142 and 146 overlays and use that SDK in the disposable signed
+Example with `FLUTTER_VLESS_IOS_RUNTIME_METRICS` enabled.
+
+The existing five-second sample records live heap, heap goal, allocations,
+GC cycles and CPU classes. Match `fv-ios-owned-go-runtime-v1.jsonl` to
+the provider CSV with [summarize_go_metrics.py](../../tool/fixtures/ios_owned_profile/summarize_go_metrics.py)
+and `--require-mobile-limit`. Matching requires the same process, generation
+and monotonic timestamp. Go's CPU-class estimates can include idle marking
+and should be interpreted alongside the OS process CPU measurement.
+The launch argument `--flutter-vless-owned-perf-disable-go-metrics`
+turns off the additional sampler for an overhead control.
 
 ### Capture the lead-up to a late Go CPU spike
 
@@ -1399,6 +1453,41 @@ limit started at 192 MiB, rose to 352 MiB after 2.01 seconds and fell to
 cycles ran during traffic. The measurement includes framework code in the
 fixture process.
 
+#### Reproduction across macOS transports
+
+The [hosted SDK comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/47512835146)
+repeated each short test with 770,000 routing entries in three processes.
+The table shows fixed 192 MiB, adaptive, then fixed 192 MiB again. Each
+reported trial verified 104,857,600 bytes from 320 connections. Each
+measured rate was within 1% of 41.943 Mbit/s. RSS includes the synthetic
+routing table and allocations from configuration loading.
+
+| Architecture, profile | CPU mean % fixed / adaptive / fixed | GC events fixed / adaptive / fixed | Peak RSS MiB fixed / adaptive / fixed |
+| --- | ---: | ---: | ---: |
+| Intel, Vision | 174.89 / 14.01 / 164.79 | 153 / 0 / 150 | 498 / 535 / 520 |
+| Intel, WebSocket TLS | 163.10 / 14.46 / 169.65 | 130 / 2 / 134 | 492 / 523 / 485 |
+| Intel, XHTTP H2 TLS | 143.45 / 14.85 / 136.32 | 111 / 1 / 97 | 529 / 522 / 498 |
+| Apple Silicon, Vision | 128.88 / 5.33 / 140.44 | 262 / 0 / 274 | 534 / 533 / 537 |
+| Apple Silicon, WebSocket TLS | 102.44 / 8.95 / 95.17 | 165 / 1 / 153 | 544 / 538 / 542 |
+| Apple Silicon, XHTTP H2 TLS | 82.65 / 4.82 / 78.82 | 148 / 0 / 141 | 553 / 510 / 533 |
+| Apple Silicon, two-node round robin | 99.90 / 8.64 / 93.68 | 169 / 1 / 161 | 519 / 570 / 499 |
+
+Apple Silicon also passed the 45-minute Vision replay. All 540 intervals
+carried verified data and all 43,200 downloads reached their endpoint.
+The exact total was 14,155,776,000 bytes at 41.941 Mbit/s. CPU averaged
+7.93% and peaked at 18.83%. Minute 42 averaged 6.63% and the final minute
+averaged 7.57%. RSS peaked at 536.94 MiB and ended at 465.20 MiB. There
+were 145 GC events during traffic. The limit settled at 288 MiB.
+
+The Intel leg stopped after XHTTP. Its final fixed control measured
+97 collections, three below the minimum required for a pressure control.
+On a [second VM](https://github.com/XIIIFOX/flutter_vless/actions/runs/47514721978)
+none of the five embedded clients signalled readiness within the startup
+check. The observer then gained separate exit, elapsed time, GC, CPU
+and RSS receipts at startup. A failed check now preserves the other
+profiles and leaves the overall job failed.
+[SDK evidence](evidence/macos-adaptive-gc-2026-12-05.json)
+
 ## Native Windows configuration matrix
 
 All 16 legs on Windows x64 transferred 75 MiB and completed 240 connections
@@ -1600,6 +1689,7 @@ from iOS physical footprint.
 | macOS Intel, same MSS and TCP ACK every second segment in the receiver fixture | 20 min | 41.94 / 6,291,456,000 | 39.36% / 56.13% | 26.09 MiB peak and final RSS |
 | Windows x64, actual Wintun native workers and Vision | 45 min | 41.94 / 14,155,776,000 | 18.00% / 32.50% | 90.55 / 66.29 MiB RSS |
 | Android API 35 x86_64, Vision VPN service and native workers with TUN and GC instrumentation | 45 min | 41.90 / 14,155,776,000 | 33.71% / 37.64% | 23.61 MiB late tun2socks RSS |
+| Android API 35 x86_64, Vision on simulated cellular, same workers | 45 min | 41.91 / 14,155,776,000 | 13.37% / 15.55% | 25.50 / 25.50 MiB tun2socks RSS |
 | iPhone 13 Pro Max, earlier signed Example provider with VLESS/TCP | 210 s | 15.1 / 397,388,260 | 21.36% / 37.18% in sustained phase | 18.00 MiB peak physical footprint |
 
 The Android baseline on a different hosted runner reached 61.52% CPU and

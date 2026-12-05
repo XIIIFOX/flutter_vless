@@ -1,0 +1,210 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+index c566d46..e39318c 100644
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -514,6 +514,10 @@ private enum OwnedPerformanceRunner {
+           "enabledOrdinaryManagers": managers.filter { !matches($0) && $0.isEnabled }.count])
+         return
+       }
++#if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++      let staleMetrics = FileManager.default.temporaryDirectory.appendingPathComponent(OwnedPerformanceProfile.runtimeMetricsFilename)
++      try? FileManager.default.removeItem(at: staleMetrics)
++#endif
+       let path = FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-perf-input.json")
+       let data = try Data(contentsOf: path)
+       guard data.count <= 2048 else { throw Failure.input }
+@@ -535,11 +539,17 @@ private enum OwnedPerformanceRunner {
+         startDiagnostics["profileFlags"] = profileFlags(manager)
+         let requestedAt = ProcessInfo.processInfo.systemUptime
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+-        if let peer {
+-          guard let tunnel = manager.connection as? NETunnelProviderSession else { throw Failure.start }
+-          try tunnel.startTunnel(options: peer.session.override)
+-        } else {
++        var overrides = peer?.session.override ?? [:]
++#if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++        let disabled = ProcessInfo.processInfo.arguments.contains("--flutter-vless-owned-perf-disable-go-metrics")
++        startDiagnostics["goMetricsEnabled"] = !disabled
++        if disabled { overrides[OwnedPerformanceProfile.disableRuntimeMetrics] = NSNumber(value: true) }
++#endif
++        if overrides.isEmpty {
+           try manager.connection.startVPNTunnel()
++        } else {
++          guard let tunnel = manager.connection as? NETunnelProviderSession else { throw Failure.start }
++          try tunnel.startTunnel(options: overrides)
+         }
+ #else
+         try manager.connection.startVPNTunnel()
+@@ -603,6 +613,9 @@ private enum OwnedPerformanceRunner {
+           if let first = receipt["firstBodyAt"] as? TimeInterval { receipt["replacementFirstBodyMs"] = (first - requested) * 1_000 }
+         }
+         if let peer { receipt["loopbackTransport"] = peer.session.transport.rawValue }
++#if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++        receipt["goMetricsEnabled"] = !ProcessInfo.processInfo.arguments.contains("--flutter-vless-owned-perf-disable-go-metrics")
++#endif
+ #endif
+         let copied = copyOwnedResources()
+         let message = await collectFromProvider(manager)
+@@ -691,6 +704,16 @@ private enum OwnedPerformanceRunner {
+        object["uptime"] is Double,
+        (try? stage.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-perf-provider-start.json"),
+                          options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { result += 1 }
++#if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++    let metricsFilename = OwnedPerformanceProfile.runtimeMetricsFilename
++    if let metrics = try? Data(contentsOf: owned.appendingPathComponent(metricsFilename)), metrics.count <= 1_500_000, metrics.last == 10,
++       let first = metrics.firstIndex(of: 10),
++       let sample = (try? JSONSerialization.jsonObject(with: metrics.prefix(first))) as? [String: Any],
++       Set(sample.keys) == ["uptime_ns", "pid", "generation", "go"],
++       let counters = sample["go"] as? [String: NSNumber], Set(counters.keys) == OwnedPerformanceProfile.runtimeMetricKeys,
++       (try? metrics.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(metricsFilename),
++                           options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { result += 1 }
++#endif
+     return result
+   }
+
+diff --git a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+index f5e2255..f7aed65 100644
+--- a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+@@ -11,6 +11,14 @@ public enum OwnedPerformanceProfile {
+     public static let secretProvider = provider + ".owned-performance." + identity
+     public static let destination = "198.18.0.10"
+     public static let diagnosticsDirectory = "owned-performance-" + identity
++    #if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++    public static let disableRuntimeMetrics = "flutterVlessDisableOwnedRuntimeMetrics"
++    public static let runtimeMetricsFilename = "fv-ios-owned-go-runtime-v1.jsonl"
++    public static let runtimeMetricKeys: Set<String> = ["gomaxprocs", "goroutines", "gogc", "memory_limit_bytes", "runtime_memory_bytes",
++        "heap_live_bytes", "heap_goal_bytes", "heap_allocated_total_bytes", "heap_scannable_bytes", "stack_scannable_bytes",
++        "gc_cycles", "gc_limiter_last_enabled_cycle", "gc_cpu_seconds", "gc_mark_assist_cpu_seconds", "gc_mark_dedicated_cpu_seconds",
++        "gc_mark_idle_cpu_seconds", "go_cpu_total_seconds", "go_cpu_idle_seconds"]
++    #endif
+
+     public static func matches(_ configuration: NETunnelProviderProtocol) -> Bool {
+         configuration.providerBundleIdentifier == provider
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+index 776f82a..14564f3 100644
+--- a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+@@ -39,6 +39,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+     private var lastEndpointHealthCheck: Date = .distantPast
+     private var hevLogURL: URL?
+     private var watchdogTimer: DispatchSourceTimer?
++    #if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++    private var ownedRuntimeMetricsEpoch: TunnelSessionAdmission.Epoch?
++    #endif
+     #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
+     private var resourceTimer: DispatchSourceTimer?
+     #endif
+@@ -295,6 +298,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+             throw tunnelError("Missing tunnel provider configuration")
+         }
+         let providerConfiguration = configuration.providerConfiguration ?? [:]
++        #if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++        let runtimeMetricsDisabled = (options?[OwnedPerformanceProfile.disableRuntimeMetrics] as? NSNumber)?.boolValue ?? false
++        #endif
+         // An old system profile cannot provide the required OS routing policy.
+         // Restart from the host app to save the current protected configuration.
+         let ownedPerformance = OwnedPerformanceProfile.matches(configuration)
+@@ -355,6 +361,10 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+             }
+             let directory = group.appendingPathComponent(OwnedPerformanceProfile.diagnosticsDirectory, isDirectory: true)
+             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
++            #if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++            let existingMetrics = directory.appendingPathComponent(OwnedPerformanceProfile.runtimeMetricsFilename)
++            try? FileManager.default.removeItem(at: existingMetrics)
++            #endif
+             TunnelDebugStore.shared.configure(directory: directory, options: options)
+         } else {
+             TunnelDebugStore.shared.configure(groupIdentifier: providerConfiguration["groupIdentifier"] as? String, options: options)
+@@ -380,6 +390,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+         try watchdogQueue.sync {
+             guard sessionAdmission.isCurrent(epoch) else { throw CancellationError() }
+             _ = try endpointAdmission.begin(epoch)
++            #if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++            ownedRuntimeMetricsEpoch = ownedPerformance && !runtimeMetricsDisabled ? epoch : nil
++            #endif
+             #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+             ownedHEVTest = ownedLoopbackSession.flatMap { $0.replaceHEV ? (epoch, $0.id, false) : nil }
+             #endif
+@@ -1710,17 +1723,24 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
+         resourceTimer = nil
+         guard let directory = TunnelDebugStore.shared.logDirectoryURL(),
+               let recorder = try? IOSProviderResourceRecorder(directory: directory) else { return }
++        #if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++        let metrics = ownedRuntimeMetricsEpoch == epoch ? try? OwnedIOSGoRuntimeRecorder(directory: directory) : nil
++        #endif
+         let timer = DispatchSource.makeTimerSource(queue: watchdogQueue)
+         timer.schedule(deadline: .now(), repeating: .seconds(5), leeway: .milliseconds(500))
+         timer.setEventHandler { [weak self] in
+             guard let self, self.sessionAdmission.isCurrent(epoch), let spec = self.runtimeSpec,
+                   spec.epoch == epoch else { return }
++            let stamp = DispatchTime.now().uptimeNanoseconds
+             let running = self.hevLifecycle.isRunning
+             let stats = Socks5Tunnel.stats
+             recorder.append(generation: spec.token.generation, ready: self.isForwardingReady(),
+                             hevRunning: running, upPackets: stats.up.packets,
+                             upBytes: stats.up.bytes, downPackets: stats.down.packets,
+-                            downBytes: stats.down.bytes)
++                            downBytes: stats.down.bytes, uptime: stamp)
++            #if FLUTTER_VLESS_IOS_RUNTIME_METRICS
++            metrics?.append(uptime: stamp, generation: spec.token.generation)
++            #endif
+         }
+         resourceTimer = timer
+         timer.resume()
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/IOSProviderResourceRecorder.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/IOSProviderResourceRecorder.swift
+index b2ab4d4..ed562f4 100644
+--- a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/IOSProviderResourceRecorder.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/IOSProviderResourceRecorder.swift
+@@ -21,9 +21,9 @@ final class IOSProviderResourceRecorder {
+     deinit { try? file.close() }
+
+     /// The caller owns a single serial queue and samples at five-second cadence.
+-    func append(generation: UInt64, ready: Bool, hevRunning: Bool, upPackets: Int, upBytes: Int, downPackets: Int, downBytes: Int) {
++    func append(generation: UInt64, ready: Bool, hevRunning: Bool, upPackets: Int, upBytes: Int, downPackets: Int, downBytes: Int,
++                uptime: UInt64 = DispatchTime.now().uptimeNanoseconds) {
+         guard rows < Self.maxRows else { return }
+-        let uptime = DispatchTime.now().uptimeNanoseconds
+         var usage = rusage()
+         guard getrusage(RUSAGE_SELF, &usage) == 0 else { return }
+         let user = Int64(usage.ru_utime.tv_sec) * 1_000_000 + Int64(usage.ru_utime.tv_usec)
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/OwnedIOSGoRuntimeRecorder.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/OwnedIOSGoRuntimeRecorder.swift
+new file mode 100644
+index 0000000..8d83261
+--- /dev/null
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/OwnedIOSGoRuntimeRecorder.swift
+@@ -0,0 +1,34 @@
++#if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS && FLUTTER_VLESS_IOS_RUNTIME_METRICS
++import Darwin
++import Foundation
++import flutter_vless_privacy
++import XRay
++
++/// The provider watchdog queue owns this recorder. Go process measurements
++/// and POSIX process CPU counters share a timestamp, not an accounting model.
++final class OwnedIOSGoRuntimeRecorder {
++    private let file: FileHandle
++    private var count = 0
++
++    init(directory: URL) throws {
++        let path = directory.appendingPathComponent(OwnedPerformanceProfile.runtimeMetricsFilename)
++        try Data().write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++        file = try FileHandle(forWritingTo: path)
++    }
++
++    deinit { try? file.close() }
++
++    func append(uptime: UInt64, generation: UInt64) {
++        guard count < 1_441, let source = XRayGetDesktopVPNRuntimeMetrics().data(using: .utf8), source.count <= 4_096,
++              let values = (try? JSONSerialization.jsonObject(with: source)) as? [String: NSNumber],
++              Set(values.keys) == OwnedPerformanceProfile.runtimeMetricKeys else { return }
++        let row: [String: Any] = ["uptime_ns": uptime, "pid": getpid(), "generation": generation, "go": values]
++        guard var encoded = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return }
++        encoded.append(10)
++        do {
++            try file.write(contentsOf: encoded)
++            count += 1
++        } catch { }
++    }
++}
++#endif

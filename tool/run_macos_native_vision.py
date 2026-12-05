@@ -189,6 +189,7 @@ def main():
             command.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
         elif args.endpoint:
             command.append('--endpoint-'+args.endpoint)
+        launched_at=time.time()
         with (output / 'native-tcp-utun.log').open('xb') as log, subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT) as child, ExitStack() as capture:
@@ -200,6 +201,18 @@ def main():
                 sys.stdout.buffer.write(line)
                 sys.stdout.buffer.flush()
             probe_status = child.wait()
+        if probe_status in (132,133,134,135,136,138,139) and args.endpoint:
+            # Never collect the raw report or inspect any unrelated process.
+            with (output / 'native-tcp-utun.log').open('rb') as log:
+                pids=re.findall(rb'^PROBE_PROCESS_STARTED=owned-child;pid=([1-9][0-9]{0,9})$',log.read(32768),re.M)
+            receipt={'matched':False}
+            if len(pids)==1:
+                try:
+                    reply=subprocess.check_output(['sudo','-n','/usr/bin/python3',str(ROOT/'tool/collect_owned_macos_probe_crash.py'),
+                                                   str(probe),pids[0].decode(),str(launched_at)],text=True,timeout=30)
+                    receipt=json.loads(reply)
+                except (OSError,ValueError,subprocess.SubprocessError): pass
+            (output/'probe-crash.json').write_text(json.dumps(receipt,indent=2)+'\n')
         peer_log = (private / 'peer.log').read_text(errors='replace')
         acceptances = len(re.findall(r'\baccepted tcp:192\.0\.2\.1:80(?=\s|$)', peer_log))
         peer_receipt = {'transport': 'vless-raw-reality-vision', 'inner_tls': False, 'profile': args.profile,

@@ -207,6 +207,8 @@ jobs:
             build/default-runtime/vision-pressure/*.json
             build/default-runtime/endpoint-*/native-tcp-utun.json
             build/default-runtime/hev-compare-*/native-tcp-utun.json
+            build/default-runtime/hev-compare-*/probe-crash.json
+            build/default-runtime/endpoint-*/probe-crash.json
             build/default-runtime/vision-pressure/*.log
             build/default-runtime/udp-*.log
 

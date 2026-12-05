@@ -19,7 +19,7 @@ bridge="$plugin/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/T
   flutter build macos --release --config-only
   xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Release \
     -destination "platform=macOS,arch=$(uname -m)" -clonedSourcePackagesDirPath "$output/packages" \
-    ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO \
+    ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO LD_GENERATE_MAP_FILE=YES \
     -derivedDataPath "$output/DerivedData" build > "$output/build.log" 2>&1 || {
       tail -100 "$output/build.log"
       exit 1
@@ -61,12 +61,20 @@ provider, = app.glob('Contents/PlugIns/XrayTunnel.appex')
 host = list(app.glob('Contents/Frameworks/flutter_vless_macos.framework/flutter_vless_macos'))
 host.append(executable(app))
 desktop = ['XRaySetDesktopVPNMemoryLimit', 'XRayRefreshDesktopMemoryLimit']
+names = desktop + ['hev_socks5_tunnel_flutter_vless_max_mtu']
+for linkmap in (output / 'DerivedData/Build').rglob('*LinkMap*.txt'):
+    matches = [s for s in linkmap.read_text(errors='replace').splitlines() if any(n in s for n in names)]
+    if matches:
+        print(linkmap.name, *matches[:16], sep='\n')
 for role, binaries, expected in [('provider', [executable(provider)], desktop + ['hev_socks5_tunnel_flutter_vless_max_mtu']),
                                 ('host', host, desktop)]:
     for binary in binaries:
+        print(binary.relative_to(app))
+        print(subprocess.check_output(['otool', '-L', binary], text=True).split('/System/Library/')[0])
         lines = subprocess.check_output(['xcrun', 'nm', '-m', '-U', '-arch', platform.machine(), binary], text=True).splitlines()
+        print(*[line for line in lines if any(n in line for n in names)][:16], sep='\n')
         strong = [line for line in lines if '(__TEXT,__text)' in line and 'weak' not in line.lower()]
-        if all(any(line.endswith(' _' + name) for line in strong) for name in expected):
+        if all(any('_' + name in line.split() for line in strong) for name in expected):
             receipt[role] = dict(binary=str(binary.relative_to(app)), sha256=sha(binary), strong_symbols=expected)
             break
     else:

@@ -84,12 +84,15 @@ If your app already uses Flutter's generated values, check what
 The Android runtime is delivered as a Maven Central AAR:
 
 ```text
-dev.tfox.fluttervless:xray-android:26.11.9-protect1
+dev.tfox.fluttervless:xray-android:26.11.9-protect2
 ```
 
 The AAR contains `libxray.so` and `libtun2socks.so` for `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64`, plus `geoip.dat` and `geosite.dat`. Keeping the runtime in Maven Central avoids Pub.dev archive limits while preserving the same files in the final Android app.
 
-The `flutter_vless_android` Pub.dev package intentionally does not include raw `android/src/main/jniLibs` or geodata files. Runtime updates are made in `android_runtime/xray_android/src/main`, published to Maven Central first, and then consumed by the Android wrapper.
+The release workflow builds Xray from pinned source and packages it with the
+tun2socks binaries and geodata from `android_runtime/xray_android/src/main`.
+The Android wrapper consumes the published AAR. Its Pub.dev package excludes
+the native libraries and geodata.
 
 Runtime maintainers can follow the [Maven release guide](../release/android-runtime-maven-central.md).
 

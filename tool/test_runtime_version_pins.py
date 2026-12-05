@@ -17,9 +17,7 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         literals = self.read_literals('tool/build_android_runtime_preview.py')
         self.assertRegex(literals['CORE_TAG'], r'^v[0-9]+\.[0-9]+\.[0-9]+$')
         self.core = literals['CORE_TAG'][1:]
-        # Keep consumers on the verified public component while Central signs protect2.
-        self.assertEqual(literals['RELEASE_VERSION'], '26.11.9-protect2')
-        self.runtime = '26.11.9-protect1'
+        self.runtime = literals['RELEASE_VERSION']
         published = self.read_literals('tool/install_published_apple_runtime.py')
         self.apple_core = published['CORE_VERSION']
         self.apple_revision = published['REVISION']

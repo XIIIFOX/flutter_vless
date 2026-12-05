@@ -36,6 +36,7 @@ on:
           - macos-released-default
           - macos-released-pressure
           - macos-released-endpoint
+          - macos-released-reconnects
           - macos-hev-nagle-compare
           - macos-hev-stack-compare
           - macos-intel-reconnect-lldb
@@ -130,8 +131,8 @@ on:
 
 jobs:
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-hev-nagle-compare","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
-    name: Default Release Example ${{ inputs.validation == 'macos-hev-stack-compare' && 'heap TCP session buffer comparison' || inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
+    name: Default Release Example ${{ inputs.validation == 'macos-released-reconnects' && 'from the published archive across twelve reconnects' || inputs.validation == 'macos-hev-stack-compare' && 'heap TCP session buffer comparison' || inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
@@ -186,6 +187,10 @@ jobs:
         if: inputs.validation == 'macos-hev-stack-compare'
         timeout-minutes: 30
         run: python3 tool/test_hev_heap_ring.py build/default-runtime
+      - name: Check twelve first connections and reconnects using the public release
+        if: inputs.validation == 'macos-released-reconnects'
+        timeout-minutes: 30
+        run: python3 tool/test_hev_heap_ring.py build/default-runtime --published
       - name: Check HEV worker and quit completion order before reconnect
         if: inputs.validation == 'macos-reconnect-lifecycle'
         run: |

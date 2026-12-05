@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Repeat native TCP first-connect/reconnect with the same Xray, source, transport options and load."""
+import argparse
 import json
 from pathlib import Path
 import subprocess
@@ -8,14 +9,19 @@ import sys
 from test_hev_nagle_comparison import describe
 
 
-def main(folder):
+def main(folder, published=False):
     results=[]
     # The r1 controls and the debugger receipt are already archived. Qualify
     # the exact release recipe, including its socket options, on fresh sessions.
-    variants=('candidate',)*12
+    name = 'published' if published else 'candidate'
+    variants = (name,) * 12
+    if published:
+        receipt = json.loads((folder/'release.json').read_text())
+        if 'hev-macos-v2.15.0-r2' not in receipt:
+            raise SystemExit('The reconnect test requires the fixed public HEV release')
     for i,variant in enumerate(variants,1):
         trial=folder/f'heap-trial-{i:02}-{variant}'
-        probe=folder/'tcp-heap/probe'
+        probe=folder/('tcp/probe' if published else 'tcp-heap/probe')
         rc=subprocess.run([sys.executable,'tool/run_macos_native_vision.py','--core',str(folder/'peer'),
              '--probe',str(probe),'--profile','normal','--endpoint','default','--output',str(trial)]).returncode
         raw=trial/'native-tcp-utun.json'
@@ -39,4 +45,8 @@ def main(folder):
 
 
 if __name__=='__main__':
-    main(Path(sys.argv[1]).resolve())
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    parser.add_argument('--published', action='store_true')
+    args=parser.parse_args()
+    main(args.folder.resolve(), args.published)

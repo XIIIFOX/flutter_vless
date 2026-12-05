@@ -182,6 +182,21 @@ func runModes() async {
     }
     fflush(stdout)
     ProbePhaseReceipt.record(.complete, completedModes: completedModes)
+#if os(iOS)
+    // simctl can close its console before forwarding the last MODE_PASS.
+    // Wait briefly for the reader. All original console assertions still apply.
+    if let id = ProcessInfo.processInfo.environment["PROBE_ACK_ID"], UUID(uuidString: id) != nil,
+       let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+        let receipt = cache.appendingPathComponent(id)
+        print("PROBE_STDOUT_END=\(id)")
+        fflush(stdout)
+        let deadline = ProcessInfo.processInfo.systemUptime + 3
+        while !FileManager.default.fileExists(atPath: receipt.path) &&
+              ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+#endif
     exit(0)
 }
 class ModeDelegate: UIResponder, UIApplicationDelegate {

@@ -516,5 +516,56 @@
     "elapsed_ms": 60685,
     "longest_block_ms": 371,
     "mbit_s_through_eof_or_timeout": 41.469595451923865
+  },
+  "47515262006_vpn_attempt_2": {
+    "mode": "vpn",
+    "requested_scan_at_uptime_ms": [
+      232096,
+      252111
+    ],
+    "guest_status": "verified_eof",
+    "verified_bytes": 314572800,
+    "elapsed_ms": 62530,
+    "mbit_s_through_eof_or_timeout": 40.24600031984647,
+    "cpu_windows": 11,
+    "sampled_seconds": 57.61,
+    "cpu_pct_mean": 22.35722964763062,
+    "cpu_pct_peak": 27.671755725190838,
+    "worker_rss_peak_mib": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 114.2734375,
+      "libxray.so": 42.125,
+      "libtun2socks.so": 24.25
+    },
+    "worker_identities": {
+      "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 1,
+      "libxray.so": 1,
+      "libtun2socks.so": 1
+    },
+    "tun_intervals": 11,
+    "tun_counters": {
+      "rx": {
+        "bytes": 315801104,
+        "packets": 252183,
+        "errors": 0,
+        "dropped": 0
+      },
+      "tx": {
+        "bytes": 3171392,
+        "packets": 60844,
+        "errors": 0,
+        "dropped": 0
+      }
+    },
+    "longest_block_ms": 4736,
+    "slow_blocks": [
+      {
+        "verified_bytes": 108003328,
+        "block_elapsed_ms": 4736
+      },
+      {
+        "verified_bytes": 212860928,
+        "block_elapsed_ms": 4729
+      }
+    ]
   }
 }

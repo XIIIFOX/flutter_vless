@@ -81,6 +81,25 @@ These are historical hosted Example UI measurements from the synthetic
 Connected fixture. They count the frontend process and exclude VPN traffic.
 The controls ran for 45 seconds each and the limited animation for 180.
 
+The [Windows Server 2025 repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/47515781116)
+used the same four modes. The visible Example owned the foreground window
+in all 63 five-second samples. Its Flutter lifecycle value was unset, so
+the observer checked Win32 process ownership, visibility, minimized state
+and actual frame rate. All 15 widget tests passed. CPU is relative to one
+logical core. The early and late columns show 30-second medians.
+
+| Windows foreground Example mode | Frames/s | Median CPU early / late | Peak CPU | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| First animation-off control | 1.00 | 2.34% / 3.13% | 4.06% | 105.29 MiB |
+| Legacy animation | 63.31 | 141.83% / 144.86% | 153.75% | 108.28 MiB |
+| Rate-limited animation | 15.98 | 36.40% / 35.31% | 45.62% | 105.79 MiB |
+| Final animation-off control | 1.02 | 2.50% / 0.63% | 3.75% | 105.83 MiB |
+
+The sweep still carries a substantial rendering cost on this VM.
+The frontend runs independently of the Wintun workers. Their numbers come
+from separate workloads and cannot be added to infer simultaneous CPU use.
+[Windows per-window CPU, memory and focus](evidence/windows-example-ui-2026-12-05.json)
+
 On December 2 the two mobile devices each completed two connections with
 the indicator in view. Each result averages two 18-second windows in the
 Example process. Memory averages the per-window medians. iOS reports physical
@@ -397,6 +416,21 @@ guest verified all 314,572,800 bytes and EOF in 62.530 seconds. Its three
 processes averaged 21.19% CPU with a 25.73% peak across 11 intervals.
 This reproduces a single-flow timeout on the emulator independently of the
 VPN. The experiment leaves the cause of each earlier timeout open.
+
+The scan-only fixture now observes the same TLS stream for up to 20 seconds
+and fails the check if a 1 MiB block takes five seconds or more. All ordinary
+read deadlines stay at five seconds. In the
+[timed scan repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/47515262006)
+the Vision stream recovered on its own after slow blocks of 4,736 and
+4,729 ms immediately following the two scans. One generation verified
+314,572,800 bytes and EOF in 62.530 s. Combined CPU averaged 22.36%
+and peaked at 27.67%. The direct guest's longest block took 371 ms
+and it verified the same body in 60.685 seconds. The Vision job needed
+a retry after a Maven dependency download returned HTTP 429. An
+[earlier diagnostic](https://github.com/XIIIFOX/flutter_vless/actions/runs/47514593809)
+finished its direct transfer in 60.647 s with a 1,733 ms maximum block,
+but the harness counted a second test completion for the EOF notification.
+The corrected fixture writes the receipt to the device log.
 
 ### Android Vision at two packet rates
 
@@ -1162,6 +1196,41 @@ The initial transfer, reconnect, worker stop and route restoration each
 have independent receipts.
 [Native TCP with separate setup timing](https://github.com/XIIIFOX/flutter_vless/actions/runs/47403481470)
 
+### Sustained Darwin TCP on both Mac architectures
+
+Each long session verified 14,155,776,000 bytes and EOF over 45 minutes.
+Each reconnect verified another 52,428,800 bytes. The client socket
+reported zero TX retransmissions and zero out-of-order RX bytes.
+The residual column subtracts the measured sender and receiver CPU
+from the whole process. The Swift adapter, HEV and Xray remain in that
+estimate. Peaks represent individual five-second windows. These
+hosted runs use Freedom to a loopback destination and distinct VMs.
+
+| Runner, Go budget | Rate, Mbit/s | Whole CPU mean / peak | Residual CPU mean / peak | HEV mean CPU | Peak RSS | Maximum 64 KiB gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Intel, 30 MiB](https://github.com/XIIIFOX/flutter_vless/actions/runs/47405395675) | 41.94 | 24.26 / 76.10% | 19.90 / 50.79% | 5.72% | 28.14 MiB | 1,360 ms |
+| [Intel, 192 MiB](https://github.com/XIIIFOX/flutter_vless/actions/runs/47511709031) | 41.942 | 21.92 / 66.97% | 17.83 / 50.47% | 5.14% | 30.00 MiB | 204 ms |
+| [Apple Silicon, 192 MiB](https://github.com/XIIIFOX/flutter_vless/actions/runs/47511709074) | 41.943 | 10.87 / 14.29% | 8.84 / 11.92% | 2.14% | 38.19 MiB | 520 ms |
+
+Both desktop runs passed the sub-second progress requirement and the
+IPv4, IPv6 and FakeDNS UDP checks. The earlier 30 MiB run missed the
+progress requirement once and lacked timestamps to locate the pause.
+Final-minute residual CPU averaged 15.51% on Intel and 8.92% on Apple
+Silicon. Go reported 78 and 71 collections respectively, with less than
+one second of GC CPU in each run. The live heap stayed below 2.5 MiB.
+Different runners and low GC activity limit attribution of the change
+in CPU to the Go budget.
+
+On Intel, one of 540 windows reached 50% residual CPU. The median was
+15.86% and the 95th percentile was 27.39%. Whole-process CPU reached
+50% in five windows, all before minute 14. Each delivered 25 MiB.
+System CPU accounted for 75–79% of whole-process CPU in these windows.
+The ACK and data packet rates stayed near their session medians. Go
+reported only 7.4–19.6 ms of GC CPU in the surrounding one-minute
+intervals. The measurements narrow the cause to investigate to system
+work and scheduling. Attributing that time requires CPU stack samples.
+[Connection timings, minute samples and progress gaps](evidence/macos-native-tcp-2026-12-05.json)
+
 ### Concurrent HEV traffic statistics
 
 The macOS provider reads traffic totals from a thread outside HEV. In the
@@ -1502,7 +1571,8 @@ The long tests and connection tests below can come from different builds.
 | Platform | First connection | Repeat connection or worker recovery | Sustained load |
 | --- | --- | --- | --- |
 | macOS Intel, HEV + embedded Xray fixture | 2 ms to first packet with ACK every two segments | 3 ms to first packet on restart. Next 10 s at 41.65 Mbit/s, estimated CPU 51.82%, peak RSS 26.46 MiB | 20 min at 41.94 Mbit/s. Estimated CPU 39.36% mean / 56.13% peak, RSS 26.09 MiB peak |
-| macOS Intel, actual Darwin TCP over hosted utun | Connect 56.30 ms, first verified 64 KiB block 100.90 ms | Connect 43.01 ms, first verified block 114.48 ms. 25 MiB at 41.47 Mbit/s; residual CPU 16.92%, RSS 25.33 MiB | 150 MiB over 30 s at 41.92 Mbit/s. Whole process 21.59%, residual 17.88%, peak RSS 25.12 MiB |
+| macOS Intel, Darwin TCP over hosted utun, Freedom | Connect 53.22 ms, first verified 64 KiB block 160.00 ms | Connect 47.68 ms, first verified block 153.91 ms. 50 MiB at 41.91 Mbit/s. Residual CPU 15.81%, peak RSS 30.33 MiB | 45 min at 41.94 Mbit/s. Residual CPU 17.83% mean / 50.47% peak, RSS 30.00 MiB peak |
+| macOS Apple Silicon, Darwin TCP over hosted utun, Freedom | Connect 51.39 ms, first verified block 56.11 ms | Connect 29.54 ms, first verified block 126.78 ms. 50 MiB at 41.79 Mbit/s. Residual CPU 9.06%, peak RSS 40.08 MiB | 45 min at 41.94 Mbit/s. Residual CPU 8.84% mean / 11.92% peak, RSS 38.19 MiB peak |
 | macOS Apple Silicon, signed Example 131 | Tap and ready timestamps unavailable | Requested HEV replacement within one provider. Worker exit to replacement thread 20.49 ms. Inbound bytes increased by the next five-second observation | Video, 1,190 s of qualified windows. Inbound mean 10.80 Mbit/s, CPU 11.13% mean / 44.57% peak, RSS 108.77 MiB peak. The separate later two-second window reached 430.59% |
 | Windows x64, Wintun | 1.159 s to ready, 1.488 s to verified HTTPS | Reverse-route case on same runner, 0.738 s to ready and 0.893 s to HTTPS. Separate induced tun2socks / Xray stalls recovered exact data after 5.359 / 7.984 s | 45 min Vision at 41.94 Mbit/s. CPU 18.00% mean / 32.50% peak, RSS 90.55 MiB peak |
 | Android API 35 emulator | ARM64 service start to Connected 1.530 s. Tap to verified 2 MiB 14.207 s, including six attempts | ARM64 service start to Connected 0.923 s, tap to verified 2 MiB 3.077 s. Separate Xray / tun2socks stalls recovered exact data after 38.106 / 38.916 s | x86_64 Vision, 45 min at 41.90 Mbit/s. CPU 15.94% mean / 61.52% peak. Service, Xray and tun2socks RSS peaked at 114.41, 46.13 and 74.00 MiB respectively |

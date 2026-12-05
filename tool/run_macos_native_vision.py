@@ -143,11 +143,14 @@ def main():
     parser.add_argument('--probe', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile', choices=('normal', 'pressure'), required=True)
+    parser.add_argument('--endpoint', choices=('default', 'nodelay'), help='Run 10s first + 10s reconnect on the released normal fixture')
     parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
     parser.add_argument('--long-prepared-normal', action='store_true', help='Run one hour of the prepared normal profile')
     parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during a one-hour replay')
     args = parser.parse_args()
+    if args.endpoint and (args.profile != 'normal' or args.shipped_runtime or args.long_prepared_normal or args.long_shipped_normal or args.calibrate_host):
+        parser.error('Endpoint diagnostics require the normal released profile only')
     if args.long_shipped_normal and not args.shipped_runtime:
         parser.error('The long normal profile requires the published runtime fixture')
     if args.long_prepared_normal and (args.shipped_runtime or args.profile != 'normal' or not args.calibrate_host):
@@ -161,7 +164,9 @@ def main():
     output.mkdir(mode=0o700)
     pressure = args.profile == 'pressure'
     long_normal = (args.long_shipped_normal or args.long_prepared_normal) and not pressure
-    if long_normal:
+    if args.endpoint:
+        duration, reconnect, deadline = 10, 10, 45
+    elif long_normal:
         duration, reconnect, deadline = 3600, 10, 3700
     elif args.shipped_runtime:
         duration, reconnect, deadline = (90, 10, 180) if pressure else (600, 10, 700)
@@ -182,6 +187,8 @@ def main():
                    str(probe), '--owned-vision', str(client_path), str(origin), str(socks), args.profile]
         if long_normal:
             command.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
+        elif args.endpoint:
+            command.append('--endpoint-'+args.endpoint)
         with (output / 'native-tcp-utun.log').open('xb') as log, subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT) as child, ExitStack() as capture:
@@ -205,6 +212,8 @@ def main():
                  str(probe_status), str(duration), str(reconnect), '--vision', args.profile]
     if args.shipped_runtime:
         summarize.append('--shipped-runtime')
+    if args.endpoint:
+        summarize.extend(['--endpoint', args.endpoint])
     if long_normal:
         summarize.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
     subprocess.run(summarize, check=True)

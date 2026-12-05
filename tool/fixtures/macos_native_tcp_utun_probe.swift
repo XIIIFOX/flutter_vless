@@ -227,12 +227,16 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
     private var lastAck: (UInt32, UInt64)?
     private var ackAdvance = [0, 0, 0, 0, 0]
     private var ackGaps = [0, 0, 0, 0, 0, 0]
+    private var traceThreshold: Int?
+    private var tailTrace = [[String: Any]]()
 
     init(fd: Int32) { self.fd = fd }
 
-    func begin(localPort: UInt16) {
+    func begin(localPort: UInt16, traceThreshold: Int? = nil) {
         lock.withLock {
             self.localPort = localPort
+            self.traceThreshold = traceThreshold
+            tailTrace.removeAll(keepingCapacity: true)
             active = true
             firstFailure = nil
             workerStopExpected = false
@@ -280,7 +284,7 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
 
     func statistics() -> [String: Any] {
         lock.withLock {
-            ["uplink_callbacks": uplinkCallbacks, "largest_uplink_batch": largestUplinkBatch,
+            var result: [String: Any] = ["uplink_callbacks": uplinkCallbacks, "largest_uplink_batch": largestUplinkBatch,
              "up_packets": upPackets, "down_packets": downPackets, "down_data_segments": downDataSegments,
              "ignored_packets": ignoredPackets, "pure_ack_packets": acks, "failed": firstFailure != nil,
              "first_failure": firstFailure as Any? ?? NSNull(),
@@ -294,6 +298,8 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
                                                ackAdvance).reduce(into: [:]) { $0[$1.0] = $1.1 },
              "ack_arrival_gap_ms_histogram": zip(["<=0.2", "0.2..1", "1..2", "2..5", "5..20", ">20"],
                                                  ackGaps).reduce(into: [:]) { $0[$1.0] = $1.1 }]
+            if traceThreshold != nil { result["endpoint_tail_events"] = tailTrace }
+            return result
         }
     }
 
@@ -303,6 +309,10 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
             guard segment.payload == 0, segment.flags & 0x17 == 0x10 else { return }
             acks += 1
             let now = DispatchTime.now().uptimeNanoseconds
+            if let traceThreshold, downlinkProgress.payloadBytes >= traceThreshold, tailTrace.count < 256 {
+                tailTrace.append(["kind": "ack", "uptime_s": ProcessInfo.processInfo.systemUptime,
+                                  "advance": lastAck.map { segment.acknowledgement &- $0.0 } ?? 0])
+            }
             if let (prior, tick) = lastAck {
                 let advanced = segment.acknowledgement &- prior
                 let bucket = advanced == 0 ? 0 : advanced <= 1460 ? 1 : advanced <= 2920 ? 2 : advanced <= 8000 ? 3 : 4
@@ -391,6 +401,10 @@ private final class OwnedUtunFlow: TunnelPacketFlow, @unchecked Sendable {
                     downDataSegments += 1
                     // This is TCP payload accepted by the kernel's utun socket, including any repeats.
                     downlinkProgress.record(payload: segment.payload, startedAt: writeStart, completedAt: writeEnd)
+                    if let traceThreshold, downlinkProgress.payloadBytes >= traceThreshold, tailTrace.count < 256 {
+                        tailTrace.append(["kind": "data", "uptime_s": writeEnd, "size": segment.payload,
+                                          "total_data_bytes": downlinkProgress.payloadBytes])
+                    }
                 }
             }
         }
@@ -430,12 +444,15 @@ private struct OwnedVisionFixture {
     let socksPort: UInt16
     let pressure: Bool
     let longNormal: Bool
+    let endpointMode: String?
 
     init(_ arguments: [String]) throws {
         let longFlag = shippedRuntime ? "--long-shipped-normal" : "--long-prepared-normal"
         let extended = arguments.count == 6 && arguments[5] == longFlag &&
             arguments[4] == "normal"
-        guard arguments.count == 5 || extended, arguments[1].hasPrefix("/"),
+        let endpoint = !shippedRuntime && arguments.count == 6 && arguments[4] == "normal" &&
+            ["--endpoint-default", "--endpoint-nodelay"].contains(arguments[5])
+        guard arguments.count == 5 || extended || endpoint, arguments[1].hasPrefix("/"),
               let origin = UInt16(arguments[2]), let socks = UInt16(arguments[3]),
               origin > 1023, socks > 1023, origin != socks,
               ["normal", "pressure"].contains(arguments[4]) else {
@@ -446,6 +463,7 @@ private struct OwnedVisionFixture {
         socksPort = socks
         pressure = arguments[4] == "pressure"
         longNormal = extended
+        endpointMode = endpoint ? String(arguments[5].dropFirst("--endpoint-".count)) : nil
     }
 
     var shippedDuration: Int {
@@ -546,8 +564,9 @@ private enum NativeFixture {
             throw FixtureFailure("Use the short, sustained, or dedicated owned Vision fixture")
         }
         let longNormal = vision?.longNormal == true
-        let soak = shippedRuntime || longNormal || (vision?.pressure ?? defaultSoak)
-        let first = longNormal ? 3600 : (shippedRuntime ? (vision?.shippedDuration ?? 600) : (soak ? 2700 : 30))
+        let endpoint = vision?.endpointMode != nil
+        let soak = shippedRuntime || longNormal || endpoint || (vision?.pressure ?? defaultSoak)
+        let first = endpoint ? 10 : longNormal ? 3600 : (shippedRuntime ? (vision?.shippedDuration ?? 600) : (soak ? 2700 : 30))
         let reconnect = soak ? 10 : 5
         let sharedOrigin = try vision.map { try PacketBridgeProbe.openLoopbackListener(port: $0.originPort) }
         defer { if let sharedOrigin { close(sharedOrigin.fd) } }
@@ -655,7 +674,9 @@ private enum NativeFixture {
         guard bound, localPort != 0, local.sin_addr.s_addr == inet_addr(source) else {
             throw FixtureFailure("Could not verify the designated IPv4 source address and port")
         }
-        flow.begin(localPort: localPort)
+        let chunksPerSecond = 80
+        let blockSize = PacketBridgeProbe.sustainedBlock.count
+        flow.begin(localPort: localPort, traceThreshold: vision?.endpointMode != nil ? seconds * chunksPerSecond * blockSize - 2 * blockSize : nil)
         defer { flow.pause() }
         let bridge = try makeProbeBridge(flow: gate, mtu: mtu) { flow.markFailure("swift_bridge_failure") }
         defer { if !workerLaunched || workerStopped { bridge.shutdown() } }
@@ -667,7 +688,6 @@ private enum NativeFixture {
         let originCPU = PacketBridgeProbe.ThreadCPU()
         let hevCPU = PacketBridgeProbe.ThreadCPU()
         let originQueue = DispatchQueue(label: "owned-intel-loopback-origin")
-        let chunksPerSecond = 80
         let chunks = seconds * chunksPerSecond
         let nonce = Data("owned-darwin-fixture-\(phase)".utf8)
         bridge.start()
@@ -718,6 +738,16 @@ private enum NativeFixture {
                 return
             }
             defer { close(connection) }
+            if let mode = vision?.endpointMode {
+                var flag: Int32 = 1
+                let expected: Int32 = mode == "nodelay" ? 1 : 0
+                var size = socklen_t(MemoryLayout<Int32>.size)
+                guard (expected == 0 || setsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &flag, size) == 0),
+                      getsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &flag, &size) == 0, flag == expected else {
+                    flow.markFailure("unexpected_origin_nodelay")
+                    return
+                }
+            }
             guard PacketBridgeProbe.read(connection, nonce.count) == nonce else {
                 flow.markFailure("origin_nonce")
                 return
@@ -782,7 +812,6 @@ private enum NativeFixture {
         var maxGap = 0.0
         var windowGap = 0.0
         var peakRSS = first.rssBytes
-        let blockSize = PacketBridgeProbe.sustainedBlock.count
         var gapEvents = 0
         var longestGaps: [(seconds: Double, row: [String: Any])] = []
         var previousWindowReportSeconds: Double?
@@ -891,6 +920,7 @@ private enum NativeFixture {
         row["runtime_variant"] = shippedRuntime ? "published" : "prepared"
         row["tunnel_mtu"] = mtu
         row["transport"] = vision == nil ? "freedom" : "vless-raw-reality-vision"
+        if let mode = vision?.endpointMode { row["origin_nodelay"] = mode == "nodelay" }
         row["inner_tls"] = false
         row["verified_bytes"] = offered
         row["seconds"] = elapsed

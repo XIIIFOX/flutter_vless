@@ -13,6 +13,7 @@ parser.add_argument('first', type=int)
 parser.add_argument('reconnect', type=int)
 parser.add_argument('--legacy-30', action='store_true', help='Reanalyze older GOGC=10 / 30 MiB runs')
 parser.add_argument('--vision', choices=('normal', 'pressure'), help='Verify the dedicated owned Vision profile')
+parser.add_argument('--endpoint', choices=('default', 'nodelay'), help='Check a separate 10s + 10s diagnostic')
 parser.add_argument('--shipped-runtime', action='store_true', help='Verify the published HEV and Xray comparison')
 parser.add_argument('--long-shipped-normal', action='store_true', help='Verify the one-hour published normal profile')
 parser.add_argument('--long-prepared-normal', action='store_true', help='Verify the one-hour prepared normal profile')
@@ -26,8 +27,12 @@ if args.long_shipped_normal and not (args.shipped_runtime and args.vision == 'no
 if args.long_prepared_normal and (args.shipped_runtime or args.vision != 'normal'):
     parser.error('The long prepared mode requires the prepared normal Vision profile')
 long_normal = args.long_shipped_normal or args.long_prepared_normal
+if args.endpoint and (args.vision != 'normal' or long_normal or args.shipped_runtime):
+    parser.error('Endpoint mode requires the normal released fixture')
 if args.vision:
-    if long_normal:
+    if args.endpoint:
+        expected_durations = 10, 10
+    elif long_normal:
         expected_durations = 3600, 10
     elif args.shipped_runtime:
         expected_durations = (90, 10) if args.vision == 'pressure' else (600, 10)
@@ -104,7 +109,7 @@ else:
     memory_policy_verified = (len(rows) == len(phases) and
                               all(row.get('core_memory_policy') == expected_policy for row in rows))
     policy_evidence_valid = memory_policy_verified
-    if args.long_prepared_normal:
+    if args.long_prepared_normal or args.endpoint:
         policy_evidence_valid = memory_policy_verified and [row.get('phase') for row in rows] == list(phases) and all(
             row.get('runtime_variant') == 'prepared' and row.get('tunnel_mtu') == 4000 and
             all(isinstance(row.get(key), dict) for key in ('go_runtime_start', 'go_runtime_end')) and
@@ -203,6 +208,9 @@ if args.vision:
         vision_verified &= pressure_verified
     if args.shipped_runtime or args.long_prepared_normal:
         vision_verified &= peer_receipt.get('synthetic_heap_domains') == (770000 if args.vision == 'pressure' else 0)
+    if args.endpoint:
+        vision_verified &= all(row.get('origin_nodelay') is (args.endpoint == 'nodelay') and
+                               0 < len(row.get('endpoint_tail_events', [])) <= 256 for row in rows)
     report['vision'] = {'peer': peer_receipt, 'verified': vision_verified, 'pressure_verified': pressure_verified}
 (output / 'native-tcp-utun.json').write_text(json.dumps(report, indent=2) + '\n')
 if (probe_status or invalid_receipts or first_failures or failed_phases or

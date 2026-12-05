@@ -35,6 +35,7 @@ on:
           - macos-native-vision-shipped-intel-calibrated
           - macos-released-default
           - macos-released-pressure
+          - macos-released-endpoint
           - macos-released-smoke
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
@@ -122,14 +123,14 @@ on:
 
 jobs:
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke"]'), inputs.validation)
-    name: Default Release Example ${{ inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint"]'), inputs.validation)
+    name: Default Release Example ${{ inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-26-intel]
+        runner: ${{ fromJSON(inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
     permissions:
       contents: read
     env:
@@ -163,6 +164,10 @@ jobs:
           dir=build/default-runtime
           python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
             --profile normal --output "$dir/vision-normal" --long-prepared-normal --calibrate-host
+      - name: Repeat the ten-second transfer and reconnect six times with two origin TCP options
+        if: inputs.validation == 'macos-released-endpoint'
+        timeout-minutes: 4
+        run: python3 tool/test_macos_vision_endpoint.py build/default-runtime
       - name: Verify 45 minutes of Vision under routing memory pressure and a reconnect
         if: inputs.validation == 'macos-released-pressure'
         run: |
@@ -192,6 +197,7 @@ jobs:
             build/default-runtime/vision-normal/*.jsonl
             build/default-runtime/vision-normal/*.log
             build/default-runtime/vision-pressure/*.json
+            build/default-runtime/endpoint-*/native-tcp-utun.json
             build/default-runtime/vision-pressure/*.log
             build/default-runtime/udp-*.log
 

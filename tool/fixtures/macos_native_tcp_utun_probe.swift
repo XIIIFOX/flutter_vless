@@ -737,9 +737,11 @@ private enum NativeFixture {
             workerStop.requestQuit { hev_socks5_tunnel_quit() }
             let result = workerStop.wait(until: .now() + 5)
             workerStopped = result.drained
+            let noRemainingPCBs = result.drained ? fixture_report_hev_stopped_state() : false
             emitReceipt("MACOS_NATIVE_TCP_JOIN_QUIT", [
                 "phase": phase, "worker_exited": result.workerExited, "quit_finished": result.quitFinished,
                 "quit_pending_on_worker_join": result.quitPendingWhenWorkerExited,
+                "all_lwip_lists_empty": noRemainingPCBs,
             ])
             #else
             DispatchQueue.global().async { hev_socks5_tunnel_quit() }

@@ -1,4 +1,5 @@
 /* Private bridge to Darwin SDK structures for the hosted Intel fixture. */
+#include "macos_hev_stopped_state.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>

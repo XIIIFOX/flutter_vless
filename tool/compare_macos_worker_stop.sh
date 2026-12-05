@@ -31,6 +31,8 @@ for i, variant in enumerate(("original","joined","joined","original")*3,1):
     log=dest/"native-tcp-utun.log"
     record["worker_stop"]=[json.loads(line.split("=",1)[1]) for line in log.read_text(errors="replace").splitlines()
                             if line.startswith("MACOS_NATIVE_TCP_JOIN_QUIT=")] if log.is_file() else []
+    record["stopped_state"]=[json.loads(line.split("=",1)[1]) for line in log.read_text(errors="replace").splitlines()
+                            if line.startswith("MACOS_HEV_STOPPED_STATE=")] if log.is_file() else []
     (dest/"worker-stop.json").write_text(json.dumps(record,indent=2)+"\n")
     receipt["attempts"].append(record)
     (root/"lifecycle.json").write_text(json.dumps(receipt,indent=2)+"\n")
@@ -38,6 +40,6 @@ for i, variant in enumerate(("original","joined","joined","original")*3,1):
     # Each child checks that the original route is available before starting its own session.
     # Missing measurements are retained and can never turn the job green.
 if not all(r["all_gates_pass"] and (r["variant"]=="original" or len(r["worker_stop"])==2 and
-           all(s["worker_exited"] and s["quit_finished"] for s in r["worker_stop"])) for r in receipt["attempts"]):
+           all(s["worker_exited"] and s["quit_finished"] and s["all_lwip_lists_empty"] for s in r["worker_stop"])) for r in receipt["attempts"]):
     raise SystemExit("Some original rate, integrity, lifecycle or process gates failed; consult each receipt")
 PY

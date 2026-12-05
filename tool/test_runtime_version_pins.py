@@ -223,9 +223,14 @@ class RuntimeVersionPinsTest(unittest.TestCase):
                 version = self.pub_version(directory)
                 self.assertEqual(version.partition('+')[0], release)
                 changelog = self.read(directory + '/CHANGELOG.md')
-                self.assertEqual(changelog.splitlines()[0], '## ' + version)
-                if directory.split('_')[-1] in IMPLEMENTATIONS:
-                    headings = re.findall(r'^## ([^\n]+)$', changelog, re.M)
+                headings = re.findall(r'^## ([^\n]+)$', changelog, re.M)
+                self.assertEqual(changelog.splitlines()[0], '## ' + headings[0])
+                implementation = directory.split('_')[-1] in IMPLEMENTATIONS
+                if implementation and headings[0] == 'Unreleased':
+                    self.assertEqual(headings.count('Unreleased'), 1)
+                    headings = headings[1:]
+                self.assertEqual(headings[0], version)
+                if implementation:
                     self.assertEqual([heading for heading in headings if heading in history], history)
 
     def test_plugin_and_implementations_require_current_platform_interface(self):

@@ -49,8 +49,7 @@ dev_dependencies:
 
 
 dependency_overrides:
-  # The example exercises the checked-out Android implementation so device
-  # diagnostics and fixes are built from the same workspace source.
+  # Build every platform from this checkout, including its native runtime pins.
   flutter_vless_android:
     path: ../packages/flutter_vless_android
   flutter_vless_macos:

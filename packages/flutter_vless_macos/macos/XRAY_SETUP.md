@@ -39,9 +39,8 @@ asset verification. No Flutter package is released by this build.
 
 ## Packet Tunnel integration
 
-The SwiftPM tunnel-support product downloads the [patched HEV 2.15.0
-framework](https://github.com/XIIIFOX/flutter_vless/releases/tag/hev-macos-v2.15.0-r1)
-and checks its SHA-256, including when the host app uses CocoaPods.
+The SwiftPM tunnel-support product downloads HEV 2.15.0-r2 and checks its SHA-256,
+including when the host app uses CocoaPods. See the [HEV release notes](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/release/hev-macos-v2.15.0-r2.md).
 The provider checks HEV support for a 4000-byte tunnel MTU at startup.
 Set `FLUTTER_VLESS_MACOS_HARDENED_HEV=1` only to test a local
 `flutter_vless_macos/CandidateHEV/HevSocks5Tunnel.xcframework`.

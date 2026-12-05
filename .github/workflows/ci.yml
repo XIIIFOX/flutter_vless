@@ -432,6 +432,7 @@ jobs:
         working-directory: example
         run: |
           flutter pub get
+          python3 ../tool/check_example_package_paths.py
           # The existing sample uses the Material library on both Flutter
           # versions before and after its 3.50 deprecation notice.
           flutter analyze --no-fatal-infos lib test

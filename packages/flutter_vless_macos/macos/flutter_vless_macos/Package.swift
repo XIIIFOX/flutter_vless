@@ -43,8 +43,8 @@ let hasCompleteCore = xrayExports([
     "XRayBalancerDiagnosticsCapability", "XRayStartBalancerDiagnosticsPrivate", "XRayReadBalancerDiagnostics"
 ])
 
-let hevReleaseTag = "hev-macos-v2.15.0-r1"
-let hevChecksum = "61a15c6b1569e54f9657221c26c37051f2cf690d50c9252b0eff680dcfee3d71"
+let hevReleaseTag = "hev-macos-v2.15.0-r2"
+let hevChecksum = "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb"
 // Override 0 selects the older kit and 1 selects a locally built HEV.
 let hardenedHEV = xrayEnv["FLUTTER_VLESS_MACOS_HARDENED_HEV"]
 guard hardenedHEV == nil || hardenedHEV == "0" || hardenedHEV == "1" else {

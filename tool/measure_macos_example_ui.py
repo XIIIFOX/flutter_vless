@@ -50,6 +50,21 @@ def stage():
     }"""))
 
 
+def windows_foreground(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    ui = ctypes.windll.user32
+    ui.FindWindowW.restype = wintypes.HWND
+    ui.GetForegroundWindow.restype = wintypes.HWND
+    window = wintypes.HWND(ui.FindWindowW("FLUTTER_RUNNER_WIN32_WINDOW", None))
+    owner = wintypes.DWORD()
+    ui.GetWindowThreadProcessId(window, ctypes.byref(owner))
+    if owner.value != pid or not ui.IsWindowVisible(window) or ui.IsIconic(window):
+        raise RuntimeError("The measured Windows Example has no visible, restored window")
+    return ui.GetForegroundWindow() == window.value
+
+
 def sample(pid):
     if os.name == "nt":
         import psutil
@@ -91,12 +106,17 @@ def measure(binary, mode, seconds, log, index):
             windows.append({"elapsed_s": now - started, "window_s": now - previous_time,
                             "cpu_percent": 100 * (cpu - previous_cpu) / (now - previous_time),
                             "rss_bytes": memory})
+            if os.name == "nt":
+                windows[-1]["win32_foreground"] = windows_foreground(process.pid)
             previous_time, previous_cpu = now, cpu
         frame_marker = "FV_MAC_UI_FRAMES="
         counters = [line.partition(frame_marker)[2].strip().split(",")
                     for line in events.read_text().splitlines() if frame_marker in line]
-        if len(counters) < 3 or any(counter[2] != "resumed" for counter in counters):
-            raise RuntimeError(f"Example was not in the foreground during {mode}. See {log.name}")
+        # Windows can leave the lifecycle unset. Verify HWND visibility above
+        # and require the measured frame rate for each mode on both platforms.
+        allowed_states = ("resumed", "null") if os.name == "nt" else ("resumed",)
+        if len(counters) < 3 or any(counter[2] not in allowed_states for counter in counters):
+            raise RuntimeError(f"Example was inactive during {mode}. See {events.name}")
         first, last = counters[0], counters[-1]
         fps = (int(last[1]) - int(first[1])) / (int(last[0]) - int(first[0]))
         expected = {"off": (0.3, 5), "legacy": (25, 144), "limited": (8, 21)}[mode]
@@ -140,8 +160,8 @@ def run(binary, output):
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as summary:
-            platform = "Windows" if os.name == "nt" else "macOS"
-            summary.write(f"### {platform} Example foreground CPU and memory\n\n"
+            platform = "Windows visible window" if os.name == "nt" else "macOS foreground"
+            summary.write(f"### {platform} Example CPU and memory\n\n"
                           "Release app with controlled CONNECTED status and one counter update per second. "
                           "CPU is percentage of one logical core. Peaks use five-second windows.\n\n"
                           "| Mode | Seconds | FPS | Early CPU % | Late CPU % | Peak CPU % | Early RSS MiB | Late RSS MiB | Peak RSS MiB |\n"

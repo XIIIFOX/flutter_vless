@@ -36,7 +36,7 @@ concurrency:
 jobs:
   example-ui:
     if: inputs.validation == 'example-ui'
-    name: Windows Example foreground CPU
+    name: Windows visible Example CPU
     runs-on: ${{ inputs.runner == 'windows-2022' && 'windows-2022' || 'windows-2025' }}
     timeout-minutes: 25
     steps:

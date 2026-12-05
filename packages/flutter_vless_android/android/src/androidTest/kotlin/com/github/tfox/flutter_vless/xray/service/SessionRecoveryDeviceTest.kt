@@ -336,9 +336,11 @@ class SessionRecoveryDeviceTest {
                         body.readFully(response)
                     } catch (error: IOException) {
                         if (fixture != null) {
+                            val failedAt = android.os.SystemClock.elapsedRealtime()
+                            val failedAtEpoch = System.currentTimeMillis()
                             val events = runCatching { snapshot() }.getOrNull()
                             val failure = "SustainedReadFailure completeBytes=${index.toLong() * payload.size}" +
-                                " startedAtMs=$now failedAtMs=${android.os.SystemClock.elapsedRealtime()}" +
+                                " startedAtMs=$now failedAtMs=$failedAt failedAtEpochMs=$failedAtEpoch" +
                                 " receivedError=${error.javaClass.simpleName}" +
                                 " captured=${runCatching { captured() }.getOrNull()}" +
                                 " connectedEvents=${events?.lineSequence()?.count { it == "CONNECTED" }}" +

@@ -268,6 +268,9 @@ cleanup() {
   trap - EXIT INT TERM
   set +e
   if [ "$original_result" -ne 0 ] && [ "$TEST_INSTALLED" -eq 1 ] && [ "$EMULATOR_VALIDATED" -eq 1 ]; then
+    if [[ "$PHASE" == local-vless-soak && "$VLESS_TUN_DIAGNOSTICS" == true && -n "$FIXTURE_PID" ]]; then
+      kill -USR1 "$FIXTURE_PID" 2>/dev/null
+    fi
     # Preserve primary crash/ANR evidence before force-stop/uninstall can erase
     # live context. Each read is bounded and failures never skip cleanup or
     # change the original test failure. The collector never prints raw logs.
@@ -614,7 +617,9 @@ PY
 if [ -n "$VLESS_TRANSPORT" ]; then
   PHASE=local-vless-fixture
   VLESS_INPUT_DIR="$(mktemp -d "${RUNNER_TEMP:?}/android-vless-input.XXXXXXXX")"
-  python3 "$ROOT_DIR/tool/android_vless_soak_fixture.py" --core "$VLESS_CORE" \
+  peer_args=(--core "$VLESS_CORE")
+  if [[ "$VLESS_TUN_DIAGNOSTICS" == true ]]; then peer_args+=(--tcp-stall-diagnostics); fi
+  python3 "$ROOT_DIR/tool/android_vless_soak_fixture.py" "${peer_args[@]}" \
     --transport "$VLESS_TRANSPORT" --manifest "$VLESS_INPUT_DIR/input" > "$OUT_DIR/vless-peer.log" 2>&1 &
   FIXTURE_PID=$!
   for ((attempt=0; attempt<40; attempt++)); do

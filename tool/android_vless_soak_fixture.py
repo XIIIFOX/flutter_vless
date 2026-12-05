@@ -17,6 +17,7 @@ from tempfile import TemporaryDirectory
 
 import android_protection_fixture as soak
 import test_protocol_runtime_matrix as protocol
+from android_vless_tcp_diagnostics import HostTcpDiagnostics
 
 
 VISION = "vless-raw-reality-vision"
@@ -42,6 +43,8 @@ class BulkOrigin(socketserver.BaseRequestHandler):
                 if f"Host: {GUEST_HOST}:{DIRECT_PORT}".encode("ascii") not in lines[1:]:
                     return
                 if lines[0] == b"GET /bulk-health HTTP/1.1":
+                    if self.server.diagnostics is not None:
+                        self.server.diagnostics.capture("fresh_probe")
                     body = self.server.token.encode("ascii")
                     connection.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
                                        str(len(body)).encode("ascii") + b"\r\n\r\n" + body)
@@ -52,10 +55,27 @@ class BulkOrigin(socketserver.BaseRequestHandler):
                     return
                 duration = int(match[1])
                 if 10 <= duration <= 600 or duration == 2700:
-                    soak.send_sustained(connection, duration, self.server.payload, token=self.server.token)
+                    self.send_body(connection, duration)
         except OSError:
             # The Android reader detects any truncation or stalled stream.
             return
+
+    def send_body(self, connection, duration):
+        diagnostics = self.server.diagnostics
+        if diagnostics is None:
+            soak.send_sustained(connection, duration, self.server.payload, token=self.server.token)
+            return
+        transfer = diagnostics.begin(connection.getpeername()[1])
+        try:
+            soak.send_sustained(connection, duration, self.server.payload, token=self.server.token,
+                               on_progress=lambda complete: diagnostics.progress(transfer, complete))
+        except OSError:
+            diagnostics.capture("origin_send_error", transfer)
+            raise
+        else:
+            diagnostics.capture("origin_complete", transfer)
+        finally:
+            diagnostics.finish(transfer)
 
 
 def serve(owned, server):
@@ -67,7 +87,7 @@ def serve(owned, server):
     return server.server_address[1]
 
 
-def create_fixture(owned, core, directory, transport):
+def create_fixture(owned, core, directory, transport, tcp_stall_diagnostics):
     case = next(case for case in protocol.CASES if case.name == transport)
     cert, pin = protocol.certificate(core)
     cert_pem = "\n".join(cert["certificate"]) + "\n"
@@ -84,6 +104,7 @@ def create_fixture(owned, core, directory, transport):
     serve(owned, direct)
     origin = soak.Server((protocol.LOOPBACK, 0), BulkOrigin)
     origin.tls, origin.token = tls, secrets.token_hex(16)
+    origin.diagnostics = None
     origin.payload = bytes((index * 17 + index // 257) & 255 for index in range(1024 * 1024))
     origin_port = serve(owned, origin)
 
@@ -101,11 +122,16 @@ def create_fixture(owned, core, directory, transport):
     # The generated peer and origin remain on host loopback. Only the guest
     # sees the peer by the emulator-managed loopback alias.
     owned.enter_context(protocol.core_process(core, directory, "android-peer", peer))
+    if tcp_stall_diagnostics:
+        diagnostics = HostTcpDiagnostics.create(origin_port, peer_port)
+        if diagnostics is not None:
+            origin.diagnostics = owned.enter_context(diagnostics)
     outbound = client["outbounds"][0]
     outbound["settings"]["address"] = GUEST_HOST
-    return {"transport": transport, "outbound": outbound,
-            "certificate": base64.b64encode(ssl.PEM_cert_to_DER_cert(cert_pem)).decode("ascii"),
-            "token": origin.token}
+    fixture = {"transport": transport, "outbound": outbound,
+               "certificate": base64.b64encode(ssl.PEM_cert_to_DER_cert(cert_pem)).decode("ascii"),
+               "token": origin.token}
+    return fixture, origin.diagnostics
 
 
 def main():
@@ -113,10 +139,18 @@ def main():
     parser.add_argument("--core", type=Path, required=True, help="Local pinned desktop Xray executable")
     parser.add_argument("--transport", required=True, choices=TRANSPORTS)
     parser.add_argument("--manifest", type=Path, required=True, help="New private file for instrumentation input")
+    parser.add_argument("--tcp-stall-diagnostics", action="store_true", help="Collect bounded owned Vision TCP evidence on Linux")
     args = parser.parse_args()
+    if args.tcp_stall_diagnostics and args.transport != VISION:
+        parser.error("--tcp-stall-diagnostics requires the owned Vision transport")
     core = args.core.resolve(strict=True)
     with TemporaryDirectory(prefix="android-vless-soak-") as name, ExitStack() as owned:
-        fixture = create_fixture(owned, core, Path(name), args.transport)
+        fixture, diagnostics = create_fixture(owned, core, Path(name), args.transport, args.tcp_stall_diagnostics)
+        if args.tcp_stall_diagnostics:
+            def capture_guest_failure(_signal, _frame):
+                if diagnostics is not None:
+                    diagnostics.request_capture()
+            signal.signal(signal.SIGUSR1, capture_guest_failure)
         encoded = base64.urlsafe_b64encode(json.dumps(fixture, separators=(",", ":")).encode())
         # No credentials are emitted, and existing paths are never replaced.
         with os.fdopen(os.open(args.manifest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:

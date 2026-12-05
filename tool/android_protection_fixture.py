@@ -33,7 +33,7 @@ def exact(sock, count):
         data += chunk
     return data
 
-def send_sustained(sock, duration, payload, *, token=None):
+def send_sustained(sock, duration, payload, *, token=None, on_progress=None):
     total = duration * 5 * len(payload)
     witness = b"" if token is None else b"X-Fixture-Token: " + token.encode("ascii") + b"\r\n"
     sock.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
@@ -51,6 +51,8 @@ def send_sustained(sock, duration, payload, *, token=None):
                 print(f"SUSTAINED SEND FAILED completeBytes={sent} elapsedSeconds={elapsed:.3f} "
                       f"error={type(error).__name__} errno={error.errno}", flush=True)
             raise
+        if on_progress is not None:
+            on_progress(index * len(payload))
         if index % 50 == 0:
             print("SUSTAINED SENT bytes=" + str(index * len(payload)), flush=True)
 

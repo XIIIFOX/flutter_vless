@@ -15,7 +15,7 @@ BUNDLE=dev.tfox.security-runtime-probe
 mkdir -p "$OUT/Probe.app"
 python3 - "$ROOT" "$OUT" <<'PY'
 from pathlib import Path
-import plistlib, sys
+import os, plistlib, sys
 root,out=map(Path,sys.argv[1:])
 fixture=(root/'tool/fixtures/macos_packet_bridge_probe.swift').read_text()
 wrapper='''
@@ -25,6 +25,10 @@ final class PacketBridgeDelegate: UIResponder, UIApplicationDelegate {
         DispatchQueue.global().async {
             do {
                 try PacketBridgeProbe.main()
+                #if IOS_HEV_SESSION_BUFFERS
+                try PacketBridgeProbe.main()
+                try PacketBridgeProbe.checkConcurrentSessions()
+                #endif
                 print("HEV_IOS_SIMULATOR_PACKET_BRIDGE_PASS")
                 fflush(stdout); exit(0)
             } catch {
@@ -37,6 +41,8 @@ final class PacketBridgeDelegate: UIResponder, UIApplicationDelegate {
 }
 UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(PacketBridgeDelegate.self))
 '''
+if os.environ.get('REQUIRE_IOS_HEV_SESSION_BUFFERS') == '1':
+    fixture += '\n'+(root/'tool/fixtures/ios_hev_sessions.swift').read_text()
 (out/'main.swift').write_text(fixture+'\n'+wrapper)
 with (out/'Probe.app/Info.plist').open('wb') as file:
     plistlib.dump({'CFBundleIdentifier':'dev.tfox.security-runtime-probe','CFBundleExecutable':'Probe',
@@ -45,15 +51,18 @@ with (out/'Probe.app/Info.plist').open('wb') as file:
         'UIDeviceFamily':[1,2]},file)
 PY
 if [[ "$MODE" == --device-compile-only ]]; then
-    SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+    sdk_name=iphoneos
     TARGET=arm64-apple-ios15.0
 else
-    SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+    sdk_name=iphonesimulator
     ARCH="$(uname -m)"
     case "$ARCH" in arm64|x86_64) ;; *) echo "Unsupported simulator architecture: $ARCH" >&2; exit 1 ;; esac
     TARGET="$ARCH-apple-ios15.0-simulator"
 fi
-xcrun swiftc -O -D PACKET_BRIDGE_IOS_APPLICATION -target "$TARGET" -sdk "$SDK" \
+flags=(-D PACKET_BRIDGE_IOS_APPLICATION)
+if [[ "${REQUIRE_IOS_HEV_SESSION_BUFFERS:-0}" == 1 ]]; then flags+=(-D IOS_HEV_SESSION_BUFFERS); fi
+SDK="$(xcrun --sdk "$sdk_name" --show-sdk-path)"
+xcrun --sdk "$sdk_name" swiftc -O "${flags[@]}" -target "$TARGET" -sdk "$SDK" \
     -I "$HEV_DIR/Headers" -L "$HEV_DIR" -lhev-socks5-tunnel -framework UIKit -framework NetworkExtension \
     "$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_tunnel_support/TunnelPacketBridge.swift" \
     "$OUT/main.swift" -o "$OUT/Probe.app/Probe"
@@ -72,7 +81,7 @@ python3 "$ROOT/tool/run_apple_runtime_probe.py" --timeout 120 --ios-simulator "$
     xcrun simctl launch --console "$SIMULATOR_UDID" "$BUNDLE" 2>&1 | tee "$OUT/runtime.log"
 python3 - "$OUT/runtime.log" <<'PY'
 from pathlib import Path
-import sys
+import os, sys
 text=Path(sys.argv[1]).read_text()
 for marker in ['PASS bulk integrity: 8 MiB download',
     'PASS shipped HEV: IPv6 TCP exact target and nonce through IPv4 SOCKS and AF_INET6 packetFlow',
@@ -80,6 +89,9 @@ for marker in ['PASS bulk integrity: 8 MiB download',
     'PASS shipped HEV: packetFlow -> owned datagram bridge -> HEV TCP -> loopback SOCKS -> packetFlow; clean shutdown',
     'HEV_IOS_SIMULATOR_PACKET_BRIDGE_PASS']:
     assert marker in text, marker
+if os.environ.get('REQUIRE_IOS_HEV_SESSION_BUFFERS') == '1':
+    assert text.count('PASS bulk integrity: 8 MiB download') == 2, 'Expected two complete lifecycles'
+    assert text.count('PASS 24 concurrent ordinary TCP sessions held through exact 1 KiB echoes') == 1
 assert 'FAIL' not in text, 'HEV packet proof reported failure'
 print('PASS iOS simulator HEV binary with test adapter: IPv4 TCP bulk, IPv6 TCP/UDP over IPv4 proxy, clean shutdown')
 PY

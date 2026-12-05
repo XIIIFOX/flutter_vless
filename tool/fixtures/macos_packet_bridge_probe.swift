@@ -369,11 +369,11 @@ struct PacketBridgeProbe {
         return (sequence, Data(packet.dropFirst(payloadOffset)))
     }
 
-    private static func tcp(sequence: UInt32, ack: UInt32, flags: UInt8, payload: Data = Data()) -> Data {
+    private static func tcp(sequence: UInt32, ack: UInt32, flags: UInt8, payload: Data = Data(), sourcePort: UInt16 = 0xc000) -> Data {
         let source = ipv4Source
         let target: [UInt8] = [192, 0, 2, 1]
         func bytes(_ value: UInt32) -> [UInt8] { [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) } }
-        var tcp: [UInt8] = [0xc0, 0, 0, 80] + bytes(sequence) + bytes(ack) + [0x50, flags, 0xff, 0xff, 0, 0, 0, 0] + payload
+        var tcp: [UInt8] = [UInt8(sourcePort >> 8), UInt8(truncatingIfNeeded: sourcePort), 0, 80] + bytes(sequence) + bytes(ack) + [0x50, flags, 0xff, 0xff, 0, 0, 0, 0] + payload
         let tcpLength = tcp.count
         let pseudo = source + target + [0, 6, UInt8(tcpLength >> 8), UInt8(tcpLength & 255)]
         let tcpChecksum = checksum(pseudo + tcp)

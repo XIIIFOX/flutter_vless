@@ -1,13 +1,75 @@
-name: Build Apple Xray runtime assets
+name: Build Apple runtime assets
 
 on:
   workflow_dispatch:
+    inputs:
+      runtime:
+        description: Runtime to build
+        type: choice
+        default: xray
+        options: [xray, hev]
 
 permissions:
   contents: read
 
 jobs:
+  hev:
+    if: inputs.runtime == 'hev'
+    name: Build and verify macOS HEV (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-26, arch: arm64}
+          - {runner: macos-26-intel, arch: x86_64}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Check the patched source and native packet path
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          mkdir -p build
+          bash tool/build_macos_hev_candidate.sh build/hev third_party/hev-macos-candidate
+          python3 tool/test_macos_hev_atomic_stats.py --source build/hev/source/src/hev-socks5-tunnel.c --output build/stats
+          bash tool/test_macos_packet_bridge.sh build/hev/slice
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hev-slice-${{ matrix.arch }}
+          path: |
+            build/hev/slice/
+            build/hev/build-info.txt
+            build/hev/THIRD_PARTY_NOTICES.txt
+          if-no-files-found: error
+          retention-days: 14
+  hev-universal:
+    needs: hev
+    name: Package universal macOS HEV
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hev-slice-*
+          path: build/hev-slices
+      - run: python3 tool/package_macos_hev.py --inputs build/hev-slices --output build/hev-release --head "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hev-macos-${{ github.sha }}-${{ github.run_id }}
+          path: build/hev-release/
+          if-no-files-found: error
+          retention-days: 14
   runtime:
+    if: inputs.runtime == 'xray'
     name: Canonical ${{ matrix.platform }} Xray 26.11.9
     runs-on: macos-latest
     timeout-minutes: 45

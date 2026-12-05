@@ -14,7 +14,7 @@ on:
         options: ['3', '10', '45']
         default: '3'
       runtime_source:
-        description: Build a candidate or test the fixed public native release
+        description: Build a candidate or test the public release (r2 for Wintun transports, r1 for previous controls)
         type: choice
         options: [build, published]
         default: build
@@ -124,7 +124,7 @@ jobs:
     if: >-
       ${{ inputs.validation != 'vision-gc' && inputs.validation != 'example-ui' && (inputs.validation != 'wintun-transports' ||
           (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' &&
-           inputs.runtime_source == 'build')) }}
+           (inputs.runtime_source == 'build' || inputs.runtime_source == 'published'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -167,11 +167,25 @@ jobs:
           if ($LASTEXITCODE) { throw 'Xray version failed' }
           $version | Tee-Object -FilePath build/windows-runtime/official-version.log
           if ($version.Count -lt 1 -or $version[0] -notmatch '^Xray 26\.11\.9(?:\s|$)') { throw 'Unexpected pinned Xray version' }
+      - name: Fetch the r2 consumer installer for published Wintun transport loads
+        if: ${{ inputs.runtime_source == 'published' && inputs.validation == 'wintun-transports' }}
+        uses: actions/checkout@v4
+        with:
+          ref: 6f45bac67ab5d744e08158feb0888a311d5ec835
+          path: build/windows-r2-consumer
+          sparse-checkout: tool/windows
+          persist-credentials: false
       - name: Install the checksum-pinned published managed runtime
         if: ${{ inputs.runtime_source == 'published' }}
         shell: pwsh
+        env:
+          VALIDATION: ${{ inputs.validation }}
         run: |
-          python tool/windows/install_published_runtime.py --directory build/windows-runtime 2>&1 | Tee-Object -FilePath build/windows-runtime/published-runtime.log
+          if ($env:VALIDATION -eq 'wintun-transports') {
+            python build/windows-r2-consumer/tool/windows/install_published_runtime.py --directory build/windows-runtime 2>&1 | Tee-Object -FilePath build/windows-runtime/published-runtime.log
+          } else {
+            python tool/windows/install_published_runtime.py --directory build/windows-runtime 2>&1 | Tee-Object -FilePath build/windows-runtime/published-runtime.log
+          }
           if ($LASTEXITCODE) { throw 'Published runtime verification failed' }
           Get-FileHash build/windows-runtime/xray.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
       - uses: actions/setup-go@v6
@@ -532,8 +546,8 @@ jobs:
     steps:
       - run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/fr/macos-connected-progress-cpu || "$VLESS_FIXTURE_RUNTIME_SOURCE" != build ]]; then
-            echo 'Dispatch the current-source transport fixtures from fr/macos-connected-progress-cpu.' >&2
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/fr/macos-connected-progress-cpu || ! "$VLESS_FIXTURE_RUNTIME_SOURCE" =~ ^(build|published)$ ]]; then
+            echo 'Dispatch the transport fixtures from fr/macos-connected-progress-cpu with build or published.' >&2
             exit 1
           fi
 
@@ -567,7 +581,14 @@ jobs:
           VLESS_FIXTURE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           VLESS_FIXTURE_MINUTES: ${{ inputs.soak_minutes }}
         run: |
-          if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -ne 'build') { throw 'Select the current runtime source build' }
+          if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
+            $receipt = Get-Content build/windows-transport/published-runtime-results.json -Raw | ConvertFrom-Json
+            $hash = (Get-FileHash build/windows-transport/xray.exe -Algorithm SHA256).Hash.ToLower()
+            if (!$receipt.success -or $receipt.tag -ne 'xray-windows-v26.11.9-r2' -or
+                $hash -ne $receipt.core_sha256 -or $hash -ne '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8') {
+              throw 'Expected the verified public Windows r2 executable'
+            }
+          } elseif ($env:VLESS_FIXTURE_RUNTIME_SOURCE -ne 'build') { throw 'Unknown runtime source' }
           if ($env:VLESS_FIXTURE_RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Disposable GitHub-hosted runner required' }
           if ($env:RUNNER_ARCH -ne 'X64') { throw 'Windows x64 runner required' }
           python -m pip install --only-binary=:all: psutil==7.0.0

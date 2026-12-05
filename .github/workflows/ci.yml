@@ -111,7 +111,7 @@ on:
         default: build
         options: [build, published]
       runtime_consumer_sha:
-        description: Exact Example commit to test with macos-released-default
+        description: Exact Example commit for macOS release checks or Android VLESS release tests
         type: string
   pull_request:
   push:
@@ -1812,6 +1812,10 @@ jobs:
     name: Android owned VLESS (${{ matrix.transport }}${{ matrix.scan != 'none' && format(', Wi-Fi scan {0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format(', smaps {0}', matrix.smaps) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
+    permissions:
+      contents: read
+    env:
+      ANDROID_CONSUMER_SHA: ${{ inputs.runtime_consumer_sha }}
     strategy:
       fail-fast: false
       matrix:
@@ -1836,6 +1840,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Require an exact Android consumer revision
+        if: inputs.runtime_consumer_sha != ''
+        run: '[[ "$ANDROID_CONSUMER_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        if: inputs.runtime_consumer_sha != ''
+        with:
+          ref: ${{ inputs.runtime_consumer_sha }}
+          path: build/consumer
+          persist-credentials: false
+      - name: Use the default Android Maven pins from the consumer checkout
+        if: inputs.runtime_consumer_sha != ''
+        run: |
+          set -euo pipefail
+          path=packages/flutter_vless_android/android
+          test "$(git -C build/consumer rev-parse HEAD)" = "$ANDROID_CONSUMER_SHA"
+          test "$(git rev-parse HEAD:$path/src/main)" = "$(git -C build/consumer rev-parse HEAD:$path/src/main)"
+          for config in "$path/build.gradle" example/android/settings.gradle.kts; do
+            sed 's/26\.11\.9-protect1/26.11.9-protect2/g' "$config" | cmp - "build/consumer/$config"
+            cp "build/consumer/$config" "$config"
+          done
+          cp build/consumer/example/android/gradle/verification-metadata.xml example/android/gradle/
       - name: Apply the tun2socks diagnostic overlay to this test checkout
         if: inputs.android_vless_tun_diagnostics
         env:

@@ -527,6 +527,11 @@ fi
 PHASE=install
 bounded 90 "$OUT_DIR/install.log" "$ADB" -s "$SERIAL" install -r -t "$APK"
 TEST_INSTALLED=1
+if [ -n "$VLESS_TRANSPORT" ] && [ -n "${ANDROID_CONSUMER_SHA:-}" ]; then
+  PHASE=verify-published-android-runtime
+  bounded 60 "$OUT_DIR/published-runtime.json" python3 "$ROOT_DIR/tool/verify_android_soak_runtime.py" \
+    "$APK" "$ADB" "$SERIAL" "$PACKAGE"
+fi
 bounded 20 "$OUT_DIR/initial-force-stop.log" "$ADB" -s "$SERIAL" shell am force-stop "$PACKAGE"
 bounded 20 "$OUT_DIR/authorize-vpn.log" "$ADB" -s "$SERIAL" shell appops set "$PACKAGE" ACTIVATE_VPN allow
 bounded 20 "$OUT_DIR/vpn-permission.log" "$ADB" -s "$SERIAL" shell appops get "$PACKAGE" ACTIVATE_VPN

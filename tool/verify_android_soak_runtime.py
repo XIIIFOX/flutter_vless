@@ -1,0 +1,83 @@
+"""Verify the installed API 35 load-test APK against the selected Maven pins."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = '26.11.9-protect2'
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def maven_file(component, suffix):
+    name = f'xray-android-{VERSION}.{suffix}'
+    pin, = component.findall(f'{{*}}artifact[@name="{name}"]/{{*}}sha256')
+    gradle = Path(os.environ.get('GRADLE_USER_HOME', Path.home() / '.gradle'))
+    cache = gradle / 'caches/modules-2/files-2.1/dev.tfox.fluttervless/xray-android' / VERSION
+    file, = cache.glob('*/' + name)
+    if sha(file.read_bytes()) != pin.attrib['value']:
+        raise ValueError(f'Resolved artifact differs from consumer checksum: {name}')
+    return file, pin.attrib['value']
+
+
+def verify_payload(aar, apk):
+    entries = {}
+    with zipfile.ZipFile(aar) as source, zipfile.ZipFile(apk) as installed:
+        for name in ('libxray.so', 'libtun2socks.so', 'geoip.dat', 'geosite.dat'):
+            library = name.endswith('.so')
+            original = source.read(('jni/x86_64/' if library else 'assets/') + name)
+            packaged = installed.read(('lib/x86_64/' if library else 'assets/') + name)
+            stripped = library and original != packaged
+            expected = original
+            if stripped:
+                # AGP can rewrite the symbol/string tables of stripped Go binaries.
+                ndk = Path(os.environ['ANDROID_HOME']) / 'ndk/28.2.13676358'
+                strip, = ndk.glob('toolchains/llvm/prebuilt/*/bin/llvm-strip')
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / name
+                    path.write_bytes(original)
+                    subprocess.run([strip, '--strip-unneeded', path], check=True)
+                    expected = path.read_bytes()
+            if expected != packaged:
+                raise ValueError(f'APK payload differs from the published AAR: {name}')
+            entries[name] = {'aar_sha256': sha(original), 'apk_sha256': sha(packaged), 'ndk_stripped': stripped}
+    return entries
+
+
+def main(apk, adb, serial, package):
+    metadata = ROOT / 'build/consumer/example/android/gradle/verification-metadata.xml'
+    component, = ET.parse(metadata).findall(
+        './/{*}component[@group="dev.tfox.fluttervless"][@name="xray-android"]')
+    if component.attrib['version'] != VERSION:
+        raise ValueError('Consumer must pin the released Android runtime')
+    aar, aar_digest = maven_file(component, 'aar')
+    _, pom_digest = maven_file(component, 'pom')
+    entries = verify_payload(aar, apk)
+    device = [adb, '-s', serial, 'shell']
+    location = subprocess.check_output([*device, 'pm', 'path', package], text=True).strip()
+    match = re.fullmatch(r'package:(/data/app/[a-zA-Z0-9._=~+/-]+/base\.apk)', location)
+    if not match:
+        raise ValueError('Expected one installed base APK')
+    digest = subprocess.check_output([*device, 'sha256sum', match[1]], text=True).split()[0]
+    if digest != sha(Path(apk).read_bytes()):
+        raise ValueError('The installed APK differs from the verified Gradle output')
+    print(json.dumps({
+        'consumer': os.environ['ANDROID_CONSUMER_SHA'], 'version': VERSION, 'abi': 'x86_64',
+        'aar_sha256': aar_digest, 'pom_sha256': pom_digest, 'installed_apk_sha256': digest,
+        'tun_diagnostic_overlay': os.environ.get('ANDROID_VLESS_TUN_DIAGNOSTICS') == 'true',
+        'entries': entries,
+    }, indent=2))
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:])

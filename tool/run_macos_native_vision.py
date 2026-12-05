@@ -144,11 +144,14 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile', choices=('normal', 'pressure'), required=True)
     parser.add_argument('--endpoint', choices=('default', 'nodelay', 'steady'), help='Run 10s first (180s for steady) + 10s reconnect')
+    parser.add_argument('--lldb', action='store_true', help='Intercept faults in the dedicated hosted Intel trial')
     parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
     parser.add_argument('--long-prepared-normal', action='store_true', help='Run one hour of the prepared normal profile')
     parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during a one-hour replay')
     args = parser.parse_args()
+    if args.lldb and (args.endpoint!='default' or os.environ.get('RUNNER_ARCH')!='X64'):
+        parser.error('LLDB requires the controlled Intel endpoint trial')
     if args.endpoint and (args.profile != 'normal' or args.shipped_runtime or args.long_prepared_normal or args.long_shipped_normal or args.calibrate_host):
         parser.error('Endpoint diagnostics require the normal released profile only')
     if args.long_shipped_normal and not args.shipped_runtime:
@@ -189,6 +192,10 @@ def main():
             command.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
         elif args.endpoint:
             command.append('--endpoint-'+args.endpoint)
+        if args.lldb:
+            # Keep memory settings, routing, throughput checks and the controlled peer identical.
+            command=command[:command.index('/usr/bin/python3')+1]+[str(ROOT/'tool/run_owned_lldb_probe.py'),
+                    str(output/'lldb.json'),*command[command.index(str(probe)):]]
         launched_at=time.time()
         with (output / 'native-tcp-utun.log').open('xb') as log, subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

@@ -37,6 +37,8 @@ on:
           - macos-released-pressure
           - macos-released-endpoint
           - macos-hev-nagle-compare
+          - macos-intel-reconnect-lldb
+          - macos-reconnect-lifecycle
           - macos-released-smoke
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
@@ -124,14 +126,14 @@ on:
 
 jobs:
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-hev-nagle-compare"]'), inputs.validation)
-    name: Default Release Example ${{ inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-hev-nagle-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
+    name: Default Release Example ${{ inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON(inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
+        runner: ${{ fromJSON((inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle') && '["macos-26-intel"]' || inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
     permissions:
       contents: read
     env:
@@ -151,13 +153,39 @@ jobs:
         with:
           xcode-version: latest-stable
       - uses: subosito/flutter-action@v2
+        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle'
         with:
           channel: stable
           cache: true
       - name: Verify the native libraries selected by the default Example
+        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle'
         env:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
         run: bash tool/check_released_macos_example.sh
+      - name: Prepare the verified public HEV, Xray and Swift bridge for the owned Intel target
+        if: inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle'
+        run: bash tool/prepare_macos_lldb_probe.sh
+      - name: Check HEV worker and quit completion order before reconnect
+        if: inputs.validation == 'macos-reconnect-lifecycle'
+        run: |
+          bash tool/test_macos_probe_worker_stop.sh
+          bash tool/compare_macos_worker_stop.sh
+      - name: Capture the faulting thread if the owned native probe stops during repeated reconnects
+        if: inputs.validation == 'macos-intel-reconnect-lldb'
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          dir=build/default-runtime
+          failed=0
+          for n in {1..12}; do
+            rc=0
+            python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" --profile normal \
+                --endpoint default --lldb --output "$dir/debugger-$n" || rc=$?
+            if [[ "$rc" != 0 ]]; then failed=1; fi
+            jq -e '.outcome=="exited" and .target_status==0 and (.events|length)==0' "$dir/debugger-$n/lldb.json" >/dev/null || exit 1
+            jq -e '.exact_owned_host_route_restored and .exact_transfer_verified and .worker_lifecycle_verified' "$dir/debugger-$n/native-tcp-utun.json" >/dev/null || exit 1
+          done
+          exit "$failed"
       - name: Verify 18,874,368,000 bytes and a separate reconnect
         if: inputs.validation == 'macos-released-default'
         run: |
@@ -208,6 +236,10 @@ jobs:
             build/default-runtime/endpoint-*/native-tcp-utun.json
             build/default-runtime/hev-compare-*/native-tcp-utun.json
             build/default-runtime/hev-compare-*/probe-crash.json
+            build/default-runtime/debugger-*/*.json
+            build/default-runtime/lifecycle-*/native-tcp-utun.json
+            build/default-runtime/lifecycle-*/vision-peer.json
+            build/default-runtime/lifecycle-*/probe-crash.json
             build/default-runtime/endpoint-*/probe-crash.json
             build/default-runtime/vision-pressure/*.log
             build/default-runtime/udp-*.log

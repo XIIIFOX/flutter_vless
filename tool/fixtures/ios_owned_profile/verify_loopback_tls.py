@@ -83,12 +83,12 @@ def core(config, listen):
                     child.wait()
 
 
-def fetch(port):
+def fetch(port, destination='198.18.0.10', target_port=18080):
     try:
         with socket.create_connection(('127.0.0.1', port), timeout=3) as conn, conn.makefile('rb') as reply:
             conn.sendall(b'\x05\x01\x00')
             assert reply.read(2) == b'\x05\x00'
-            conn.sendall(b'\x05\x01\x00\x01' + ipaddress.IPv4Address('198.18.0.10').packed + (18080).to_bytes(2, 'big'))
+            conn.sendall(b'\x05\x01\x00\x01' + ipaddress.IPv4Address(destination).packed + target_port.to_bytes(2, 'big'))
             initial = reply.read(4)
             if len(initial) != 4 or initial[1] != 0:
                 return b''
@@ -151,12 +151,16 @@ def protocol_case(temp, mode, a, b):
             successes = [fetch(socks) for _ in range(2 if mode.endswith('balancer') else 1)]
             expected = {b'a' * 4096, b'b' * 4096} if mode.endswith('balancer') else {b'a' * 4096}
             assert set(successes) == expected, (mode, list(map(len, successes)))
+            count = a.requests + b.requests
+            assert not fetch(socks, target_port=18081), mode
+            assert not fetch(socks, destination='198.18.0.11'), mode
+            assert a.requests + b.requests == count, mode
         if denied.is_file():
             count = a.requests + b.requests
             with core(denied, socks):
                 assert not fetch(socks), mode
             assert a.requests + b.requests == count, mode
-    print(mode, 'exact body and expected node(s); wrong pin blocked' if denied.is_file() else 'exact body')
+    print(mode, 'exact body/node(s), routing negatives blocked', ', wrong pin blocked' if denied.is_file() else '')
 
 
 with tempfile.TemporaryDirectory() as work:

@@ -16,6 +16,9 @@ struct GenerateTLSConfigCases {
             var forbidden = session.override[OwnedPerformanceLoopback.optionsKey] as! [String: String]
             forbidden["host"] = "10.0.0.1"
             guard OwnedPerformanceLoopback.Session(override: forbidden as NSDictionary) == nil else { fatalError("Arbitrary host admitted") }
+            forbidden.removeValue(forKey: "host")
+            forbidden["profile"] = "foreign-profile"
+            guard OwnedPerformanceLoopback.Session(override: forbidden as NSDictionary) == nil else { fatalError("Foreign profile admitted") }
             let prefix = destination.appendingPathComponent(transport.rawValue)
             try session.configuration(peer: false).write(to: prefix.appendingPathExtension("client.json"))
             try session.configuration(peer: true, credentials: credentials).write(to: prefix.appendingPathExtension("peer.json"))

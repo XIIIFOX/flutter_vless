@@ -7,6 +7,10 @@ Preserved source and reports can be recovered from test-branch checkpoint
 
 [Machine-readable baselines](evidence/vpn-performance-2026-12-04.json) preserve the comparable counters.
 
+For current measurements, see the [connection and recovery table](#first-connection-repeat-connection-and-active-load),
+the [sustained load table](#sustained-forwarding-checkpoints-by-platform)
+and the [controlled spike comparison](#memory-pressure-after-connection).
+
 ## Symptoms and baseline
 
 | Observed case | Baseline evidence |
@@ -786,6 +790,59 @@ and monotonic timestamp. Go's CPU-class estimates can include idle marking
 and should be interpreted alongside the OS process CPU measurement.
 The launch argument `--flutter-vless-owned-perf-disable-go-metrics`
 turns off the additional sampler for an overhead control.
+
+#### Signed iPhone 147 results
+
+An iPhone 13 Pro Max received and verified 14,155,776,000 bytes and EOF
+through the installed extension in 2,702.01 s. The on-device Vision TLS
+peer sent 41.943 Mbit/s. The receiver averaged 41.912 Mbit/s including
+stream closure. Its longest gap between body reads was 33.48 ms.
+Connection took 210.31 ms and the first body byte arrived in 227.73 ms.
+The provider kept the same process and HEV generation. Across 540
+windows its CPU averaged 21.61% of one core and peaked at 22.46%.
+Physical footprint started at 9.80 MiB, peaked at 14.88 MiB and
+finished at 14.61 MiB.
+
+| Minutes into transfer | CPU mean / peak | Estimated Go GC CPU | Peak footprint, MiB |
+| --- | ---: | ---: | ---: |
+| 0–15 | 21.86 / 22.46% | 0.059% | 14.33 |
+| 15–30 | 21.12 / 22.30% | 0.056% | 14.78 |
+| 30–45 | 21.85 / 22.32% | 0.061% | 14.88 |
+| 42–44 | 21.97 / 22.21% | 0.064% | 14.66 |
+
+Only complete sample pairs inside each interval enter its average.
+The ready provider kept GOGC 10 and a 30 MiB limit. Its marked live
+heap stayed between 1.87 and 1.92 MiB, and Go's GC CPU limiter never
+activated. The first pre-start record can precede the mobile policy.
+
+Each short connection verified 52,428,800 bytes and EOF. The sender
+averaged about 41.98 Mbit/s. The receiver's timer included roughly
+one or two additional seconds through EOF. This reduced short-transfer
+rates as shown below. CPU peaks use the few five-second windows available.
+
+| Profile | Connected / first byte, ms | Receiver Mbit/s | Max body gap, ms | CPU mean / peak | Peak footprint, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| reconnect | 203 / 219 | 34.93 | 16.42 | 21.32 / 21.84% | 12.92 |
+| ws-tls | 213 / 231 | 38.09 | 13.41 | 31.97 / 32.47% | 13.14 |
+| xhttp-h2-tls | 205 / 228 | 34.91 | 16.79 | 29.64 / 29.93% | 13.74 |
+| raw | 208 / 215 | 34.95 | 105.64 | 10.35 / 11.07% | 12.47 |
+| ws | 214 / 222 | 38.13 | 15.11 | 18.36 / 18.76% | 13.14 |
+| xhttp | 214 / 223 | 34.95 | 105.45 | 16.92 / 17.60% | 13.05 |
+| vision-metrics-off | 210 / 222 | 34.94 | 19.45 | 21.00 / 21.60% | 12.77 |
+
+After a deliberate HEV stop, generation 3 replaced generation 2 and
+became ready in 3.520 s. The first new body byte followed at 3.541 s.
+Both transfers verified 50 MiB. The Vision round-robin test separately
+verified 50 MiB each from node A and node B. The pinned-Core verifier
+rejected wrong destinations, ports and certificate pins. The iPhone
+rejected a launch without explicit selection of the owned profile.
+
+The separate direct Wi-Fi control returned `localNetworkDenied`.
+The on-device peer isolates the provider from LAN and remote-server
+variability. The earlier interrupted LAN transfer is still unexplained.
+The temporary profile was disabled and the signed ordinary Example
+139 was restored. The test left no running tunnel or listener.
+[Per-phase receipts and intervals](evidence/iphone-147-2026-12-05.json)
 
 ### Capture the lead-up to a late Go CPU spike
 
@@ -1656,6 +1713,16 @@ it at minute 46 and observes the remaining 14 minutes. The SDK client,
 peer and verifier run separately over loopback. The measured CPU covers
 the client process. HEV and the system Network Extension are outside
 this test.
+The first standalone hour reached certificate expiration near the end
+and lacks a final verified transfer receipt. With a fresh three-hour
+test certificate, the Apple Silicon client completed 57,600 HTTPS
+connections, 18,874,368,000 verified bytes and 720 positive windows
+at 41.943 Mbit/s. CPU averaged 5.01%, peaked at 6.61% and averaged
+4.95% in the final minute. During full retention CPU averaged 5.02%
+with 11 collections. The limit returned from 320 to 192 MiB in
+140.49 s after release. Charged footprint was 228.66 MiB before the
+ramp, 352.28 MiB at peak and 230.17 MiB at the end. RSS peaked and
+ended at 375.61 MiB.
 [Hosted controls](https://github.com/XIIIFOX/flutter_vless/actions/runs/47521881048) ·
 [Results and policy transitions](evidence/macos-adaptive-gc-2026-12-05.json)
 
@@ -1838,6 +1905,7 @@ The long tests and connection tests below can come from different builds.
 | Android API 35 emulator | ARM64 service start to Connected 1.530 s. Tap to verified 2 MiB 14.207 s, including six attempts | ARM64 service start to Connected 0.923 s, tap to verified 2 MiB 3.077 s. Separate Xray / tun2socks stalls recovered exact data after 38.106 / 38.916 s | x86_64 Vision, 45 min at 41.90 Mbit/s. CPU 15.94% mean / 61.52% peak. Service, Xray and tun2socks RSS peaked at 114.41, 46.13 and 74.00 MiB respectively |
 | iPhone 13 Pro Max, signed VLESS/TCP baseline | Connected 0.967 s, first verified byte 0.989 s. Eight-second startup CPU 8.16% mean / 12.22% peak, footprint 15.24 MiB peak | Two reconnects reached Connected at 1.089 / 1.082 s and a verified byte at 1.129 / 1.143 s. CPU 8.67% / 8.79% mean, 13.36% / 13.43% peak. Footprint peaked at 16.06 MiB in both | 210.46 s at 15.11 Mbit/s. Seconds 30–180 averaged 21.36% CPU with a 37.18% peak, footprint 18.00 MiB peak |
 | iPhone 13 Pro Max, signed Example 140, dedicated test profile | Connected 315 ms, first response body 356 ms | Recorded separately from the older iPhone baseline | 50 MiB in 14.69 s, 28.56 Mbit/s. Across two provider CPU windows 23.83% mean / 24.36% peak, footprint 13.44 MiB peak |
+| iPhone 13 Pro Max, signed Example 147, on-device Vision TLS | Connected 210 ms, first byte 228 ms | Connected 203 ms, first byte 219 ms. Forced HEV replacement restored the first byte after 3.541 s | 45 min at 41.91 Mbit/s. CPU 21.61% mean / 22.46% peak, footprint 14.88 MiB peak |
 
 The signed Apple Silicon observation used real video with variable traffic.
 The iPhone baseline predates build 135. The Intel fixture excludes its data
@@ -1862,12 +1930,16 @@ from iOS physical footprint.
 | Android API 35 x86_64, Vision VPN service and native workers with TUN and GC instrumentation | 45 min | 41.90 / 14,155,776,000 | 33.71% / 37.64% | 23.61 MiB late tun2socks RSS |
 | Android API 35 x86_64, Vision on simulated cellular, same workers | 45 min | 41.91 / 14,155,776,000 | 13.37% / 15.55% | 25.50 / 25.50 MiB tun2socks RSS |
 | iPhone 13 Pro Max, earlier signed Example provider with VLESS/TCP | 210 s | 15.1 / 397,388,260 | 21.36% / 37.18% in sustained phase | 18.00 MiB peak physical footprint |
+| iPhone 13 Pro Max, signed Example 147, on-device Vision TLS peer | 45 min | 41.91 / 14,155,776,000 | 21.61% / 22.46% | 14.88 / 14.61 MiB physical footprint |
+| Apple Silicon, hosted Darwin Vision, 770,000 domains, rebuilt SDK and HEV | 45 min | 41.94 / 14,155,776,000 | 11.16% / 17.97% residual | 559.89 / 354.88 MiB RSS |
+| Intel, same hosted pressure profile, 1.075 s gap | 45 min | 41.94 / 14,155,776,000 | 17.40% / 33.47% residual | 483.19 / 483.19 MiB RSS |
 
 The Android baseline on a different hosted runner reached 61.52% CPU and
 74.00 MiB tun2socks RSS at the same offered rate. Later tests on that
-architecture passed without reproducing the late episode. The iPhone row
-predates diagnostic build 135. The signed, sustained macOS and iPhone checks
-remain open.
+architecture passed without reproducing the late episode. The signed
+iPhone completed the sustained transfer with the on-device TLS peer.
+The signed macOS provider still needs a provisioned runner for a sustained
+test. The hosted packet measurements include a Darwin utun test adapter.
 
 ## Runs
 

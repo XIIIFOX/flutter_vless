@@ -1,0 +1,917 @@
+{
+  "schema": 1,
+  "device": "iPhone 13 Pro Max",
+  "diagnostic_build": 147,
+  "pinned_xray": "26.11.9",
+  "go_version": "1.27.3",
+  "path": "IPv4 /32 Network Extension to on-device TLS Vision peer with separate app-local origin",
+  "target_mbit_s": 41.94304,
+  "short_phases": {
+    "146-vision-tls-precheck": {
+      "phase": "loopback-smoke",
+      "stage": "complete",
+      "loopbackTransport": "vision-tls",
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "usesWiFi": true,
+      "completion_seconds": 12.625574583304115,
+      "receiver_seconds": 12.047892000060529,
+      "os_connection_ms": 314.226416638121,
+      "first_body_ms": 369.3026249529794,
+      "max_body_gap_ms": 17.65845832414925,
+      "receiver_mbit_s": 34.81359228634293,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.990225416608155,
+          "largestWriteSeconds": 0.00039525004103779793,
+          "mbit_s": 41.984077686847975
+        }
+      ],
+      "provider": {
+        "samples": 3,
+        "windows": 2,
+        "observed_seconds": 10.428219625,
+        "ready_samples": 2,
+        "hev_running_samples": 2,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.736015319824219,
+        "footprint_last_mib": 12.923538208007812,
+        "footprint_peak_mib": 12.923538208007812,
+        "cpu_mean_one_core_pct": 20.625994439582968,
+        "cpu_peak_one_core_pct": 22.062631645625622,
+        "sampled_down_bytes": 54039946,
+        "sampled_up_bytes": 400911
+      }
+    },
+    "01-hev-replace": {
+      "phase": "loopback-replace",
+      "stage": "complete",
+      "loopbackTransport": "vision-tls",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "beforeVerifiedBytes": 52428800,
+      "beforeHEVGeneration": 2,
+      "afterHEVGeneration": 3,
+      "replacementReadyMs": 3520.0678749242797,
+      "replacementFirstBodyMs": 3540.853291633539,
+      "usesWiFi": true,
+      "completion_seconds": 28.14539779163897,
+      "receiver_seconds": 12.014014124986716,
+      "os_connection_ms": 320.470416569151,
+      "first_body_ms": 15880.728458287194,
+      "max_body_gap_ms": 17.780125024728477,
+      "receiver_mbit_s": 34.91176185049339,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.990089458297007,
+          "largestWriteSeconds": 0.000434375018812716,
+          "mbit_s": 41.98464906154099
+        },
+        {
+          "node": "a",
+          "attempt": 2,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.990168625023216,
+          "largestWriteSeconds": 0.0009892083471640944,
+          "mbit_s": 41.9843163557237
+        }
+      ],
+      "provider": {
+        "samples": 6,
+        "windows": 3,
+        "observed_seconds": 15.472548416999999,
+        "ready_samples": 4,
+        "hev_running_samples": 4,
+        "provider_process_count": 1,
+        "generation_count": 2,
+        "footprint_first_mib": 9.782958984375,
+        "footprint_last_mib": 13.548583984375,
+        "footprint_peak_mib": 13.548583984375,
+        "cpu_mean_one_core_pct": 21.064345136700698,
+        "cpu_peak_one_core_pct": 21.609717242090973,
+        "sampled_down_bytes": 81058272,
+        "sampled_up_bytes": 595033
+      },
+      "go_ready": {
+        "observedRows": 4,
+        "windows": 2,
+        "seconds": 10.391753209,
+        "processCPUOneCorePct": 20.97776916133844,
+        "goGCCPUOneCoreEstimatePct": 0.0,
+        "goAssistCPUOneCoreEstimatePct": 0.0,
+        "gcCyclesPerMinute": 0.0,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 45068.81472073265
+      }
+    },
+    "02-reconnect": {
+      "phase": "loopback-reconnect",
+      "stage": "complete",
+      "loopbackTransport": "vision-tls",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "usesWiFi": true,
+      "completion_seconds": 12.483223958406597,
+      "receiver_seconds": 12.007842583348975,
+      "os_connection_ms": 203.12241674400866,
+      "first_body_ms": 219.34441674966365,
+      "max_body_gap_ms": 16.41512499190867,
+      "receiver_mbit_s": 34.92970507305079,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.99029941658955,
+          "largestWriteSeconds": 0.0005903749261051416,
+          "mbit_s": 41.98376670307881
+        }
+      ],
+      "provider": {
+        "samples": 3,
+        "windows": 2,
+        "observed_seconds": 10.38586225,
+        "ready_samples": 2,
+        "hev_running_samples": 2,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.751640319824219,
+        "footprint_last_mib": 12.923515319824219,
+        "footprint_peak_mib": 12.923515319824219,
+        "cpu_mean_one_core_pct": 21.320810412250555,
+        "cpu_peak_one_core_pct": 21.838051970034737,
+        "sampled_down_bytes": 54039730,
+        "sampled_up_bytes": 400675
+      },
+      "go_ready": {
+        "observedRows": 2,
+        "windows": 1,
+        "seconds": 4.933828334,
+        "processCPUOneCorePct": 20.749242387402447,
+        "goGCCPUOneCoreEstimatePct": 0.0,
+        "goAssistCPUOneCoreEstimatePct": 0.0,
+        "gcCyclesPerMinute": 0.0,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 47375.78695010996
+      }
+    },
+    "03-balancer": {
+      "phase": "loopback-balancer",
+      "stage": "complete",
+      "loopbackTransport": "vision-tls-balancer",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "totalVerifiedBytes": 104857600,
+      "disconnected": true,
+      "verifiedOriginNode": "b",
+      "verifiedNodes": [
+        "a",
+        "b"
+      ],
+      "usesWiFi": true,
+      "completion_seconds": 24.49853745836299,
+      "receiver_seconds": 12.01454491657205,
+      "os_connection_ms": 203.61937501002103,
+      "first_body_ms": 12233.289291732945,
+      "max_body_gap_ms": 15.93725010752678,
+      "receiver_mbit_s": 34.91021948084493,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.990231625037268,
+          "largestWriteSeconds": 0.00207891664467752,
+          "mbit_s": 41.98405159584429
+        },
+        {
+          "node": "b",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.99016974994447,
+          "largestWriteSeconds": 0.00028941675554960966,
+          "mbit_s": 41.98431162817142
+        }
+      ],
+      "provider": {
+        "samples": 5,
+        "windows": 4,
+        "observed_seconds": 20.462897333,
+        "ready_samples": 4,
+        "hev_running_samples": 4,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.673492431640625,
+        "footprint_last_mib": 13.220367431640625,
+        "footprint_peak_mib": 13.220367431640625,
+        "cpu_mean_one_core_pct": 19.985693782496384,
+        "cpu_peak_one_core_pct": 21.946318924412473,
+        "sampled_down_bytes": 99297282,
+        "sampled_up_bytes": 731108
+      },
+      "go_ready": {
+        "observedRows": 4,
+        "windows": 3,
+        "seconds": 15.186703,
+        "processCPUOneCorePct": 19.354200842671382,
+        "goGCCPUOneCoreEstimatePct": 0.05565339626382367,
+        "goAssistCPUOneCoreEstimatePct": 0.0017729325450033492,
+        "gcCyclesPerMinute": 3.9508246128208344,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 58159.82573702798
+      }
+    },
+    "04-ws-tls": {
+      "phase": "loopback-smoke",
+      "stage": "complete",
+      "loopbackTransport": "ws-tls",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "usesWiFi": true,
+      "completion_seconds": 11.491991500020958,
+      "receiver_seconds": 11.011567750014365,
+      "os_connection_ms": 213.11608341056854,
+      "first_body_ms": 230.7626666733995,
+      "max_body_gap_ms": 13.410458341240883,
+      "receiver_mbit_s": 38.089980420767326,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.99020549992565,
+          "largestWriteSeconds": 0.0024296665797010064,
+          "mbit_s": 41.98416138718282
+        }
+      ],
+      "provider": {
+        "samples": 3,
+        "windows": 2,
+        "observed_seconds": 10.483326875,
+        "ready_samples": 2,
+        "hev_running_samples": 2,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.642265319824219,
+        "footprint_last_mib": 13.142265319824219,
+        "footprint_peak_mib": 13.142265319824219,
+        "cpu_mean_one_core_pct": 31.96839171343687,
+        "cpu_peak_one_core_pct": 32.47183466071821,
+        "sampled_down_bytes": 54067974,
+        "sampled_up_bytes": 613031
+      },
+      "go_ready": {
+        "observedRows": 2,
+        "windows": 1,
+        "seconds": 5.016974208,
+        "processCPUOneCorePct": 31.41985457063765,
+        "goGCCPUOneCoreEstimatePct": 0.0,
+        "goAssistCPUOneCoreEstimatePct": 0.0,
+        "gcCyclesPerMinute": 0.0,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 101216.38640084474
+      }
+    },
+    "05-xhttp-h2-tls": {
+      "phase": "loopback-smoke",
+      "stage": "complete",
+      "loopbackTransport": "xhttp-h2-tls",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "usesWiFi": true,
+      "completion_seconds": 12.494424333330244,
+      "receiver_seconds": 12.014011249993928,
+      "os_connection_ms": 205.37895837333053,
+      "first_body_ms": 228.31995831802487,
+      "max_body_gap_ms": 16.79441670421511,
+      "receiver_mbit_s": 34.91177020499394,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.987993541755714,
+          "largestWriteSeconds": 0.0004862917121499777,
+          "mbit_s": 41.993459271527676
+        }
+      ],
+      "provider": {
+        "samples": 3,
+        "windows": 2,
+        "observed_seconds": 10.4993035,
+        "ready_samples": 2,
+        "hev_running_samples": 2,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.970390319824219,
+        "footprint_last_mib": 13.736015319824219,
+        "footprint_peak_mib": 13.736015319824219,
+        "cpu_mean_one_core_pct": 29.640575681996427,
+        "cpu_peak_one_core_pct": 29.92878478424949,
+        "sampled_down_bytes": 54045886,
+        "sampled_up_bytes": 401031
+      },
+      "go_ready": {
+        "observedRows": 2,
+        "windows": 1,
+        "seconds": 5.001409042,
+        "processCPUOneCorePct": 29.323756319149712,
+        "goGCCPUOneCoreEstimatePct": 0.1824285700965468,
+        "goAssistCPUOneCoreEstimatePct": 0.02832699721423825,
+        "gcCyclesPerMinute": 11.996619251923207,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 92311.5858196987
+      }
+    },
+    "06-raw": {
+      "phase": "loopback-smoke",
+      "stage": "complete",
+      "loopbackTransport": "raw",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "usesWiFi": true,
+      "completion_seconds": 12.47106987494044,
+      "receiver_seconds": 11.999577708309516,
+      "os_connection_ms": 207.77116669341922,
+      "first_body_ms": 214.98941665049642,
+      "max_body_gap_ms": 105.64195830374956,
+      "receiver_mbit_s": 34.95376339031924,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.990177791682072,
+          "largestWriteSeconds": 0.0006453333189710975,
+          "mbit_s": 41.98427783229466
+        }
+      ],
+      "provider": {
+        "samples": 3,
+        "windows": 2,
+        "observed_seconds": 10.491940083,
+        "ready_samples": 2,
+        "hev_running_samples": 2,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.439140319824219,
+        "footprint_last_mib": 12.470390319824219,
+        "footprint_peak_mib": 12.470390319824219,
+        "cpu_mean_one_core_pct": 10.350488007071094,
+        "cpu_peak_one_core_pct": 11.073031331103731,
+        "sampled_down_bytes": 54037570,
+        "sampled_up_bytes": 406671
+      },
+      "go_ready": {
+        "observedRows": 2,
+        "windows": 1,
+        "seconds": 5.033759916,
+        "processCPUOneCorePct": 9.567023617262242,
+        "goGCCPUOneCoreEstimatePct": 0.0,
+        "goAssistCPUOneCoreEstimatePct": 0.0,
+        "gcCyclesPerMinute": 0.0,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 45685.1347377609
+      }
+    },
+    "07-ws": {
+      "phase": "loopback-smoke",
+      "stage": "complete",
+      "loopbackTransport": "ws",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "usesWiFi": true,
+      "completion_seconds": 11.476102166692726,
+      "receiver_seconds": 10.999042458250187,
+      "os_connection_ms": 213.69395835790783,
+      "first_body_ms": 221.88191663008183,
+      "max_body_gap_ms": 15.107583370991051,
+      "receiver_mbit_s": 38.13335584366189,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.99015175004024,
+          "largestWriteSeconds": 0.0007671666098758578,
+          "mbit_s": 41.984387274028194
+        }
+      ],
+      "provider": {
+        "samples": 3,
+        "windows": 2,
+        "observed_seconds": 10.350679917,
+        "ready_samples": 2,
+        "hev_running_samples": 2,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.626617431640625,
+        "footprint_last_mib": 13.142288208007812,
+        "footprint_peak_mib": 13.142288208007812,
+        "cpu_mean_one_core_pct": 18.364465090626954,
+        "cpu_peak_one_core_pct": 18.76370126372672,
+        "sampled_down_bytes": 54029254,
+        "sampled_up_bytes": 472311
+      },
+      "go_ready": {
+        "observedRows": 2,
+        "windows": 1,
+        "seconds": 5.083659375,
+        "processCPUOneCorePct": 17.95082897346953,
+        "goGCCPUOneCoreEstimatePct": 0.17291174234111623,
+        "goAssistCPUOneCoreEstimatePct": 0.011067322936049388,
+        "gcCyclesPerMinute": 11.802521682523231,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 117280.87112445453
+      }
+    },
+    "08-xhttp": {
+      "phase": "loopback-smoke",
+      "stage": "complete",
+      "loopbackTransport": "xhttp",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "usesWiFi": true,
+      "completion_seconds": 12.492634291760623,
+      "receiver_seconds": 12.00248291657772,
+      "os_connection_ms": 213.62645842600614,
+      "first_body_ms": 223.28250005375594,
+      "max_body_gap_ms": 105.44529161415994,
+      "receiver_mbit_s": 34.94530281069483,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.990131583297625,
+          "largestWriteSeconds": 0.0003595834132283926,
+          "mbit_s": 41.984472026498665
+        }
+      ],
+      "provider": {
+        "samples": 3,
+        "windows": 2,
+        "observed_seconds": 10.46598625,
+        "ready_samples": 2,
+        "hev_running_samples": 2,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.814140319824219,
+        "footprint_last_mib": 13.048515319824219,
+        "footprint_peak_mib": 13.048515319824219,
+        "cpu_mean_one_core_pct": 16.91539581374856,
+        "cpu_peak_one_core_pct": 17.598068543123425,
+        "sampled_down_bytes": 54034226,
+        "sampled_up_bytes": 387751
+      },
+      "go_ready": {
+        "observedRows": 2,
+        "windows": 1,
+        "seconds": 4.983731208,
+        "processCPUOneCorePct": 16.164435166704923,
+        "goGCCPUOneCoreEstimatePct": 0.17243195191196198,
+        "goAssistCPUOneCoreEstimatePct": 0.0,
+        "gcCyclesPerMinute": 12.039172558842383,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 70069.5895154705
+      }
+    },
+    "09-vision-gc-off": {
+      "phase": "loopback-smoke",
+      "stage": "complete",
+      "loopbackTransport": "vision-tls",
+      "goMetricsEnabled": false,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "verifiedOriginNode": "a",
+      "usesWiFi": true,
+      "completion_seconds": 12.485217749956064,
+      "receiver_seconds": 12.005669791717082,
+      "os_connection_ms": 209.70154157839715,
+      "first_body_ms": 222.14408323634416,
+      "max_body_gap_ms": 19.452041597105563,
+      "receiver_mbit_s": 34.93602666711458,
+      "origin": [
+        {
+          "node": "a",
+          "attempt": 1,
+          "offeredBytes": 52428800,
+          "writtenBytes": 52428800,
+          "duration": 9.990524791646749,
+          "largestWriteSeconds": 0.00040570832788944244,
+          "mbit_s": 41.98281959629318
+        }
+      ],
+      "provider": {
+        "samples": 3,
+        "windows": 2,
+        "observed_seconds": 10.482099959,
+        "ready_samples": 2,
+        "hev_running_samples": 2,
+        "provider_process_count": 1,
+        "generation_count": 1,
+        "footprint_first_mib": 9.814140319824219,
+        "footprint_last_mib": 12.767265319824219,
+        "footprint_peak_mib": 12.767265319824219,
+        "cpu_mean_one_core_pct": 21.002156138663857,
+        "cpu_peak_one_core_pct": 21.60466675030705,
+        "sampled_down_bytes": 54040386,
+        "sampled_up_bytes": 398711
+      }
+    },
+    "147-vision-tls-precheck": {
+      "stage": "complete",
+      "loopbackTransport": "vision-tls",
+      "goMetricsEnabled": true,
+      "verifiedBytes": 52428800,
+      "disconnected": true,
+      "os_connection_ms": 210.8097083400935,
+      "first_body_ms": 230.13883328530937,
+      "max_body_gap_ms": 15.510874916799366,
+      "receiver_seconds": 12.01287370827049,
+      "origin": {
+        "writtenBytes": 52428800,
+        "duration": 9.990518875070848,
+        "largestWriteSeconds": 0.00025533337611705065
+      },
+      "go_ready": {
+        "observedRows": 2,
+        "windows": 1,
+        "seconds": 5.000468625,
+        "processCPUOneCorePct": 17.894522835847212,
+        "goGCCPUOneCoreEstimatePct": 0.0,
+        "goAssistCPUOneCoreEstimatePct": 0.0,
+        "gcCyclesPerMinute": 0.0,
+        "limiterLastEnabledCycle": 0,
+        "heapAllocatedBytesPerSecond": 43463.12641847643,
+        "gauges": {
+          "memory_limit_bytes": {
+            "min": 31457280,
+            "max": 31457280
+          },
+          "gogc": {
+            "min": 10,
+            "max": 10
+          },
+          "runtime_memory_bytes": {
+            "min": 10471672,
+            "max": 10504440
+          },
+          "heap_live_bytes": {
+            "min": 2012960,
+            "max": 2012960
+          },
+          "heap_goal_bytes": {
+            "min": 3061536,
+            "max": 3061536
+          }
+        }
+      },
+      "timing_source": "captured terminal receipts"
+    }
+  },
+  "long_phase": {
+    "phase": "loopback-first",
+    "stage": "complete",
+    "loopbackTransport": "vision-tls",
+    "goMetricsEnabled": true,
+    "verifiedBytes": 14155776000,
+    "disconnected": true,
+    "verifiedOriginNode": "a",
+    "usesWiFi": true,
+    "completion_seconds": 2702.4993143751053,
+    "receiver_seconds": 2702.0102164166747,
+    "os_connection_ms": 210.31295834109187,
+    "first_body_ms": 227.7274166699499,
+    "max_body_gap_ms": 33.480291604064405,
+    "receiver_mbit_s": 41.911835607410744,
+    "origin": {
+      "node": "a",
+      "attempt": 1,
+      "offeredBytes": 14155776000,
+      "writtenBytes": 14155776000,
+      "duration": 2699.990176458261,
+      "largestWriteSeconds": 0.005199249950237572,
+      "mbit_s": 41.94319260396415
+    },
+    "provider": {
+      "samples": 541,
+      "windows": 540,
+      "observed_seconds": 2700.4981823749986,
+      "ready_samples": 540,
+      "hev_running_samples": 540,
+      "provider_process_count": 1,
+      "generation_count": 1,
+      "footprint_first_mib": 9.798583984375,
+      "footprint_last_mib": 14.611083984375,
+      "footprint_peak_mib": 14.876708984375,
+      "cpu_mean_one_core_pct": 21.607736002503678,
+      "cpu_peak_one_core_pct": 22.459323278957918,
+      "sampled_down_bytes": 14590476685,
+      "sampled_up_bytes": 106010271
+    },
+    "go_ready": {
+      "observedRows": 540,
+      "windows": 539,
+      "seconds": 2695.021533374999,
+      "processCPUOneCorePct": 21.606937042568493,
+      "goGCCPUOneCoreEstimatePct": 0.0581999090758935,
+      "goAssistCPUOneCoreEstimatePct": 0.0015783843087416652,
+      "gcCyclesPerMinute": 3.5398603988343558,
+      "limiterLastEnabledCycle": 0,
+      "heapAllocatedBytesPerSecond": 52102.35772185263,
+      "gauges": {
+        "memory_limit_bytes": {
+          "min": 31457280,
+          "max": 31457280
+        },
+        "gogc": {
+          "min": 10,
+          "max": 10
+        },
+        "runtime_memory_bytes": {
+          "min": 10496248,
+          "max": 11725048
+        },
+        "heap_live_bytes": {
+          "min": 1959336,
+          "max": 2015528
+        },
+        "heap_goal_bytes": {
+          "min": 3007912,
+          "max": 3086952
+        }
+      }
+    },
+    "go_matching_samples": 541,
+    "periods": {
+      "first60": {
+        "from_seconds": 0,
+        "to_seconds": 60,
+        "provider": {
+          "samples": 11,
+          "windows": 10,
+          "observed_seconds": 49.879781292000004,
+          "ready_samples": 11,
+          "hev_running_samples": 11,
+          "provider_process_count": 1,
+          "generation_count": 1,
+          "footprint_first_mib": 13.048583984375,
+          "footprint_last_mib": 13.876708984375,
+          "footprint_peak_mib": 14.048583984375,
+          "cpu_mean_one_core_pct": 21.984017804341736,
+          "cpu_peak_one_core_pct": 22.347727769682837,
+          "sampled_down_bytes": 269586656,
+          "sampled_up_bytes": 1970760
+        },
+        "go": {
+          "observedRows": 11,
+          "windows": 10,
+          "seconds": 49.879781292000004,
+          "processCPUOneCorePct": 21.984017804341736,
+          "goGCCPUOneCoreEstimatePct": 0.0656296321917722,
+          "goAssistCPUOneCoreEstimatePct": 0.002027544976750336,
+          "gcCyclesPerMinute": 3.608676608789971,
+          "limiterLastEnabledCycle": 0,
+          "heapAllocatedBytesPerSecond": 52331.58471002864
+        }
+      },
+      "minutes42to44": {
+        "from_seconds": 2520,
+        "to_seconds": 2640,
+        "provider": {
+          "samples": 24,
+          "windows": 23,
+          "observed_seconds": 114.97592824999997,
+          "ready_samples": 24,
+          "hev_running_samples": 24,
+          "provider_process_count": 1,
+          "generation_count": 1,
+          "footprint_first_mib": 14.532958984375,
+          "footprint_last_mib": 14.642333984375,
+          "footprint_peak_mib": 14.657958984375,
+          "cpu_mean_one_core_pct": 21.966925063725245,
+          "cpu_peak_one_core_pct": 22.206441691702878,
+          "sampled_down_bytes": 621318980,
+          "sampled_up_bytes": 4506640
+        },
+        "go": {
+          "observedRows": 24,
+          "windows": 23,
+          "seconds": 114.97592824999997,
+          "processCPUOneCorePct": 21.966925063725245,
+          "goGCCPUOneCoreEstimatePct": 0.06352682001504092,
+          "goAssistCPUOneCoreEstimatePct": 0.0019454802705626347,
+          "gcCyclesPerMinute": 3.6529385445513904,
+          "limiterLastEnabledCycle": 0,
+          "heapAllocatedBytesPerSecond": 52070.93424792595
+        }
+      },
+      "last60": {
+        "from_seconds": 2642.0102164166747,
+        "to_seconds": 2702.0102164166747,
+        "provider": {
+          "samples": 12,
+          "windows": 11,
+          "observed_seconds": 55.154382,
+          "ready_samples": 12,
+          "hev_running_samples": 12,
+          "provider_process_count": 1,
+          "generation_count": 1,
+          "footprint_first_mib": 14.642333984375,
+          "footprint_last_mib": 14.611083984375,
+          "footprint_peak_mib": 14.642333984375,
+          "cpu_mean_one_core_pct": 21.709221580979733,
+          "cpu_peak_one_core_pct": 22.13494539786135,
+          "sampled_down_bytes": 295861012,
+          "sampled_up_bytes": 2148760
+        },
+        "go": {
+          "observedRows": 12,
+          "windows": 11,
+          "seconds": 55.154382,
+          "processCPUOneCorePct": 21.709221580979733,
+          "goGCCPUOneCoreEstimatePct": 0.053367857516742785,
+          "goAssistCPUOneCoreEstimatePct": 0.0013544562968723017,
+          "gcCyclesPerMinute": 3.2635666192397914,
+          "limiterLastEnabledCycle": 0,
+          "heapAllocatedBytesPerSecond": 51392.90655092464
+        }
+      },
+      "minutes0to15": {
+        "from_seconds": 0,
+        "to_seconds": 900,
+        "provider": {
+          "samples": 179,
+          "windows": 178,
+          "observed_seconds": 889.9307845829995,
+          "ready_samples": 179,
+          "hev_running_samples": 179,
+          "provider_process_count": 1,
+          "generation_count": 1,
+          "footprint_first_mib": 13.048583984375,
+          "footprint_last_mib": 14.017333984375,
+          "footprint_peak_mib": 14.329833984375,
+          "cpu_mean_one_core_pct": 21.864350281036117,
+          "cpu_peak_one_core_pct": 22.459323278957918,
+          "sampled_down_bytes": 4809125012,
+          "sampled_up_bytes": 34924080
+        },
+        "go": {
+          "observedRows": 179,
+          "windows": 178,
+          "seconds": 889.9307845829995,
+          "processCPUOneCorePct": 21.864350281036117,
+          "goGCCPUOneCoreEstimatePct": 0.0586637929650482,
+          "goAssistCPUOneCoreEstimatePct": 0.001504419695546709,
+          "gcCyclesPerMinute": 3.573311604778424,
+          "limiterLastEnabledCycle": 0,
+          "heapAllocatedBytesPerSecond": 52374.2484330847
+        }
+      },
+      "minutes15to30": {
+        "from_seconds": 900,
+        "to_seconds": 1800,
+        "provider": {
+          "samples": 180,
+          "windows": 179,
+          "observed_seconds": 894.8701413750003,
+          "ready_samples": 180,
+          "hev_running_samples": 180,
+          "provider_process_count": 1,
+          "generation_count": 1,
+          "footprint_first_mib": 14.017333984375,
+          "footprint_last_mib": 14.517333984375,
+          "footprint_peak_mib": 14.782958984375,
+          "cpu_mean_one_core_pct": 21.116057656103504,
+          "cpu_peak_one_core_pct": 22.301912325041847,
+          "sampled_down_bytes": 4835771784,
+          "sampled_up_bytes": 35125040
+        },
+        "go": {
+          "observedRows": 180,
+          "windows": 179,
+          "seconds": 894.8701413750003,
+          "processCPUOneCorePct": 21.116057656103504,
+          "goGCCPUOneCoreEstimatePct": 0.05634501383913156,
+          "goAssistCPUOneCoreEstimatePct": 0.001402740958672764,
+          "gcCyclesPerMinute": 3.553588228023582,
+          "limiterLastEnabledCycle": 0,
+          "heapAllocatedBytesPerSecond": 52051.22603423727
+        }
+      },
+      "minutes30to45": {
+        "from_seconds": 1800,
+        "to_seconds": 2700,
+        "provider": {
+          "samples": 180,
+          "windows": 179,
+          "observed_seconds": 894.9545909579998,
+          "ready_samples": 180,
+          "hev_running_samples": 180,
+          "provider_process_count": 1,
+          "generation_count": 1,
+          "footprint_first_mib": 14.517333984375,
+          "footprint_last_mib": 14.532958984375,
+          "footprint_peak_mib": 14.876708984375,
+          "cpu_mean_one_core_pct": 21.848081006064838,
+          "cpu_peak_one_core_pct": 22.32232536950639,
+          "sampled_down_bytes": 4836287856,
+          "sampled_up_bytes": 35163080
+        },
+        "go": {
+          "observedRows": 180,
+          "windows": 179,
+          "seconds": 894.9545909579998,
+          "processCPUOneCorePct": 21.848081006064838,
+          "goGCCPUOneCoreEstimatePct": 0.06058611570667346,
+          "goAssistCPUOneCoreEstimatePct": 0.0018544843691157612,
+          "gcCyclesPerMinute": 3.5532529048160804,
+          "limiterLastEnabledCycle": 0,
+          "heapAllocatedBytesPerSecond": 51935.12214988044
+        }
+      }
+    },
+    "verified_progress_checkpoints": [
+      {
+        "target_seconds": 900,
+        "observed_seconds": 900.0222717083525,
+        "verified_bytes": 4718592000
+      },
+      {
+        "target_seconds": 1800,
+        "observed_seconds": 1800.0240912915906,
+        "verified_bytes": 9437184000
+      },
+      {
+        "target_seconds": 2700,
+        "observed_seconds": 2700.021427666652,
+        "verified_bytes": 14155776000
+      }
+    ]
+  },
+  "routing_negative_scope": "pinned local Core fixture",
+  "routing_wrong_destination_and_port_blocked": true,
+  "foreign_profile_option_rejected": true,
+  "physical_activation_without_explicit_selection_rejected": true,
+  "direct_wifi_control": {
+    "phase": "direct",
+    "stage": "failed",
+    "reason": "timeout",
+    "verifiedBytes": 0,
+    "expectedBytes": 157286400,
+    "pathReason": "localNetworkDenied",
+    "networkErrorCode": 50,
+    "foreground": true,
+    "receiver_seconds": 57.98794995830394,
+    "max_body_gap_ms": 0,
+    "receiver_mbit_s": 0.0,
+    "origin_received_request": false,
+    "peer_stopped": true
+  },
+  "restore": {
+    "installed_build": 139,
+    "app_launched_by_restore": false,
+    "runner_present": false,
+    "provider_present": false,
+    "owned_profile_present_and_disabled_by_readback": true,
+    "on_demand_off": true,
+    "ordinary_preferences_present": true,
+    "temporary_tls_input_already_absent": true,
+    "local_ephemeral_inputs_removed": true,
+    "direct_listener_stopped": true
+  }
+}

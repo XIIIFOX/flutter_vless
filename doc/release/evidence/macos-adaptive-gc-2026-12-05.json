@@ -2100,6 +2100,563 @@
           "growth_precedes_fixed_control_gc_burst": true
         }
       },
+      "long": {
+        "raw_numeric_summary": "build/macos-delayed-retention.1hyKwXQp/long-summary-qualified.json",
+        "sha256": "6535a176ee2ca4d8ca76b2baadb9359148476c02e017841603dafb4cd56bb8c2",
+        "scope": "owned macOS loopback Vision client using a disposable SDK and deterministic pointer-bearing Go slabs",
+        "cpu_percent_unit": "percent of one logical CPU for the client process",
+        "gc_runtime_cpu_scope": "Go runtime accounting includes idle GC workers; it is separate from measured process CPU",
+        "trials": [
+          {
+            "policy": "embedded-refresh",
+            "rooted_slab_mib": 16,
+            "routing_domains": 480000,
+            "fixture_schedule": {
+              "ramp_s": 2460,
+              "drop_s": 2760
+            },
+            "elapsed_seconds": 3600.010057458003,
+            "verified_bytes": 18874368000,
+            "verified_window_bytes": 18874368000,
+            "verified_connections": 57600,
+            "goodput_mbit_s": 41.942922822448665,
+            "traffic_windows": 720,
+            "zero_payload_windows": 0,
+            "cpu_mean_percent_one_core": 5.008041564397859,
+            "process_cpu_seconds_during_load": 180.29,
+            "cpu_peak_percent_one_core": 6.612545652239929,
+            "rss_peak_mib": 375.609375,
+            "rss_last_mib": 375.609375,
+            "before_ramp": {
+              "load_elapsed_s": 2459.843,
+              "client_elapsed_s": 2459.875,
+              "injected_retained_mib": 0.0,
+              "charged_footprint_mib": 228.65707397460938,
+              "go_live_mib": 133.11113739013672,
+              "go_heap_goal_mib": 165.8743085861206,
+              "go_runtime_memory_mib": 182.36945343017578,
+              "go_soft_limit_mib": 192.0,
+              "go_workers": 4,
+              "go_goroutines": 56,
+              "gc_cycles": 228,
+              "gc_cpu_seconds": 10.332856928,
+              "gc_mark_assist_cpu_seconds": 0.113682318,
+              "gc_mark_dedicated_cpu_seconds": 2.675447108,
+              "gc_mark_idle_cpu_seconds": 7.51045225
+            },
+            "final_native_sample": {
+              "load_elapsed_s": 3599.901,
+              "client_elapsed_s": 3599.933,
+              "injected_retained_mib": 0.0,
+              "charged_footprint_mib": 230.17272186279297,
+              "go_live_mib": 133.17425537109375,
+              "go_heap_goal_mib": 163.60895347595215,
+              "go_runtime_memory_mib": 183.87337493896484,
+              "go_soft_limit_mib": 192.0,
+              "go_workers": 4,
+              "go_goroutines": 56,
+              "gc_cycles": 302,
+              "gc_cpu_seconds": 14.351119548,
+              "gc_mark_assist_cpu_seconds": 0.141635616,
+              "gc_mark_dedicated_cpu_seconds": 3.71718299,
+              "gc_mark_idle_cpu_seconds": 10.446278299
+            },
+            "first_cap_increase_after_injection_s": 2.0019999999999527,
+            "first_sustained_gc_burst_after_injection_s": null,
+            "native_runtime_state_transitions": [
+              {
+                "load_elapsed_s": -0.032,
+                "client_elapsed_s": 0.0,
+                "injected_retained_mib": 0.0,
+                "charged_footprint_mib": 239.50082397460938,
+                "go_live_mib": 153.51498413085938,
+                "go_heap_goal_mib": 171.99008464813232,
+                "go_runtime_memory_mib": 191.98664093017578,
+                "go_soft_limit_mib": 192.0,
+                "go_workers": 4,
+                "go_goroutines": 16,
+                "gc_cycles": 49,
+                "gc_cpu_seconds": 0.639703347,
+                "gc_mark_assist_cpu_seconds": 0.042748583,
+                "gc_mark_dedicated_cpu_seconds": 0.170432044,
+                "gc_mark_idle_cpu_seconds": 0.423978759
+              },
+              {
+                "load_elapsed_s": 1.979,
+                "client_elapsed_s": 2.01,
+                "injected_retained_mib": 0.0,
+                "charged_footprint_mib": 241.29769897460938,
+                "go_live_mib": 153.51498413085938,
+                "go_heap_goal_mib": 200.1621208190918,
+                "go_runtime_memory_mib": 195.30695343017578,
+                "go_soft_limit_mib": 224.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 49,
+                "gc_cpu_seconds": 0.639703347,
+                "gc_mark_assist_cpu_seconds": 0.042748583,
+                "gc_mark_dedicated_cpu_seconds": 0.170432044,
+                "gc_mark_idle_cpu_seconds": 0.423978759
+              },
+              {
+                "load_elapsed_s": 44.101,
+                "client_elapsed_s": 44.132,
+                "injected_retained_mib": 0.0,
+                "charged_footprint_mib": 258.9695739746094,
+                "go_live_mib": 133.2670669555664,
+                "go_heap_goal_mib": 152.84054851531982,
+                "go_runtime_memory_mib": 213.05695343017578,
+                "go_soft_limit_mib": 192.0,
+                "go_workers": 4,
+                "go_goroutines": 60,
+                "gc_cycles": 51,
+                "gc_cpu_seconds": 0.756671139,
+                "gc_mark_assist_cpu_seconds": 0.042844875,
+                "gc_mark_dedicated_cpu_seconds": 0.20071263,
+                "gc_mark_idle_cpu_seconds": 0.510224212
+              },
+              {
+                "load_elapsed_s": 2461.858,
+                "client_elapsed_s": 2461.89,
+                "injected_retained_mib": 16.0,
+                "charged_footprint_mib": 238.28207397460938,
+                "go_live_mib": 133.11113739013672,
+                "go_heap_goal_mib": 165.68104362487793,
+                "go_runtime_memory_mib": 191.98664093017578,
+                "go_soft_limit_mib": 192.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 228,
+                "gc_cpu_seconds": 10.333077262,
+                "gc_mark_assist_cpu_seconds": 0.113682318,
+                "gc_mark_dedicated_cpu_seconds": 2.675447108,
+                "gc_mark_idle_cpu_seconds": 7.51045225
+              },
+              {
+                "load_elapsed_s": 2463.86,
+                "client_elapsed_s": 2463.892,
+                "injected_retained_mib": 16.0,
+                "charged_footprint_mib": 234.23519897460938,
+                "go_live_mib": 149.0800018310547,
+                "go_heap_goal_mib": 196.78632354736328,
+                "go_runtime_memory_mib": 187.93976593017578,
+                "go_soft_limit_mib": 224.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 229,
+                "gc_cpu_seconds": 10.385214804,
+                "gc_mark_assist_cpu_seconds": 0.113682318,
+                "gc_mark_dedicated_cpu_seconds": 2.692090566,
+                "gc_mark_idle_cpu_seconds": 7.545927334
+              },
+              {
+                "load_elapsed_s": 2469.894,
+                "client_elapsed_s": 2469.925,
+                "injected_retained_mib": 32.0,
+                "charged_footprint_mib": 250.46957397460938,
+                "go_live_mib": 149.0800018310547,
+                "go_heap_goal_mib": 197.9273281097412,
+                "go_runtime_memory_mib": 204.17414093017578,
+                "go_soft_limit_mib": 224.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 229,
+                "gc_cpu_seconds": 10.385214804,
+                "gc_mark_assist_cpu_seconds": 0.113682318,
+                "gc_mark_dedicated_cpu_seconds": 2.692090566,
+                "gc_mark_idle_cpu_seconds": 7.545927334
+              },
+              {
+                "load_elapsed_s": 2477.918,
+                "client_elapsed_s": 2477.95,
+                "injected_retained_mib": 48.0,
+                "charged_footprint_mib": 270.3289489746094,
+                "go_live_mib": 165.13809204101562,
+                "go_heap_goal_mib": 196.4467945098877,
+                "go_runtime_memory_mib": 223.99445343017578,
+                "go_soft_limit_mib": 224.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 230,
+                "gc_cpu_seconds": 10.44512826,
+                "gc_mark_assist_cpu_seconds": 0.114020026,
+                "gc_mark_dedicated_cpu_seconds": 2.707471691,
+                "gc_mark_idle_cpu_seconds": 7.589838416
+              },
+              {
+                "load_elapsed_s": 2481.937,
+                "client_elapsed_s": 2481.969,
+                "injected_retained_mib": 48.0,
+                "charged_footprint_mib": 259.8445739746094,
+                "go_live_mib": 180.99859619140625,
+                "go_heap_goal_mib": 228.31512069702148,
+                "go_runtime_memory_mib": 213.51007843017578,
+                "go_soft_limit_mib": 256.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 231,
+                "gc_cpu_seconds": 10.491313008,
+                "gc_mark_assist_cpu_seconds": 0.114150234,
+                "gc_mark_dedicated_cpu_seconds": 2.719072733,
+                "gc_mark_idle_cpu_seconds": 7.624083959
+              },
+              {
+                "load_elapsed_s": 2485.956,
+                "client_elapsed_s": 2485.987,
+                "injected_retained_mib": 64.0,
+                "charged_footprint_mib": 276.2039489746094,
+                "go_live_mib": 180.99859619140625,
+                "go_heap_goal_mib": 228.9847936630249,
+                "go_runtime_memory_mib": 229.86164093017578,
+                "go_soft_limit_mib": 256.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 231,
+                "gc_cpu_seconds": 10.491313008,
+                "gc_mark_assist_cpu_seconds": 0.114150234,
+                "gc_mark_dedicated_cpu_seconds": 2.719072733,
+                "gc_mark_idle_cpu_seconds": 7.624083959
+              },
+              {
+                "load_elapsed_s": 2491.986,
+                "client_elapsed_s": 2492.018,
+                "injected_retained_mib": 80.0,
+                "charged_footprint_mib": 304.53209686279297,
+                "go_live_mib": 180.99859619140625,
+                "go_heap_goal_mib": 226.3487663269043,
+                "go_runtime_memory_mib": 258.18587493896484,
+                "go_soft_limit_mib": 256.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 231,
+                "gc_cpu_seconds": 10.491516343,
+                "gc_mark_assist_cpu_seconds": 0.114150234,
+                "gc_mark_dedicated_cpu_seconds": 2.719072733,
+                "gc_mark_idle_cpu_seconds": 7.624083959
+              },
+              {
+                "load_elapsed_s": 2493.992,
+                "client_elapsed_s": 2494.024,
+                "injected_retained_mib": 80.0,
+                "charged_footprint_mib": 302.31334686279297,
+                "go_live_mib": 213.0391845703125,
+                "go_heap_goal_mib": 258.5033302307129,
+                "go_runtime_memory_mib": 255.99056243896484,
+                "go_soft_limit_mib": 288.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 232,
+                "gc_cpu_seconds": 10.558100174,
+                "gc_mark_assist_cpu_seconds": 0.114150234,
+                "gc_mark_dedicated_cpu_seconds": 2.739931858,
+                "gc_mark_idle_cpu_seconds": 7.66979504
+              },
+              {
+                "load_elapsed_s": 2500.012,
+                "client_elapsed_s": 2500.044,
+                "injected_retained_mib": 96.0,
+                "charged_footprint_mib": 318.32897186279297,
+                "go_live_mib": 213.0391845703125,
+                "go_heap_goal_mib": 259.7008419036865,
+                "go_runtime_memory_mib": 271.99056243896484,
+                "go_soft_limit_mib": 288.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 232,
+                "gc_cpu_seconds": 10.558100174,
+                "gc_mark_assist_cpu_seconds": 0.114150234,
+                "gc_mark_dedicated_cpu_seconds": 2.739931858,
+                "gc_mark_idle_cpu_seconds": 7.66979504
+              },
+              {
+                "load_elapsed_s": 2506.034,
+                "client_elapsed_s": 2506.066,
+                "injected_retained_mib": 96.0,
+                "charged_footprint_mib": 322.89147186279297,
+                "go_live_mib": 229.18599700927734,
+                "go_heap_goal_mib": 289.3574438095093,
+                "go_runtime_memory_mib": 276.55306243896484,
+                "go_soft_limit_mib": 320.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 233,
+                "gc_cpu_seconds": 10.629708382,
+                "gc_mark_assist_cpu_seconds": 0.114948026,
+                "gc_mark_dedicated_cpu_seconds": 2.758561691,
+                "gc_mark_idle_cpu_seconds": 7.721769539
+              },
+              {
+                "load_elapsed_s": 2760.919,
+                "client_elapsed_s": 2760.951,
+                "injected_retained_mib": 0.0,
+                "charged_footprint_mib": 352.28209686279297,
+                "go_live_mib": 229.44771575927734,
+                "go_heap_goal_mib": 287.081844329834,
+                "go_runtime_memory_mib": 306.15462493896484,
+                "go_soft_limit_mib": 320.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 243,
+                "gc_cpu_seconds": 11.246609231,
+                "gc_mark_assist_cpu_seconds": 0.118601356,
+                "gc_mark_dedicated_cpu_seconds": 2.916524902,
+                "gc_mark_idle_cpu_seconds": 8.175418963
+              },
+              {
+                "load_elapsed_s": 2811.099,
+                "client_elapsed_s": 2811.131,
+                "injected_retained_mib": 0.0,
+                "charged_footprint_mib": 352.14147186279297,
+                "go_live_mib": 133.31360626220703,
+                "go_heap_goal_mib": 240.88037014007568,
+                "go_runtime_memory_mib": 305.82649993896484,
+                "go_soft_limit_mib": 288.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 244,
+                "gc_cpu_seconds": 11.299899272,
+                "gc_mark_assist_cpu_seconds": 0.119428523,
+                "gc_mark_dedicated_cpu_seconds": 2.930085235,
+                "gc_mark_idle_cpu_seconds": 8.214169423
+              },
+              {
+                "load_elapsed_s": 2841.2,
+                "client_elapsed_s": 2841.232,
+                "injected_retained_mib": 0.0,
+                "charged_footprint_mib": 319.79772186279297,
+                "go_live_mib": 133.68042755126953,
+                "go_heap_goal_mib": 202.53314113616943,
+                "go_runtime_memory_mib": 273.56087493896484,
+                "go_soft_limit_mib": 256.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 245,
+                "gc_cpu_seconds": 11.359426397,
+                "gc_mark_assist_cpu_seconds": 0.11954994,
+                "gc_mark_dedicated_cpu_seconds": 2.945190525,
+                "gc_mark_idle_cpu_seconds": 8.258278715
+              },
+              {
+                "load_elapsed_s": 2871.282,
+                "client_elapsed_s": 2871.314,
+                "injected_retained_mib": 0.0,
+                "charged_footprint_mib": 289.40709686279297,
+                "go_live_mib": 133.4681625366211,
+                "go_heap_goal_mib": 188.8121976852417,
+                "go_runtime_memory_mib": 223.99837493896484,
+                "go_soft_limit_mib": 224.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 246,
+                "gc_cpu_seconds": 11.418427982,
+                "gc_mark_assist_cpu_seconds": 0.119612232,
+                "gc_mark_dedicated_cpu_seconds": 2.960028024,
+                "gc_mark_idle_cpu_seconds": 8.302200717
+              },
+              {
+                "load_elapsed_s": 2901.409,
+                "client_elapsed_s": 2901.441,
+                "injected_retained_mib": 0.0,
+                "charged_footprint_mib": 259.01647186279297,
+                "go_live_mib": 133.33345794677734,
+                "go_heap_goal_mib": 161.65815544128418,
+                "go_runtime_memory_mib": 191.99837493896484,
+                "go_soft_limit_mib": 192.0,
+                "go_workers": 4,
+                "go_goroutines": 56,
+                "gc_cycles": 247,
+                "gc_cpu_seconds": 11.462572024,
+                "gc_mark_assist_cpu_seconds": 0.1198629,
+                "gc_mark_dedicated_cpu_seconds": 2.971402066,
+                "gc_mark_idle_cpu_seconds": 8.334619174
+              }
+            ],
+            "segments": {
+              "baseline_before_injection": {
+                "native_metric_samples": 29,
+                "native_metric_duration_s": 56.17599999999993,
+                "seconds_with_complete_resource_windows": 50.000343332998455,
+                "verified_bytes_in_complete_windows": 262144000,
+                "traffic_mbit_s": 41.942751993383894,
+                "cpu_mean_percent_one_core": 5.3199634696197995,
+                "cpu_peak_percent_one_core": 6.408186512095609,
+                "cpu_windows_ge_50_percent": 0,
+                "rss_peak_mib": 324.578125,
+                "rss_end_mib": 324.578125,
+                "charged_footprint_mib": {
+                  "median": 229.29769897460938,
+                  "peak": 230.12582397460938,
+                  "last": 228.65707397460938
+                },
+                "go_marked_live_mib": {
+                  "median": 133.22180938720703,
+                  "last": 133.11113739013672
+                },
+                "go_runtime_memory_last_mib": 182.36945343017578,
+                "go_gc_cycles": 4,
+                "go_gc_runtime_class_cpu_seconds": {
+                  "gc_cpu_seconds": 0.22496162100000028,
+                  "gc_mark_assist_cpu_seconds": 0.0013663309999999984,
+                  "gc_mark_dedicated_cpu_seconds": 0.05725441800000031,
+                  "gc_mark_idle_cpu_seconds": 0.16560721300000036
+                },
+                "go_soft_limits_mib": [
+                  192.0
+                ]
+              },
+              "ramp": {
+                "native_metric_samples": 20,
+                "native_metric_duration_s": 38.153999999999996,
+                "seconds_with_complete_resource_windows": 35.00688845900004,
+                "verified_bytes_in_complete_windows": 183500800,
+                "traffic_mbit_s": 41.934786684035764,
+                "cpu_mean_percent_one_core": 5.37037161186679,
+                "cpu_peak_percent_one_core": 6.203124100480059,
+                "cpu_windows_ge_50_percent": 0,
+                "rss_peak_mib": 368.34375,
+                "rss_end_mib": 368.34375,
+                "charged_footprint_mib": {
+                  "median": 265.2273864746094,
+                  "peak": 318.32897186279297,
+                  "last": 318.32897186279297
+                },
+                "go_marked_live_mib": {
+                  "median": 173.06834411621094,
+                  "last": 213.0391845703125
+                },
+                "go_runtime_memory_last_mib": 271.99056243896484,
+                "go_gc_cycles": 4,
+                "go_gc_runtime_class_cpu_seconds": {
+                  "gc_cpu_seconds": 0.22502291200000002,
+                  "gc_mark_assist_cpu_seconds": 0.0004679159999999988,
+                  "gc_mark_dedicated_cpu_seconds": 0.06448474999999965,
+                  "gc_mark_idle_cpu_seconds": 0.15934279000000018
+                },
+                "go_soft_limits_mib": [
+                  192.0,
+                  224.0,
+                  256.0,
+                  288.0
+                ]
+              },
+              "fully_retained": {
+                "native_metric_samples": 130,
+                "native_metric_duration_s": 258.89999999999964,
+                "seconds_with_complete_resource_windows": 250.0022242499981,
+                "verified_bytes_in_complete_windows": 1310720000,
+                "traffic_mbit_s": 41.94266683609348,
+                "cpu_mean_percent_one_core": 5.023955301869713,
+                "cpu_peak_percent_one_core": 6.602282739258561,
+                "cpu_windows_ge_50_percent": 0,
+                "rss_peak_mib": 374.0,
+                "rss_end_mib": 374.0,
+                "charged_footprint_mib": {
+                  "median": 351.78209686279297,
+                  "peak": 352.28209686279297,
+                  "last": 352.28209686279297
+                },
+                "go_marked_live_mib": {
+                  "median": 229.36043548583984,
+                  "last": 229.44771575927734
+                },
+                "go_runtime_memory_last_mib": 306.15462493896484,
+                "go_gc_cycles": 11,
+                "go_gc_runtime_class_cpu_seconds": {
+                  "gc_cpu_seconds": 0.688509057000001,
+                  "gc_mark_assist_cpu_seconds": 0.004451122000000002,
+                  "gc_mark_dedicated_cpu_seconds": 0.1765930440000001,
+                  "gc_mark_idle_cpu_seconds": 0.5056239229999999
+                },
+                "go_soft_limits_mib": [
+                  288.0,
+                  320.0
+                ]
+              },
+              "first_minute_after_release": {
+                "native_metric_samples": 30,
+                "native_metric_duration_s": 58.19800000000032,
+                "seconds_with_complete_resource_windows": 55.00330937500257,
+                "verified_bytes_in_complete_windows": 288358400,
+                "traffic_mbit_s": 41.94051642006117,
+                "cpu_mean_percent_one_core": 4.8724340961526975,
+                "cpu_peak_percent_one_core": 5.400521690394716,
+                "cpu_windows_ge_50_percent": 0,
+                "rss_peak_mib": 374.796875,
+                "rss_end_mib": 374.796875,
+                "charged_footprint_mib": {
+                  "median": 351.87584686279297,
+                  "peak": 352.29772186279297,
+                  "last": 334.20397186279297
+                },
+                "go_marked_live_mib": {
+                  "median": 133.31360626220703,
+                  "last": 133.31360626220703
+                },
+                "go_runtime_memory_last_mib": 287.99837493896484,
+                "go_gc_cycles": 1,
+                "go_gc_runtime_class_cpu_seconds": {
+                  "gc_cpu_seconds": 0.05329004099999857,
+                  "gc_mark_assist_cpu_seconds": 0.0008271669999999898,
+                  "gc_mark_dedicated_cpu_seconds": 0.013560333000000035,
+                  "gc_mark_idle_cpu_seconds": 0.038750459999999265
+                },
+                "go_soft_limits_mib": [
+                  288.0,
+                  320.0
+                ]
+              },
+              "last_up_to_60s": {
+                "native_metric_samples": 30,
+                "native_metric_duration_s": 58.20399999999972,
+                "seconds_with_complete_resource_windows": 59.999986500002706,
+                "verified_bytes_in_complete_windows": 314572800,
+                "traffic_mbit_s": 41.94304943718423,
+                "cpu_mean_percent_one_core": 4.950001113750026,
+                "cpu_peak_percent_one_core": 6.201810360539238,
+                "cpu_windows_ge_50_percent": 0,
+                "rss_peak_mib": 375.609375,
+                "rss_end_mib": 375.609375,
+                "charged_footprint_mib": {
+                  "median": 230.17272186279297,
+                  "peak": 230.78209686279297,
+                  "last": 230.17272186279297
+                },
+                "go_marked_live_mib": {
+                  "median": 133.1563720703125,
+                  "last": 133.17425537109375
+                },
+                "go_runtime_memory_last_mib": 183.87337493896484,
+                "go_gc_cycles": 5,
+                "go_gc_runtime_class_cpu_seconds": {
+                  "gc_cpu_seconds": 0.2558827869999991,
+                  "gc_mark_assist_cpu_seconds": 0.001194371999999999,
+                  "gc_mark_dedicated_cpu_seconds": 0.06599400099999997,
+                  "gc_mark_idle_cpu_seconds": 0.1879221649999998
+                },
+                "go_soft_limits_mib": [
+                  192.0
+                ]
+              }
+            }
+          }
+        ],
+        "qualification": {
+          "expected_configuration": true,
+          "payload_exact_with_continuous_progress": true,
+          "ramp_and_release_observed": true,
+          "bounded_budget_growth_and_decay": true,
+          "cpu_mean_below_50_during_pressure_and_late": true,
+          "budget_returns_to_base_by_end": true
+        },
+        "raw_report": {
+          "path": "build/macos-retention-driver-check.tcDU5wB5/long/report.json",
+          "sha256": "7dd85ab4daebb8f12be4cd665d0ae937b0ea7584669c7478a2b784059e2a9d90"
+        },
+        "raw_os_progress": {
+          "path": "build/macos-retention-driver-check.tcDU5wB5/long/embedded-refresh/retention-progress.jsonl",
+          "sha256": "e96a0a779fe2ce322a50c5481ecd314332154257a597d8102561642721fea043"
+        }
+      },
       "expired_tls_attempt": {
         "status": "fixture_certificate_expired_before_final_exact_payload_receipt",
         "intended_seconds": 3600,

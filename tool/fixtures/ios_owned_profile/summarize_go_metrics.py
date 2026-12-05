@@ -58,12 +58,19 @@ args = parser.parse_args()
 rows, proc_count, go_count = load(args.resources,args.runtime)
 if not rows:
     raise SystemExit('No samples share exact monotonic time and process generation')
-if args.require_mobile_limit and any(go['memory_limit_bytes'] != 30 * 1024**2 for _,go in rows):
-    raise SystemExit('Observed a memory limit other than the original 30 MiB')
-report = {'processSamples':proc_count,'goSamples':go_count,'matchingSamples':len(rows),'session':summarize(rows)}
+ready = [(proc, go) for proc, go in rows if proc['ready'] == 1 and proc['hev_running'] == 1]
+if args.require_mobile_limit and (not ready or any(go['memory_limit_bytes'] != 30 * 1024**2 for _, go in ready)):
+    raise SystemExit('Expected the original 30 MiB in every ready HEV sample')
+report = {'processSamples': proc_count, 'goSamples': go_count, 'matchingSamples': len(rows),
+          'session': summarize(rows), 'readySession': summarize(ready)}
 if args.receipt:
     receipt=json.loads(args.receipt.read_text())
     start,end=receipt['transferStartedAt'],receipt['transferEndedAt']
-    for name, lo, hi in (('first60',start,min(start+60,end)),('last60',max(start,end-60),end),('at42to44',start+2520,min(start+2640,end))):
-        report[name]=summarize([(p,g) for p,g in rows if lo<=p['uptime_ns']/1e9<=hi])
+    intervals = [('first60', start, min(start + 60, end)), ('last60', max(start, end - 60), end),
+                 ('at42to44', start + 2520, min(start + 2640, end))]
+    if end - start >= 2700:
+        intervals.extend((f'minutes{minute}to{minute + 15}', start + minute * 60, start + (minute + 15) * 60)
+                         for minute in (0, 15, 30))
+    for name, lo, hi in intervals:
+        report[name] = summarize([(proc, go) for proc, go in rows if lo <= proc['uptime_ns'] / 1e9 <= hi])
 print(json.dumps(report,indent=2))

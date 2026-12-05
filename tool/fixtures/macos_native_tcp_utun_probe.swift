@@ -743,8 +743,9 @@ private enum NativeFixture {
                 let expected: Int32 = mode == "nodelay" ? 1 : 0
                 var size = socklen_t(MemoryLayout<Int32>.size)
                 guard (expected == 0 || setsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &flag, size) == 0),
-                      getsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &flag, &size) == 0, flag == expected else {
-                    flow.markFailure("unexpected_origin_nodelay")
+                      getsockopt(connection, IPPROTO_TCP, TCP_NODELAY, &flag, &size) == 0,
+                      (flag != 0) == (expected != 0) else {
+                    flow.markFailure("unexpected_origin_nodelay", detail: Int(flag))
                     return
                 }
             }

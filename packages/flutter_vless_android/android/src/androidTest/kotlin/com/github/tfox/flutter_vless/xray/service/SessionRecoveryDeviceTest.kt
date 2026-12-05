@@ -411,10 +411,8 @@ class SessionRecoveryDeviceTest {
                     val receipt = "WifiScanEof mode=$scanMode verifiedBytes=$total longestBlockMs=$longestBlockMs" +
                         " elapsedMs=${android.os.SystemClock.elapsedRealtime() - now}"
                     android.util.Log.i("FlutterVlessRecoveryTest", receipt)
-                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-                        putString("ownedWifiScanEof", receipt)
-                    })
-                    assertTrue("Original TLS stream crossed the five-second progress deadline", longestBlockMs < 5000)
+                    assertTrue("Original TLS stream crossed the five-second progress deadline ($receipt)",
+                        longestBlockMs < 5000)
                 }
             }
         }

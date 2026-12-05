@@ -34,6 +34,7 @@ on:
           - macos-native-vision-shipped
           - macos-native-vision-shipped-intel-calibrated
           - macos-released-default
+          - macos-released-pressure
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
@@ -120,8 +121,8 @@ on:
 
 jobs:
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && inputs.validation == 'macos-released-default'
-    name: Default Release Example and one hour of Vision (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && (inputs.validation == 'macos-released-default' || inputs.validation == 'macos-released-pressure')
+    name: Default Release Example ${{ inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
@@ -155,11 +156,19 @@ jobs:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
         run: bash tool/check_released_macos_example.sh
       - name: Verify 18,874,368,000 bytes and a separate reconnect
+        if: inputs.validation == 'macos-released-default'
         run: |
           set -euo pipefail
           dir=build/default-runtime
           python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
             --profile normal --output "$dir/vision-normal" --long-prepared-normal --calibrate-host
+      - name: Verify 45 minutes of Vision under routing memory pressure and a reconnect
+        if: inputs.validation == 'macos-released-pressure'
+        run: |
+          set -euo pipefail
+          dir=build/default-runtime
+          python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
+            --profile pressure --output "$dir/vision-pressure"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -171,6 +180,8 @@ jobs:
             build/default-runtime/vision-normal/*.json
             build/default-runtime/vision-normal/*.jsonl
             build/default-runtime/vision-normal/*.log
+            build/default-runtime/vision-pressure/*.json
+            build/default-runtime/vision-pressure/*.log
             build/default-runtime/udp-*.log
 
   macos-retention-ramp:

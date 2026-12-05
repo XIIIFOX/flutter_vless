@@ -52,33 +52,10 @@ for tag, directory in [('hev-macos-v2.15.0-r1', hev), ('xray-macos-v26.11.9-r2',
     assert files == manifest['framework_sha256'], tag
     receipt[tag] = manifest['archive_sha256']
 
-def executable(bundle):
-    info = plistlib.loads((bundle/'Contents/Info.plist').read_bytes())
-    return bundle/'Contents/MacOS'/info['CFBundleExecutable']
-
-app, = (output/'DerivedData/Build/Products/Release').glob('*.app')
-provider, = app.glob('Contents/PlugIns/XrayTunnel.appex')
-host = list(app.glob('Contents/Frameworks/flutter_vless_macos.framework/flutter_vless_macos'))
-host.append(executable(app))
-desktop = ['XRaySetDesktopVPNMemoryLimit', 'XRayRefreshDesktopMemoryLimit']
-names = desktop + ['hev_socks5_tunnel_flutter_vless_max_mtu']
-for linkmap in (output / 'DerivedData/Build').rglob('*LinkMap*.txt'):
-    matches = [s for s in linkmap.read_text(errors='replace').splitlines() if any(n in s for n in names)]
-    if matches:
-        print(linkmap.name, *matches[:16], sep='\n')
-for role, binaries, expected in [('provider', [executable(provider)], desktop + ['hev_socks5_tunnel_flutter_vless_max_mtu']),
-                                ('host', host, desktop)]:
-    for binary in binaries:
-        print(binary.relative_to(app))
-        print(subprocess.check_output(['otool', '-L', binary], text=True).split('/System/Library/')[0])
-        lines = subprocess.check_output(['xcrun', 'nm', '-m', '-U', '-arch', platform.machine(), binary], text=True).splitlines()
-        print(*[line for line in lines if any(n in line for n in names)][:16], sep='\n')
-        strong = [line for line in lines if '(__TEXT,__text)' in line and 'weak' not in line.lower()]
-        if all(any('_' + name in line.split() for line in strong) for name in expected):
-            receipt[role] = dict(binary=str(binary.relative_to(app)), sha256=sha(binary), strong_symbols=expected)
-            break
-    else:
-        raise SystemExit('Missing strong symbols in ' + role)
+sys.path.insert(0, str(Path('build/consumer/tool').resolve()))
+from check_macos_xray_bindings import inspect
+app, = (output / 'DerivedData/Build/Products/Release').glob('*.app')
+receipt.update(inspect(app))
 (output/'release.json').write_text(json.dumps(receipt, indent=2) + '\n')
 print(receipt)
 PY

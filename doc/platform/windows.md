@@ -22,24 +22,26 @@ xray/
   geosite.dat
 ```
 
-The two data files are needed when the profile uses GeoIP/GeoSite rules. The
-example bundles files from `example/windows/xray`. The plugin also supports
+The two data files are needed when the profile uses GeoIP/GeoSite rules. If
+`windows/xray/xray.exe` exists in the app source, setup treats that directory
+as a custom runtime. The plugin also supports
 `data/flutter_assets/xray` and `data/flutter_assets/windows/xray` below the
 application directory. It does not search the current working directory,
 PATH or AppData for runtime executables. Keep `wintun.dll` beside tun2socks.
 
 For XDRIVE S3/Google Drive or scheduled GeoDAT updates, use the
-[managed Core 26.11.9-r1 companion](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-windows-v26.11.9-r1).
+[managed Core 26.11.9-r2 companion](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-windows-v26.11.9-r2).
 Extract its Core and full datasets into the same directory, retaining the
 compatible tunnel helper and Wintun files. Its `native-services capabilities`
-command returns bitmap `7` (GeoDAT, XDRIVE storage and idle worker ownership). A stock external Core remains supported for
-ordinary profiles; the Core version alone does not establish managed-service
-support. The plugin checks the actual selected executable before startup.
-The companion releases the bound XHTTP TCP listener if malformed server
-`h2Params` rejects startup. Its archive SHA-256 is
-`81df36b77068fa7cf49f07311879a02d23e5d6bde9606c7d6cd024a5a01b6264`.
+command returns bitmap `7` (GeoDAT, XDRIVE storage and idle worker ownership).
+The companion closes one-shot leastPing probe connections and cancels pending
+WebSocket handshakes and TCP DNS requests on shutdown. It supports opt-in
+VPN balancer diagnostics. A stock external Core remains supported for ordinary
+profiles. The plugin checks the selected executable's capabilities before startup.
+The managed archive SHA-256 is
+`925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12`.
 The executable SHA-256 is
-`8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e`.
+`09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8`.
 
 ## VPN behavior
 
@@ -83,6 +85,7 @@ that session is explicitly stopped.
 ```bash
 cd example
 flutter pub get
+dart run flutter_vless:setup --platform windows --vpn
 flutter run -d windows
 ```
 

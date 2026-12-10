@@ -2,7 +2,7 @@ import asyncio
 import socket
 import unittest
 
-from fixtures.tcp_session_churn import DOWNLOAD_BYTES, UPLOAD_BYTES, exercise
+from fixtures.tcp_session_churn import DOWNLOAD_BYTES, UPLOAD_BYTES, WireSessions, exercise
 from summarize_macos_tcp_churn import analyze, FIELD_FOOTPRINT_GROWTH_BYTES
 
 
@@ -46,9 +46,23 @@ def evidence():
             add(stage,seq,t+20.4+seconds,previous+200,previous+200)
         traffic.append(dict(round=seq,connections=200,origin_verified=200,client_verified_eof=200,
                             upload_bytes=1024000,download_bytes=1638400,duration_s=20,offered_connections_per_s=10,
-                            hold_s=.32,launch_span_s=19.9,max_schedule_error_s=.01,median_connection_lifetime_s=.35))
+                            hold_s=.32,launch_span_s=19.9,max_schedule_error_s=.01,median_connection_lifetime_s=.35,
+                            outer_tcp=dict(syn=200,syn_ack=200,with_fin=200,capture_kernel_drops=0,
+                                           reset_before_fin=0,median_syn_ack_to_first_fin_s=.33),
+                            application_median_s=dict(first_byte=.32,last_byte=.33,eof=.35)))
         t+=81
     return samples,traffic
+
+
+class WireTimingTest(unittest.TestCase):
+    def test_numeric_loopback_flags_and_retransmits(self):
+        capture = WireSessions(7345)
+        for t,src,dst,flags in [(1.0,50001,7345,'S'),(1.001,7345,50001,'S.'),(1.003,50001,7345,'S'),
+                                (1.322,7345,50001,'F.'),(1.323,50001,7345,'F.')]:
+            capture.record(f'{t:.6f} IP 127.0.0.1.{src} > 127.0.0.1.{dst}: Flags [{flags}], length 0'.encode())
+        receipt = capture.receipt()
+        self.assertEqual((receipt['syn'],receipt['syn_ack'],receipt['with_fin'],receipt['with_reset']),(1,1,1,0))
+        self.assertAlmostEqual(receipt['median_syn_ack_to_first_fin_s'],.321)
 
 
 class ReportTest(unittest.TestCase):
@@ -60,7 +74,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(result['post_observation_interventions'],{})
 
     def test_rejects_missing_connections_pacing_and_leaked_sessions(self):
-        for mutation in ('corrupt','pacing','session','ring','queue','clock','missing','unobserved','growth'):
+        for mutation in ('corrupt','pacing','session','ring','queue','clock','missing','unobserved','wire','growth'):
             with self.subTest(mutation=mutation):
                 samples,traffic=evidence()
                 if mutation=='corrupt':
@@ -77,6 +91,8 @@ class ReportTest(unittest.TestCase):
                     samples[-1]['elapsed_s']+=5
                 elif mutation=='missing':
                     samples.pop()
+                elif mutation=='wire':
+                    traffic[0]['outer_tcp']['median_syn_ack_to_first_fin_s']=2.33
                 elif mutation=='unobserved':
                     samples[:]=[r for r in samples if r['round']!=1 or not 11<r['elapsed_s']<19]
                 else:

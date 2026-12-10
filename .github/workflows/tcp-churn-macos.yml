@@ -1,0 +1,23 @@
+name: macOS short TCP regression
+on:
+  push:
+    branches: [fr/macos-connected-progress-cpu]
+    paths:
+      - '.github/workflows/tcp-churn-macos.yml'
+      - '.github/workflows/tcp-churn-apple.yml'
+      - 'tool/fixtures/churn_memory_diagnostics*.go'
+      - 'tool/fixtures/hev_tcp_churn_counters.patch'
+      - 'tool/fixtures/tcp_session_churn.py'
+      - 'tool/fixtures/macos_native_tcp_utun_probe.swift'
+      - 'tool/summarize_macos_tcp_churn.py'
+permissions:
+  contents: read
+jobs:
+  public-xray:
+    uses: ./.github/workflows/tcp-churn-apple.yml
+    with:
+      diagnostic: false
+  heap-profiles:
+    uses: ./.github/workflows/tcp-churn-apple.yml
+    with:
+      diagnostic: true

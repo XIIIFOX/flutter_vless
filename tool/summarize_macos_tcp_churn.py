@@ -66,8 +66,18 @@ def analyze(samples, traffic):
                 tr.get('duration_s')!=20 or tr.get('offered_connections_per_s')!=10 or
                 tr.get('hold_s')!=0.32 or not 19.4<=tr.get('launch_span_s',0)<=20.4 or
                 not 0<=tr.get('max_schedule_error_s',99)<=0.5 or
-                not 0.30<=tr.get('median_connection_lifetime_s',0)<2):
+                not 0.30<=tr.get('median_connection_lifetime_s',0)<6):
+
             errors.append(f'Round {seq}: pacing or end-to-end TCP integrity failed')
+        wire = tr.get('outer_tcp',{})
+        timing = tr.get('application_median_s',{})
+        # The field observation was an external kernel TCP socket. Application
+        # wait-for-EOF can include extra time in the proxy after useful data.
+        if (any(wire.get(k)!=200 for k in ('syn','syn_ack','with_fin')) or
+                wire.get('capture_kernel_drops')!=0 or wire.get('reset_before_fin')!=0 or
+                not 0.20<=(wire.get('median_syn_ack_to_first_fin_s') or 0)<=0.8 or
+                not 0.30<=timing.get('first_byte',0)<=timing.get('last_byte',0)<=timing.get('eof',0)<6):
+            errors.append(f'Round {seq}: outer TCP lifetime or application receipt timing failed')
         if (drained['hev_created']-before['hev_created']!=200 or
                 drained['hev_destroyed']-before['hev_destroyed']!=200 or
                 drained['hev_live']!=0 or drained['hev_ring_bytes']!=0 or

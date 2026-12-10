@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DESTINATION = '192.0.2.1'
 HEAP_DOMAINS = 770_000
 PRESERVE = ('CI', 'GITHUB_ACTIONS', 'GITHUB_REF', 'GITHUB_EVENT_NAME', 'RUNNER_ENVIRONMENT',
-            'RUNNER_OS', 'RUNNER_ARCH')
+            'RUNNER_OS', 'RUNNER_ARCH', 'GITHUB_WORKFLOW', 'GITHUB_JOB')
 
 
 def configurations(core, pressure, certificate_lifetime='1h'):
@@ -58,8 +58,12 @@ def configurations(core, pressure, certificate_lifetime='1h'):
     return (origin, socks), client, server, decoy
 
 
-def verify_runner():
-    expected = {'CI': 'true', 'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+def verify_runner(churn=False):
+    approved_push = (churn and os.environ.get('GITHUB_JOB') == 'macos-tcp-churn' and
+                     os.environ.get('GITHUB_WORKFLOW') == 'macOS short TCP regression' and
+                     os.environ.get('GITHUB_EVENT_NAME') == 'push')
+    expected = {'CI': 'true', 'GITHUB_ACTIONS': 'true',
+                'GITHUB_EVENT_NAME': 'push' if approved_push else 'workflow_dispatch',
                 'RUNNER_ENVIRONMENT': 'github-hosted', 'RUNNER_OS': 'macOS',
                 'GITHUB_REF': 'refs/heads/fr/macos-connected-progress-cpu'}
     arches = {'X64': 'x86_64', 'ARM64': 'arm64'}
@@ -165,7 +169,7 @@ def main():
         parser.error('The long prepared replay requires the normal prepared profile and host calibration')
     if args.calibrate_host and not (args.long_shipped_normal or args.long_prepared_normal):
         parser.error('Host calibration requires a one-hour replay')
-    verify_runner()
+    verify_runner(churn=args.churn)
     core, probe, output = (path.resolve() for path in (args.core, args.probe, args.output))
     if f'Xray {fixture.VERSION} ' not in fixture.command(core, 'version'):
         raise SystemExit('The owned peer requires the pinned Xray')

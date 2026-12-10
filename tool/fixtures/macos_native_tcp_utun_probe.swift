@@ -524,7 +524,7 @@ private struct OwnedVisionFixture {
 }
 
 private enum NativeFixture {
-    static func verifyRunner() throws {
+    static func verifyRunner(arguments: [String]) throws {
         let env = ProcessInfo.processInfo.environment
         #if arch(arm64)
         let runnerArch = "ARM64"
@@ -533,8 +533,16 @@ private enum NativeFixture {
         #else
         #error("The hosted native TCP probe requires arm64 or x86_64")
         #endif
+        #if MACOS_TCP_CHURN
+        let isChurnPush = arguments.first == "--owned-vision"
+            && ["--churn", "--churn-idle-control"].contains(arguments.last ?? "")
+            && env["GITHUB_JOB"] == "macos-tcp-churn"
+            && env["GITHUB_WORKFLOW"] == "macOS short TCP regression" && env["GITHUB_EVENT_NAME"] == "push"
+        #else
+        let isChurnPush = false
+        #endif
         let expected = ["CI": "true", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
-                        "RUNNER_OS": "macOS", "RUNNER_ARCH": runnerArch, "GITHUB_EVENT_NAME": "workflow_dispatch",
+                        "RUNNER_OS": "macOS", "RUNNER_ARCH": runnerArch, "GITHUB_EVENT_NAME": isChurnPush ? "push" : "workflow_dispatch",
                         "GITHUB_REF": "refs/heads/fr/macos-connected-progress-cpu"]
         guard expected.allSatisfy({ env[$0.key] == $0.value }), fixture_native_supported_arch(), geteuid() == 0 else {
             throw FixtureFailure("The native TCP fixture requires its dedicated GitHub-hosted macOS test job")
@@ -569,7 +577,7 @@ private enum NativeFixture {
     }
 
     static func run(arguments: [String]) throws {
-        try verifyRunner()
+        try verifyRunner(arguments: arguments)
         let vision = try arguments.first == "--owned-vision" ? OwnedVisionFixture(arguments) : nil
         let defaultSoak = arguments == ["--sustained-seconds", "2700"]
         guard shippedRuntime ? vision != nil : (vision != nil || arguments.isEmpty || defaultSoak) else {
@@ -712,7 +720,7 @@ private enum NativeFixture {
             let client = Process()
             client.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
             client.arguments = ["tool/fixtures/tcp_session_churn.py", "--ifindex", String(ifindex),
-                                "--round", String(round)]
+                                "--round", String(round), "--config", profileDirectory.appendingPathComponent("client.json").path]
             client.standardInput = FileHandle(fileDescriptor: originFD, closeOnDealloc: false)
             client.standardOutput = FileHandle.standardOutput
             client.standardError = FileHandle.standardError

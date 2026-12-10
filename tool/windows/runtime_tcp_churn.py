@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import socket
 import statistics
+import subprocess
 import time
 
 from runtime_soak import HOST, PayloadOrigin, TlsPayloadServer, sample
@@ -95,6 +96,20 @@ def burst(number, start, target, tls, origin):
     return dict(connections=len(rows), upload_bytes=len(rows)*REQUEST_BYTES,
                 download_bytes=len(rows)*RESPONSE_BYTES, median_lifetime_ms=statistics.median(r["duration_ms"] for r in rows),
                 start_lag_max_ms=max(lags), flows=rows)
+
+
+def owned_stats_port(worker, core):
+    # A caller-supplied StatsService deliberately disables native ownership of
+    # VPN traffic counters. Observe the already-created API on this worker.
+    ports = {c.laddr.port for c in worker.net_connections(kind="tcp")
+             if c.status == "LISTEN" and c.laddr.ip == "127.0.0.1"}
+    for port in sorted(ports, key=lambda value: (value != 10086, value)):
+        try:
+            go_stats(core, port)
+        except (OSError, ValueError, AssertionError, subprocess.SubprocessError):
+            continue
+        return port
+    raise AssertionError("The serving Xray worker has no responsive loopback StatsService")
 
 
 def measure(report, workers, core, port, target, tls, origin):

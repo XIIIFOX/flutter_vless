@@ -1,0 +1,122 @@
+"""Check the evidence from the original three-wave TCP churn fixture."""
+import json
+from pathlib import Path
+
+MIB = 1024 * 1024
+FIELD_FOOTPRINT_GROWTH_BYTES = round(17.06 * MIB)
+GO_FIELDS = ('heap_live_bytes', 'runtime_memory_bytes', 'heap_allocated_total_bytes',
+             'gc_cycles', 'gc_cpu_seconds', 'goroutines')
+MEMORY_FIELDS = ('footprint_bytes', 'rss_bytes', 'malloc_in_use_bytes', 'malloc_allocated_bytes',
+                 'hev_ring_bytes', 'hev_live', 'bridge_queued_bytes')
+GO_CLASSES = ('/memory/classes/heap/objects:bytes', '/memory/classes/heap/free:bytes',
+              '/memory/classes/heap/unused:bytes', '/memory/classes/heap/released:bytes',
+              '/memory/classes/heap/stacks:bytes', '/memory/classes/total:bytes',
+              '/gc/heap/frees:bytes', '/gc/heap/objects:objects')
+
+
+def receipts(lines, label):
+    prefix = label + '='
+    return [json.loads(line[len(prefix):]) for line in lines if line.startswith(prefix)]
+
+
+def brief(row):
+    return {**{k: row[k] for k in MEMORY_FIELDS}, **{k: row['go'][k] for k in GO_FIELDS},
+            **row.get('go_classes', {})}
+
+
+def analyze(samples, traffic):
+    errors = []
+    rounds = []
+    if not samples or len({r.get('pid') for r in samples}) != 1:
+        errors.append('Missing samples or process changed')
+    if not samples or samples[0]['stage'] != 'baseline_start' or len([r for r in samples if r['stage']=='baseline']) != 5:
+        errors.append('Missing natural baseline')
+    if any(not all(isinstance(r['go'].get(k), (int, float)) for k in GO_FIELDS) for r in samples):
+        return {'errors': errors + ['Missing Go metrics'], 'rounds': rounds}
+    for prev, row in zip(samples, samples[1:]):
+        if (row['elapsed_s'] <= prev['elapsed_s'] or row['process_cpu_s'] < prev['process_cpu_s'] or
+                any(row['go'][k] < prev['go'][k] for k in ('gc_cycles','gc_cpu_seconds','heap_allocated_total_bytes'))):
+            errors.append('Non-monotonic resource sample')
+            break
+    if any(r['hev_created']-r['hev_destroyed']!=r['hev_live'] or r['hev_live']<0 or r['hev_ring_bytes']<0
+           for r in samples):
+        errors.append('Inconsistent HEV session lifecycle')
+    if len(traffic) != 3 or [r.get('round') for r in traffic] != [1,2,3]:
+        errors.append('Missing or duplicated series receipt')
+    for seq in range(1,4):
+        rows = [r for r in samples if r['round']==seq and not r['stage'].startswith('after_')]
+        stage = {r['stage']:r for r in rows}
+        load = [r for r in rows if r['stage']=='burst']
+        required = ('before_burst','drain_0','drain_5','drain_30','drain_60')
+        if not load or any(sum(r['stage']==k for r in rows)!=1 for k in required):
+            errors.append(f'Round {seq}: missing measured load or drain checkpoint')
+            continue
+        before, drained = stage['before_burst'], stage['drain_60']
+        if not (19.9 <= stage['drain_0']['elapsed_s']-before['elapsed_s'] < 40):
+            errors.append(f'Round {seq}: incorrect burst observation duration')
+        if any(abs(stage[f'drain_{sec}']['elapsed_s']-stage['drain_0']['elapsed_s']-sec)>1.5 for sec in (5,30,60)):
+            errors.append(f'Round {seq}: incorrect natural drain timing')
+        tr = next((r for r in traffic if r.get('round')==seq), {})
+        if (any(tr.get(k)!=200 for k in ('connections','origin_verified','client_verified_eof')) or
+                tr.get('upload_bytes')!=200*5120 or tr.get('download_bytes')!=200*8192 or
+                tr.get('duration_s')!=20 or tr.get('offered_connections_per_s')!=10 or
+                tr.get('hold_s')!=0.32 or not 19.4<=tr.get('launch_span_s',0)<=20.4 or
+                not 0<=tr.get('max_schedule_error_s',99)<=0.5 or
+                not 0.30<=tr.get('median_connection_lifetime_s',0)<2):
+            errors.append(f'Round {seq}: pacing or end-to-end TCP integrity failed')
+        if (drained['hev_created']-before['hev_created']!=200 or
+                drained['hev_destroyed']-before['hev_destroyed']!=200 or
+                drained['hev_live']!=0 or drained['hev_ring_bytes']!=0 or
+                max(r['hev_live'] for r in load)==0 or max(r['hev_ring_bytes'] for r in load)==0 or
+                drained['bridge_queued_bytes']!=0 or
+                drained['bridge_up_packets']<=before['bridge_up_packets'] or
+                drained['bridge_down_packets']<=before['bridge_down_packets']):
+            errors.append(f'Round {seq}: session or ring retention, missing counter coverage, or no bridge progress')
+        full = [before,*load,stage['drain_0']]
+        rss_peaks = {k:max(r[k] for r in full) for k in MEMORY_FIELDS}
+        detailed = all('go_classes' in r and all(k in r['go_classes'] for k in GO_CLASSES) for r in full)
+        if any('go_classes' in r for r in full) and not detailed:
+            errors.append(f'Round {seq}: incomplete diagnostic Go memory classes')
+        rounds.append({'round':seq,'traffic':tr,'checkpoints':{k:brief(stage[k]) for k in required},
+                       'load_peaks':rss_peaks,'load_gc_cycles':stage['drain_0']['go']['gc_cycles']-before['go']['gc_cycles'],
+                       'load_gc_cpu_s':stage['drain_0']['go']['gc_cpu_seconds']-before['go']['gc_cpu_seconds'],
+                       'load_allocated_bytes':stage['drain_0']['go']['heap_allocated_total_bytes']-before['go']['heap_allocated_total_bytes'],
+                       'load_process_cpu_pct':100*(stage['drain_0']['process_cpu_s']-before['process_cpu_s'])/(stage['drain_0']['elapsed_s']-before['elapsed_s']),
+                       'peak_footprint_increase_bytes':rss_peaks['footprint_bytes']-before['footprint_bytes'],
+                       'cooled_footprint_increase_bytes':drained['footprint_bytes']-before['footprint_bytes'],
+                       'diagnostic_go_classes':detailed})
+    cooled = [r['checkpoints']['drain_60']['footprint_bytes'] for r in rounds]
+    # The field observation was +17.06 MiB. A single warmed-up allocator can
+    # retain pages; flag repeated additional field-sized growth *after* cooldown.
+    if len(cooled)==3 and all(b-a>=FIELD_FOOTPRINT_GROWTH_BYTES for a,b in zip(cooled,cooled[1:])):
+        errors.append('Post-cooldown footprint accumulated a field-sized rise in each subsequent round')
+    interventions = [r for r in samples if r['stage'].startswith('after_')]
+    if any(r.get('go_classes') for r in samples):
+        expected = ['after_gc','after_gc_5s','after_return_pages','after_return_pages_5s','after_malloc_relief']
+        if [r['stage'] for r in interventions]!=expected or samples[-len(expected):]!=interventions:
+            errors.append('Missing intervention or diagnostic intervention preceded natural measurements')
+    return {'errors':errors,'rounds':rounds,'post_observation_interventions':{r['stage']:brief(r) for r in interventions}}
+
+
+def write_report(folder, exit_status, peer):
+    folder = Path(folder)
+    lines = (folder/'native-tcp-utun.log').read_text(errors='replace').splitlines()
+    samples = receipts(lines,'MACOS_TCP_CHURN_SAMPLE')
+    traffic = receipts(lines,'MACOS_TCP_CHURN_TRAFFIC')
+    report = analyze(samples,traffic)
+    if exit_status or len(traffic)!=3 or peer.get('owned_peer_verified_acceptances')!=600 or not peer.get('peer_alive_at_probe_exit'):
+        report['errors'].append('Native fixture status or exact controlled Vision peer accept count failed')
+    cleanup = receipts(lines,'MACOS_NATIVE_TCP_ROUTE_CLEANUP')
+    if len(cleanup)!=1 or any(cleanup[0].get(k) is not True for k in ('closed_owned_fd','test_route_restored','default_ipv4_restored')):
+        report['errors'].append('The owned route cleanup receipt is missing')
+    exits = receipts(lines,'MACOS_NATIVE_TCP_HEV_EXIT')
+    if len(exits)!=1 or exits[0].get('result')!=0 or exits[0].get('stop_requested') is not True:
+        report['errors'].append('HEV did not survive the series and stop normally')
+    report.update(qualified=not report['errors'], peer=peer, probe_exit_status=exit_status,
+                  route_cleanup=cleanup, hev_exit=exits, sample_count=len(samples),
+                  field_footprint_growth_bytes=FIELD_FOOTPRINT_GROWTH_BYTES,
+                  malloc_relief=receipts(lines,'MACOS_TCP_CHURN_MALLOC_RELIEF'))
+    (folder/'tcp-churn-summary.json').write_text(json.dumps(report,indent=2)+'\n')
+    (folder/'tcp-churn-samples.jsonl').write_text(''.join(json.dumps(r,separators=(',',':'))+'\n' for r in samples))
+    if report['errors']:
+        raise SystemExit('; '.join(report['errors']))

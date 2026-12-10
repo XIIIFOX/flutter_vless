@@ -1,0 +1,113 @@
+diff --git a/src/hev-main.h b/src/hev-main.h
+index b909c34..5ebcea8 100644
+--- a/src/hev-main.h
++++ b/src/hev-main.h
+@@ -11,6 +11,7 @@
+ #define __HEV_MAIN_H__
+ 
+ #include <stddef.h>
++#include <stdint.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -69,6 +70,12 @@ int hev_socks5_tunnel_main_from_str (const unsigned char *config_str,
+  */
+ void hev_socks5_tunnel_quit (void);
+ 
++/* Test-only totals since process launch. Ring bytes count the requested
++ * native TCP ring allocations, not pages or allocator overhead. */
++void fv_hev_tcp_session_stats (uint64_t *created, uint64_t *destroyed,
++                               uint64_t *live, uint64_t *peak, uint64_t *ring,
++                               uint64_t *peak_ring);
++
+ /**
+  * hev_socks5_tunnel_stats:
+  * @tx_packets (out): transmitted packets
+diff --git a/src/hev-socks5-session-tcp.c b/src/hev-socks5-session-tcp.c
+index 6c9e216..daab98b 100644
+--- a/src/hev-socks5-session-tcp.c
++++ b/src/hev-socks5-session-tcp.c
+@@ -8,6 +8,8 @@
+  */
+ 
+ #include <errno.h>
++#include <pthread.h>
++#include <stdint.h>
+ #include <string.h>
+ 
+ #include <lwip/tcp.h>
+@@ -27,6 +29,25 @@
+ 
+ #include "hev-socks5-session-tcp.h"
+ 
++/* The probe reads all counters in a single consistent snapshot. */
++static pthread_mutex_t churn_lock = PTHREAD_MUTEX_INITIALIZER;
++static uint64_t sessions_created, sessions_destroyed, peak_sessions;
++static uint64_t live_ring_bytes, peak_ring_bytes;
++
++void
++fv_hev_tcp_session_stats (uint64_t *created, uint64_t *destroyed, uint64_t *live,
++                          uint64_t *peak, uint64_t *ring, uint64_t *peak_ring)
++{
++    pthread_mutex_lock (&churn_lock);
++    *created = sessions_created;
++    *destroyed = sessions_destroyed;
++    *live = sessions_created - sessions_destroyed;
++    *peak = peak_sessions;
++    *ring = live_ring_bytes;
++    *peak_ring = peak_ring_bytes;
++    pthread_mutex_unlock (&churn_lock);
++}
++
+ static int
+ task_io_yielder (HevTaskYieldType type, void *data)
+ {
+@@ -187,6 +208,12 @@ hev_socks5_session_tcp_new (struct tcp_pcb *pcb, HevTaskMutex *mutex)
+         return NULL;
+     }
+ 
++    pthread_mutex_lock (&churn_lock);
++    sessions_created++;
++    if (sessions_created - sessions_destroyed > peak_sessions)
++        peak_sessions = sessions_created - sessions_destroyed;
++    pthread_mutex_unlock (&churn_lock);
++
+     LOG_D ("%p socks5 session tcp new", self);
+ 
+     return self;
+@@ -210,6 +237,12 @@ hev_socks5_session_tcp_splice (HevSocks5Session *base)
+     if (!self->buffer)
+         return;
+ 
++    pthread_mutex_lock (&churn_lock);
++    live_ring_bytes += sizeof (*self->buffer) + self->buffer->max_size;
++    if (live_ring_bytes > peak_ring_bytes)
++        peak_ring_bytes = live_ring_bytes;
++    pthread_mutex_unlock (&churn_lock);
++
+     for (;;) {
+         HevTaskYieldType type;
+ 
+@@ -310,12 +343,21 @@ hev_socks5_session_tcp_destruct (HevObject *base)
+     }
+ 
+     /* tcp_write references the ring until its ACK or the PCB abort. */
+-    if (self->buffer)
++    if (self->buffer) {
++        size_t bytes = sizeof (*self->buffer) + self->buffer->max_size;
+         hev_free (self->buffer);
++        pthread_mutex_lock (&churn_lock);
++        live_ring_bytes -= bytes;
++        pthread_mutex_unlock (&churn_lock);
++    }
+     if (self->queue)
+         pbuf_free (self->queue);
+     hev_task_mutex_unlock (self->mutex);
+ 
++    pthread_mutex_lock (&churn_lock);
++    sessions_destroyed++;
++    pthread_mutex_unlock (&churn_lock);
++
+     HEV_SOCKS5_CLIENT_TCP_TYPE->destruct (base);
+ }
+ 

@@ -11,6 +11,7 @@ on:
           - all
           - android-emulator
           - android-vless-transports
+          - android-tcp-session-churn
           - android-vless-observer-ab
           - android-wifi-scan-control
           - android-vless-cellular
@@ -33,6 +34,8 @@ on:
           - macos-native-vision-replay-intel-calibrated
           - macos-native-vision-shipped
           - macos-native-vision-shipped-intel-calibrated
+          - macos-tcp-churn
+          - ios-tcp-churn
           - macos-released-default
           - macos-released-pressure
           - macos-released-endpoint
@@ -130,6 +133,22 @@ on:
       - master
 
 jobs:
+  macos-churn-published:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-tcp-churn'
+    uses: ./.github/workflows/tcp-churn-apple.yml
+    with:
+      diagnostic: false
+    permissions:
+      contents: read
+
+  macos-churn-diagnostic:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-tcp-churn'
+    uses: ./.github/workflows/tcp-churn-apple.yml
+    with:
+      diagnostic: true
+    permissions:
+      contents: read
+
   macos-released-default:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
     name: Default Release Example ${{ inputs.validation == 'macos-released-reconnects' && 'from the published archive across twelve reconnects' || inputs.validation == 'macos-hev-stack-compare' && 'heap TCP session buffer comparison' || inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
@@ -1912,7 +1931,7 @@ jobs:
           retention-days: 7
 
   android-vless-transports:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-vless-transports","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-tcp-session-churn","android-vless-transports","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
     name: Android owned VLESS (${{ matrix.transport }}${{ matrix.scan != 'none' && format(', Wi-Fi scan {0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format(', smaps {0}', matrix.smaps) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
@@ -1966,7 +1985,7 @@ jobs:
           done
           cp build/consumer/example/android/gradle/verification-metadata.xml example/android/gradle/
       - name: Apply the tun2socks diagnostic overlay to this test checkout
-        if: inputs.android_vless_tun_diagnostics
+        if: inputs.android_vless_tun_diagnostics || inputs.validation == 'android-tcp-session-churn'
         env:
           FIXTURE_TRANSPORT: ${{ matrix.transport }}
           FIXTURE_SECONDS: ${{ inputs.android_vless_soak_seconds }}
@@ -2022,10 +2041,11 @@ jobs:
         env:
           FIXTURE_TRANSPORT: ${{ matrix.transport }}
           ANDROID_VLESS_SOAK_SECONDS: ${{ inputs.android_vless_soak_seconds }}
-          ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics }}
+          ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics || inputs.validation == 'android-tcp-session-churn' }}
+          ANDROID_VLESS_TCP_CHURN: ${{ inputs.validation == 'android-tcp-session-churn' }}
           ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
           ANDROID_VLESS_SCAN: ${{ matrix.scan }}
-          ANDROID_VLESS_CELLULAR: ${{ inputs.validation == 'android-vless-cellular' }}
+          ANDROID_VLESS_CELLULAR: ${{ inputs.validation == 'android-vless-cellular' || inputs.validation == 'android-tcp-session-churn' }}
         with:
           api-level: 35
           target: google_apis
@@ -2034,8 +2054,11 @@ jobs:
           profile: pixel_6
           disable-linux-hw-accel: false
           script: ANDROID_SERIAL=emulator-5554 bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"
+      - name: Verify the Android TCP churn memory and integrity receipts
+        if: inputs.validation == 'android-tcp-session-churn'
+        run: python3 tool/android_churn_report.py build/android-security-emulator.*
       - name: Require attributed TUN samples for the diagnostic replay
-        if: inputs.android_vless_tun_diagnostics
+        if: inputs.android_vless_tun_diagnostics && inputs.validation != 'android-tcp-session-churn'
         run: |
           set -euo pipefail
           jq -es 'length == 1 and all(.[]; .failed_samples == 0 and

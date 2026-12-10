@@ -13,6 +13,7 @@ import socket
 import socketserver
 import ssl
 import threading
+import time
 from tempfile import TemporaryDirectory
 
 import android_protection_fixture as soak
@@ -24,6 +25,30 @@ VISION = "vless-raw-reality-vision"
 TRANSPORTS = (VISION, "vless-websocket-tls", "vless-xhttp-h2-tls")
 GUEST_HOST = "10.0.2.2"
 DIRECT_PORT = 18083
+
+
+CHURN_UP = 5120
+CHURN_DOWN = 8192
+CHURN_HOLD = 0.320
+
+
+def churn_body(identifier, size):
+    return identifier.to_bytes(4, "big") + bytes((identifier * 31 + index * 17 + index // 257) & 255 for index in range(4, size))
+
+
+def serve_churn(connection, buffered, identifier, token):
+    # The per-stream receipt follows complete verification of the uplink.
+    if len(buffered) > CHURN_UP:
+        return
+    upload = buffered + soak.exact(connection, CHURN_UP - len(buffered))
+    if upload != churn_body(identifier, CHURN_UP):
+        return
+    time.sleep(CHURN_HOLD)
+    body = churn_body(identifier, CHURN_DOWN)
+    header = (f"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {CHURN_DOWN}\r\n"
+              f"X-Fixture-Token: {token}\r\nX-Churn-Id: {identifier}\r\n\r\n").encode("ascii")
+    connection.sendall(header + body)
+    print(f"CHURN verified id={identifier} up={CHURN_UP} down={CHURN_DOWN}", flush=True)
 
 
 class BulkOrigin(socketserver.BaseRequestHandler):
@@ -39,7 +64,8 @@ class BulkOrigin(socketserver.BaseRequestHandler):
                     data += chunk
                 if b"\r\n\r\n" not in data or len(data) > 4096:
                     return
-                lines = data.split(b"\r\n")
+                header, _, buffered = data.partition(b"\r\n\r\n")
+                lines = header.split(b"\r\n")
                 if f"Host: {GUEST_HOST}:{DIRECT_PORT}".encode("ascii") not in lines[1:]:
                     return
                 if lines[0] == b"GET /bulk-health HTTP/1.1":
@@ -50,6 +76,10 @@ class BulkOrigin(socketserver.BaseRequestHandler):
                                        str(len(body)).encode("ascii") + b"\r\n\r\n" + body)
                     print("SUSTAINED NEW STREAM probe sent", flush=True)
                     return
+                churn = re.fullmatch(rb"POST /tcp-churn/(\d{1,4}) HTTP/1.1", lines[0])
+                if churn and int(churn[1]) < 800 and f"Content-Length: {CHURN_UP}".encode() in lines[1:]:
+                    serve_churn(connection, buffered, int(churn[1]), self.server.token)
+                    return
                 match = re.fullmatch(rb"GET /bulkstream/([0-9]{2,4}) HTTP/1.1", lines[0])
                 if match is None:
                     return
@@ -58,7 +88,7 @@ class BulkOrigin(socketserver.BaseRequestHandler):
                     connection.settimeout(20)
                 if 10 <= duration <= 600 or duration == 2700:
                     self.send_body(connection, duration)
-        except OSError:
+        except (OSError, EOFError):
             # The Android reader detects any truncation or stalled stream.
             return
 

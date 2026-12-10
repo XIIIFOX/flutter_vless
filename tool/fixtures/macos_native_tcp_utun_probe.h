@@ -1,6 +1,29 @@
 /* Private bridge to Darwin SDK structures for the hosted Intel fixture. */
 #include "macos_hev_stopped_state.h"
 #include <arpa/inet.h>
+#include <unistd.h>
+#include <libproc.h>
+#include <malloc/malloc.h>
+#ifdef MACOS_CHURN_GO_DIAGNOSTICS
+#import <Foundation/Foundation.h>
+// Exports of the test-only gomobile overlay. The vendored CXRay shim
+// deliberately describes the public SDK and has no intervention API.
+extern NSString *_Nonnull XRayGetChurnRuntimeMetrics(void);
+extern NSString *_Nonnull XRayRunChurnMemoryDiagnostic(NSString *_Nonnull action);
+#endif
+
+static inline int fixture_churn_memory(uint64_t *rss, uint64_t *footprint,
+                                       uint64_t *malloc_used, uint64_t *malloc_reserved) {
+    struct rusage_info_v2 usage = {0};
+    if (proc_pid_rusage(getpid(), RUSAGE_INFO_V2, (rusage_info_t *)&usage) != 0) return -1;
+    malloc_statistics_t zones = {0};
+    malloc_zone_statistics(NULL, &zones);
+    *rss = usage.ri_resident_size;
+    *footprint = usage.ri_phys_footprint;
+    *malloc_used = zones.size_in_use;
+    *malloc_reserved = zones.size_allocated;
+    return 0;
+}
 #include <errno.h>
 #include <fcntl.h>
 #include <ifaddrs.h>

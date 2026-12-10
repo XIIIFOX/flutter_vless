@@ -62,7 +62,7 @@ def verify_runner():
                 'RUNNER_ENVIRONMENT': 'github-hosted', 'RUNNER_OS': 'macOS',
                 'GITHUB_REF': 'refs/heads/fr/macos-connected-progress-cpu'}
     arches = {'X64': 'x86_64', 'ARM64': 'arm64'}
-    if (os.environ.get('GITHUB_JOB') not in ('macos-intel-desktop-vpn-soak', 'macos-released-default') or
+    if (os.environ.get('GITHUB_JOB') not in ('macos-intel-desktop-vpn-soak', 'macos-released-default', 'macos-tcp-churn') or
             any(os.environ.get(key) != value for key, value in expected.items()) or
             arches.get(os.environ.get('RUNNER_ARCH')) != os.uname().machine or os.geteuid() == 0):
         raise SystemExit('Run from the dedicated GitHub-hosted macOS Vision job')
@@ -149,7 +149,11 @@ def main():
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
     parser.add_argument('--long-prepared-normal', action='store_true', help='Run one hour of the prepared normal profile')
     parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during a one-hour replay')
+    parser.add_argument('--churn', action='store_true', help='Three 20-second waves of ten short TCP connections/s')
     args = parser.parse_args()
+    if args.churn and (args.profile != 'normal' or args.endpoint or args.lldb or args.shipped_runtime or
+                       args.long_shipped_normal or args.long_prepared_normal or args.calibrate_host):
+        parser.error('TCP churn requires the normal, instrumented Vision fixture')
     if args.lldb and (args.endpoint!='default' or os.environ.get('RUNNER_ARCH')!='X64'):
         parser.error('LLDB requires the controlled Intel endpoint trial')
     if args.endpoint and (args.profile != 'normal' or args.shipped_runtime or args.long_prepared_normal or args.long_shipped_normal or args.calibrate_host):
@@ -167,7 +171,9 @@ def main():
     output.mkdir(mode=0o700)
     pressure = args.profile == 'pressure'
     long_normal = (args.long_shipped_normal or args.long_prepared_normal) and not pressure
-    if args.endpoint:
+    if args.churn:
+        duration, reconnect, deadline = 0, 0, 330
+    elif args.endpoint:
         duration, reconnect, deadline = (180, 10, 225) if args.endpoint == 'steady' else (10, 10, 45)
     elif long_normal:
         duration, reconnect, deadline = 3600, 10, 3700
@@ -188,7 +194,9 @@ def main():
         command = ['sudo', '-n', '--preserve-env=' + ','.join(PRESERVE), '/usr/bin/python3',
                    str(ROOT / 'tool/run_apple_runtime_probe.py'), '--timeout', str(deadline), '--',
                    str(probe), '--owned-vision', str(client_path), str(origin), str(socks), args.profile]
-        if long_normal:
+        if args.churn:
+            command.append('--churn')
+        elif long_normal:
             command.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
         elif args.endpoint:
             command.append('--endpoint-'+args.endpoint)
@@ -226,6 +234,10 @@ def main():
                         'synthetic_heap_domains': HEAP_DOMAINS if pressure else 0,
                         'owned_peer_verified_acceptances': acceptances, 'peer_alive_at_probe_exit': peer.poll() is None}
         (output / 'vision-peer.json').write_text(json.dumps(peer_receipt, indent=2) + '\n')
+    if args.churn:
+        from summarize_macos_tcp_churn import write_report
+        write_report(output, probe_status, peer_receipt)
+        return
     runner_source = output.parent / 'runner.txt'
     (output / 'runner.txt').write_text(runner_source.read_text())
     summarize = [sys.executable, str(ROOT / 'tool/summarize_macos_native_tcp_utun.py'), str(output),

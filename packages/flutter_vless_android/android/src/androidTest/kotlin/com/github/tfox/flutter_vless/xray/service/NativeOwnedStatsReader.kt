@@ -34,13 +34,17 @@ internal object NativeOwnedStatsReader {
         root.getJSONArray("stat")
     } catch (_: Exception) { error("Owned stats API response is invalid") }
 
-    fun read(context: Context): JSONArray {
+    fun endpoint(context: Context): Int {
         val files = context.noBackupFilesDir.listFiles().orEmpty().filter {
             it.isFile && it.name.startsWith("xray-") && it.name.endsWith(".json") && !it.name.endsWith(".spec.json")
         }
         check(files.size == 1) { "Owned stats runtime file count=${files.size}" }
-        val port = try { ownedPort(JSONObject(files.single().readText())) }
+        return try { ownedPort(JSONObject(files.single().readText())) }
             catch (_: Exception) { error("Owned stats runtime descriptor is unavailable") }
+    }
+
+    fun read(context: Context): JSONArray {
+        val port = endpoint(context)
         println("NATIVE_OWNED_STATS port=$port stage=START")
         val process = try {
             ProcessBuilder(File(context.applicationInfo.nativeLibraryDir, "libxray.so").absolutePath,
@@ -53,5 +57,22 @@ internal object NativeOwnedStatsReader {
         check(output != null && output.isNotEmpty()) { "$diagnostic stage=COMMAND_FAILED" }
         return try { parse(output) }
         catch (_: Exception) { error("$diagnostic stage=JSON_FAILED") }
+    }
+
+    /** Read storage and collection totals from the serving Go process. The short-lived CLI is a client. */
+    fun memory(context: Context, port: Int): JSONObject {
+        val proc = ProcessBuilder(File(context.applicationInfo.nativeLibraryDir, "libxray.so").absolutePath,
+            "api", "statssys", "--server=127.0.0.1:$port").redirectErrorStream(true).start()
+        val data = BoundedCoreCommand.capture(proc, timeoutMillis = 3500) ?: error("No Xray sysstats response")
+        check(proc.exitValue() == 0) { "Xray sysstats exit=${proc.exitValue()}" }
+        val raw = JSONObject(data.toString(Charsets.UTF_8))
+        val fields = raw.keys().asSequence().associateBy { it.lowercase(java.util.Locale.ROOT) }
+        val result = JSONObject().put("at_ms", android.os.SystemClock.elapsedRealtime())
+        for (key in listOf("alloc", "totalalloc", "sys", "mallocs", "frees", "liveobjects", "numgc", "pausetotalns", "numgoroutine")) {
+            val value = fields[key]?.let { raw.getLong(it) } ?: 0L // proto3 omits zero-valued fields
+            result.put(key, value)
+        }
+        check(result.getLong("alloc") > 0 && result.getLong("mallocs") > 0)
+        return result
     }
 }

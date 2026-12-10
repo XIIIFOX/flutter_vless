@@ -160,7 +160,7 @@ private struct TCPSegment {
         let local = offset + (uplink ? 0 : 2)
         let remote = offset + (uplink ? 2 : 0)
         guard packet[remote] == 0, packet[remote + 1] == 80,
-              (UInt16(packet[local]) << 8) | UInt16(packet[local + 1]) == localPort else { return nil }
+              localPort == 0 || (UInt16(packet[local]) << 8) | UInt16(packet[local + 1]) == localPort else { return nil }
         let headerSize = Int(packet[offset + 12] >> 4) * 4
         guard headerSize >= 20, packet.count >= offset + headerSize else { return nil }
         flags = packet[offset + 13]
@@ -444,6 +444,7 @@ private struct OwnedVisionFixture {
     let socksPort: UInt16
     let pressure: Bool
     let longNormal: Bool
+    let churn: Bool
     let endpointMode: String?
 
     init(_ arguments: [String]) throws {
@@ -452,7 +453,12 @@ private struct OwnedVisionFixture {
             arguments[4] == "normal"
         let endpoint = !shippedRuntime && arguments.count == 6 && arguments[4] == "normal" &&
             ["--endpoint-default", "--endpoint-nodelay", "--endpoint-steady"].contains(arguments[5])
-        guard arguments.count == 5 || extended || endpoint, arguments[1].hasPrefix("/"),
+        #if MACOS_TCP_CHURN
+        churn = arguments.count == 6 && arguments[5] == "--churn" && arguments[4] == "normal"
+        #else
+        churn = false
+        #endif
+        guard arguments.count == 5 || extended || endpoint || churn, arguments[1].hasPrefix("/"),
               let origin = UInt16(arguments[2]), let socks = UInt16(arguments[3]),
               origin > 1023, socks > 1023, origin != socks,
               ["normal", "pressure"].contains(arguments[4]) else {
@@ -602,6 +608,7 @@ private enum NativeFixture {
             let gate = TunnelPacketFlowReadGate(flow: flow)
             try download(seconds: first, phase: "first_connection", ifindex: ifindex,
                          flow: flow, gate: gate, soak: soak, vision: vision, sharedOrigin: sharedOrigin)
+            if vision?.churn == true { return }
             try download(seconds: reconnect, phase: "reconnected", ifindex: ifindex,
                          flow: flow, gate: gate, soak: soak, vision: vision, sharedOrigin: sharedOrigin)
         }
@@ -625,6 +632,101 @@ private enum NativeFixture {
         try result.get()
         print("PASS native Darwin TCP, exact forwarding and reconnect, owned host route restored")
     }
+
+    #if MACOS_TCP_CHURN
+    private static func churnSeries(originFD: Int32, ifindex: UInt32,
+                                    flow: OwnedUtunFlow, bridge: TunnelPacketBridge) throws {
+        let start = ProcessInfo.processInfo.systemUptime
+        func sample(_ stage: String, round: Int) throws {
+            // The measuring process also contains the tunnel: drain temporary
+            // Foundation JSON objects on every tick, including the idle controls.
+            try autoreleasepool {
+                var rss: UInt64 = 0, footprint: UInt64 = 0, mallocUsed: UInt64 = 0, mallocReserved: UInt64 = 0
+                var created: UInt64 = 0, destroyed: UInt64 = 0, live: UInt64 = 0, peak: UInt64 = 0
+                var rings: UInt64 = 0, ringPeak: UInt64 = 0
+                fv_hev_tcp_session_stats(&created, &destroyed, &live, &peak, &rings, &ringPeak)
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                guard fixture_churn_memory(&rss, &footprint, &mallocUsed, &mallocReserved) == 0,
+                      let runtime = runtimeMetrics(elapsed: elapsed, pressure: false) else {
+                    throw FixtureFailure("Missing process or Go memory counters during TCP churn")
+                }
+                var cpu = rusage()
+                guard getrusage(RUSAGE_SELF, &cpu) == 0 else { throw POSIXError(.EIO) }
+                let cpuSeconds = Double(cpu.ru_utime.tv_sec + cpu.ru_stime.tv_sec) +
+                    Double(cpu.ru_utime.tv_usec + cpu.ru_stime.tv_usec) / 1e6
+                let counters = bridge.statistics()
+                var row: [String: Any] = [
+                    "stage": stage, "round": round, "elapsed_s": elapsed, "pid": getpid(),
+                    "rss_bytes": rss, "footprint_bytes": footprint, "process_cpu_s": cpuSeconds,
+                    "malloc_in_use_bytes": mallocUsed, "malloc_allocated_bytes": mallocReserved,
+                    "go": runtime, "hev_created": created, "hev_destroyed": destroyed, "hev_live": live,
+                    "hev_peak": peak, "hev_ring_bytes": rings, "hev_ring_peak_bytes": ringPeak,
+                    "bridge_queued_bytes": counters.queuedBytes, "bridge_peak_queued_bytes": counters.peakQueuedBytes,
+                    "bridge_up_packets": counters.upPackets, "bridge_down_packets": counters.downPackets,
+                    "bridge_backpressure_waits": counters.backpressureWaits,
+                ]
+                #if MACOS_CHURN_GO_DIAGNOSTICS
+                let encoded = Data(XRayGetChurnRuntimeMetrics().utf8)
+                guard let classes = try JSONSerialization.jsonObject(with: encoded) as? [String: NSNumber] else {
+                    throw FixtureFailure("Missing diagnostic Go memory classes")
+                }
+                row["go_classes"] = classes
+                #endif
+                emitReceipt("MACOS_TCP_CHURN_SAMPLE", row)
+            }
+        }
+        try sample("baseline_start", round: 0)
+        // Sample at the identical cadence before first traffic to warm the observer.
+        for _ in 1...5 { Thread.sleep(forTimeInterval: 1); try sample("baseline", round: 0) }
+        for round in 1...3 {
+            let client = Process()
+            client.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            client.arguments = ["tool/fixtures/tcp_session_churn.py", "--ifindex", String(ifindex),
+                                "--round", String(round)]
+            client.standardInput = FileHandle(fileDescriptor: originFD, closeOnDealloc: false)
+            client.standardOutput = FileHandle.standardOutput
+            client.standardError = FileHandle.standardError
+            try sample("before_burst", round: round)
+            try client.run()
+            defer { if client.isRunning { client.terminate(); client.waitUntilExit() } }
+            let launched = ProcessInfo.processInfo.systemUptime
+            while client.isRunning {
+                try sample("burst", round: round)
+                guard ProcessInfo.processInfo.systemUptime - launched < 40 else {
+                    throw FixtureFailure("The isolated traffic generator exceeded its deadline")
+                }
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            client.waitUntilExit()
+            guard client.terminationStatus == 0, flow.statistics()["failed"] as? Bool == false else {
+                throw FixtureFailure("The short TCP connections or bridge failed")
+            }
+            try sample("drain_0", round: round)
+            let stopped = ProcessInfo.processInfo.systemUptime
+            for second in 1...60 {
+                let wait = stopped + Double(second) - ProcessInfo.processInfo.systemUptime
+                if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                let stage = [5, 30, 60].contains(second) ? "drain_\(second)" : "draining"
+                try sample(stage, round: round)
+            }
+        }
+        #if MACOS_CHURN_GO_DIAGNOSTICS
+        // Explicit interventions are deliberately after all natural cooldowns and
+        // never included in the observed normal memory or CPU measurements.
+        for action in ["gc", "return_pages"] {
+            guard XRayRunChurnMemoryDiagnostic(action) == action else {
+                throw FixtureFailure("Diagnostic runtime refused its labeled intervention")
+            }
+            try sample("after_" + action, round: 3)
+            Thread.sleep(forTimeInterval: 5)
+            try sample("after_" + action + "_5s", round: 3)
+        }
+        let released = malloc_zone_pressure_relief(nil, 0)
+        emitReceipt("MACOS_TCP_CHURN_MALLOC_RELIEF", ["reported_bytes": released])
+        try sample("after_malloc_relief", round: 3)
+        #endif
+    }
+    #endif
 
     static func payload(_ index: Int) -> Data {
         var block = PacketBridgeProbe.sustainedBlock
@@ -677,7 +779,7 @@ private enum NativeFixture {
         }
         let chunksPerSecond = 80
         let blockSize = PacketBridgeProbe.sustainedBlock.count
-        flow.begin(localPort: localPort, traceThreshold: vision?.endpointMode != nil ? seconds * chunksPerSecond * blockSize - 2 * blockSize : nil)
+        flow.begin(localPort: vision?.churn == true ? 0 : localPort, traceThreshold: vision?.endpointMode != nil ? seconds * chunksPerSecond * blockSize - 2 * blockSize : nil)
         defer { flow.pause() }
         let bridge = try makeProbeBridge(flow: gate, mtu: mtu) { flow.markFailure("swift_bridge_failure") }
         defer { if !workerLaunched || workerStopped { bridge.shutdown() } }
@@ -751,6 +853,15 @@ private enum NativeFixture {
             return workerStopped
         }
         defer { _ = stopWorker() }
+        #if MACOS_TCP_CHURN
+        if vision?.churn == true {
+            try churnSeries(originFD: origin.fd, ifindex: ifindex, flow: flow, bridge: bridge)
+            guard stopWorker(), flow.statistics()["failed"] as? Bool == false else {
+                throw FixtureFailure("HEV or the bridge failed during TCP churn")
+            }
+            return
+        }
+        #endif
         let originFD = fcntl(origin.fd, F_DUPFD_CLOEXEC, 0)
         guard originFD >= 0 else { throw FixtureFailure("Could not retain the owned origin for its worker") }
         serverDone.enter()

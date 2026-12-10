@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HEV_DIR="${1:?Pass the directory containing the HEV static library and Headers}"
 MODE="${2:-}"
 XRAY_SLICE="${3:-}"
-case "$MODE" in ''|--compile-only|--compile-embedded-udp|--compile-native-tcp-utun|--compile-native-tcp-utun-shipped) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
+case "$MODE" in ''|--compile-only|--compile-embedded-udp|--compile-native-tcp-utun|--compile-native-tcp-churn|--compile-native-tcp-utun-shipped) ;; *) echo 'Unknown packet proof argument' >&2; exit 2 ;; esac
 OUT="${4:-$ROOT/build/macos_packet_bridge_probe}"
 mkdir -p "$OUT"
 XRAY_FLAGS=()
@@ -24,12 +24,19 @@ if [[ "$MODE" == --compile-embedded-udp ]]; then
   SOURCES+=("$ROOT/tool/fixtures/macos_embedded_udp_probe.swift")
 fi
 UTUN_FLAGS=()
-if [[ "$MODE" == --compile-native-tcp-utun ]]; then
+if [[ "$MODE" == --compile-native-tcp-utun || "$MODE" == --compile-native-tcp-churn ]]; then
   [[ -n "$XRAY_SLICE" ]] || { echo 'The hosted native TCP probe requires an Xray slice' >&2; exit 2; }
   grep -Fq XRayGetRuntimeMemoryPolicy "$XRAY_SLICE/Headers/XRay.objc.h" || { echo "The hosted native TCP probe requires the prepared Go policy SDK" >&2; exit 2; }
   grep -Fq XRayGetDesktopVPNRuntimeMetrics "$XRAY_SLICE/Headers/XRay.objc.h" || { echo 'The hosted native TCP probe requires the Go runtime metrics SDK' >&2; exit 2; }
   UTUN_FLAGS=(-D MACOS_HEV_NATIVE_TCP_UTUN -import-objc-header "$ROOT/tool/fixtures/macos_native_tcp_utun_probe.h")
   SOURCES+=("$ROOT/tool/fixtures/macos_native_tcp_utun_probe.swift")
+  if [[ "$MODE" == --compile-native-tcp-churn ]]; then
+    grep -q fv_hev_tcp_session_stats "$HEV_DIR/Headers/hev-socks5-tunnel.h" || { echo 'Missing instrumented HEV session counters' >&2; exit 2; }
+    UTUN_FLAGS+=(-D MACOS_TCP_CHURN)
+    if grep -q XRayGetChurnRuntimeMetrics "$XRAY_SLICE/Headers/XRay.objc.h"; then
+      UTUN_FLAGS+=(-D MACOS_CHURN_GO_DIAGNOSTICS -Xcc -DMACOS_CHURN_GO_DIAGNOSTICS)
+    fi
+  fi
 fi
 if [[ "$MODE" == --compile-native-tcp-utun-shipped ]]; then
   [[ -n "$XRAY_SLICE" ]] || { echo 'The hosted shipped comparison requires the published Xray slice' >&2; exit 2; }

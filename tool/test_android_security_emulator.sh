@@ -21,6 +21,7 @@ VLESS_TUN_DIAGNOSTICS="${ANDROID_VLESS_TUN_DIAGNOSTICS:-false}"
 VLESS_SMAPS="${ANDROID_VLESS_SMAPS:-on}"
 VLESS_SCAN="${ANDROID_VLESS_SCAN:-none}"
 VLESS_IDLE_SECONDS=0
+VLESS_CHURN="${ANDROID_VLESS_TCP_CHURN:-false}"
 usage() {
   cat <<'USAGE'
 Usage: tool/test_android_security_emulator.sh [--no-capture] [--native-dns-preview BUILD_DIRECTORY] [--native-tun-preview BUILD_DIRECTORY] [--native-routing-preview BUILD_DIRECTORY]
@@ -91,7 +92,7 @@ if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
 fi
 # The host socket diagnostic traces the Vision peer. GC uses the guest worker on all transports.
 trace_vision_sockets() {
-  [[ "$VLESS_TRANSPORT" == vless-raw-reality-vision && ( "$VLESS_TUN_DIAGNOSTICS" == true || "$VLESS_SCAN" != none ) ]]
+  [[ "$VLESS_CHURN" != true && "$VLESS_TRANSPORT" == vless-raw-reality-vision && ( "$VLESS_TUN_DIAGNOSTICS" == true || "$VLESS_SCAN" != none ) ]]
 }
 
 if [ -n "$VLESS_TRANSPORT" ] || [ -n "$VLESS_CORE" ]; then
@@ -696,6 +697,14 @@ if [ -n "$VLESS_TRANSPORT" ]; then
     python3 "$ROOT_DIR/tool/android_vless_resources.py" "${resource_args[@]}" \
       > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &
     VLESS_SAMPLER_PID=$!
+  fi
+  if [[ "$VLESS_CHURN" == true ]]; then
+    [[ "$VLESS_TUN_DIAGNOSTICS" == true && "$VLESS_SCAN" == none ]]
+    instrument local-vless-churn "$CLASS_PREFIX.SessionRecoveryDeviceTest#shortOwnedTcpConnectionsAndIdle" 1 0 "${instrumentation_args[@]}"
+    bounded 20 "$OUT_DIR/tcp-churn.json" "$ADB" -s "$SERIAL" exec-out run-as "$PACKAGE" cat files/tcp-churn.json
+    kill -0 "$FIXTURE_PID"
+    PHASE=complete
+    exit 0
   fi
   instrument local-vless-soak "$CLASS_PREFIX.SessionRecoveryDeviceTest#positiveSustainedControlledVpnTraffic" 1 0 \
     "${instrumentation_args[@]}"

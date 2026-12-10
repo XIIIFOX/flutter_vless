@@ -257,7 +257,7 @@ class SessionRecoveryDeviceTest {
             require(it in 1024..65535 && it != 18083 && it != settings.getInt("port"))
         }
 
-        fun secure(connected: Socket): SSLSocket {
+        private val tlsFactory by lazy {
             val der = android.util.Base64.decode(data.getString("certificate"), android.util.Base64.DEFAULT)
             val cert = CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(der))
             val anchors = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
@@ -268,7 +268,11 @@ class SessionRecoveryDeviceTest {
                 init(anchors)
             }
             val context = SSLContext.getInstance("TLS").apply { init(null, trust.trustManagers, null) }
-            val tls = context.socketFactory.createSocket(connected, host, 18083, true) as SSLSocket
+            context.socketFactory
+        }
+
+        fun secure(connected: Socket): SSLSocket {
+            val tls = tlsFactory.createSocket(connected, host, 18083, true) as SSLSocket
             tls.enabledProtocols = arrayOf("TLSv1.3")
             tls.sslParameters = tls.sslParameters.apply {
                 endpointIdentificationAlgorithm = "HTTPS"
@@ -440,6 +444,73 @@ class SessionRecoveryDeviceTest {
 
     private fun isProbeFailure(event: String): Boolean =
         event.startsWith("AUTH_PROBE_FAILED") || event.startsWith("PATH_PROBE_FAILED")
+
+
+    @Test fun shortOwnedTcpConnectionsAndIdle() {
+        val encoded = InstrumentationRegistry.getArguments().getString("ownedVlessFixture")
+        assumeNotNull(encoded)
+        val fixture = LocalVlessFixture(requireNotNull(encoded))
+        val workload = OwnedTcpChurn(fixture::secure, fixture.token)
+        val reports = JSONArray()
+        val memory = mutableListOf<JSONObject>()
+        val descriptors = mutableListOf<JSONObject>()
+        val optIn = java.io.File(context.noBackupFilesDir, "tun-gc-trace-opt-in")
+        assertFalse(captured())
+        assertTrue(directProbe().contains("flutter-vless-direct-bypass"))
+        reports.put(workload.series(0, fixture.directOriginPort()))
+        assertFalse(captured())
+        optIn.writeText("test")
+        val sampler = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val collecting = AtomicBoolean(true)
+        try {
+            start(fixture.config())
+            await("VPN ready for short TCP connections") { captured() && snapshot().lineSequence().any { it == "CONNECTED" } }
+            val originalReady = snapshot().lineSequence().count { it == "CONNECTED" }
+            val tun = ownedWorker("libtun2socks.so", null)
+            val xray = ownedWorker("libxray.so", "run")
+            val port = NativeOwnedStatsReader.endpoint(context)
+            val baseline = android.os.SystemClock.elapsedRealtime()
+            val samples = sampler.submit {
+                var nextMemory = baseline
+                while (collecting.get()) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val due = now + 1000
+                    // Count only this TUN worker's socket FDs. Its other sockets and readiness
+                    // probes are included; this is not a count of internal gVisor endpoints.
+                    val fds = java.io.File("/proc/${tun.pid}/fd").listFiles()
+                    val sockets = fds?.count { file -> runCatching { Os.readlink(file.path) }
+                        .getOrDefault("").startsWith("socket:[") }
+                    descriptors.add(JSONObject().put("at_ms", now).put("socket_fds", sockets ?: JSONObject.NULL))
+                    if (now >= nextMemory) {
+                        memory.add(NativeOwnedStatsReader.memory(context, port))
+                        nextMemory = now + 5000
+                    }
+                    val remaining = due - android.os.SystemClock.elapsedRealtime()
+                    if (remaining > 0 && collecting.get()) android.os.SystemClock.sleep(remaining)
+                }
+            }
+            android.os.SystemClock.sleep(15000)
+            for (wave in 1..3) {
+                val row = workload.series(wave, 18083)
+                android.os.SystemClock.sleep(62000)
+                row.put("idle_end_ms", android.os.SystemClock.elapsedRealtime())
+                reports.put(row)
+                assertTrue("VPN lost after series $wave", captured())
+                assertEquals(originalReady, snapshot().lineSequence().count { it == "CONNECTED" })
+                assertEquals(tun, ownedWorker("libtun2socks.so", null))
+                assertEquals(xray, ownedWorker("libxray.so", "run"))
+            }
+            collecting.set(false)
+            samples.get(10, TimeUnit.SECONDS)
+            val report = JSONObject().put("transport",fixture.transport).put("baseline_ms",baseline)
+                .put("waves", reports).put("xray_stats", JSONArray(memory)).put("tun_fds", JSONArray(descriptors))
+            java.io.File(context.filesDir, "tcp-churn.json").writeText(report.toString())
+        } finally {
+            collecting.set(false)
+            sampler.shutdownNow()
+            optIn.delete()
+        }
+    }
 
     @Test fun invalidReplacementPreservesActiveSessionAndStopDisarmsSystemRestore() {
         start(profile().apply { BLOCKED_APPS.add("com.fluttervless.uninstalled.exclusion") }); await("initial ready") { snapshot().contains("CONNECTED") && captured() }

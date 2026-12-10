@@ -1,0 +1,107 @@
+name: Short TCP connections and allocator retention on Darwin
+
+on:
+  workflow_call:
+    inputs:
+      diagnostic:
+        type: boolean
+        required: true
+permissions:
+  contents: read
+
+jobs:
+  build-xray:
+    if: inputs.diagnostic && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 369900f8f02dfcf28a0e7bec67778673638c6387
+          path: build/xray-r2
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: build/xray-r2/third_party/xray-mobile/go.sum
+      - name: Build universal r2 with diagnostic-only Go memory exports
+        run: |
+          set -euo pipefail
+          test "$(git -C build/xray-r2 rev-parse HEAD)" = 369900f8f02dfcf28a0e7bec67778673638c6387
+          cp tool/fixtures/churn_memory_diagnostics.go build/xray-r2/third_party/xray-mobile/
+          bash build/xray-r2/tool/build_apple_core_preview.sh macos "$PWD/build/churn-sdk" --vpn-routing --balancer-diagnostics
+          slice=build/churn-sdk/XRay.xcframework/macos-arm64_x86_64
+          grep -q XRayGetChurnRuntimeMetrics "$slice/Headers/XRay.objc.h"
+          grep -q XRayRunChurnMemoryDiagnostic "$slice/Headers/XRay.objc.h"
+          tar -czf build/churn-sdk.tgz -C "$slice" .
+          shasum -a 256 build/churn-sdk.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xray-churn-sdk-${{ github.run_attempt }}
+          path: build/churn-sdk.tgz
+          retention-days: 7
+
+  macos-tcp-churn:
+    needs: build-xray
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+      && (!inputs.diagnostic || needs.build-xray.result == 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    name: ${{ matrix.runner }} · ${{ inputs.diagnostic && 'allocator diagnostics' || 'published Xray' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.diagnostic
+        with:
+          name: xray-churn-sdk-${{ github.run_attempt }}
+          path: build
+      - name: Prepare the controlled peer and the selected Xray
+        env:
+          DIAGNOSTIC: ${{ inputs.diagnostic }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/churn/inputs build/churn/xray
+          if [[ "$DIAGNOSTIC" == true ]]; then
+            tar -xzf build/churn-sdk.tgz -C build/churn/xray
+          else
+            curl -fsSL --retry 3 https://github.com/XIIIFOX/flutter_vless/releases/download/xray-macos-v26.11.9-r2/XRay.xcframework.zip -o build/churn/inputs/xray.zip
+            echo '697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96  build/churn/inputs/xray.zip' | shasum -a 256 -c
+            unzip -q build/churn/inputs/xray.zip -d build/churn/inputs
+            ditto build/churn/inputs/XRay.xcframework/macos-arm64_x86_64 build/churn/xray
+          fi
+          case "$RUNNER_ARCH:$(uname -m)" in
+            X64:x86_64) peer=Xray-macos-64.zip; sha=488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0 ;;
+            ARM64:arm64) peer=Xray-macos-arm64-v8a.zip; sha=233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26 ;;
+            *) exit 2 ;;
+          esac
+          curl -fsSL --retry 3 "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/$peer" -o build/churn/inputs/peer.zip
+          echo "$sha  build/churn/inputs/peer.zip" | shasum -a 256 -c
+          unzip -p build/churn/inputs/peer.zip xray > build/churn/peer
+          chmod 755 build/churn/peer
+      - name: Build HEV r2 session counters and run owned TCP bursts
+        run: |
+          set -euo pipefail
+          out="$PWD/build/churn"
+          bash tool/build_hev_churn_probe.sh "$out/hev"
+          bash tool/test_macos_packet_bridge.sh "$out/hev/slice" --compile-native-tcp-churn "$out/xray" "$out/probe-dir"
+          shasum -a 256 "$out/xray/libXRay.a" "$out/hev/slice/libhev-socks5-tunnel.a" "$out/probe-dir/probe" > "$out/inputs.sha256"
+          python3 tool/run_macos_native_vision.py --core "$out/peer" --probe "$out/probe-dir/probe" --profile normal --churn --output "$out/results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tcp-churn-${{ matrix.runner }}-${{ inputs.diagnostic && 'diagnostic' || 'published' }}-${{ github.run_attempt }}
+          path: |
+            build/churn/results/
+            build/churn/inputs.sha256
+            build/churn/hev/*manifest*.json
+          retention-days: 14

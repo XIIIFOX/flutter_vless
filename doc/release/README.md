@@ -37,6 +37,11 @@ Example resolves the implementation packages in this checkout. Rebuild the app
 and its Apple packet tunnel extension to use the new libraries. Applications
 using previously published Dart packages retain those packages' runtime pins.
 
+The December qualification records compare CPU, memory and delivery during
+first connections, reconnects and sustained transfers.
+[iPhone receipts and five-second samples](hev-ios-v2.15.0-r1.md#second-physical-run-on-10-december)
+and [desktop and Android measurements](https://github.com/XIIIFOX/flutter_vless/blob/836ad158e84ea80865281272affa6a324ea25856/doc/release/vpn-forwarding-performance-regressions.md).
+
 Verify public archive/AAR checksums and loaded capabilities before updating
 consumer pins. Update Apple SwiftPM and CocoaPods references together. Keep
 Android device/emulator ABIs and 16 KiB alignment, Apple memory safeguards,

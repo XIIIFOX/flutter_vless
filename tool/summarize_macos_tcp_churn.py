@@ -1,6 +1,8 @@
 """Check the evidence from the original three-wave TCP churn fixture."""
+import argparse
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 MIB = 1024 * 1024
@@ -98,22 +100,40 @@ def analyze(samples, traffic):
                        'load_process_cpu_pct':100*(stage['drain_0']['process_cpu_s']-before['process_cpu_s'])/(stage['drain_0']['elapsed_s']-before['elapsed_s']),
                        'peak_footprint_increase_bytes':rss_peaks['footprint_bytes']-before['footprint_bytes'],
                        'cooled_footprint_increase_bytes':drained['footprint_bytes']-before['footprint_bytes'],
+                       'natural_peak_footprint_bytes':max(r['footprint_bytes'] for r in rows),
                        'diagnostic_go_classes':detailed})
     cooled = [r['checkpoints']['drain_60']['footprint_bytes'] for r in rounds]
-    # The field observation was +17.06 MiB. A single warmed-up allocator can
-    # retain pages; flag repeated additional field-sized growth *after* cooldown.
-    if len(cooled)==3 and all(b-a>=FIELD_FOOTPRINT_GROWTH_BYTES for a,b in zip(cooled,cooled[1:])):
-        errors.append('Post-cooldown footprint accumulated a field-sized rise in each subsequent round')
+    warmed = {}
+    if len(cooled)==3:
+        # Compare with the last fully cooled process. Check transient, retained
+        # and cumulative growth independently. The initial warmup is reported
+        # above, but is not charged to a process that has already served traffic.
+        warmed['rounds'] = []
+        for previous, current, row in zip(cooled, cooled[1:], rounds[1:]):
+            peak_delta = row['natural_peak_footprint_bytes'] - previous
+            cooled_delta = current - previous
+            warmed['rounds'].append({'round':row['round'], 'peak_delta_bytes':peak_delta,
+                                     'cooled_delta_bytes':cooled_delta})
+            if cooled_delta >= FIELD_FOOTPRINT_GROWTH_BYTES:
+                errors.append(f"Round {row['round']}: warmed post-cooldown footprint jumped by the field threshold")
+            elif peak_delta >= FIELD_FOOTPRINT_GROWTH_BYTES:
+                errors.append(f"Round {row['round']}: warmed natural footprint peaked above the field threshold")
+        warmed['first_to_last_cooled_delta_bytes'] = cooled[-1] - cooled[0]
+        if warmed['first_to_last_cooled_delta_bytes'] >= FIELD_FOOTPRINT_GROWTH_BYTES:
+            errors.append('Warmed cumulative footprint growth reached the field threshold across rounds')
     interventions = [r for r in samples if r['stage'].startswith('after_')]
     if any(r.get('go_classes') for r in samples):
         expected = ['after_gc','after_gc_5s','after_return_pages','after_return_pages_5s','after_malloc_relief']
         if [r['stage'] for r in interventions]!=expected or samples[-len(expected):]!=interventions:
             errors.append('Missing intervention or diagnostic intervention preceded natural measurements')
-    return {'errors':errors,'rounds':rounds,'post_observation_interventions':{r['stage']:brief(r) for r in interventions}}
+    return {'errors':errors,'rounds':rounds,'warmed_footprint':warmed,
+            'post_observation_interventions':{r['stage']:brief(r) for r in interventions}}
 
 
-def write_report(folder, exit_status, peer):
+def write_report(folder, exit_status, peer, *, output_dir=None):
     folder = Path(folder)
+    dest = folder if output_dir is None else Path(output_dir)
+    dest.mkdir(parents=True, exist_ok=True)
     lines = (folder/'native-tcp-utun.log').read_text(errors='replace').splitlines()
     samples = receipts(lines,'MACOS_TCP_CHURN_SAMPLE')
     traffic = receipts(lines,'MACOS_TCP_CHURN_TRAFFIC')
@@ -158,15 +178,40 @@ def write_report(folder, exit_status, peer):
                 command.append('-base='+str(folder/'churn-idle_after_gc.pprof'))
             elif label=='natural_end':
                 command.append('-base='+str(folder/'churn-baseline.pprof'))
-            result = subprocess.run([*command,str(target)], capture_output=True, text=True)
-            (folder/f'heap-{label}-inuse.txt').write_text(result.stdout)
+            try:
+                result = subprocess.run([*command,str(target)], capture_output=True, text=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                report['errors'].append(f'Could not render sampled allocation sites for {label}: {error}')
+                continue
+            (dest/f'heap-{label}-inuse.txt').write_text(result.stdout)
             if result.returncode:
                 report['errors'].append('Could not render sampled allocation sites: '+label)
     report.update(qualified=not report['errors'], peer=peer, probe_exit_status=exit_status,
                   route_cleanup=cleanup, hev_exit=exits, sample_count=len(samples),
                   field_footprint_growth_bytes=FIELD_FOOTPRINT_GROWTH_BYTES,
                   malloc_relief=receipts(lines,'MACOS_TCP_CHURN_MALLOC_RELIEF'))
-    (folder/'tcp-churn-summary.json').write_text(json.dumps(report,indent=2)+'\n')
-    (folder/'tcp-churn-samples.jsonl').write_text(''.join(json.dumps(r,separators=(',',':'))+'\n' for r in samples))
+    (dest/'tcp-churn-summary.json').write_text(json.dumps(report,indent=2)+'\n')
+    (dest/'tcp-churn-samples.jsonl').write_text(''.join(json.dumps(r,separators=(',',':'))+'\n' for r in samples))
     if report['errors']:
         raise SystemExit('; '.join(report['errors']))
+    return report
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Recheck an archived macOS TCP churn run without modifying its evidence.')
+    parser.add_argument('--recheck', type=Path, required=True, metavar='RESULTS_DIRECTORY')
+    parser.add_argument('--output-dir', type=Path, help='Keep regenerated reports in a separate directory')
+    args = parser.parse_args()
+    peer = json.loads((args.recheck/'vision-peer.json').read_text())
+    exit_status = peer.get('probe_exit_status')
+    if exit_status is None:
+        original = args.recheck/'tcp-churn-summary.json'
+        if not original.is_file():
+            parser.error('No recorded probe exit status in this artifact')
+        exit_status = json.loads(original.read_text())['probe_exit_status']
+    if args.output_dir and args.output_dir.resolve()==args.recheck.resolve():
+        parser.error('Use a separate output directory to preserve the original measurements')
+    with tempfile.TemporaryDirectory() as temp_dir:
+        result = write_report(args.recheck, exit_status, peer, output_dir=args.output_dir or temp_dir)
+    print(json.dumps({'qualified':result['qualified'],'samples':result['sample_count'],
+                      'warmed_footprint':result['warmed_footprint']}))

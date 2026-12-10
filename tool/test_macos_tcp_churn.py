@@ -66,6 +66,38 @@ class WireTimingTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
+    def test_warmed_footprint_jumps_and_cumulative_growth(self):
+        limit = FIELD_FOOTPRINT_GROWTH_BYTES
+        # A single jump with a flat next wave, one that recovers, and two
+        # subthreshold rises all went undetected by the repeated-jump gate.
+        cases = [
+            ((0, limit, limit), 'post-cooldown footprint jumped'),
+            ((0, limit, 0), 'post-cooldown footprint jumped'),
+            ((0, 0, limit), 'post-cooldown footprint jumped'),
+            ((0, limit // 2, limit), 'cumulative footprint growth'),
+            ((limit, limit, limit), None),  # Cold first wave only.
+        ]
+        for deltas, expected_error in cases:
+            with self.subTest(deltas=deltas):
+                samples, traffic = evidence()
+                for row in samples:
+                    if row['stage']=='drain_60':
+                        row['footprint_bytes'] += deltas[row['round']-1]
+                result = analyze(samples, traffic)
+                self.assertEqual(result['warmed_footprint']['first_to_last_cooled_delta_bytes'],
+                                 deltas[2] - deltas[0])
+                if expected_error:
+                    self.assertTrue(any(expected_error in e for e in result['errors']))
+                else:
+                    self.assertEqual(result['errors'], [])
+
+    def test_warmed_peak_that_recovers_before_sixty_seconds(self):
+        samples, traffic = evidence()
+        next(r for r in samples if r['round']==2 and r['stage']=='drain_30')['footprint_bytes'] += FIELD_FOOTPRINT_GROWTH_BYTES
+        result = analyze(samples, traffic)
+        self.assertTrue(any('warmed natural footprint peaked' in e for e in result['errors']))
+        self.assertEqual(result['warmed_footprint']['first_to_last_cooled_delta_bytes'], 0)
+
     def test_exact_delivery_and_quiescence(self):
         samples,traffic=evidence()
         result=analyze(samples,traffic)

@@ -259,6 +259,7 @@ def main():
                         'owned_peer_verified_acceptances': acceptances, 'peer_alive_at_probe_exit': peer.poll() is None}
         if args.churn:
             peer_receipt['peer_post_response_uplink_grace_s'] = server['policy']['levels']['0']['uplinkOnly']
+            peer_receipt['probe_exit_status'] = probe_status
         (output / 'vision-peer.json').write_text(json.dumps(peer_receipt, indent=2) + '\n')
     if args.churn:
         from summarize_macos_tcp_churn import write_report

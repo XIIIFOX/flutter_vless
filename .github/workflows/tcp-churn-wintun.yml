@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/tcp-churn-wintun.yml'
       - 'tool/windows/runtime_tcp_churn.py'
+      - 'tool/windows/runtime_soak.py'
+      - 'tool/windows/runtime_transport_fixture.py'
+      - '.github/workflows/windows-runtime.yml'
       - 'tool/windows/test_runtime_tcp_churn.py'
       - 'tool/xray_churn_stats.py'
 permissions:

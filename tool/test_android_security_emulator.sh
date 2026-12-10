@@ -321,6 +321,16 @@ PY
     fi
   fi
   if [ "$TEST_INSTALLED" -eq 1 ]; then
+    if [[ "$VLESS_CHURN" == true && ! -s "$OUT_DIR/tcp-churn.json" ]]; then
+      # Keep completed measurements after an instrumentation failure. An
+      # absent/invalid receipt still fails the original test.
+      "$ADB" -s "$SERIAL" exec-out run-as "$PACKAGE" cat files/tcp-churn.json > "$OUT_DIR/tcp-churn.partial" 2>/dev/null
+      if python3 -m json.tool "$OUT_DIR/tcp-churn.partial" >/dev/null 2>&1; then
+        mv "$OUT_DIR/tcp-churn.partial" "$OUT_DIR/tcp-churn.json"
+      else
+        rm -f "$OUT_DIR/tcp-churn.partial"
+      fi
+    fi
     bounded 20 "$OUT_DIR/cleanup-vpn-permission.log" "$ADB" -s "$SERIAL" shell appops set "$PACKAGE" ACTIVATE_VPN default
     [ "$?" -eq 0 ] || result=1
     if [ -n "$VLESS_TRANSPORT" ]; then
@@ -662,6 +672,13 @@ PY
 }
 
 if [ -n "$VLESS_TRANSPORT" ]; then
+  if [[ "$VLESS_CHURN" == true ]]; then
+    # Eliminate virtual modem rate shaping as an uncontrolled comparison variable.
+    bounded 10 "$OUT_DIR/churn-network-before.log" "$ADB" -s "$SERIAL" emu network status
+    bounded 10 "$OUT_DIR/churn-network-speed.log" "$ADB" -s "$SERIAL" emu network speed full
+    bounded 10 "$OUT_DIR/churn-network-delay.log" "$ADB" -s "$SERIAL" emu network delay none
+    bounded 10 "$OUT_DIR/churn-network-after.log" "$ADB" -s "$SERIAL" emu network status
+  fi
   if [[ "${ANDROID_VLESS_CELLULAR:-false}" == true ]]; then
     [[ "$VLESS_SCAN" == none ]] || exit 2
     use_emulator_cellular

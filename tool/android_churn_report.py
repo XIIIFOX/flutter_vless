@@ -32,6 +32,7 @@ def verify_waves(waves, peer):
         lag = sorted(r['start_lateness_ms'] for r in rows)
         if (wave['series'] != number or [r['id'] for r in rows] != list(range(number*200, (number+1)*200))
                 or wave['verified_upload'] != 200*5120 or wave['verified_download'] != 200*8192
+                or any(r.get('error_stage') or r.get('eof_ms',0) < 300 for r in rows)
                 or min(r['lifetime_ms'] for r in rows) < 300 or min(lag) < 0
                 or lag[189] > 250 or lag[-1] > 1000
                 or any(r['start_ms'] != wave['start_ms'] + index*100 + r['start_lateness_ms']
@@ -47,7 +48,13 @@ def report(directory):
         return json.loads((directory / name).read_text())
     device = read('tcp-churn.json')
     waves = device['waves']
-    verify_waves(waves, (directory/'vless-peer.log').read_text())
+    gate_errors = []
+    try:
+        verify_waves(waves, (directory/'vless-peer.log').read_text())
+    except ValueError as error:
+        gate_errors.append(str(error))
+    def successes(wave):
+        return sum(not r.get('error_stage') and 'eof_ms' in r for r in wave['connections'])
     gc_lines = (directory / 'vless-tun-gc.log').read_text().splitlines()
     tun_gc = collections(gc_lines)
     lost_cycles = tun_gc[-1][1] - tun_gc[0][1] + 1 - len(tun_gc)
@@ -73,7 +80,11 @@ def report(directory):
                        for w in WORKERS}
             markers[label] = {'target_ms':when, 'resource_at_ms':kernel['guest_uptime_ms'], 'xray_go':go, 'workers':workers,
                               'tun_socket_fds':fd}
-        phases.append({'series':wave['series'],'verified_sockets':200,
+        stages = {k: [r[k] for r in wave['connections'] if k in r]
+                  for k in ('connected_ms','tls_ready_ms','response_header_ms','verified_body_ms','eof_ms')}
+        phases.append({'series':wave['series'],'verified_sockets':successes(wave),
+                       'errors_by_stage':dict(Counter(r['error_stage'] for r in wave['connections'] if 'error_stage' in r)),
+                       'elapsed_since_launch_median_ms':{k:statistics.median(v) if v else None for k,v in stages.items()},
                        'median_socket_duration_ms':statistics.median(r['lifetime_ms'] for r in wave['connections']),
                        'actual_first_to_last_start_ms':wave['connections'][-1]['start_ms']-wave['connections'][0]['start_ms'],
                        'requested_rate':10, 'verified_upload_bytes':wave['verified_upload'],
@@ -84,7 +95,8 @@ def report(directory):
     if any(len(g)!=1 for g in generations.values()):
         raise ValueError("Worker generations changed across waves")
     return {'transport':device['transport'], 'runtime':read('published-runtime.json'),
-            'direct_control_verified_sockets':200, 'vpn_verified_sockets':600, 'tun_gc_trace_cycles':len(tun_gc),
+            'integrity_gate_errors':gate_errors, 'direct_control_verified_sockets':successes(waves[0]),
+            'vpn_verified_sockets':sum(successes(w) for w in waves[1:]), 'tun_gc_trace_cycles':len(tun_gc),
             'tun_gc_missing_cycles':lost_cycles, 'resource_sampler_failures':coverage['failed_samples'],
             'measurement':'Xray statssys from the serving Go runtime; alloc counts objects not yet freed, sys includes all runtime arenas. '
                           'tun2socks GC logs report rounded live MiB at collections. Its socket FD count includes baseline sockets and '
@@ -98,4 +110,6 @@ if __name__ == '__main__':
     path=parser.parse_args().directory
     summary=report(path)
     (path/'churn-memory.json').write_text(json.dumps(summary,indent=2,allow_nan=False)+'\n')
+    if summary['integrity_gate_errors']:
+        raise SystemExit('; '.join(summary['integrity_gate_errors']))
     print(f"{summary['transport']}: 200 direct controls + 600 verified VPN exchanges; {summary['tun_gc_trace_cycles']} TUN GC events.")

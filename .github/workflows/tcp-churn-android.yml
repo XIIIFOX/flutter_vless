@@ -1,0 +1,25 @@
+name: Android short TCP regression
+on:
+  push:
+    branches: [fr/macos-connected-progress-cpu]
+    paths:
+      - '.github/workflows/tcp-churn-android.yml'
+      - '.github/workflows/android-vless-transports.yml'
+      - '**/OwnedTcpChurn.kt'
+      - 'tool/android_churn_report.py'
+      - 'tool/test_android_vless_churn.py'
+      - 'tool/android_vless_soak_fixture.py'
+      - 'tool/test_android_security_emulator.sh'
+      - '**/NativeOwnedStatsReader.kt'
+      - '**/SessionRecoveryDeviceTest.kt'
+permissions:
+  contents: read
+jobs:
+  emulator:
+    uses: ./.github/workflows/android-vless-transports.yml
+    with:
+      validation: android-tcp-session-churn
+      runtime_consumer_sha: b7ae98ffa8b56822d889fdfdb7728025785d29f5
+      android_vless_transport: all
+      android_vless_soak_seconds: '600'
+      android_vless_tun_diagnostics: true

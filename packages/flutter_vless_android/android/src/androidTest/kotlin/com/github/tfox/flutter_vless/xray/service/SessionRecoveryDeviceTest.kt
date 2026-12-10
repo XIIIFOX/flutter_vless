@@ -454,10 +454,17 @@ class SessionRecoveryDeviceTest {
         val reports = JSONArray()
         val memory = mutableListOf<JSONObject>()
         val descriptors = mutableListOf<JSONObject>()
+        val resultFile = java.io.File(context.filesDir, "tcp-churn.json")
+        val report = JSONObject().put("transport", fixture.transport).put("waves", reports)
+        fun save() {
+            report.put("xray_stats", JSONArray(memory)).put("tun_fds", JSONArray(descriptors))
+            resultFile.writeText(report.toString())
+        }
         val optIn = java.io.File(context.noBackupFilesDir, "tun-gc-trace-opt-in")
         assertFalse(captured())
         assertTrue(directProbe().contains("flutter-vless-direct-bypass"))
         reports.put(workload.series(0, fixture.directOriginPort()))
+        save()
         assertFalse(captured())
         optIn.writeText("test")
         val sampler = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -470,6 +477,7 @@ class SessionRecoveryDeviceTest {
             val xray = ownedWorker("libxray.so", "run")
             val port = NativeOwnedStatsReader.endpoint(context)
             val baseline = android.os.SystemClock.elapsedRealtime()
+            report.put("baseline_ms", baseline)
             val samples = sampler.submit {
                 var nextMemory = baseline
                 while (collecting.get()) {
@@ -478,9 +486,19 @@ class SessionRecoveryDeviceTest {
                     // Count only this TUN worker's socket FDs. Its other sockets and readiness
                     // probes are included; this is not a count of internal gVisor endpoints.
                     val fds = java.io.File("/proc/${tun.pid}/fd").listFiles()
-                    val sockets = fds?.count { file -> runCatching { Os.readlink(file.path) }
-                        .getOrDefault("").startsWith("socket:[") }
-                    descriptors.add(JSONObject().put("at_ms", now).put("socket_fds", sockets ?: JSONObject.NULL))
+                    var sockets = 0
+                    var denied = 0
+                    var gone = 0
+                    for (fd in fds.orEmpty()) {
+                        try {
+                            if (Os.readlink(fd.path).startsWith("socket:[")) sockets++
+                        } catch (e: android.system.ErrnoException) {
+                            if (e.errno == OsConstants.ENOENT) gone++ else denied++
+                        }
+                    }
+                    val fdRow = JSONObject().put("at_ms", now).put("raced_fds", gone).put("unreadable_fds", denied)
+                    fdRow.put("socket_fds", if (fds != null && denied == 0) sockets else JSONObject.NULL)
+                    descriptors.add(fdRow)
                     if (now >= nextMemory) {
                         memory.add(NativeOwnedStatsReader.memory(context, port))
                         nextMemory = now + 5000
@@ -502,12 +520,11 @@ class SessionRecoveryDeviceTest {
             }
             collecting.set(false)
             samples.get(10, TimeUnit.SECONDS)
-            val report = JSONObject().put("transport",fixture.transport).put("baseline_ms",baseline)
-                .put("waves", reports).put("xray_stats", JSONArray(memory)).put("tun_fds", JSONArray(descriptors))
-            java.io.File(context.filesDir, "tcp-churn.json").writeText(report.toString())
+            save()
         } finally {
             collecting.set(false)
             sampler.shutdownNow()
+            if (sampler.awaitTermination(6, TimeUnit.SECONDS)) save()
             optIn.delete()
         }
     }

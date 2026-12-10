@@ -1944,148 +1944,15 @@ jobs:
 
   android-vless-transports:
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-tcp-session-churn","android-vless-transports","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
-    name: Android owned VLESS (${{ matrix.transport }}${{ matrix.scan != 'none' && format(', Wi-Fi scan {0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format(', smaps {0}', matrix.smaps) || '' }})
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
+    uses: ./.github/workflows/android-vless-transports.yml
     permissions:
       contents: read
-    env:
-      ANDROID_CONSUMER_SHA: ${{ inputs.runtime_consumer_sha }}
-    strategy:
-      fail-fast: false
-      matrix:
-        transport: ${{ fromJSON(inputs.validation == 'android-wifi-scan-control' && '["vless-raw-reality-vision"]' || (inputs.android_vless_transport == '' || inputs.android_vless_transport == 'all') && '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]' || format('["{0}"]', inputs.android_vless_transport)) }}
-        smaps: ${{ fromJSON(inputs.validation == 'android-vless-observer-ab' && '["on","off"]' || '["on"]') }}
-        scan: ${{ fromJSON(inputs.validation == 'android-wifi-scan-control' && '["direct","vpn"]' || '["none"]') }}
-    steps:
-      - name: Require the authorized branch and hosted runner
-        run: |
-          test "$GITHUB_REF" = refs/heads/fr/macos-connected-progress-cpu
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-      - name: Require matched ten-minute Vision observer controls
-        if: inputs.validation == 'android-vless-observer-ab'
-        env:
-          TRANSPORT: ${{ matrix.transport }}
-          SECONDS_PER_TEST: ${{ inputs.android_vless_soak_seconds }}
-          TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics }}
-        run: |
-          test "$TRANSPORT" = vless-raw-reality-vision
-          test "$SECONDS_PER_TEST" = 600
-          test "$TUN_DIAGNOSTICS" = true
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Verify the Android short-connection fixture
-        if: inputs.validation == 'android-tcp-session-churn'
-        run: python3 tool/test_android_vless_churn.py
-      - name: Require an exact Android consumer revision
-        if: inputs.runtime_consumer_sha != ''
-        run: '[[ "$ANDROID_CONSUMER_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - uses: actions/checkout@v4
-        if: inputs.runtime_consumer_sha != ''
-        with:
-          ref: ${{ inputs.runtime_consumer_sha }}
-          path: build/consumer
-          persist-credentials: false
-      - name: Use the default Android Maven pins from the consumer checkout
-        if: inputs.runtime_consumer_sha != ''
-        run: |
-          set -euo pipefail
-          path=packages/flutter_vless_android/android
-          test "$(git -C build/consumer rev-parse HEAD)" = "$ANDROID_CONSUMER_SHA"
-          test "$(git rev-parse HEAD:$path/src/main)" = "$(git -C build/consumer rev-parse HEAD:$path/src/main)"
-          for config in "$path/build.gradle" example/android/settings.gradle.kts; do
-            sed 's/26\.11\.9-protect1/26.11.9-protect2/g' "$config" | cmp - "build/consumer/$config"
-            cp "build/consumer/$config" "$config"
-          done
-          cp build/consumer/example/android/gradle/verification-metadata.xml example/android/gradle/
-      - name: Apply the tun2socks diagnostic overlay to this test checkout
-        if: inputs.android_vless_tun_diagnostics || inputs.validation == 'android-tcp-session-churn'
-        env:
-          FIXTURE_TRANSPORT: ${{ matrix.transport }}
-          FIXTURE_SECONDS: ${{ inputs.android_vless_soak_seconds }}
-        run: |
-          set -euo pipefail
-          case "$FIXTURE_TRANSPORT" in
-            vless-raw-reality-vision|vless-websocket-tls|vless-xhttp-h2-tls) ;;
-            *) exit 2 ;;
-          esac
-          [[ "$FIXTURE_SECONDS" == 2700 || "$FIXTURE_SECONDS" == 600 ]]
-          git apply --check tool/fixtures/android-vless-tun-gc.patch
-          git apply tool/fixtures/android-vless-tun-gc.patch
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: '3.47.9'
-          cache: true
-      - name: Install the pinned NDK before starting the emulator
-        run: |
-          set -euo pipefail
-          revision=28.2.13676358
-          ndk="$ANDROID_SDK_ROOT/ndk/$revision"
-          sdkmanager="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
-          test -x "$sdkmanager"
-          for attempt in 1 2 3; do
-            if [[ -x "$ndk/ndk-build" ]] && grep -Fxq "Pkg.Revision = $revision" "$ndk/source.properties"; then
-              exit 0
-            fi
-            if "$sdkmanager" "ndk;$revision" && [[ -x "$ndk/ndk-build" ]] && \
-                grep -Fxq "Pkg.Revision = $revision" "$ndk/source.properties"; then
-              exit 0
-            fi
-            echo "NDK installation attempt $attempt failed." >&2
-          done
-          exit 1
-      - name: Install the pinned loopback fixture Core and enable KVM
-        run: |
-          directory="$RUNNER_TEMP/android-vless-core"
-          mkdir "$directory"
-          curl --fail --location --silent --show-error --max-time 120 \
-            https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip -o "$directory/core.zip"
-          printf '%s  %s\n' b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82 "$directory/core.zip" | sha256sum --check --status
-          unzip -q "$directory/core.zip" xray -d "$directory"
-          chmod +x "$directory/xray"
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        env:
-          FIXTURE_TRANSPORT: ${{ matrix.transport }}
-          ANDROID_VLESS_SOAK_SECONDS: ${{ inputs.android_vless_soak_seconds }}
-          ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics || inputs.validation == 'android-tcp-session-churn' }}
-          ANDROID_VLESS_TCP_CHURN: ${{ inputs.validation == 'android-tcp-session-churn' }}
-          ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
-          ANDROID_VLESS_SCAN: ${{ matrix.scan }}
-          ANDROID_VLESS_CELLULAR: ${{ inputs.validation == 'android-vless-cellular' || inputs.validation == 'android-tcp-session-churn' }}
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          emulator-build: '16740729'
-          profile: pixel_6
-          disable-linux-hw-accel: false
-          script: ANDROID_SERIAL=emulator-5554 bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"
-      - name: Verify the Android TCP churn memory and integrity receipts
-        if: inputs.validation == 'android-tcp-session-churn'
-        run: python3 tool/android_churn_report.py build/android-security-emulator.*
-      - name: Require attributed TUN samples for the diagnostic replay
-        if: inputs.android_vless_tun_diagnostics && inputs.validation != 'android-tcp-session-churn'
-        run: |
-          set -euo pipefail
-          jq -es 'length == 1 and all(.[]; .failed_samples == 0 and
-            .tun.load_normalized_cpu_intervals > 0 and
-            .tun.load_sampled_counters.rx.packets > 0 and .tun.load_sampled_counters.tx.packets > 0)' \
-            build/android-security-emulator.*/vless-resource-coverage.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: android-vless-${{ matrix.transport }}${{ matrix.scan != 'none' && format('-wifi-{0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format('-smaps-{0}', matrix.smaps) || '' }}
-          path: build/android-security-emulator.*/
-          retention-days: 7
+    with:
+      validation: ${{ inputs.validation }}
+      runtime_consumer_sha: ${{ inputs.runtime_consumer_sha }}
+      android_vless_transport: ${{ inputs.android_vless_transport }}
+      android_vless_soak_seconds: ${{ inputs.android_vless_soak_seconds }}
+      android_vless_tun_diagnostics: ${{ inputs.android_vless_tun_diagnostics }}
 
   android-emulator:
     if: github.event_name != 'workflow_dispatch' || inputs.validation == 'all' || inputs.validation == 'android-emulator' || inputs.validation == 'native-listeners'

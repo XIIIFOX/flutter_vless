@@ -1,0 +1,225 @@
+diff --git a/src/hev-config-const.h b/src/hev-config-const.h
+index b8d24c4..b6c7b46 100644
+--- a/src/hev-config-const.h
++++ b/src/hev-config-const.h
+@@ -15,6 +15,8 @@
+ #define MICRO_VERSION (0)
+
+ static const int UDP_BUF_SIZE = 1500;
++/* Keep the SOCKS library's native message vectors bounded. */
++enum { UDP_MAX_IO_BATCH = 10 };
+ static const int UDP_POOL_SIZE = 512;
+ static const int TASK_STACK_SIZE = 20480;
+
+diff --git a/src/hev-config.c b/src/hev-config.c
+index 223ecbf..55831b0 100644
+--- a/src/hev-config.c
++++ b/src/hev-config.c
+@@ -41,7 +41,7 @@ static int max_session_count;
+ static int task_stack_size = 86016;
+ static int tcp_buffer_size = 65536;
+ static int udp_recv_buffer_size = 524288;
+-static int udp_copy_buffer_nums = 10;
++static int udp_copy_buffer_nums = UDP_MAX_IO_BATCH;
+ static int connect_timeout = 10000;
+ static int tcp_read_write_timeout = 300000;
+ static int udp_read_write_timeout = 60000;
+@@ -435,6 +435,10 @@ hev_config_parse_doc (yaml_document_t *doc)
+             return -1;
+     }
+
++    if (tcp_buffer_size <= 0 || udp_copy_buffer_nums <= 0)
++        return -1;
++    if (udp_copy_buffer_nums > UDP_MAX_IO_BATCH)
++        udp_copy_buffer_nums = UDP_MAX_IO_BATCH;
+     if (tcp_buffer_size > TCP_SND_BUF)
+         tcp_buffer_size = TCP_SND_BUF;
+
+diff --git a/src/hev-main.c b/src/hev-main.c
+index 826e99d..a7657b9 100644
+--- a/src/hev-main.c
++++ b/src/hev-main.c
+@@ -113,6 +113,12 @@ hev_socks5_tunnel_main (const char *config_path, int tun_fd)
+     return hev_socks5_tunnel_main_from_file (config_path, tun_fd);
+ }
+
++int
++hev_socks5_tunnel_flutter_vless_session_buffers_version (void)
++{
++    return 1;
++}
++
+ void
+ hev_socks5_tunnel_quit (void)
+ {
+diff --git a/src/hev-main.h b/src/hev-main.h
+index 49896b9..6984d97 100644
+--- a/src/hev-main.h
++++ b/src/hev-main.h
+@@ -60,6 +60,9 @@ int hev_socks5_tunnel_main_from_file (const char *config_path, int tun_fd);
+ int hev_socks5_tunnel_main_from_str (const unsigned char *config_str,
+                                      unsigned int config_len, int tun_fd);
+
++/* Version 1 stores session ring and UDP batch buffers on the heap. */
++int hev_socks5_tunnel_flutter_vless_session_buffers_version (void);
++
+ /**
+  * hev_socks5_tunnel_quit:
+  *
+diff --git a/src/hev-socks5-session-tcp.c b/src/hev-socks5-session-tcp.c
+index 34b9541..f295bfe 100644
+--- a/src/hev-socks5-session-tcp.c
++++ b/src/hev-socks5-session-tcp.c
+@@ -206,7 +206,7 @@ hev_socks5_session_tcp_splice (HevSocks5Session *base)
+         return;
+
+     tcp_buffer_size = hev_config_get_misc_tcp_buffer_size ();
+-    self->buffer = hev_ring_buffer_alloca (tcp_buffer_size);
++    self->buffer = hev_ring_buffer_new (tcp_buffer_size);
+     if (!self->buffer)
+         return;
+
+@@ -308,6 +308,9 @@ hev_socks5_session_tcp_destruct (HevObject *base)
+         tcp_abort (self->pcb);
+     }
+
++    /* tcp_write references the ring until its ACK or the PCB abort. */
++    if (self->buffer)
++        hev_free (self->buffer);
+     if (self->queue)
+         pbuf_free (self->queue);
+     hev_task_mutex_unlock (self->mutex);
+diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
+index a7b9d12..d11f3b2 100644
+--- a/src/hev-socks5-session-udp.c
++++ b/src/hev-socks5-session-udp.c
+@@ -64,9 +64,9 @@ task_io_yielder (HevTaskYieldType type, void *data)
+ }
+
+ static int
+-hev_socks5_session_udp_fwd_f (HevSocks5SessionUDP *self, unsigned int num)
++hev_socks5_session_udp_fwd_f (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
++                              unsigned int num)
+ {
+-    HevSocks5UDPMsg msgv[num];
+     HevSocks5UDPFrame *frame;
+     HevListNode *node;
+     struct pbuf *buf;
+@@ -109,10 +109,9 @@ hev_socks5_session_udp_fwd_f (HevSocks5SessionUDP *self, unsigned int num)
+ }
+
+ static int
+-hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, unsigned int num)
++hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
++                              char *buf, unsigned int num)
+ {
+-    char buf[UDP_BUF_SIZE * num];
+-    HevSocks5UDPMsg msgv[num];
+     int i, res;
+
+     for (i = 0; i < num; i++) {
+@@ -264,6 +263,8 @@ hev_socks5_session_udp_splice (HevSocks5Session *base)
+ {
+     HevSocks5SessionUDP *self = HEV_SOCKS5_SESSION_UDP (base);
+     HevTask *task = hev_task_self ();
++    HevSocks5UDPMsg *msgv;
++    char *buf;
+     int res_f = 1, res_b = 1;
+     int num;
+     int fd;
+@@ -271,6 +272,12 @@ hev_socks5_session_udp_splice (HevSocks5Session *base)
+     LOG_D ("%p socks5 session udp splice", self);
+
+     num = hev_config_get_misc_udp_copy_buffer_nums ();
++    /* The config limits each native I/O batch to UDP_MAX_IO_BATCH. */
++    msgv = hev_malloc (num * (sizeof (*msgv) + UDP_BUF_SIZE));
++    if (!msgv)
++        return;
++    buf = (char *)(msgv + num);
++
+     fd = hev_socks5_udp_get_fd (HEV_SOCKS5_UDP (self));
+     if (hev_task_mod_fd (task, fd, POLLIN | POLLOUT) < 0)
+         hev_task_add_fd (task, fd, POLLIN | POLLOUT);
+@@ -279,9 +286,9 @@ hev_socks5_session_udp_splice (HevSocks5Session *base)
+         HevTaskYieldType type;
+
+         if (res_f >= 0)
+-            res_f = hev_socks5_session_udp_fwd_f (self, num);
++            res_f = hev_socks5_session_udp_fwd_f (self, msgv, num);
+         if (res_b >= 0)
+-            res_b = hev_socks5_session_udp_fwd_b (self, num);
++            res_b = hev_socks5_session_udp_fwd_b (self, msgv, buf, num);
+
+         if (res_f > 0 || res_b > 0)
+             type = HEV_TASK_YIELD;
+@@ -293,6 +300,8 @@ hev_socks5_session_udp_splice (HevSocks5Session *base)
+         if (task_io_yielder (type, self))
+             break;
+     }
++
++    hev_free (msgv);
+ }
+
+ static HevTask *
+diff --git a/src/misc/hev-ring-buffer.c b/src/misc/hev-ring-buffer.c
+index 89d7745..913ab3f 100644
+--- a/src/misc/hev-ring-buffer.c
++++ b/src/misc/hev-ring-buffer.c
+@@ -7,9 +7,29 @@
+  ============================================================================
+  */
+
++#include <stdint.h>
++#include <string.h>
++#include <hev-memory-allocator.h>
++
+ #include "hev-compiler.h"
+ #include "hev-ring-buffer.h"
+
++HevRingBuffer *
++hev_ring_buffer_new (size_t size)
++{
++    HevRingBuffer *self;
++
++    if (!size || size > SIZE_MAX - sizeof (*self))
++        return NULL;
++    self = hev_malloc (sizeof (*self) + size);
++    if (!self)
++        return NULL;
++
++    memset (self, 0, sizeof (*self));
++    self->max_size = size;
++    return self;
++}
++
+ size_t
+ hev_ring_buffer_get_max_size (HevRingBuffer *self)
+ {
+diff --git a/src/misc/hev-ring-buffer.h b/src/misc/hev-ring-buffer.h
+index f8cafc1..1887c5b 100644
+--- a/src/misc/hev-ring-buffer.h
++++ b/src/misc/hev-ring-buffer.h
+@@ -27,22 +27,7 @@ struct _HevRingBuffer
+     unsigned char data[0];
+ };
+
+-#define hev_ring_buffer_alloca(s)                     \
+-    ({                                                \
+-        HevRingBuffer *__self;                        \
+-                                                      \
+-        __self = alloca (sizeof (HevRingBuffer) + s); \
+-        if (!__self)                                  \
+-            NULL;                                     \
+-                                                      \
+-        __self->rp = 0;                               \
+-        __self->wp = 0;                               \
+-        __self->rda_size = 0;                         \
+-        __self->use_size = 0;                         \
+-        __self->max_size = s;                         \
+-                                                      \
+-        __self;                                       \
+-    })
++HevRingBuffer *hev_ring_buffer_new (size_t size);
+
+ size_t hev_ring_buffer_get_max_size (HevRingBuffer *self);
+ size_t hev_ring_buffer_get_use_size (HevRingBuffer *self);

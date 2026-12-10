@@ -1,0 +1,52 @@
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -469,6 +469,30 @@
+     write("started", phase: phase)
+     var startDiagnostics: [String: Any] = [:]
+     var lastAppBackground: TimeInterval?
++    var lifecycleEvents = [[String: Any]]()
++    let center = NotificationCenter.default
++    func writeState(_ label: String) {
++      let now = ProcessInfo.processInfo.systemUptime
++      let entry: [String: Any] = ["event": label, "uptime": now,
++        "state": UIApplication.shared.applicationState.rawValue, "idleTimerDisabled": UIApplication.shared.isIdleTimerDisabled,
++        "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled, "thermal": ProcessInfo.processInfo.thermalState.rawValue]
++      lifecycleEvents.append(entry)
++      if lifecycleEvents.count > 80 { lifecycleEvents.removeFirst() }
++      if let data = try? JSONSerialization.data(withJSONObject: ["phase": phase.rawValue,"events": lifecycleEvents],options: [.sortedKeys]) {
++        try? data.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("fv-ios-owned-lifecycle.json"),
++                        options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++      }
++    }
++    writeState("launched")
++    let observed: [(Notification.Name,String)] = [(UIApplication.didBecomeActiveNotification,"active"),
++      (UIApplication.willResignActiveNotification,"will-resign"),(UIApplication.willEnterForegroundNotification,"foreground"),
++      (UIApplication.didEnterBackgroundNotification,"background"),(UIApplication.protectedDataWillBecomeUnavailableNotification,"data-lock"),
++      (UIApplication.protectedDataDidBecomeAvailableNotification,"data-unlock")]
++    let stateObservers = observed.map { (name,label) in center.addObserver(forName:name,object:nil,queue:.main) { _ in
++      MainActor.assumeIsolated { writeState(label) }
++    } }
++    defer { stateObservers.forEach { center.removeObserver($0) } }
++
+     let lifecycle = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+       lastAppBackground = ProcessInfo.processInfo.systemUptime
+     }
+@@ -526,8 +550,18 @@
+       write("profile-ready", phase: phase, fields: profileFlags(manager))
+       guard phase != .create else { return }
+       guard matches(manager), !active(manager.connection.status) else { throw Failure.otherProfileActive }
++      let foregroundDeadline = ProcessInfo.processInfo.systemUptime + 15
++      while UIApplication.shared.applicationState != .active && ProcessInfo.processInfo.systemUptime < foregroundDeadline {
++        try await Task.sleep(nanoseconds: 100_000_000)
++      }
++      guard UIApplication.shared.applicationState == .active else {
++        startDiagnostics["foregroundUnavailable"]=true
++        throw Failure.start
++      }
+       let wasIdleDisabled = UIApplication.shared.isIdleTimerDisabled
+       UIApplication.shared.isIdleTimerDisabled = true
++      writeState("active-start")
++      guard UIApplication.shared.isIdleTimerDisabled else { throw Failure.start }
+       defer { UIApplication.shared.isIdleTimerDisabled = wasIdleDisabled }
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+       let peer = try phase.localPeer ? OwnedPerformanceLocalPeer(phase: phase) : nil

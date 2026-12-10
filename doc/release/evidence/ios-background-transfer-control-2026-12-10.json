@@ -1,0 +1,21 @@
+{
+  "real_vpn": false,
+  "events_before_stop": [
+    "launch",
+    "active",
+    "background"
+  ],
+  "http_status": 200,
+  "verified_receiver_bytes": 33554432,
+  "origin_written_bytes": 33554432,
+  "origin_written_before_stop_bytes": 1048576,
+  "origin_additional_bytes_while_host_suspended": 32505856,
+  "suspended_seconds": 30.239,
+  "stopped_state_after_origin_completed": "Ts",
+  "host_pid_stable_after_resume": true,
+  "sha256": "7d951710a44d93de3d2e8b257419ec349bc022d71f47c89f1841a60b58ab32db",
+  "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+  "simulator_type": "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
+  "simulator_removed": true,
+  "local_origin_stopped": true
+}

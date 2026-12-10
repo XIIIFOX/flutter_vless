@@ -1,5 +1,6 @@
 """Observe the serving iOS Xray using its StatsService during the simulator HEV fixture."""
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -70,9 +71,15 @@ def run(core, directory, command):
     valid=[r for r in samples if 'xray_go' in r]
     if len(valid)<60:
         raise AssertionError(f'Only {len(valid)} valid simulator Xray Go measurements')
-    rounds_seen={r['last_simulator_marker'].get('series') for r in valid if r['last_simulator_marker']}
-    if not {1,2,3} <= rounds_seen:
-        raise AssertionError(f'Go telemetry missed a TCP series: {rounds_seen}')
+    load_samples = Counter()
+    for row in valid:
+        marker = row.get('last_simulator_marker') or {}
+        if marker.get('phase') == 'burst':
+            age = datetime.fromisoformat(row['host_utc']).timestamp() - marker['wall_epoch_s']
+            if -1 <= age <= 3:
+                load_samples[marker['series']] += 1
+    if any(load_samples[series] < 2 for series in (1, 2, 3)):
+        raise AssertionError(f'Insufficient Go observations during active TCP bursts: {load_samples}')
     for left,right in zip(valid,valid[1:]):
         if any(right['xray_go'][f]<left['xray_go'][f] for f in ('numgc','totalalloc','pausetotalns')):
             raise AssertionError('The Go counters indicate a serving core restart')

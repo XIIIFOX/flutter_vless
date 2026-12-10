@@ -828,13 +828,16 @@ jobs:
           python3 -m unittest discover -s tool -p test_apple_runtime_probe_timeout.py
       - name: Test strict local proxy transport and TLS rejection
         run: tool/test_ios_local_proxy_transport.sh
-      - name: Resolve pinned HEV and verify its authentication configuration
+      - name: Verify the HEV binary resolved by the iOS Swift package
         run: |
           swift package --package-path ios/flutter_vless resolve
-          tool/test_ios_hev_auth.sh
-      - name: Test real iOS Xray in simulator and link HEV fixture
+          HEV="$PWD/ios/flutter_vless/.build/artifacts/flutter_vless/HevSocks5Tunnel/HevSocks5Tunnel.xcframework"
+          python3 tool/check_ios_hev_release.py "$HEV"
+          echo "IOS_HEV_FRAMEWORK=$HEV" >> "$GITHUB_ENV"
+      - name: Test iOS Xray, HEV authentication and packet forwarding in the simulator
         timeout-minutes: 25
         env:
+          REQUIRE_IOS_HEV_SESSION_BUFFERS: '1'
           EXPECTED_XRAY_CORE_VERSION: ${{ inputs.apple_runtime_source != 'published' && '26.11.9' || '' }}
           REQUIRE_MANAGED_SERVICE_LIFETIMES: ${{ inputs.apple_runtime_source == 'published' && '1' || '0' }}
         run: |
@@ -844,11 +847,9 @@ jobs:
           xcrun simctl boot "$SIMULATOR_UDID"
           xcrun simctl bootstatus "$SIMULATOR_UDID" -b
           REQUIRE_CORE_PREFLIGHT=1 REQUIRE_VPN_ROUTING=1 REQUIRE_DARWIN_INTERFACE_BINDING=1 tool/test_ios_privacy_runtime.sh
-          HEV=ios/flutter_vless/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework
-          # The checksum-pinned simulator HEV slice is a link-only stub.
-          # Its packet runtime must be checked on a physical iOS device.
-          bash tool/test_ios_packet_bridge.sh "$HEV/ios-arm64_x86_64-simulator" --compile-only
-          bash tool/test_ios_packet_bridge.sh "$HEV/ios-arm64" --device-compile-only
+          tool/test_ios_hev_auth.sh "$IOS_HEV_FRAMEWORK/ios-arm64_x86_64-simulator"
+          bash tool/test_ios_packet_bridge.sh "$IOS_HEV_FRAMEWORK/ios-arm64_x86_64-simulator"
+          bash tool/test_ios_packet_bridge.sh "$IOS_HEV_FRAMEWORK/ios-arm64" --device-compile-only
       - name: Test bounded Apple Xray diagnostics store and typed native options
         run: |
           tool/test_bounded_native_log_store.sh
@@ -857,9 +858,17 @@ jobs:
       - name: Install example dependencies
         working-directory: example
         run: flutter pub get
-      - name: Build example iOS app without codesigning
+      - name: Build the Release Example for iPhone and verify its embedded HEV capability
         working-directory: example
-        run: flutter build ios --debug --no-codesign
+        run: |
+          set -euo pipefail
+          # Keep linker symbols available for inspection in this unsigned build.
+          printf 'COPY_PHASE_STRIP = NO\nSTRIP_INSTALLED_PRODUCT = NO\n' > "$RUNNER_TEMP/ios-hev-symbols.xcconfig"
+          XCODE_XCCONFIG_FILE="$RUNNER_TEMP/ios-hev-symbols.xcconfig" flutter build ios --release --no-codesign
+          extension=build/ios/iphoneos/Runner.app/PlugIns/XrayTunnel.appex
+          executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$extension/Info.plist")"
+          xcrun nm -arch arm64 -jU "$extension/$executable" > "$RUNNER_TEMP/ios-hev-symbols.txt"
+          grep -Fx '_hev_socks5_tunnel_flutter_vless_session_buffers_version' "$RUNNER_TEMP/ios-hev-symbols.txt"
       - name: Build standalone iOS SwiftPM plugin product
         run: |
           FLUTTER_SDK="$(dirname "$(dirname "$(command -v flutter)")")"

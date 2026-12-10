@@ -8,6 +8,7 @@
 * Move macOS HEV's TCP and UDP forwarding buffers off the session stack after an Intel tunnel-worker crash. Disable Nagle on the worker's accepted TCP connections to avoid holding small writes for an acknowledgement.
 * Use Xray `26.11.9-r2` on iOS and Windows and `26.11.9-protect2` on Android. All four builds close one-shot leastPing probes and cancel pending WebSocket/TLS and routed TCP DNS work during shutdown.
 * Keep the iOS Go soft limit at 30 MiB. Windows setup upgrades the known previous managed executable after verifying its checksum and preserves custom runtimes.
+* Pin the HEV `2.15.0-r1` candidate for the iOS Packet Tunnel. A clean public download awaits publication. The worker allocates TCP and UDP forwarding buffers on the heap for each session. The simulator and iPhone builds use the same patched source.
 * Download and bundle the verified Xray and VPN helpers on the first Windows x64 Example build. Subsequent builds reuse matching files without downloading them again.
 * Link Apple extensions directly to the released Core functions for routing and diagnostics. On macOS, verify that both the app and its extension call the real Go memory functions even when CocoaPods and SwiftPM link different parts of the app.
 * Add tests for sustained proxy traffic, forwarding recovery and desktop Go memory pressure.

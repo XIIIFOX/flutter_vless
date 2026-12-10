@@ -8,6 +8,10 @@ The bundled example already contains an `XrayTunnel` target. Use it first when
 you want to verify signing, App Groups, and Packet Tunnel behavior before
 copying setup into your own app.
 
+Example and apps using `flutter-vless-tunnel-support` share the HEV `2.15.0-r1`
+checksum. This branch pins the Actions candidate. A clean first build with an
+empty SwiftPM cache requires its pending public release. [iOS HEV release notes](../release/hev-ios-v2.15.0-r1.md)
+
 ```bash
 cd example
 flutter pub get

@@ -9,6 +9,11 @@ Official package: https://pub.dev/packages/flutter_vless
 Official publisher: https://pub.dev/publishers/tfox.dev
 Official repository: https://github.com/XIIIFOX/flutter_vless
 
+The iOS Packet Tunnel includes the Swift and C adapter sources from
+Tun2SocksKit 5.15.0, copyright (c) 2025 Ebrahim Tahernejad, under the MIT
+license. See ios/flutter_vless/Vendor/Tun2SocksKit/LICENSE. The original source
+revision is https://github.com/EbrahimTahernejad/Tun2SocksKit/tree/6cd93d0583db031d576ff1796f832f65f3aee06a.
+
 Redistributions, forks, and derived packages must preserve the copyright notice
 and MIT license notice where required by the license.
 

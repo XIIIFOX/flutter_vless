@@ -9,6 +9,7 @@ import NetworkExtension
 import flutter_vless_privacy
 import Network
 import XRay
+import HevSocks5Tunnel
 import flutter_vless_core_compat
 import Tun2SocksKit
 import os
@@ -1401,6 +1402,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
 
     private func startSocks5Tunnel(serverPort port: Int, credentials: LocalProxyCredentials, epoch: TunnelSessionAdmission.Epoch, token: TunnelEndpointPlanAdmission.Token) throws {
         guard sessionAdmission.permitsRuntime(epoch), endpointAdmission.mayStart(token) else { throw CancellationError() }
+        guard hev_socks5_tunnel_flutter_vless_session_buffers_version() == 1 else {
+            throw tunnelError("Unsupported HEV session buffer version")
+        }
         // HEV is the tun2socks bridge: it reads IP packets from NetworkExtension
         // and forwards them into the local SOCKS inbound opened by Xray.
         // Xray alone can start successfully while user traffic still cannot

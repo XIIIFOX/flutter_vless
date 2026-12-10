@@ -158,13 +158,20 @@ class Workflow(unittest.TestCase):
             selected = [step for step in steps if step.startswith(marker)]
             self.assertEqual(len(selected), 1, marker)
             self.assertIn("if: ${{ inputs.apple_runtime_source != 'published' }}", selected[0])
-        for marker in ['name: Test real iOS Xray in simulator', 'name: Test macOS protection policies',
-                       'name: Build example iOS app', 'name: Build example macOS app']:
+        for marker in ['name: Test iOS Xray, HEV authentication and packet forwarding', 'name: Test macOS protection policies',
+                       'name: Build the Release Example for iPhone', 'name: Build example macOS app']:
             step = next(step for step in steps if step.startswith(marker))
             self.assertNotRegex(step, r'(?m)^        if: .*apple_runtime_source')
-        for marker in ['name: Test real iOS Xray in simulator', 'name: Test macOS protection policies']:
+        for marker in ['name: Test iOS Xray, HEV authentication and packet forwarding', 'name: Test macOS protection policies']:
             step = next(step for step in steps if step.startswith(marker))
             self.assertIn("REQUIRE_MANAGED_SERVICE_LIFETIMES: ${{ inputs.apple_runtime_source == 'published' && '1' || '0' }}", step)
+        packet_step, = [step for step in steps if step.startswith('name: Test iOS Xray, HEV authentication and packet forwarding')]
+        self.assertIn("REQUIRE_IOS_HEV_SESSION_BUFFERS: '1'", packet_step)
+        packet_commands = [line.strip() for line in packet_step.splitlines() if 'tool/test_ios_packet_bridge.sh' in line]
+        self.assertEqual(packet_commands, [
+            'bash tool/test_ios_packet_bridge.sh "$IOS_HEV_FRAMEWORK/ios-arm64_x86_64-simulator"',
+            'bash tool/test_ios_packet_bridge.sh "$IOS_HEV_FRAMEWORK/ios-arm64" --device-compile-only',
+        ])
         self.assertIn('REQUIRE_MANAGED_SERVICE_LIFETIMES:', ios)
         self.assertIn('tool/install_published_apple_runtime.py --verify-installed', ios)
         self.assertIn('build/published_apple_runtime/**/*.json', ios)

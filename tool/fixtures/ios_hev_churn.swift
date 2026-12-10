@@ -286,6 +286,8 @@ extension PacketBridgeProbe {
                 if seconds > 0 {
                     guard try origins.count()==series*perSeries,
                           row["hev_live"] as? UInt64 == 0, row["hev_ring_bytes"] as? UInt64 == 0,
+                          (row["hev_peak"] as? UInt64 ?? 0) >= 2,
+                          (row["hev_ring_peak_bytes"] as? UInt64 ?? 0) >= 65536,
                           row["hev_created"] as? UInt64 == UInt64(series*perSeries),
                           row["hev_destroyed"] as? UInt64 == UInt64(series*perSeries) else {
                         throw ChurnFailure(message:"native sessions or origins did not drain")

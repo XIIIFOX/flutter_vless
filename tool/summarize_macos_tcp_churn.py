@@ -118,7 +118,8 @@ def write_report(folder, exit_status, peer):
     samples = receipts(lines,'MACOS_TCP_CHURN_SAMPLE')
     traffic = receipts(lines,'MACOS_TCP_CHURN_TRAFFIC')
     report = analyze(samples,traffic)
-    if exit_status or len(traffic)!=3 or peer.get('owned_peer_verified_acceptances')!=600 or not peer.get('peer_alive_at_probe_exit'):
+    if (exit_status or len(traffic)!=3 or peer.get('owned_peer_verified_acceptances')!=600 or
+            peer.get('peer_post_response_uplink_grace_s')!=0 or not peer.get('peer_alive_at_probe_exit')):
         report['errors'].append('Native fixture status or exact controlled Vision peer accept count failed')
     cleanup = receipts(lines,'MACOS_NATIVE_TCP_ROUTE_CLEANUP')
     if len(cleanup)!=1 or any(cleanup[0].get(k) is not True for k in ('closed_owned_fd','test_route_restored','default_ipv4_restored')):

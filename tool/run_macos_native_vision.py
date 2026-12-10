@@ -190,6 +190,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix='macos-native-vision-') as scratch, ExitStack() as stack:
         private = Path(scratch)
         (origin, socks), client, server, decoy = configurations(core, pressure, '3h' if long_normal else '1h')
+        if args.churn:
+            # The normal remote freedom outbound keeps the upload side for one
+            # second after the verified response finishes. The observed field
+            # peer closed short streams immediately. Change only this owned
+            # server's *post-response* grace period, never the measured client.
+            server['policy'] = {'levels': {'0': {'uplinkOnly': 0}}}
         client_path = private / 'client.json'
         with client_path.open('x') as stream:
             json.dump(client, stream, separators=(',', ':'))
@@ -251,6 +257,8 @@ def main():
         peer_receipt = {'transport': 'vless-raw-reality-vision', 'inner_tls': False, 'profile': args.profile,
                         'synthetic_heap_domains': HEAP_DOMAINS if pressure else 0,
                         'owned_peer_verified_acceptances': acceptances, 'peer_alive_at_probe_exit': peer.poll() is None}
+        if args.churn:
+            peer_receipt['peer_post_response_uplink_grace_s'] = server['policy']['levels']['0']['uplinkOnly']
         (output / 'vision-peer.json').write_text(json.dumps(peer_receipt, indent=2) + '\n')
     if args.churn:
         from summarize_macos_tcp_churn import write_report

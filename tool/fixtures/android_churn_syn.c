@@ -61,8 +61,11 @@ int main(int argc, char **argv) {
     while (millis() < deadline && access(argv[1], F_OK) != 0) {
         if (poll(&poller, 1, 200) <= 0) continue;
         uint8_t bytes[34];
-        ssize_t n=recv(fd,bytes,sizeof(bytes),0);
-        if (n < 0 && errno == EINTR) continue;
+        ssize_t n=recv(fd,bytes,sizeof(bytes),MSG_DONTWAIT);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+        /* Instrumentation closes its VPN before the host's cleanup stop file.
+         * Flush packet/drop statistics when tun0 disappears during that gap. */
+        if (n < 0 && (errno == ENETDOWN || errno == ENODEV || errno == ENXIO)) break;
         if (n != (ssize_t)sizeof(bytes)) { perror("packet read"); return 6; }
         unsigned out=bytes[16]==10 && bytes[19]==2;
         unsigned p=out ? 20 : 22;
@@ -75,7 +78,7 @@ int main(int argc, char **argv) {
     struct tpacket_stats stats;
     socklen_t len=sizeof(stats);
     if (getsockopt(fd,SOL_PACKET,PACKET_STATISTICS,&stats,&len)) return 7;
-    printf("capture %u %u\n",stats.tp_packets,stats.tp_drops);
+    printf("capture %u %u %lld\n",stats.tp_packets,stats.tp_drops,(long long)millis());
     close(fd);
     return 0;
 }

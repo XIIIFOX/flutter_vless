@@ -62,13 +62,13 @@ class TestShortConnections(unittest.TestCase):
         waves=[{}, {'series':1,'start_ms':100,'end_ms':15000,'connections':[
             {'id':200,'start_ms':100}, {'id':201,'start_ms':200,'error_stage':'connect'}]}]
         events=['ready 30','101 1 60100 2 42','105 0 60100 18 43','201 1 60100 2 65',
-                '1300 1 60100 2 65','capture 4 0']
+                '1300 1 60100 2 65','capture 4 0 15100']
         wave=summarize_guest_syn(events,waves)['series'][0]
         self.assertEqual((wave['distinct_guest_syn'],wave['guest_syn_ack_received'],wave['unanswered_syn_retransmits']),(2,1,1))
         self.assertEqual(wave['uniquely_matched_failures_within_30ms'], [
             {'id':201,'first_syn_offset_ms':1,'syn_packets':2,'syn_ack_packets':0}])
         with self.assertRaisesRegex(ValueError,'coverage incomplete'):
-            summarize_guest_syn(events[:-1]+['capture 4 1'],waves)
+            summarize_guest_syn(events[:-1]+['capture 4 1 15100'],waves)
 
     def test_gap_in_resource_sampling_is_not_nearest_zero(self):
         with self.assertRaisesRegex(ValueError,'Missing observation'):

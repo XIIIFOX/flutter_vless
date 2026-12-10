@@ -446,6 +446,38 @@ class SessionRecoveryDeviceTest {
         event.startsWith("AUTH_PROBE_FAILED") || event.startsWith("PATH_PROBE_FAILED")
 
 
+    @Test fun validatedWifiBeforeChurn() {
+        val request = android.net.NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
+        val callback = object : ConnectivityManager.NetworkCallback() {}
+        manager.requestNetwork(request, callback)
+        try {
+            var reevaluated = false
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(65)
+            while (System.nanoTime() < until) {
+                val active = manager.activeNetwork
+                val caps = manager.getNetworkCapabilities(active)
+                if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                    if (!reevaluated && active != null) {
+                        // Ask Android NetworkMonitor to run its normal probes once.
+                        manager.reportNetworkConnectivity(active, false)
+                        reevaluated = true
+                    }
+                }
+                Thread.sleep(500)
+            }
+            val caps = manager.getNetworkCapabilities(manager.activeNetwork)
+            fail("AndroidWifi validation timed out. Active Wi-Fi=" +
+                (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) +
+                ", Internet=" + (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true) +
+                ", OS validation requested=" + reevaluated)
+        } finally {
+            manager.unregisterNetworkCallback(callback)
+        }
+    }
+
     @Test fun shortOwnedTcpConnectionsAndIdle() {
         val encoded = InstrumentationRegistry.getArguments().getString("ownedVlessFixture")
         assumeNotNull(encoded)

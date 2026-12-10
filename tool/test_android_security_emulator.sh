@@ -22,6 +22,7 @@ VLESS_SMAPS="${ANDROID_VLESS_SMAPS:-on}"
 VLESS_SCAN="${ANDROID_VLESS_SCAN:-none}"
 VLESS_IDLE_SECONDS=0
 VLESS_CHURN="${ANDROID_VLESS_TCP_CHURN:-false}"
+CHURN_MOBILE_DATA_DISABLED=0
 GUEST_SYN_PID=""
 GUEST_SYN_DIR=""
 usage() {
@@ -349,6 +350,10 @@ PY
     bounded 20 "$OUT_DIR/cleanup-owned-browser.log" "$ADB" -s "$SERIAL" shell am force-stop com.android.chrome
     [ "$?" -eq 0 ] || result=1
   fi
+  if [ "$CHURN_MOBILE_DATA_DISABLED" -eq 1 ]; then
+    bounded 20 "$OUT_DIR/cleanup-churn-mobile-data.log" "$ADB" -s "$SERIAL" shell svc data enable
+    [ "$?" -eq 0 ] || result=1
+  fi
   if [ "$CAPTURE_WIFI_DISABLED" -eq 1 ] || [ "$TUN_WIFI_RESTORE" -eq 1 ]; then
     # Stop instrumentation first: a timed-out handover test must not disable
     # virtual Wi-Fi again after the harness has restored its owned baseline.
@@ -628,10 +633,10 @@ instrument() {
   local timeout=600
   if [ "$label" = local-vless-soak ]; then timeout=$((VLESS_SECONDS + VLESS_IDLE_SECONDS + 120)); fi
   bounded "$timeout" "$OUT_DIR/$label.log" "$ADB" -s "$SERIAL" shell am instrument -w -r \
-    -e class "$selection" "$@" "$RUNNER"
+    -e class "$selection" "$@" "$RUNNER" || return "$?"
   # ADB often exits zero for failed tests or an instrumentation crash. Require
   # every expected test to finish successfully, plus the final JUnit summary.
-  python3 - "$OUT_DIR/$label.log" "$expected" "$allow_skips" "$CHECKS" "$label" <<'PY'
+  python3 - "$OUT_DIR/$label.log" "$expected" "$allow_skips" "$CHECKS" "$label" <<'PY' || return "$?"
 import pathlib, re, sys
 text = pathlib.Path(sys.argv[1]).read_text(errors='replace')
 expected = int(sys.argv[2])
@@ -694,6 +699,24 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   if [[ "${ANDROID_VLESS_CELLULAR:-false}" == true ]]; then
     [[ "$VLESS_SCAN" == none ]] || exit 2
     use_emulator_cellular
+  fi
+  if [[ "${ANDROID_VLESS_GUEST_SYN:-false}" == true ]]; then
+    [[ "$VLESS_CHURN" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux ]]
+    # Select the dedicated AVD's built-in Wi-Fi as its default underlay
+    # and keep the system validation service enabled with its original endpoints.
+    mobile_state="$("$ADB" -s "$SERIAL" shell settings get global mobile_data | tr -d '\r')"
+    if [[ "$mobile_state" != 0 ]]; then
+      bounded 20 "$OUT_DIR/churn-mobile-data-off.log" "$ADB" -s "$SERIAL" shell svc data disable
+      CHURN_MOBILE_DATA_DISABLED=1
+    fi
+    for attempt in 1 2; do
+      bounded 20 "$OUT_DIR/churn-wifi-on-$attempt.log" "$ADB" -s "$SERIAL" shell svc wifi enable
+      bounded 20 "$OUT_DIR/churn-wifi-connect-$attempt.log" "$ADB" -s "$SERIAL" shell cmd wifi connect-network AndroidWifi open
+      if instrument "churn-wifi-ready-$attempt" "$CLASS_PREFIX.SessionRecoveryDeviceTest#validatedWifiBeforeChurn" 1 0; then break; fi
+      if [[ "$attempt" == 2 ]]; then exit 1; fi
+      bounded 20 "$OUT_DIR/churn-wifi-reconnect.log" "$ADB" -s "$SERIAL" shell svc wifi disable
+      sleep 3
+    done
   fi
   PHASE=local-vless-fixture
   VLESS_INPUT_DIR="$(mktemp -d "${RUNNER_TEMP:?}/android-vless-input.XXXXXXXX")"

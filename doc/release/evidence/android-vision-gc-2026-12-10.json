@@ -1,0 +1,216 @@
+{
+  "transfer": {
+    "head": "b997fe0449908db617702d261f31b9ab2c6f3c6a",
+    "transport": "vless-raw-reality-vision",
+    "seconds": 2700,
+    "requested_underlay": "cellular",
+    "verified_bytes": 14155776000,
+    "elapsed_ms": 2701965,
+    "started_ms": 274359,
+    "mbit_s": 41.91253698697059,
+    "connected_idle_elapsed_ms": 120104
+  },
+  "release": {
+    "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+    "version": "26.11.9-protect2",
+    "abi": "x86_64",
+    "aar_sha256": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+    "pom_sha256": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+    "installed_apk_sha256": "b743fd4a01c51d88c027146a53e841bbc5d414c94db0d74889b5c1e4d9d1646a",
+    "tun_diagnostic_overlay": true,
+    "entries": {
+      "libxray.so": {
+        "aar_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+        "apk_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+        "ndk_stripped": false
+      },
+      "libtun2socks.so": {
+        "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+        "apk_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+        "ndk_stripped": false
+      },
+      "geoip.dat": {
+        "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+        "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+        "ndk_stripped": false
+      },
+      "geosite.dat": {
+        "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+        "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+        "ndk_stripped": false
+      }
+    }
+  },
+  "gc_scope": "tun2socks only, cycle attributed to the guest time at which its completion was logged",
+  "missing_trace_cycle_ids": 0,
+  "tun": {
+    "samples_with_owned_tun": 540,
+    "load_intervals": 516,
+    "load_normalized_cpu_intervals": 516,
+    "load_interval_ms": 2694700,
+    "load_sampled_counters": {
+      "rx": {
+        "bytes": 14707730078,
+        "packets": 10761907,
+        "errors": 0,
+        "dropped": 0
+      },
+      "tx": {
+        "bytes": 88256645,
+        "packets": 1685559,
+        "errors": 0,
+        "dropped": 0
+      }
+    }
+  },
+  "phases": {
+    "load": {
+      "sampled_seconds": 2694.67,
+      "samples": 516,
+      "mean_cpu_percent": 13.40683645863872,
+      "peak_cpu_percent": 15.517241379310345,
+      "peak_from_phase_start_s": 499.571,
+      "peak_interval_seconds": 5.22,
+      "peak_cpu_ms_by_worker": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 20.0,
+        "libxray.so": 260.0,
+        "libtun2socks.so": 530.0
+      },
+      "above_50_windows": 0,
+      "above_50_seconds": 0.0,
+      "rss_peak_mib": 183.33203125,
+      "rss_end_mib": 182.2734375,
+      "gc_cycles": 338,
+      "gc_cpu_ms": 550.6970000000002,
+      "gc_live_heap_peak_mib": 4,
+      "gc_cycles_logged_in_peak": 1,
+      "gc_cpu_ms_logged_in_peak": 2.594
+    },
+    "minute_42_to_44": {
+      "sampled_seconds": 115.02,
+      "samples": 22,
+      "mean_cpu_percent": 13.467223091636237,
+      "peak_cpu_percent": 14.367816091954023,
+      "peak_from_phase_start_s": 68.321,
+      "peak_interval_seconds": 5.22,
+      "peak_cpu_ms_by_worker": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 10.0,
+        "libxray.so": 250.0,
+        "libtun2socks.so": 490.0
+      },
+      "above_50_windows": 0,
+      "above_50_seconds": 0.0,
+      "rss_peak_mib": 183.2734375,
+      "rss_end_mib": 182.77734375,
+      "gc_cycles": 14,
+      "gc_cpu_ms": 30.730999999999998,
+      "gc_live_heap_peak_mib": 3,
+      "gc_cycles_logged_in_peak": 0,
+      "gc_cpu_ms_logged_in_peak": 0
+    },
+    "connected_idle": {
+      "sampled_seconds": 114.42,
+      "samples": 22,
+      "mean_cpu_percent": 0.3146303093864709,
+      "peak_cpu_percent": 1.1494252873563218,
+      "peak_from_phase_start_s": 74.229,
+      "peak_interval_seconds": 5.22,
+      "peak_cpu_ms_by_worker": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 10.0,
+        "libxray.so": 20.0,
+        "libtun2socks.so": 30.0
+      },
+      "above_50_windows": 0,
+      "above_50_seconds": 0.0,
+      "rss_peak_mib": 183.1484375,
+      "rss_end_mib": 182.26171875,
+      "gc_cycles": 1,
+      "gc_cpu_ms": 1.1940000000000002,
+      "gc_live_heap_peak_mib": 2,
+      "gc_cycles_logged_in_peak": 0,
+      "gc_cpu_ms_logged_in_peak": 0
+    },
+    "minutes_0_15": {
+      "sampled_seconds": 892.85,
+      "samples": 171,
+      "mean_cpu_percent": 13.468107744861959,
+      "peak_cpu_percent": 15.517241379310345,
+      "peak_from_phase_start_s": 499.571,
+      "peak_interval_seconds": 5.22,
+      "peak_cpu_ms_by_worker": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 20.0,
+        "libxray.so": 260.0,
+        "libtun2socks.so": 530.0
+      },
+      "above_50_windows": 0,
+      "above_50_seconds": 0.0,
+      "rss_peak_mib": 182.984375,
+      "rss_end_mib": 182.9609375,
+      "gc_cycles": 116,
+      "gc_cpu_ms": 179.849,
+      "gc_live_heap_peak_mib": 4,
+      "gc_cycles_logged_in_peak": 1,
+      "gc_cpu_ms_logged_in_peak": 2.594
+    },
+    "minutes_15_30": {
+      "sampled_seconds": 897.86,
+      "samples": 172,
+      "mean_cpu_percent": 13.363998841690242,
+      "peak_cpu_percent": 15.296367112810707,
+      "peak_from_phase_start_s": 878.541,
+      "peak_interval_seconds": 5.23,
+      "peak_cpu_ms_by_worker": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 20.0,
+        "libxray.so": 260.0,
+        "libtun2socks.so": 520.0
+      },
+      "above_50_windows": 0,
+      "above_50_seconds": 0.0,
+      "rss_peak_mib": 182.9765625,
+      "rss_end_mib": 182.421875,
+      "gc_cycles": 114,
+      "gc_cpu_ms": 167.39200000000002,
+      "gc_live_heap_peak_mib": 4,
+      "gc_cycles_logged_in_peak": 1,
+      "gc_cpu_ms_logged_in_peak": 1.568
+    },
+    "minutes_30_45": {
+      "sampled_seconds": 893.52,
+      "samples": 171,
+      "mean_cpu_percent": 13.393096964813322,
+      "peak_cpu_percent": 15.267175572519085,
+      "peak_from_phase_start_s": 485.331,
+      "peak_interval_seconds": 5.24,
+      "peak_cpu_ms_by_worker": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 20.0,
+        "libxray.so": 260.0,
+        "libtun2socks.so": 520.0
+      },
+      "above_50_windows": 0,
+      "above_50_seconds": 0.0,
+      "rss_peak_mib": 183.33203125,
+      "rss_end_mib": 182.2734375,
+      "gc_cycles": 108,
+      "gc_cpu_ms": 203.45599999999996,
+      "gc_live_heap_peak_mib": 4,
+      "gc_cycles_logged_in_peak": 1,
+      "gc_cpu_ms_logged_in_peak": 0.645
+    }
+  },
+  "ready_generations": 1,
+  "verified_checkpoints": 270,
+  "actions": {
+    "attempt": 1,
+    "conclusion": "success",
+    "createdAt": "2026-12-10T10:31:47Z",
+    "headBranch": "fr/macos-connected-progress-cpu",
+    "headSha": "b997fe0449908db617702d261f31b9ab2c6f3c6a",
+    "status": "completed",
+    "updatedAt": "2026-12-10T11:27:01Z",
+    "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48525939285",
+    "run_id": 48525939285,
+    "artifact": "android-vless-vless-raw-reality-vision",
+    "artifact_digest": "sha256:6d7409bc0a0bb18ed289edc188efebbda3615c4c40893579a342d4ea4b289710"
+  },
+  "csv_sha256": "28f9d6e296c60fd68b19ed795e510088e5dcaaaf2b05049a991ddf2fff9436e2"
+}

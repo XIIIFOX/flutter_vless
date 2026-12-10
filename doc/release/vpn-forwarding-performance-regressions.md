@@ -311,7 +311,20 @@ Xray. The cause was not established. The [JSON receipt](evidence/android-protect
 and [individual CPU and TUN samples](evidence/android-protect2-load-2026-12-05.csv)
 retain these peaks and the resident memory that remained after them.
 
-#### Coverage of the Android peak measurements
+#### Android 45-minute repeats with tun2socks GC measurements
+
+On 10 December two fresh API 35 x86_64 emulators ran the signed protect2 native libraries from Example revision `b7ae98ff`. Each emulator used its cellular test network and one protected connection to a controlled peer. The diagnostic APK enabled GC logging for tun2socks. The installed native libraries and geodata matched the verified Maven inputs. Each receiver and sender confirmed all 270 consecutive 50 MiB checkpoints and 14,155,776,000 bytes. Each run retained one session and one worker generation, reached EOF and continued observing the connected service at idle for 120 s.
+[Vision run](https://github.com/XIIIFOX/flutter_vless/actions/runs/48525939285) · [XHTTP run](https://github.com/XIIIFOX/flutter_vless/actions/runs/48526787368)
+
+| Transport | Rate, Mbit/s | First / last 15 min mean CPU | Mean / peak CPU | Minutes 42–44 mean / peak CPU | Peak / final load RSS, MiB | Idle mean CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| REALITY/Vision | 41.913 | 13.47 / 13.39% | 13.41 / 15.52% | 13.47 / 14.37% | 183.33 / 182.27 | 0.31% |
+| XHTTP/H2/TLS | 41.911 | 25.05 / 25.39% | 25.12 / 27.41% | 25.50 / 27.00% | 185.55 / 184.46 | 0.36% |
+
+CPU and RSS sum the VPN service, Xray and tun2socks in the same interval. Vision supplied 516 load intervals and XHTTP supplied 510. Both sampled TUN interfaces reported zero errors and drops. The Vision trace recorded 338 tun2socks collections and 0.551 CPU seconds spent in GC over the entire load. XHTTP recorded 307 collections and 0.786 CPU seconds. Both traces had consecutive collection numbers. The highest reported live Go heaps in tun2socks were 4 MiB and 3 MiB. These data describe the new runs, in which the combined CPU stayed below 50% in every measured window. The earlier 65.11% and 76.97% peaks remain in the 5 December baseline. The evidence available at those earlier peaks leaves their GC contribution open.
+[Vision summary](evidence/android-vision-gc-2026-12-10.json) · [Vision samples](evidence/android-vision-gc-2026-12-10.csv) · [XHTTP summary](evidence/android-xhttp-gc-2026-12-10.json) · [XHTTP samples](evidence/android-xhttp-gc-2026-12-10.csv)
+
+### Coverage of the Android peak measurements
 
 In the published protect2 run of 5 December the service, Xray and tun2socks
 exceeded 50% of one core in eight combined CPU windows. Five of those eight

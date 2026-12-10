@@ -1,0 +1,74 @@
+name: Check the published desktop proxy runtimes
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fr/macos-connected-progress-cpu]
+    paths:
+      - '.github/workflows/desktop-published-proxy.yml'
+      - 'tool/check_published_desktop_proxy.py'
+
+permissions:
+  contents: read
+
+jobs:
+  proxy:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel, windows-2022, windows-2025]
+    env:
+      CONSUMER: b7ae98ffa8b56822d889fdfdb7728025785d29f5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CONSUMER }}
+          path: build/consumer
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare the checked-out Flutter packages
+        working-directory: build/consumer
+        shell: bash
+        run: |
+          cat > pubspec_overrides.yaml <<'YAML'
+          dependency_overrides:
+            flutter_vless_platform_interface:
+              path: packages/flutter_vless_platform_interface
+            flutter_vless_android:
+              path: packages/flutter_vless_android
+            flutter_vless_macos:
+              path: packages/flutter_vless_macos
+            flutter_vless_windows:
+              path: packages/flutter_vless_windows
+          YAML
+          flutter pub get
+      - name: Check the public runtime and prepare the proxy
+        run: python tool/check_published_desktop_proxy.py prepare
+      - name: Verify four balancing strategies, direct traffic and member recovery
+        working-directory: build/consumer
+        env:
+          XRAY_PROXY_SOAK_SECONDS: '60'
+        run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name 'sustained proxy routing'
+      - name: Check measurements from the released binary
+        run: python tool/check_published_desktop_proxy.py verify
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: released-proxy-${{ matrix.runner }}
+          path: |
+            build/consumer/build/proxy-routing-results/results.jsonl
+            build/consumer/build/proxy-runtime.json
+            build/consumer/build/managed/published-runtime-results.json
+          retention-days: 30
+          if-no-files-found: warn

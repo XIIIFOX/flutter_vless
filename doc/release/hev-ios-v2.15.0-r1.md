@@ -19,3 +19,14 @@ The producer checks forwarding stack use, links the device library and exercises
 - Producer commit `b12b151febf4697d13bcda21f501a9ae9065a0ae`
 - Candidate archive SHA-256 `84997ce226207980a0c36b736e7aaa9db02cf0dd3cb7bfdb46374f099501d822`
 - Manifest SHA-256 `8b5ee057d446e96cd65c2c1de068f3997aa25df5ef463d9c7abd4b2f5a8318bb`
+
+## Physical iPhone qualification, 10 December 2026
+
+A signed build 152 ran the candidate with the public Xray iOS r2 on an iPhone 13 Pro Max. The first connection verified 50 MiB, including EOF. The 45-minute Vision/TLS attempt verified 10,363,665,784 of 14,155,776,000 bytes in 1,989.31 seconds. The receiver reported an aborted connection (Darwin POSIX 53) and an unavailable network path 12.90 seconds after the test app entered the background. Both the traffic source and receiver ran inside that app. The cause of the path change remains open.
+
+| Phase | First body | Duration | Verified bytes | Provider CPU mean / sampled peak | Peak physical footprint |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First connection | 358.58 ms | 12.03 s | 52,428,800 | 21.32 / 22.10% | 12.75 MiB |
+| Interrupted Vision/TLS run | 329.83 ms | 33 min 09 s | 10,363,665,784 | 20.36 / 24.99% | 15.13 MiB |
+
+The 397 provider intervals showed one PID and one HEV generation. One five-second interval showed zero received bytes immediately before the connection error. The highest provider CPU interval occurred before minute 15. The final sample recorded a 14.61 MiB physical footprint and a ready worker. The fixture stopped and disabled its own VPN profile, and the ordinary Example build 139 launched with its stored preferences. Minutes 42–45 were outside the observed interval. [Measurements](evidence/iphone-152-candidate-2026-12-10.json) and [per-window CPU, traffic and memory](evidence/iphone-152-candidate-2026-12-10.csv).

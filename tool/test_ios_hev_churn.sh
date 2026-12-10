@@ -55,7 +55,9 @@ if [[ "${3:-}" == --compile-only ]]; then exit 0; fi
 trap 'xcrun simctl uninstall "$SIMULATOR_UDID" "$bundle" >/dev/null 2>&1 || true' EXIT
 codesign --force --sign - "$out/Probe.app"
 xcrun simctl install "$SIMULATOR_UDID" "$out/Probe.app"
-SIMCTL_CHILD_GODEBUG=gctrace=1 python3 "$root/tool/run_apple_runtime_probe.py" --timeout 400 --ios-simulator "$SIMULATOR_UDID" -- \
+# The collector and simulator share this app-specific tmp directory on the runner.
+xcrun simctl get_app_container "$SIMULATOR_UDID" "$bundle" data > "$out/simulator-data-dir"
+SIMCTL_CHILD_GODEBUG=gctrace=1 python3 "$root/tool/run_apple_runtime_probe.py" --timeout 460 --ios-simulator "$SIMULATOR_UDID" -- \
     xcrun simctl launch --console "$SIMULATOR_UDID" "$bundle" 2>&1 | tee "$out/runtime.log"
 grep -Fxq 'IOS_CHURN_PASS connections=600 request_bytes=3072000 reply_bytes=4915200' "$out/runtime.log" || {
     # simctl can write CRLF for a console attached to its PTY.

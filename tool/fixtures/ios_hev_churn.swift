@@ -189,6 +189,27 @@ extension PacketBridgeProbe {
         return row
     }
 
+    // simctl get_app_container returns this simulator app's data directory on
+    // the runner. The host writes the unique receipt only after reading Xray.
+    private static func waitForGoObserver() throws {
+        let token = UUID().uuidString
+        let receipt = FileManager.default.temporaryDirectory.appendingPathComponent("churn-go-\(token).ready")
+        let expected = Data(token.utf8)
+        let started = ProcessInfo.processInfo.systemUptime
+        print("IOS_CHURN_OBSERVER_TOKEN=\(token)")
+        fflush(stdout)
+        repeat {
+            if let data = try? Data(contentsOf: receipt), data == expected {
+                try FileManager.default.removeItem(at: receipt)
+                print("IOS_CHURN_OBSERVER_READY waited_s=\(ProcessInfo.processInfo.systemUptime-started)")
+                fflush(stdout)
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while ProcessInfo.processInfo.systemUptime-started < 120
+        throw ChurnFailure(message:"host did not acknowledge a successful Go StatsService read within 120s")
+    }
+
     static func iosChurn() throws {
         let started = ProcessInfo.processInfo.systemUptime
         let origin = try churnListener()
@@ -246,6 +267,7 @@ extension PacketBridgeProbe {
                 DispatchQueue.global().async { churnOrigin(peer,allIDs,origins);serverDone.leave() }
             }
         }
+        try waitForGoObserver()
         _ = try churnSample("baseline",0,started)
         Thread.sleep(forTimeInterval:3)
         for series in 1...3 {

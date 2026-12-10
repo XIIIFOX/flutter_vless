@@ -8,8 +8,22 @@ import re
 import subprocess
 import sys
 import time
+from uuid import UUID
 
 from xray_churn_stats import go_stats
+
+
+def acknowledge_observer(directory, token):
+    # The path is from simctl after installing this particular fixture. Only the
+    # challenge from the current launch can open its first measured burst.
+    if str(UUID(token)).upper() != token:
+        raise ValueError('Unexpected simulator observer challenge')
+    container = Path((directory / 'simulator-data-dir').read_text().strip())
+    if not container.is_absolute():
+        raise ValueError('simctl did not return an absolute data container')
+    receipt = container / 'tmp' / f'churn-go-{token}.ready'
+    with receipt.open('x', encoding='ascii') as stream:
+        stream.write(token)
 
 
 def run(core, directory, command):
@@ -20,6 +34,8 @@ def run(core, directory, command):
     with stats_path.open('x') as out, subprocess.Popen(command) as child:
         log=directory/'runtime.log'
         port=None
+        observer_token=None
+        acknowledged=False
         last_phase=None
         offset=0
         pending=''
@@ -27,8 +43,8 @@ def run(core, directory, command):
         start=time.monotonic()
         try:
             while child.poll() is None:
-                if time.monotonic()-start>600:
-                    raise TimeoutError('Simulator TCP fixture exceeded ten minutes')
+                if time.monotonic()-start>720:
+                    raise TimeoutError('Simulator TCP fixture exceeded twelve minutes')
                 if log.exists():
                     with log.open(encoding='utf-8',errors='replace') as stream:
                         stream.seek(offset)
@@ -43,6 +59,11 @@ def run(core, directory, command):
                             if not 0<discovered<65536 or port not in (discovered,None):
                                 raise ValueError('Simulator API port changed')
                             port=discovered
+                        match=re.search(r'IOS_CHURN_OBSERVER_TOKEN=([A-F0-9-]{36})\b',line)
+                        if match:
+                            if observer_token not in (match[1], None):
+                                raise ValueError('Simulator observer challenge changed')
+                            observer_token=match[1]
                         marker='IOS_CHURN_SAMPLE='
                         if marker in line:
                             last_phase=json.loads(line.split(marker,1)[1])
@@ -55,6 +76,9 @@ def run(core, directory, command):
                     stamp['xray_go']=go_stats(core,port)
                 except (OSError,ValueError,subprocess.SubprocessError) as error:
                     stamp['error']=type(error).__name__
+                if observer_token and 'xray_go' in stamp and not acknowledged:
+                    acknowledge_observer(directory, observer_token)
+                    acknowledged=True
                 samples.append(stamp)
                 print(json.dumps(stamp,separators=(',',':')),file=out,flush=True)
                 time.sleep(2)
@@ -68,6 +92,8 @@ def run(core, directory, command):
                     child.wait()
     if child.returncode:
         raise SystemExit(child.returncode)
+    if not acknowledged:
+        raise AssertionError('The observer did not acknowledge the simulator warmup')
     valid=[r for r in samples if 'xray_go' in r]
     if len(valid)<60:
         raise AssertionError(f'Only {len(valid)} valid simulator Xray Go measurements')

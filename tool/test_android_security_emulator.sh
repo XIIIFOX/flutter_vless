@@ -89,6 +89,11 @@ if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
   fi
   VLESS_IDLE_SECONDS=120
 fi
+# The host socket diagnostic traces the Vision peer. GC uses the guest worker on all transports.
+trace_vision_sockets() {
+  [[ "$VLESS_TRANSPORT" == vless-raw-reality-vision && ( "$VLESS_TUN_DIAGNOSTICS" == true || "$VLESS_SCAN" != none ) ]]
+}
+
 if [ -n "$VLESS_TRANSPORT" ] || [ -n "$VLESS_CORE" ]; then
   if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
         "${RUNNER_OS:-}" != Linux || "${GITHUB_REF:-}" != refs/heads/fr/macos-connected-progress-cpu ||
@@ -278,8 +283,7 @@ cleanup() {
   trap - EXIT INT TERM
   set +e
   if [ "$original_result" -ne 0 ] && [ "$TEST_INSTALLED" -eq 1 ] && [ "$EMULATOR_VALIDATED" -eq 1 ]; then
-    if [[ "$PHASE" == local-vless-soak && -n "$FIXTURE_PID" &&
-          ( "$VLESS_TUN_DIAGNOSTICS" == true || "$VLESS_SCAN" != none ) ]]; then
+    if [[ "$PHASE" == local-vless-soak && -n "$FIXTURE_PID" ]] && trace_vision_sockets; then
       kill -USR1 "$FIXTURE_PID" 2>/dev/null
     fi
     # Preserve primary crash/ANR evidence before force-stop/uninstall can erase
@@ -664,7 +668,7 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   PHASE=local-vless-fixture
   VLESS_INPUT_DIR="$(mktemp -d "${RUNNER_TEMP:?}/android-vless-input.XXXXXXXX")"
   peer_args=(--core "$VLESS_CORE")
-  if [[ "$VLESS_TUN_DIAGNOSTICS" == true || "$VLESS_SCAN" != none ]]; then
+  if trace_vision_sockets; then
     peer_args+=(--tcp-stall-diagnostics)
   fi
   python3 "$ROOT_DIR/tool/android_vless_soak_fixture.py" "${peer_args[@]}" \

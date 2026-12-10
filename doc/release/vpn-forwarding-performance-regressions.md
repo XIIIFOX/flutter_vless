@@ -89,8 +89,13 @@ Every five-second window made progress. Across the hour, residual CPU averaged
 averaged 16.66% and 16.99%. Both machines held their offered rate during the
 long transfer. The pressure profile took 3.6–5.2 s to reach the first verified
 block across the initial and reconnected sessions, and used 576–608 MiB of
-process RSS on reconnect. The ordinary reconnect used 30–42 MiB. The older
-Intel 68.36% CPU result used a different MTU and bridge configuration.
+process RSS on reconnect. The ordinary reconnect used 30–42 MiB. The earlier hourly Vision run with the old defaults verified the same
+18,874,368,000 bytes at 41.942 Mbit/s on each architecture. Its mean residual
+CPU was 19.57% on Apple Silicon and 60.11% on Intel. A second Intel runner
+averaged 46.45% with those old libraries. Against these hourly controls the
+new averages are 45.8% lower on Apple Silicon and 64.2–72.3% lower on Intel.
+The old and new complete bundles use different MTUs, and separate runners
+contribute measurement variability. [Earlier hourly controls](https://github.com/XIIIFOX/flutter_vless/actions/runs/47526057270) · [Second Intel control](https://github.com/XIIIFOX/flutter_vless/actions/runs/47532475994)
 
 A third run started twelve fresh processes per architecture. Each process
 verified 50 MiB on first connection and again after restarting the tunnel.

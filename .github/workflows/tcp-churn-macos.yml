@@ -18,12 +18,23 @@ on:
       - 'tool/summarize_macos_tcp_churn.py'
 permissions:
   contents: read
+  actions: read
 jobs:
   public-xray:
+    if: "!startsWith(github.event.head_commit.message, '[arm-profile-retry]')"
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: false
   heap-profiles:
+    if: "!startsWith(github.event.head_commit.message, '[arm-profile-retry]')"
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: true
+  arm-retry:
+    if: startsWith(github.event.head_commit.message, '[arm-profile-retry]')
+    uses: ./.github/workflows/tcp-churn-apple.yml
+    with:
+      diagnostic: true
+      # Exact SDK from the Intel diagnostic run of the same experiment.
+      sdk_artifact_id: '16433533961'
+      sdk_artifact_digest: ffa1f8234f18db2773738f9a03f117ee0643d229f9b19aab450a68cee4e439b5

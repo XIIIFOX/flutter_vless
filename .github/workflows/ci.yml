@@ -147,6 +147,7 @@ jobs:
       diagnostic: false
     permissions:
       contents: read
+      actions: read
 
   macos-churn-diagnostic:
     if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-tcp-churn' || inputs.validation == 'macos-tcp-churn-diagnostics')

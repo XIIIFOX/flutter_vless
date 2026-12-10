@@ -6,12 +6,18 @@ on:
       diagnostic:
         type: boolean
         required: true
+      sdk_artifact_id:
+        type: string
+        default: ''
+      sdk_artifact_digest:
+        type: string
+        default: ''
 permissions:
   contents: read
 
 jobs:
   build-xray:
-    if: inputs.diagnostic && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    if: inputs.diagnostic && inputs.sdk_artifact_id == '' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -46,14 +52,17 @@ jobs:
           retention-days: 7
 
   macos-tcp-churn:
+    permissions:
+      contents: read
+      actions: read
     needs: build-xray
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
-      && (!inputs.diagnostic || needs.build-xray.result == 'success')
+      && (!inputs.diagnostic || needs.build-xray.result == 'success' || inputs.sdk_artifact_id != '')
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-26-intel]
+        runner: ${{ fromJSON(inputs.sdk_artifact_id != '' && '["macos-26","macos-15"]' || '["macos-26","macos-26-intel"]') }}
     name: ${{ matrix.runner }} · ${{ inputs.diagnostic && 'allocator diagnostics' || 'published Xray' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -66,8 +75,21 @@ jobs:
         with:
           go-version: '1.27.3'
           cache: false
+      - name: Recover the previously built diagnostic SDK on an arm64 runner
+        if: inputs.sdk_artifact_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.sdk_artifact_id }}
+          SDK_DIGEST: ${{ inputs.sdk_artifact_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ARCH:$(uname -m)" == ARM64:arm64 && "$ARTIFACT_ID" =~ ^[0-9]+$ && "$SDK_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          mkdir -p build
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > build/previous-sdk.zip
+          echo "$SDK_DIGEST  build/previous-sdk.zip" | shasum -a 256 -c
+          unzip -p build/previous-sdk.zip churn-sdk.tgz > build/churn-sdk.tgz
       - uses: actions/download-artifact@v4
-        if: inputs.diagnostic
+        if: inputs.diagnostic && inputs.sdk_artifact_id == ''
         with:
           name: xray-churn-sdk-${{ github.run_attempt }}
           path: build

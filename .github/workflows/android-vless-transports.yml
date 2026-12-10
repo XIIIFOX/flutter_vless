@@ -138,7 +138,7 @@ jobs:
           ANDROID_VLESS_TCP_CHURN: ${{ inputs.validation == 'android-tcp-session-churn' }}
           ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
           ANDROID_VLESS_SCAN: ${{ matrix.scan }}
-          ANDROID_VLESS_CELLULAR: ${{ inputs.validation == 'android-vless-cellular' || inputs.validation == 'android-tcp-session-churn' }}
+          ANDROID_VLESS_CELLULAR: ${{ inputs.validation == 'android-vless-cellular' }}
         with:
           api-level: 35
           target: google_apis

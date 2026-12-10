@@ -19,6 +19,7 @@ from tempfile import TemporaryDirectory
 import android_protection_fixture as soak
 import test_protocol_runtime_matrix as protocol
 from android_vless_tcp_diagnostics import HostTcpDiagnostics
+from android_churn_wire import PeerWire
 
 
 VISION = "vless-raw-reality-vision"
@@ -119,7 +120,7 @@ def serve(owned, server):
     return server.server_address[1]
 
 
-def create_fixture(owned, core, directory, transport, tcp_stall_diagnostics):
+def create_fixture(owned, core, directory, transport, tcp_stall_diagnostics, churn_wire=None):
     case = next(case for case in protocol.CASES if case.name == transport)
     cert, pin = protocol.certificate(core)
     cert_pem = "\n".join(cert["certificate"]) + "\n"
@@ -153,7 +154,13 @@ def create_fixture(owned, core, directory, transport, tcp_stall_diagnostics):
     peer, client = protocol.peers(core, case, peer_port, 0, origin_port, cert, pin, reality_port)
     # The generated peer and origin remain on host loopback. Only the guest
     # sees the peer by the emulator-managed loopback alias.
+    if churn_wire is not None:
+        # Match the Mac/Wintun fixture: send FIN promptly when the controlled
+        # origin finishes. Production client settings are unchanged.
+        peer.setdefault("policy", {}).setdefault("levels", {}).setdefault("0", {})["uplinkOnly"] = 0
     owned.enter_context(protocol.core_process(core, directory, "android-peer", peer))
+    if churn_wire is not None:
+        owned.enter_context(PeerWire(peer_port, churn_wire))
     if tcp_stall_diagnostics:
         diagnostics = HostTcpDiagnostics.create(origin_port, peer_port)
         if diagnostics is not None:
@@ -172,12 +179,13 @@ def main():
     parser.add_argument("--transport", required=True, choices=TRANSPORTS)
     parser.add_argument("--manifest", type=Path, required=True, help="New private file for instrumentation input")
     parser.add_argument("--tcp-stall-diagnostics", action="store_true", help="Collect bounded owned Vision TCP evidence on Linux")
+    parser.add_argument("--churn-wire", type=Path, help="Record aggregate TCP flow lifetimes for the short-session fixture")
     args = parser.parse_args()
     if args.tcp_stall_diagnostics and args.transport != VISION:
         parser.error("--tcp-stall-diagnostics requires the owned Vision transport")
     core = args.core.resolve(strict=True)
     with TemporaryDirectory(prefix="android-vless-soak-") as name, ExitStack() as owned:
-        fixture, diagnostics = create_fixture(owned, core, Path(name), args.transport, args.tcp_stall_diagnostics)
+        fixture, diagnostics = create_fixture(owned, core, Path(name), args.transport, args.tcp_stall_diagnostics, args.churn_wire)
         if args.tcp_stall_diagnostics:
             def capture_guest_failure(_signal, _frame):
                 if diagnostics is not None:

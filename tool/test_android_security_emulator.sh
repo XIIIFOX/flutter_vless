@@ -686,6 +686,7 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   PHASE=local-vless-fixture
   VLESS_INPUT_DIR="$(mktemp -d "${RUNNER_TEMP:?}/android-vless-input.XXXXXXXX")"
   peer_args=(--core "$VLESS_CORE")
+  if [[ "$VLESS_CHURN" == true ]]; then peer_args+=(--churn-wire "$OUT_DIR/churn-peer-wire.json"); fi
   if trace_vision_sockets; then
     peer_args+=(--tcp-stall-diagnostics)
   fi

@@ -3,6 +3,7 @@ import socket
 import unittest
 from unittest import mock
 
+from android_churn_wire import PeerWire
 import android_churn_report as report
 import android_vless_soak_fixture as fixture
 
@@ -42,6 +43,19 @@ class TestShortConnections(unittest.TestCase):
         duplicated='\n'.join(f'CHURN verified id={min(i,798)} up=5120 down=8192' for i in range(800))
         with self.assertRaisesRegex(ValueError,'distinct IDs'):
             report.verify_waves([],duplicated)
+
+    def test_outer_peer_retransmission_and_port_reuse(self):
+        capture = PeerWire(1234, None)
+        def record(at, a, b, flags):
+            capture.record(f'{at}.000 IP 127.0.0.1.{a} > 127.0.0.1.{b}: Flags [{flags}]'.encode())
+        record(1,9300,1234,'S')
+        record(2,9300,1234,'S')
+        record(3,1234,9300,'S.')
+        record(4,1234,9300,'F.')
+        record(5,9300,1234,'S')
+        self.assertEqual(len(capture.flows),2)
+        self.assertEqual(capture.flows[0]['fin_ms']-capture.flows[0]['syn_ack_ms'],1000)
+        self.assertNotIn('syn_ack_ms',capture.flows[1])
 
     def test_gap_in_resource_sampling_is_not_nearest_zero(self):
         with self.assertRaisesRegex(ValueError,'Missing observation'):

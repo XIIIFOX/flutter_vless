@@ -67,6 +67,13 @@ def report(directory):
     resources = [json.loads(line) for line in (directory / 'vless-resources.jsonl').read_text().splitlines()]
     coverage = read('vless-resource-coverage.json')
     diagnostics = [r for r in resources if all(w in r['workers'] for w in WORKERS)]
+    wire = read('churn-peer-wire.json')
+    if wire['kernel_drops'] != 0 or not any('syn_ack_ms' in f for f in wire['flows']):
+        gate_errors.append('Outer TCP capture is incomplete')
+    # Timestamp alignment derives from host ADB poll start and the paired Android /proc/uptime.
+    # This is an approximate phase boundary; records keep the measured clock spread.
+    offsets = [r['host_cpu_poll_start_monotonic_ms']-r['guest_uptime_ms'] for r in diagnostics]
+    clock_offset = statistics.median(offsets)
     phases = []
     for wave in waves[1:]:
         start, end = wave['start_ms'], wave['end_ms']
@@ -80,9 +87,16 @@ def report(directory):
                        for w in WORKERS}
             markers[label] = {'target_ms':when, 'resource_at_ms':kernel['guest_uptime_ms'], 'xray_go':go, 'workers':workers,
                               'tun_socket_fds':fd}
+        flows=[f for f in wire['flows'] if start+clock_offset <= f['syn_ms'] <= end+clock_offset]
+        handshake=[f for f in flows if 'syn_ack_ms' in f]
+        orderly=[f['fin_ms']-f['syn_ack_ms'] for f in handshake if 'fin_ms' in f]
+        outer={'syn':len(flows),'syn_ack':len(handshake),'with_fin':len(orderly),
+               'median_syn_ack_to_first_fin_ms':statistics.median(orderly) if orderly else None,
+               'reset_before_fin':sum('reset_ms' in f and ('fin_ms' not in f or f['reset_ms'] < f['fin_ms']) for f in handshake)}
         stages = {k: [r[k] for r in wave['connections'] if k in r]
                   for k in ('connected_ms','tls_ready_ms','response_header_ms','verified_body_ms','eof_ms')}
         phases.append({'series':wave['series'],'verified_sockets':successes(wave),
+                       'controlled_peer_outer_tcp':outer,
                        'errors_by_stage':dict(Counter(r['error_stage'] for r in wave['connections'] if 'error_stage' in r)),
                        'elapsed_since_launch_median_ms':{k:statistics.median(v) if v else None for k,v in stages.items()},
                        'median_socket_duration_ms':statistics.median(r['lifetime_ms'] for r in wave['connections']),
@@ -95,6 +109,9 @@ def report(directory):
     if any(len(g)!=1 for g in generations.values()):
         raise ValueError("Worker generations changed across waves")
     return {'transport':device['transport'], 'runtime':read('published-runtime.json'),
+            'underlay':device['underlay'], 'peer_uplink_only_seconds':0,
+            'peer_wire':{'flow_count':len(wire['flows']),'capture_kernel_drops':wire['kernel_drops'],
+                         'host_minus_guest_median_ms':clock_offset,'alignment_spread_ms':max(offsets)-min(offsets)},
             'integrity_gate_errors':gate_errors, 'direct_control_verified_sockets':successes(waves[0]),
             'vpn_verified_sockets':sum(successes(w) for w in waves[1:]), 'tun_gc_trace_cycles':len(tun_gc),
             'tun_gc_missing_cycles':lost_cycles, 'resource_sampler_failures':coverage['failed_samples'],

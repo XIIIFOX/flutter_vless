@@ -7,6 +7,7 @@ on:
       - '.github/workflows/android-vless-transports.yml'
       - '**/OwnedTcpChurn.kt'
       - 'tool/android_churn_report.py'
+      - 'tool/android_churn_wire.py'
       - 'tool/test_android_vless_churn.py'
       - 'tool/android_vless_soak_fixture.py'
       - 'tool/test_android_security_emulator.sh'

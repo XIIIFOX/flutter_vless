@@ -463,6 +463,12 @@ class SessionRecoveryDeviceTest {
         val optIn = java.io.File(context.noBackupFilesDir, "tun-gc-trace-opt-in")
         assertFalse(captured())
         assertTrue(directProbe().contains("flutter-vless-direct-bypass"))
+        await("Validated emulator Wi-Fi underlay before TCP churn") {
+            val cap = manager.getNetworkCapabilities(manager.activeNetwork)
+            cap?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
+                cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        report.put("underlay", "validated_emulator_wifi")
         reports.put(workload.series(0, fixture.directOriginPort()))
         save()
         assertFalse(captured())

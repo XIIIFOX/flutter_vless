@@ -1,0 +1,1103 @@
+{
+  "date": "2026-12-10",
+  "units": "MiB (2^20 bytes); CPU percent of one logical core. Xray ReadMemStats.Alloc includes objects not yet reclaimed.",
+  "source": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48601239292",
+  "revision": "055718c2230c42b75c1d57bb4acd1677b1398168",
+  "windows": "Server 2022 x64, Wintun; standalone Xray and tun2socks workers",
+  "measurement": "600 (3 × 200) per transport, ten starts/second, 5120 B up, 8192 B down. Sampled through 60 s after every wave. Control peer uses default post-response grace.",
+  "runs": [
+    {
+      "passed": true,
+      "transport": "vless-raw-reality-vision",
+      "initial": {
+        "phase": "baseline",
+        "xray_go_alloc_mib": 2.685,
+        "xray_go_sys_mib": 13.549,
+        "go_cycles": 11,
+        "go_pause_total_ms": 0.0,
+        "xray_go_live_objects": 12614,
+        "processes": {
+          "runtime_probe": {
+            "rss_mib": 8.465,
+            "private_mib": 2.086,
+            "handles": 153
+          },
+          "xray": {
+            "rss_mib": 25.852,
+            "private_mib": 54.539,
+            "handles": 179
+          },
+          "tun2socks": {
+            "rss_mib": 36.582,
+            "private_mib": 36.188,
+            "handles": 264
+          }
+        }
+      },
+      "rounds": [
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 2343.999999999994,
+          "start_lag_max_ms": 230.99999999999454,
+          "after60s": {
+            "phase": "series-1-idle-60",
+            "xray_go_alloc_mib": 5.232,
+            "xray_go_sys_mib": 21.549,
+            "go_cycles": 22,
+            "go_pause_total_ms": 0.692,
+            "xray_go_live_objects": 33088,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.555,
+                "private_mib": 2.312,
+                "handles": 154
+              },
+              "xray": {
+                "rss_mib": 33.285,
+                "private_mib": 61.004,
+                "handles": 207
+              },
+              "tun2socks": {
+                "rss_mib": 43.816,
+                "private_mib": 43.004,
+                "handles": 270
+              }
+            }
+          },
+          "gc_cycles_including_drain": 11,
+          "load_cpu_pct": {
+            "runtime_probe": 0.08,
+            "xray": 5.92,
+            "tun2socks": 7.87
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.469,
+            "xray": 34.582,
+            "tun2socks": 43.859
+          }
+        },
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 2343.999999999994,
+          "start_lag_max_ms": 14.999999999986358,
+          "after60s": {
+            "phase": "series-2-idle-60",
+            "xray_go_alloc_mib": 5.632,
+            "xray_go_sys_mib": 22.049,
+            "go_cycles": 33,
+            "go_pause_total_ms": 2.188,
+            "xray_go_live_objects": 36617,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.555,
+                "private_mib": 2.312,
+                "handles": 154
+              },
+              "xray": {
+                "rss_mib": 26.898,
+                "private_mib": 59.867,
+                "handles": 203
+              },
+              "tun2socks": {
+                "rss_mib": 32.398,
+                "private_mib": 41.355,
+                "handles": 265
+              }
+            }
+          },
+          "gc_cycles_including_drain": 11,
+          "load_cpu_pct": {
+            "runtime_probe": 0.0,
+            "xray": 4.75,
+            "tun2socks": 7.01
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.547,
+            "xray": 34.555,
+            "tun2socks": 45.414
+          }
+        },
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 2343.999999999994,
+          "start_lag_max_ms": 12.999999999976808,
+          "after60s": {
+            "phase": "series-3-idle-60",
+            "xray_go_alloc_mib": 4.882,
+            "xray_go_sys_mib": 22.049,
+            "go_cycles": 45,
+            "go_pause_total_ms": 3.65,
+            "xray_go_live_objects": 30877,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.484,
+                "private_mib": 2.102,
+                "handles": 153
+              },
+              "xray": {
+                "rss_mib": 23.039,
+                "private_mib": 61.605,
+                "handles": 211
+              },
+              "tun2socks": {
+                "rss_mib": 26.207,
+                "private_mib": 43.402,
+                "handles": 268
+              }
+            }
+          },
+          "gc_cycles_including_drain": 12,
+          "load_cpu_pct": {
+            "runtime_probe": 0.31,
+            "xray": 5.07,
+            "tun2socks": 7.09
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.555,
+            "xray": 28.609,
+            "tun2socks": 32.398
+          }
+        }
+      ]
+    },
+    {
+      "passed": true,
+      "transport": "vless-websocket-tls",
+      "initial": {
+        "phase": "baseline",
+        "xray_go_alloc_mib": 3.267,
+        "xray_go_sys_mib": 17.549,
+        "go_cycles": 11,
+        "go_pause_total_ms": 1.042,
+        "xray_go_live_objects": 17617,
+        "processes": {
+          "runtime_probe": {
+            "rss_mib": 8.445,
+            "private_mib": 2.301,
+            "handles": 153
+          },
+          "xray": {
+            "rss_mib": 26.68,
+            "private_mib": 54.672,
+            "handles": 198
+          },
+          "tun2socks": {
+            "rss_mib": 36.652,
+            "private_mib": 35.828,
+            "handles": 272
+          }
+        }
+      },
+      "rounds": [
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 1343.9999999999372,
+          "start_lag_max_ms": 62.00000000001182,
+          "after60s": {
+            "phase": "series-1-idle-60",
+            "xray_go_alloc_mib": 3.309,
+            "xray_go_sys_mib": 21.799,
+            "go_cycles": 26,
+            "go_pause_total_ms": 1.657,
+            "xray_go_live_objects": 16385,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.434,
+                "private_mib": 2.273,
+                "handles": 154
+              },
+              "xray": {
+                "rss_mib": 31.574,
+                "private_mib": 58.668,
+                "handles": 209
+              },
+              "tun2socks": {
+                "rss_mib": 42.477,
+                "private_mib": 41.586,
+                "handles": 271
+              }
+            }
+          },
+          "gc_cycles_including_drain": 15,
+          "load_cpu_pct": {
+            "runtime_probe": 0.31,
+            "xray": 4.21,
+            "tun2socks": 6.86
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.453,
+            "xray": 33.535,
+            "tun2socks": 42.703
+          }
+        },
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 1344.000000000051,
+          "start_lag_max_ms": 34.0000000001055,
+          "after60s": {
+            "phase": "series-2-idle-60",
+            "xray_go_alloc_mib": 3.09,
+            "xray_go_sys_mib": 21.799,
+            "go_cycles": 41,
+            "go_pause_total_ms": 2.381,
+            "xray_go_live_objects": 16855,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.531,
+                "private_mib": 2.305,
+                "handles": 154
+              },
+              "xray": {
+                "rss_mib": 27.098,
+                "private_mib": 58.559,
+                "handles": 209
+              },
+              "tun2socks": {
+                "rss_mib": 33.773,
+                "private_mib": 42.164,
+                "handles": 269
+              }
+            }
+          },
+          "gc_cycles_including_drain": 15,
+          "load_cpu_pct": {
+            "runtime_probe": 0.31,
+            "xray": 3.12,
+            "tun2socks": 1.71
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.531,
+            "xray": 33.906,
+            "tun2socks": 43.168
+          }
+        },
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 1343.9999999998236,
+          "start_lag_max_ms": 12.999999999919964,
+          "after60s": {
+            "phase": "series-3-idle-60",
+            "xray_go_alloc_mib": 4.478,
+            "xray_go_sys_mib": 21.799,
+            "go_cycles": 55,
+            "go_pause_total_ms": 2.979,
+            "xray_go_live_objects": 27610,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.531,
+                "private_mib": 2.281,
+                "handles": 157
+              },
+              "xray": {
+                "rss_mib": 22.012,
+                "private_mib": 59.297,
+                "handles": 207
+              },
+              "tun2socks": {
+                "rss_mib": 25.371,
+                "private_mib": 42.266,
+                "handles": 266
+              }
+            }
+          },
+          "gc_cycles_including_drain": 14,
+          "load_cpu_pct": {
+            "runtime_probe": 0.39,
+            "xray": 1.64,
+            "tun2socks": 3.28
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.535,
+            "xray": 28.594,
+            "tun2socks": 32.402
+          }
+        }
+      ]
+    },
+    {
+      "passed": true,
+      "transport": "vless-xhttp-h2-tls",
+      "initial": {
+        "phase": "baseline",
+        "xray_go_alloc_mib": 4.121,
+        "xray_go_sys_mib": 17.549,
+        "go_cycles": 11,
+        "go_pause_total_ms": 0.0,
+        "xray_go_live_objects": 20834,
+        "processes": {
+          "runtime_probe": {
+            "rss_mib": 8.434,
+            "private_mib": 2.07,
+            "handles": 153
+          },
+          "xray": {
+            "rss_mib": 27.645,
+            "private_mib": 55.344,
+            "handles": 197
+          },
+          "tun2socks": {
+            "rss_mib": 36.586,
+            "private_mib": 36.016,
+            "handles": 269
+          }
+        }
+      },
+      "rounds": [
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 2343.9999999998236,
+          "start_lag_max_ms": 163.0000000000109,
+          "after60s": {
+            "phase": "series-1-idle-60",
+            "xray_go_alloc_mib": 21.098,
+            "xray_go_sys_mib": 34.049,
+            "go_cycles": 14,
+            "go_pause_total_ms": 0.0,
+            "xray_go_live_objects": 99226,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.43,
+                "private_mib": 2.066,
+                "handles": 154
+              },
+              "xray": {
+                "rss_mib": 37.613,
+                "private_mib": 74.137,
+                "handles": 203
+              },
+              "tun2socks": {
+                "rss_mib": 43.582,
+                "private_mib": 42.719,
+                "handles": 269
+              }
+            }
+          },
+          "gc_cycles_including_drain": 3,
+          "load_cpu_pct": {
+            "runtime_probe": 0.47,
+            "xray": 3.82,
+            "tun2socks": 6.07
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.438,
+            "xray": 33.621,
+            "tun2socks": 43.602
+          }
+        },
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 2343.0000000000746,
+          "start_lag_max_ms": 11.999999999943611,
+          "after60s": {
+            "phase": "series-2-idle-60",
+            "xray_go_alloc_mib": 21.129,
+            "xray_go_sys_mib": 38.049,
+            "go_cycles": 15,
+            "go_pause_total_ms": 0.0,
+            "xray_go_live_objects": 106579,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.457,
+                "private_mib": 2.074,
+                "handles": 154
+              },
+              "xray": {
+                "rss_mib": 37.801,
+                "private_mib": 78.211,
+                "handles": 203
+              },
+              "tun2socks": {
+                "rss_mib": 33.734,
+                "private_mib": 43.285,
+                "handles": 265
+              }
+            }
+          },
+          "gc_cycles_including_drain": 1,
+          "load_cpu_pct": {
+            "runtime_probe": 0.39,
+            "xray": 2.81,
+            "tun2socks": 5.61
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.477,
+            "xray": 41.246,
+            "tun2socks": 45.137
+          }
+        },
+        {
+          "connections": 200,
+          "upload_bytes": 1024000,
+          "download_bytes": 1638400,
+          "median_lifetime_ms": 2343.9999999998236,
+          "start_lag_max_ms": 12.999999999919964,
+          "after60s": {
+            "phase": "series-3-idle-60",
+            "xray_go_alloc_mib": 21.409,
+            "xray_go_sys_mib": 38.049,
+            "go_cycles": 16,
+            "go_pause_total_ms": 0.0,
+            "xray_go_live_objects": 105300,
+            "processes": {
+              "runtime_probe": {
+                "rss_mib": 8.469,
+                "private_mib": 2.074,
+                "handles": 153
+              },
+              "xray": {
+                "rss_mib": 30.426,
+                "private_mib": 78.594,
+                "handles": 206
+              },
+              "tun2socks": {
+                "rss_mib": 25.797,
+                "private_mib": 43.434,
+                "handles": 265
+              }
+            }
+          },
+          "gc_cycles_including_drain": 1,
+          "load_cpu_pct": {
+            "runtime_probe": 0.39,
+            "xray": 2.81,
+            "tun2socks": 5.14
+          },
+          "peak_sampled_rss_mib": {
+            "runtime_probe": 8.484,
+            "xray": 36.762,
+            "tun2socks": 32.332
+          }
+        }
+      ]
+    }
+  ],
+  "xhttp_profile_control": {
+    "source": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48602989481",
+    "diagnostic_scope": "Serving published Windows Xray; only the private loopback metrics listener is added. No forced GC until after the final idle measurement. Heap profiles are sampled differences against its startup baseline; reading the profile/metrics also allocates.",
+    "memstats": {
+      "baseline": {
+        "HeapAlloc": 4958968,
+        "HeapInuse": 6553600,
+        "HeapIdle": 5210112,
+        "HeapReleased": 5160960,
+        "HeapObjects": 20065,
+        "StackInuse": 819200,
+        "NumGC": 11
+      },
+      "natural_end": {
+        "HeapAlloc": 16821704,
+        "HeapInuse": 20045824,
+        "HeapIdle": 11771904,
+        "HeapReleased": 4792320,
+        "HeapObjects": 43012,
+        "StackInuse": 1736704,
+        "NumGC": 17
+      },
+      "after_gc_1": {
+        "HeapAlloc": 4518088,
+        "HeapInuse": 8642560,
+        "HeapIdle": 23207936,
+        "HeapReleased": 5251072,
+        "HeapObjects": 15934,
+        "StackInuse": 1703936,
+        "NumGC": 18
+      },
+      "after_gc_2": {
+        "HeapAlloc": 4311048,
+        "HeapInuse": 8093696,
+        "HeapIdle": 23756800,
+        "HeapReleased": 9969664,
+        "HeapObjects": 15734,
+        "StackInuse": 1703936,
+        "NumGC": 19
+      }
+    },
+    "sampled_allocations": {
+      "natural_end": [
+        {
+          "sampled_flat_bytes": 9952936,
+          "function": "net/http/internal/http2.(*clientStream).writeRequestBody"
+        },
+        {
+          "sampled_flat_bytes": 1585182,
+          "function": "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1"
+        },
+        {
+          "sampled_flat_bytes": 540842,
+          "function": "google.golang.org/grpc/internal/mem.(*SimpleBufferPool).Get"
+        }
+      ],
+      "after_gc_1": [
+        {
+          "sampled_flat_bytes": 528394,
+          "function": "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1"
+        }
+      ],
+      "after_gc_2": [
+        {
+          "sampled_flat_bytes": 528394,
+          "function": "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1"
+        }
+      ]
+    },
+    "verified_connections": 600
+  },
+  "repeat": {
+    "source": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48604327426",
+    "runs": [
+      {
+        "passed": true,
+        "transport": "vless-raw-reality-vision",
+        "initial": {
+          "phase": "baseline",
+          "xray_go_alloc_mib": 3.387,
+          "xray_go_sys_mib": 17.549,
+          "go_cycles": 11,
+          "go_pause_total_ms": 3.022,
+          "xray_go_live_objects": 18402,
+          "processes": {
+            "runtime_probe": {
+              "rss_mib": 8.473,
+              "private_mib": 2.133,
+              "handles": 153
+            },
+            "xray": {
+              "rss_mib": 26.469,
+              "private_mib": 55.051,
+              "handles": 201
+            },
+            "tun2socks": {
+              "rss_mib": 36.621,
+              "private_mib": 35.922,
+              "handles": 269
+            }
+          }
+        },
+        "rounds": [
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 2344.0000000000227,
+            "start_lag_max_ms": 182.00000000001637,
+            "after60s": {
+              "phase": "series-1-idle-60",
+              "xray_go_alloc_mib": 4.841,
+              "xray_go_sys_mib": 26.299,
+              "go_cycles": 22,
+              "go_pause_total_ms": 7.195,
+              "xray_go_live_objects": 29859,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.465,
+                  "private_mib": 2.09,
+                  "handles": 154
+                },
+                "xray": {
+                  "rss_mib": 31.867,
+                  "private_mib": 60.059,
+                  "handles": 204
+                },
+                "tun2socks": {
+                  "rss_mib": 43.586,
+                  "private_mib": 42.426,
+                  "handles": 268
+                }
+              }
+            },
+            "gc_cycles_including_drain": 11,
+            "load_cpu_pct": {
+              "runtime_probe": 0.23,
+              "xray": 6.39,
+              "tun2socks": 6.62
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.477,
+              "xray": 34.047,
+              "tun2socks": 43.223
+            }
+          },
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 2343.999999999994,
+            "start_lag_max_ms": 14.999999999986358,
+            "after60s": {
+              "phase": "series-2-idle-60",
+              "xray_go_alloc_mib": 3.682,
+              "xray_go_sys_mib": 26.299,
+              "go_cycles": 33,
+              "go_pause_total_ms": 7.842,
+              "xray_go_live_objects": 18364,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.465,
+                  "private_mib": 2.09,
+                  "handles": 154
+                },
+                "xray": {
+                  "rss_mib": 29.695,
+                  "private_mib": 60.531,
+                  "handles": 208
+                },
+                "tun2socks": {
+                  "rss_mib": 35.75,
+                  "private_mib": 43.602,
+                  "handles": 268
+                }
+              }
+            },
+            "gc_cycles_including_drain": 11,
+            "load_cpu_pct": {
+              "runtime_probe": 0.55,
+              "xray": 4.83,
+              "tun2socks": 7.25
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.473,
+              "xray": 35.211,
+              "tun2socks": 44.875
+            }
+          },
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 2343.999999999994,
+            "start_lag_max_ms": 15.000000000043201,
+            "after60s": {
+              "phase": "series-3-idle-60",
+              "xray_go_alloc_mib": 5.555,
+              "xray_go_sys_mib": 26.299,
+              "go_cycles": 43,
+              "go_pause_total_ms": 8.007,
+              "xray_go_live_objects": 35129,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.465,
+                  "private_mib": 2.082,
+                  "handles": 153
+                },
+                "xray": {
+                  "rss_mib": 21.695,
+                  "private_mib": 59.93,
+                  "handles": 209
+                },
+                "tun2socks": {
+                  "rss_mib": 27.461,
+                  "private_mib": 44.496,
+                  "handles": 266
+                }
+              }
+            },
+            "gc_cycles_including_drain": 10,
+            "load_cpu_pct": {
+              "runtime_probe": 0.55,
+              "xray": 5.53,
+              "tun2socks": 7.55
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.48,
+              "xray": 31.336,
+              "tun2socks": 35.016
+            }
+          }
+        ]
+      },
+      {
+        "passed": true,
+        "transport": "vless-websocket-tls",
+        "initial": {
+          "phase": "baseline",
+          "xray_go_alloc_mib": 3.122,
+          "xray_go_sys_mib": 13.549,
+          "go_cycles": 11,
+          "go_pause_total_ms": 1.037,
+          "xray_go_live_objects": 15844,
+          "processes": {
+            "runtime_probe": {
+              "rss_mib": 8.41,
+              "private_mib": 2.094,
+              "handles": 153
+            },
+            "xray": {
+              "rss_mib": 26.195,
+              "private_mib": 54.316,
+              "handles": 188
+            },
+            "tun2socks": {
+              "rss_mib": 36.656,
+              "private_mib": 35.859,
+              "handles": 268
+            }
+          }
+        },
+        "rounds": [
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 1344.000000000051,
+            "start_lag_max_ms": 106.9999999999709,
+            "after60s": {
+              "phase": "series-1-idle-60",
+              "xray_go_alloc_mib": 4.491,
+              "xray_go_sys_mib": 22.049,
+              "go_cycles": 27,
+              "go_pause_total_ms": 1.477,
+              "xray_go_live_objects": 28639,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.41,
+                  "private_mib": 2.098,
+                  "handles": 154
+                },
+                "xray": {
+                  "rss_mib": 30.766,
+                  "private_mib": 57.91,
+                  "handles": 195
+                },
+                "tun2socks": {
+                  "rss_mib": 41.543,
+                  "private_mib": 40.324,
+                  "handles": 277
+                }
+              }
+            },
+            "gc_cycles_including_drain": 16,
+            "load_cpu_pct": {
+              "runtime_probe": 0.47,
+              "xray": 5.22,
+              "tun2socks": 4.99
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.422,
+              "xray": 32.535,
+              "tun2socks": 41.523
+            }
+          },
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 1342.9999999998472,
+            "start_lag_max_ms": 14.99999999987267,
+            "after60s": {
+              "phase": "series-2-idle-60",
+              "xray_go_alloc_mib": 4.218,
+              "xray_go_sys_mib": 22.049,
+              "go_cycles": 43,
+              "go_pause_total_ms": 2.837,
+              "xray_go_live_objects": 25724,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.41,
+                  "private_mib": 2.043,
+                  "handles": 154
+                },
+                "xray": {
+                  "rss_mib": 26.965,
+                  "private_mib": 58.586,
+                  "handles": 193
+                },
+                "tun2socks": {
+                  "rss_mib": 33.426,
+                  "private_mib": 41.871,
+                  "handles": 274
+                }
+              }
+            },
+            "gc_cycles_including_drain": 16,
+            "load_cpu_pct": {
+              "runtime_probe": 0.23,
+              "xray": 5.3,
+              "tun2socks": 5.46
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.418,
+              "xray": 33.129,
+              "tun2socks": 42.664
+            }
+          },
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 1344.000000000051,
+            "start_lag_max_ms": 16.000000000076398,
+            "after60s": {
+              "phase": "series-3-idle-60",
+              "xray_go_alloc_mib": 5.041,
+              "xray_go_sys_mib": 22.049,
+              "go_cycles": 58,
+              "go_pause_total_ms": 3.723,
+              "xray_go_live_objects": 33365,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.398,
+                  "private_mib": 2.07,
+                  "handles": 153
+                },
+                "xray": {
+                  "rss_mib": 21.395,
+                  "private_mib": 58.773,
+                  "handles": 193
+                },
+                "tun2socks": {
+                  "rss_mib": 24.719,
+                  "private_mib": 41.723,
+                  "handles": 272
+                }
+              }
+            },
+            "gc_cycles_including_drain": 15,
+            "load_cpu_pct": {
+              "runtime_probe": 0.08,
+              "xray": 6.93,
+              "tun2socks": 6.78
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.418,
+              "xray": 28.363,
+              "tun2socks": 31.164
+            }
+          }
+        ]
+      },
+      {
+        "passed": true,
+        "transport": "vless-xhttp-h2-tls",
+        "initial": {
+          "phase": "baseline",
+          "xray_go_alloc_mib": 5.442,
+          "xray_go_sys_mib": 21.549,
+          "go_cycles": 11,
+          "go_pause_total_ms": 1.359,
+          "xray_go_live_objects": 24046,
+          "processes": {
+            "runtime_probe": {
+              "rss_mib": 8.461,
+              "private_mib": 2.34,
+              "handles": 153
+            },
+            "xray": {
+              "rss_mib": 29.445,
+              "private_mib": 57.004,
+              "handles": 204
+            },
+            "tun2socks": {
+              "rss_mib": 36.914,
+              "private_mib": 36.191,
+              "handles": 272
+            }
+          }
+        },
+        "rounds": [
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 2344.000000000051,
+            "start_lag_max_ms": 110.00000000012733,
+            "after60s": {
+              "phase": "series-1-idle-60",
+              "xray_go_alloc_mib": 14.0,
+              "xray_go_sys_mib": 38.049,
+              "go_cycles": 15,
+              "go_pause_total_ms": 1.359,
+              "xray_go_live_objects": 34437,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.441,
+                  "private_mib": 2.309,
+                  "handles": 155
+                },
+                "xray": {
+                  "rss_mib": 40.668,
+                  "private_mib": 75.668,
+                  "handles": 212
+                },
+                "tun2socks": {
+                  "rss_mib": 44.66,
+                  "private_mib": 43.734,
+                  "handles": 272
+                }
+              }
+            },
+            "gc_cycles_including_drain": 4,
+            "load_cpu_pct": {
+              "runtime_probe": 0.08,
+              "xray": 2.26,
+              "tun2socks": 3.67
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.465,
+              "xray": 37.945,
+              "tun2socks": 44.203
+            }
+          },
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 2344.000000000051,
+            "start_lag_max_ms": 12.999999999919964,
+            "after60s": {
+              "phase": "series-2-idle-60",
+              "xray_go_alloc_mib": 14.88,
+              "xray_go_sys_mib": 38.299,
+              "go_cycles": 16,
+              "go_pause_total_ms": 1.425,
+              "xray_go_live_objects": 41089,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.453,
+                  "private_mib": 2.309,
+                  "handles": 154
+                },
+                "xray": {
+                  "rss_mib": 37.52,
+                  "private_mib": 76.879,
+                  "handles": 211
+                },
+                "tun2socks": {
+                  "rss_mib": 34.488,
+                  "private_mib": 44.211,
+                  "handles": 277
+                }
+              }
+            },
+            "gc_cycles_including_drain": 1,
+            "load_cpu_pct": {
+              "runtime_probe": 0.23,
+              "xray": 1.01,
+              "tun2socks": 4.37
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.461,
+              "xray": 41.266,
+              "tun2socks": 44.953
+            }
+          },
+          {
+            "connections": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "median_lifetime_ms": 2343.499999999949,
+            "start_lag_max_ms": 14.99999999987267,
+            "after60s": {
+              "phase": "series-3-idle-60",
+              "xray_go_alloc_mib": 14.848,
+              "xray_go_sys_mib": 38.549,
+              "go_cycles": 17,
+              "go_pause_total_ms": 1.425,
+              "xray_go_live_objects": 41738,
+              "processes": {
+                "runtime_probe": {
+                  "rss_mib": 8.469,
+                  "private_mib": 2.297,
+                  "handles": 153
+                },
+                "xray": {
+                  "rss_mib": 28.566,
+                  "private_mib": 77.305,
+                  "handles": 209
+                },
+                "tun2socks": {
+                  "rss_mib": 26.777,
+                  "private_mib": 44.203,
+                  "handles": 274
+                }
+              }
+            },
+            "gc_cycles_including_drain": 1,
+            "load_cpu_pct": {
+              "runtime_probe": 0.0,
+              "xray": 0.47,
+              "tun2socks": 2.96
+            },
+            "peak_sampled_rss_mib": {
+              "runtime_probe": 8.477,
+              "xray": 36.867,
+              "tun2socks": 33.93
+            }
+          }
+        ]
+      }
+    ],
+    "xhttp_memstats": {
+      "baseline": {
+        "HeapAlloc": 5583264,
+        "HeapInuse": 7290880,
+        "HeapIdle": 8503296,
+        "HeapReleased": 8462336,
+        "HeapObjects": 23566,
+        "StackInuse": 983040,
+        "NumGC": 11
+      },
+      "natural_end": {
+        "HeapAlloc": 16913328,
+        "HeapInuse": 20561920,
+        "HeapIdle": 11354112,
+        "HeapReleased": 4751360,
+        "HeapObjects": 43685,
+        "StackInuse": 1638400,
+        "NumGC": 17
+      },
+      "after_gc_1": {
+        "HeapAlloc": 4586784,
+        "HeapInuse": 8822784,
+        "HeapIdle": 23126016,
+        "HeapReleased": 5210112,
+        "HeapObjects": 16341,
+        "StackInuse": 1605632,
+        "NumGC": 18
+      },
+      "after_gc_2": {
+        "HeapAlloc": 4265088,
+        "HeapInuse": 8331264,
+        "HeapIdle": 23617536,
+        "HeapReleased": 6193152,
+        "HeapObjects": 16043,
+        "StackInuse": 1605632,
+        "NumGC": 19
+      }
+    },
+    "xhttp_heap_sample_delta_flat_bytes": {
+      "natural_end": {
+        "net/http/internal/http2.(*clientStream).writeRequestBody": 7464702,
+        "bufio.NewReaderSize (inline)": 1081685,
+        "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1": 1056788,
+        "google.golang.org/grpc/internal/mem.(*SimpleBufferPool).Get": 540842,
+        "internal/sync.runtime_SemacquireMutex": 524344
+      },
+      "after_gc_1": {
+        "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1": 528394,
+        "vendor/golang.org/x/net/http2/hpack.(*Decoder).decodeString": 524416,
+        "internal/sync.runtime_SemacquireMutex": 524344
+      },
+      "after_gc_2": {
+        "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1": 528394,
+        "vendor/golang.org/x/net/http2/hpack.(*Decoder).decodeString": 524416,
+        "internal/sync.runtime_SemacquireMutex": 524344
+      }
+    }
+  }
+}

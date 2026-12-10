@@ -12,6 +12,201 @@ For the earlier builds, see the [connection and recovery table](#first-connectio
 the [sustained load table](#sustained-forwarding-checkpoints-by-platform)
 and the [controlled spike comparison](#memory-pressure-after-connection).
 
+## Short TCP connection bursts on 10 December
+
+Example 151 on an M5 recorded 202 external TCP establishments in the twenty
+seconds from 19:43:30 to 19:43:50 Moscow time. The median lifetime among
+179 socket summaries in that interval was 321 ms. The extension's physical
+footprint rose from 42.64 to 55.63 MiB during the burst and reached 59.70 MiB
+by 19:44:23. Traffic continued. The rise after 19:44:06 came at a lower
+connection rate. The extension had no heap profile for either interval.
+
+The regression offers ten new TCP connections per second for twenty seconds,
+three times in one worker generation. Each exchange checks 5,120 request bytes
+and 8,192 response bytes. The local origin holds each exchange for 320 ms.
+The 5, 30 and 60 second cooldown observations distinguish transient allocations
+from memory retained into the next burst. Payload sizes are fixture values.
+The field log measured bytes at the external TCP layer.
+
+On the two hosted Macs, clients and the REALITY peer run outside the process
+under measurement. The process contains the production Swift packet bridge,
+a dedicated kernel utun, Xray and HEV. It measures Darwin physical footprint,
+RSS, malloc, Go runtime memory, last-GC live heap and cumulative GC CPU time.
+Counters inside HEV separately record constructed and destroyed TCP sessions
+and their live ring buffers. The packet capture counts handshake and close
+events only on the owned REALITY endpoint. The signed Network Extension and
+the Flutter UI are outside this fixture.
+
+The published Xray run observes natural behavior. A second build from the r2
+source adds Go memory classes and sampled heap profiles. It runs GC, returns
+unused Go pages to the OS, then requests Darwin malloc pressure relief, all
+after the final natural checkpoint. A separate process supplies a zero-traffic
+post-GC heap profile. These interventions are restricted to the test.
+Xray runtime memory is Go's total mapped runtime memory less released heap
+pages. Physical footprint, RSS, malloc and Go counters describe overlapping
+memory and must not be added together.
+
+The short-connection jobs use the performance branch
+`fr/macos-connected-progress-cpu`. A push affecting the corresponding
+fixture runs the platform regression. On GitHub Actions the CI manual scopes
+are `macos-tcp-churn`, `ios-tcp-churn` and `android-tcp-session-churn`.
+For Android select all three transports, a 600-second fixture allowance and
+consumer `b7ae98ffa8b56822d889fdfdb7728025785d29f5`. For Windows select
+`wintun-transports`, the published core and `tcp_churn=true` in the Windows
+runtime workflow. The macOS regression also checks for a single late
+field-sized peak, persistent growth after one burst, and cumulative growth
+from the first cooled burst. The threshold is 17.06 MiB.
+
+### macOS published Xray and instrumented HEV
+
+Each cell with three values follows the same process through successive
+bursts. Memory is in MiB; cooldown is 60 seconds. CPU is the mean percent
+of one logical core during each burst. GC counts and GC CPU seconds below
+refer to the load phase only.
+
+| Runner | Physical footprint, initial → three cooldowns | Go live heap, initial → three cooldowns | Outer median TCP lifetime (ms) | CPU during load (%) | GC cycles | GC CPU (s) | HEV peak → idle |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Intel x86-64 | 11.59 → 15.47 / 15.67 / 15.61 | 1.56 → 1.92 / 1.92 / 1.94 | 328 / 330 / 327 | 10.6 / 14.6 / 9.2 | 22 / 19 / 18 | 0.103 / 0.108 / 0.065 | 4 → 0 in every burst |
+| Apple Silicon arm64 | 11.30 → 15.83 / 16.24 / 16.78 | 1.51 → 1.87 / 1.87 / 1.86 | 324 / 326 / 327 | 4.0 / 4.8 / 5.0 | 20 / 21 / 18 | 0.073 / 0.070 / 0.088 | 4 → 0 in every burst |
+
+Both runners verified 600 of 600 requests with independent origin and client
+receipts and an orderly application EOF. In the wire trace every connection
+had a FIN, with zero resets before its first FIN. Most outer connections
+also showed a later RST. With the controlled peer's post-response grace
+removed, the first FIN matches the field timing. The trace establishes
+application integrity and reports no capture drops; it does not measure IP
+packet loss on the public Internet. The HEV rings peaked at 0.25 MiB and
+returned to zero. The bridge queue contained zero bytes at each cooldown.
+From the first cooled wave to the third, physical footprint changed by
++0.13 MiB on Intel and +0.95 MiB on arm64. The prior 17.06 MiB late
+increase was not reproduced in either published Xray process.
+[Matched Intel and Apple Silicon matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/48604327513)
+
+#### Controlled allocator measurements
+
+Each cell gives the baseline, the 60-second cooldown after burst three, then
+the reading five seconds after forced GC and five seconds after explicitly
+returning Go pages. These are separate diagnostic processes from the
+published Xray runs. The ARM runners reused the identical SHA-256 verified
+universal diagnostic SDK built for Intel. A hosted macOS 26 ARM runner
+initially went unassigned; the dedicated ARM retry completed on both OS
+images. Each completed process verified 600 connections.
+
+| Runner | Physical footprint (MiB) | Go runtime excluding released pages (MiB) | Last-GC live heap (MiB) | Go heap pages reported released, natural → after page return (MiB) |
+| --- | --- | --- | --- | --- |
+| Intel, macOS 26 | 11.79 → 15.48 → 13.46 → 13.20 | 9.88 → 12.18 → 10.37 → 9.83 | 1.55 → 1.96 → 1.69 → 1.69 | 5.69 → 8.04 |
+| ARM, macOS 26 | 11.94 → 16.86 → 17.16 → 17.19 | 9.67 → 12.23 → 10.43 → 9.92 | 1.51 → 1.86 → 1.60 → 1.60 | 5.71 → 8.02 |
+| ARM, macOS 15 | 12.38 → 16.59 → 16.30 → 16.24 | 9.85 → 12.28 → 10.20 → 10.02 | 1.51 → 1.88 → 1.60 → 1.59 | 5.66 → 7.92 |
+
+On Intel, collection and page release reduced the process footprint by
+2.28 MiB from the final natural checkpoint. On arm64, Go returned about
+2.3 MiB on both OS versions, while the macOS 26 process footprint remained
+about 17 MiB. The native malloc in-use counter on macOS 26 ARM moved only
+from 0.47 to 0.49 MiB between baseline and the last natural checkpoint.
+The HEV session count, ring bytes and bridge backlog had already drained.
+Sampled natural Go profiles included TLS and Xray buffer-pool sites.
+At matched post-GC state the profiles showed mostly small startup and
+configuration differences. Such samples give neither an exact allocation
+count nor a byte-for-byte explanation of the residual footprint.
+The historical process reached 42.64 MiB **before** its late rise, with
+mixed video traffic. No original-process Go profile was available.
+[ARM diagnostic repeats](https://github.com/XIIIFOX/flutter_vless/actions/runs/48611384802) · [Per-burst memory classes, GC and HEV](evidence/macos-tcp-churn-2026-12-10.json) · [Time series](evidence/macos-tcp-churn-2026-12-10.png) · [Raw profiles and measurements](evidence/tcp-churn-raw-2026-12-10.zip)
+
+### iOS simulator
+
+The simulator links the published iOS Xray r2, the iOS HEV r1 with session
+counters, and the fixture's Swift packet-flow adapter. The local test client
+and origin run inside the process whose footprint and CPU are measured.
+These observations cover the iOS libraries on arm64. A physical iPhone and
+a signed, OS-installed packet tunnel were outside the run.
+
+| Run | Verified per burst | Footprint, initial → three cooldowns (MiB) | Go Alloc after each cooldown (MiB) | Peak HEV sessions → idle | Notes |
+| --- | --- | --- | --- | --- | --- |
+| First | 200 / 200 / 200 | 19.52 → 24.55 / 25.07 / 25.08 | 2.28 / 2.21 / 2.02 | 5 → 0 | Median stream lifetime 333–336 ms. CPU 8.6 / 12.4 / 12.5% of one core. |
+| Independent repeat | 200 / 200 / 200 | 19.68 → 24.63 / 25.19 / 25.55 | See phase coverage in the evidence | 11 → 0 | The external Go observer missed the first burst. HEV and the native process were sampled throughout. |
+| With observer readiness confirmed | 200 / 200 / 200 | 21.27 → 24.35 / 24.61 / 24.93 | 2.32 / 2.04 / 2.11 | 5 → 0 | Nine Go readings per active burst. CPU 7.2 / 7.8 / 11.1%. |
+
+In all three runs the 5, 30 and 60 second cooldowns recorded zero live HEV
+sessions and zero bytes in their rings. In the first run the serving Xray
+reported 14 additional GC cycles; Go Alloc peaked at 2.52 MiB among the
+external samples. Process footprint includes simulator and fixture allocations.
+The same native/Swift residual cannot be assigned to an individual allocator
+from this run.
+[Final iOS run](https://github.com/XIIIFOX/flutter_vless/actions/runs/48608684839) · [First run](https://github.com/XIIIFOX/flutter_vless/actions/runs/48601239249) · [Independent repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/48603266253) · [iOS measurements](evidence/ios-tcp-churn-2026-12-10.json)
+
+### Windows Wintun
+
+The published Xray and tun2socks workers forwarded 600 of 600 verified
+exchanges in each of the three configurations. The table shows Xray
+`ReadMemStats.Alloc` and worker working sets, in MiB. It records the initial
+sample and the sample sixty seconds after each series. CPU is the sum of the
+two workers' CPU time during the offered load, as a percentage of one core.
+The CLI observer and traffic generator run in separate processes.
+
+| Transport | Xray Go Alloc, initial → three cooldowns | Xray working set, initial → three cooldowns | tun2socks working set, initial → three cooldowns | GC cycles, all three series and cooldowns | Worker CPU during load |
+| --- | --- | --- | --- | ---: | ---: |
+| REALITY/Vision | 2.69 → 5.23 / 5.63 / 4.88 | 25.85 → 33.29 / 26.90 / 23.04 | 36.58 → 43.82 / 32.40 / 26.21 | 34 | 11.8–13.8% |
+| WebSocket/TLS | 3.27 → 3.31 / 3.09 / 4.48 | 26.68 → 31.57 / 27.10 / 22.01 | 36.65 → 42.48 / 33.77 / 25.37 | 44 | 4.8–11.1% |
+| XHTTP/H2/TLS | 4.12 → 21.10 / 21.13 / 21.41 | 27.65 → 37.61 / 37.80 / 30.43 | 36.59 → 43.58 / 33.73 / 25.80 | 5 | 7.9–9.9% |
+
+Each series offered 200 connections over twenty seconds. Median client
+lifetimes through orderly EOF were 2.34 s on Vision and XHTTP, and 1.34 s
+on WebSocket. The Windows run verified the burst rate and all application
+bytes. Only the macOS run timestamps the outer VLESS connection. Windows
+uses tun2socks in its own process. Its OS working set and private bytes are
+available separately from the Xray Go metrics.
+[Windows Actions run with per-connection receipts](https://github.com/XIIIFOX/flutter_vless/actions/runs/48601239292)
+
+The XHTTP diagnostic repeat used the same published binary with its loopback
+heap profiler enabled. At the final natural checkpoint, Go HeapAlloc was
+16.04 MiB. It fell to 4.31 MiB after one forced collection and 4.11 MiB
+after two, from a 4.73 MiB baseline. In the sampled in-use difference before
+collection, 9.49 MiB originated in the HTTP/2 client stream's
+`writeRequestBody`, 1.51 MiB in Xray's byte pool and 0.52 MiB in gRPC's
+buffer pool. The post-GC sampled difference contained 0.50 MiB in the Xray
+byte pool. This accounts for a repeatable, largely reclaimable XHTTP spike.
+An independent repeat measured 16.13 → 4.37 → 4.07 MiB across the same
+checkpoints, again with HTTP/2 request bodies the largest pre-GC sample.
+The standalone tun2socks process contributed only OS counters to this test.
+[Independent repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/48604327426) · [Heap-profile run](https://github.com/XIIIFOX/flutter_vless/actions/runs/48602989481) · [Windows observations](evidence/windows-tcp-churn-2026-12-10.json)
+
+### Android VpnService
+
+The API 35 x86-64 emulator used the consumer's published native binaries on
+validated Wi-Fi. Each configuration verified a separate 200-connection
+direct control before VPN startup. The table excludes those controls.
+The Android port runs tun2socks, so its native socket descriptors and GC
+trace are recorded separately from Xray's StatsService.
+
+| Transport | Verified per burst | Xray Go Alloc, initial → three cooldowns (MiB) | Xray GC cycles from start through last cooldown | Xray RSS, initial → final (MiB) | tun2socks RSS, initial → final (MiB) |
+| --- | --- | --- | ---: | --- | --- |
+| REALITY/Vision | 200 / 200 / 200 | 3.11 → 3.25 / 2.42 / 3.73 | 37 | 39.62 → 47.25 | 15.25 → 22.38 |
+| WebSocket/TLS | 200 / 200 / 180 | 3.09 → 2.51 / 2.60 / 3.52 | 41 | 39.62 → 48.12 | 15.12 → 22.00 |
+| XHTTP/H2/TLS | 200 / 200 / 200 | 3.13 → 8.94 / 5.36 / 6.42 | 9 | 39.50 → 49.38 | 15.38 → 22.50 |
+
+Vision completed 600 separate outer TCP connections. XHTTP carried its
+600 application flows over three reusable HTTP/2 TCP connections. On
+WebSocket 20 attempts in the third burst failed to reach the peer. The verifier recorded 20 guest connect timeouts before TLS and 580
+complete external connections. The two cellular emulator WebSocket controls
+had passed all 600 exchanges. An independent cellular XHTTP run instead
+lost six guest connects. The transport-specific successes and failures
+remain visible in the receipts.
+[Wi-Fi matrix](https://github.com/XIIIFOX/flutter_vless/actions/runs/48604228140) · [Android measurements and cellular controls](evidence/android-tcp-churn-2026-12-10.json)
+
+Two further WebSocket Wi-Fi runs verified 600 of 600 VPN exchanges each.
+The first completed the application workload while its guest SYN observer
+failed its coverage check. In the final repeat both the guest tun0 observer
+and the external peer recorded 200 TCP handshakes per burst. The external
+median lifetimes were 360 / 359 / 358 ms. The guest capture reported zero
+drops, zero unanswered SYNs and one interface generation. Xray Go Alloc
+ended at 2.98 MiB from 3.18 MiB initially. Xray RSS rose from 40.00 to
+48.50 MiB, and tun2socks RSS from 15.12 to 22.25 MiB. The tun2socks socket
+descriptor count returned to three after every minute of idle. The earlier
+twenty timeouts can be located before TLS at the guest's connect call.
+The two successful repeats cannot identify which side of that packet path
+was responsible in the earlier run.
+[First repeat and capture failure](https://github.com/XIIIFOX/flutter_vless/actions/runs/48609137259) · [Final WebSocket repeat with guest and peer verification](https://github.com/XIIIFOX/flutter_vless/actions/runs/48611918945)
+
 ## Released runtimes in Example
 
 The numbers below the [baseline](#symptoms-and-baseline) heading describe

@@ -1,0 +1,3903 @@
+{
+  "date": "2026-12-10",
+  "platform": "Google-hosted Linux Actions, dedicated Android API 35 x86_64 Pixel 6 AVD",
+  "runtime_consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+  "android_maven_version": "26.11.9-protect2",
+  "method": "200 direct controls before starting the packaged VpnService, then three waves of 200 logical short TCP connections each in its active VPN. Each connection carries a unique ID, 5120 B upload + 8192 B download, pinned TLS and verified EOF. Starts are scheduled 100 ms apart, with >=60 s recovery after each wave. A protected VLESS peer, destination that cannot serve the marker directly, and mandatory routing rule constrain the path. Measurements cover the packaged native Xray/tun2socks workers with a test-only GODEBUG tun GC environment and lightweight collectors. This is the native Example VPN service through Android instrumentation, without Flutter UI. Direct controls are excluded from VPN CPU/memory rows.",
+  "interpretation": "Go Alloc includes allocated objects awaiting GC; Go Sys includes reserved/runtime memory and is not physical RSS. Aggregate CPU percent is relative to one core, averaged over reported intervals. Tun GC trace live MiB is rounded and is only observed when a collection occurs. TUN worker socket descriptors include background Android sockets and are not an exact active-session gauge. Android uses gVisor/tun2socks, so HEV session count is inapplicable. Probe sockets and shared XHTTP transports make outer connection counts distinct from verified application streams. Raw Actions artifacts identify baseline and idle observation offsets.",
+  "cellular_controls": [
+    {
+      "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48600332424",
+      "test_revision": "4d083ca0117a3b37fac0085d3791964ad98a2831",
+      "actions_result": "failure",
+      "setup": "Validated virtual cellular, fixed 16 client workers, default peer uplinkOnly and 3 s application connect deadline.",
+      "profiles": {
+        "vless-raw-reality-vision": {
+          "instrumentation_result": "late_launcher",
+          "origin_verified_distinct_by_series": {
+            "0": 200,
+            "1": 200
+          },
+          "total_origin_verified": 400,
+          "instrumentation_sha256": "7e9beaab82afe4b72c5edaa2ddd5d30be5a0969872f55b44594899ba7eed2159",
+          "origin_log_sha256": "bea370b0fcf229c3096a006945298daa01788e33e0807707e6720188ee34776a",
+          "schedule_lag_ms_p95": 8073,
+          "schedule_lag_ms_max": 8801
+        },
+        "vless-websocket-tls": {
+          "direct_verified": 200,
+          "vpn_verified": 600,
+          "gate_errors": [],
+          "tun_gc_total_observed": 4,
+          "tun_gc_trace_gaps": 0,
+          "resource_sampler_failures": 0,
+          "native_xray_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+          "native_tun_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+          "apk_sha256": "8078fbf53d908c11100274ebd2ac99a6a1aac082c664a2334f2dc88bde4fea7b",
+          "raw_sha256": {
+            "tcp-churn.json": "fef1530a70acc935084b035a1ffd12aa55c5f2c90987d9f8f0e176654d0f8f29",
+            "churn-memory.json": "617d42ab16729ce3dfde7cf2edddc8b9b5a8ff1fc605458efb33796dba67bb37",
+            "vless-peer.log": "b42bc8bea8ec76a6936bff7b20864d2e2a9e9d06536475ef1e04bdb5c91d97ee",
+            "vless-tun-gc.log": "b3368a1abe71887aaf94916d84d991b0a79e78e52e74dc3b8b637aa3238fff33",
+            "vless-resources.jsonl": "5f4bb71d73159b9dfd44c7cf1504e65a0632fbd6b88cd97f55043790500d078f"
+          },
+          "tun_smaps_checkpoints": [
+            {
+              "seconds_since_first_vpn_wave": -11.76,
+              "state": "ok",
+              "pss_kib": 13333,
+              "rss_kib": 15988,
+              "anonymous_kib": 4016,
+              "private_dirty_kib": 4016
+            },
+            {
+              "seconds_since_first_vpn_wave": 50.65,
+              "state": "ok",
+              "pss_kib": 18296,
+              "rss_kib": 20952,
+              "anonymous_kib": 8724,
+              "private_dirty_kib": 8724
+            },
+            {
+              "seconds_since_first_vpn_wave": 113.06,
+              "state": "ok",
+              "pss_kib": 19385,
+              "rss_kib": 22040,
+              "anonymous_kib": 9748,
+              "private_dirty_kib": 9748
+            },
+            {
+              "seconds_since_first_vpn_wave": 175.38,
+              "state": "ok",
+              "pss_kib": 19938,
+              "rss_kib": 22592,
+              "anonymous_kib": 10300,
+              "private_dirty_kib": 10300
+            },
+            {
+              "seconds_since_first_vpn_wave": 237.76,
+              "state": "ok",
+              "pss_kib": 20013,
+              "rss_kib": 22668,
+              "anonymous_kib": 10376,
+              "private_dirty_kib": 10376
+            }
+          ],
+          "series": [
+            {
+              "series": 1,
+              "verified": 200,
+              "failures_by_stage": {},
+              "up": 1024000,
+              "down": 1638400,
+              "launch_span_ms": 19900,
+              "max_launch_lateness_ms": 16,
+              "socket_lifetime_median_ms": 1331.0,
+              "median_elapsed_ms": null,
+              "cpu_mean_pct": 9.81,
+              "cpu_peak_pct": 10.19,
+              "cpu_sampled_seconds": 15.59,
+              "cpu_peak_interval_seconds": 5.2,
+              "tun_gc_load_count": 2,
+              "tun_gc_load_live_peak_mib": 3,
+              "tun_gc_idle_count": 0,
+              "tun_gc_idle_live_peak_mib": null,
+              "tun_sampled_socket_fd_peak": 26,
+              "xray_go_idle": {
+                "seconds": 55.01,
+                "alloc_delta_mib": -0.72,
+                "total_alloc_delta_mib": 2.96,
+                "sys_delta_mib": 0.0,
+                "cycles": 1
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 2.98,
+                  "xray_go_sys_mib": 21.67,
+                  "xray_go_total_alloc_mib": 40.02,
+                  "xray_go_num_gc": 24,
+                  "xray_go_total_gc_pause_ms": 8.95,
+                  "xray_go_live_objects": 14152,
+                  "xray_go_goroutines": 12,
+                  "tun_socket_fds": 3,
+                  "linux_rss_mib": {
+                    "service": 99.93,
+                    "xray": 46.88,
+                    "tun2socks": 20.12
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 30.66,
+                    "xray": 15.75,
+                    "tun2socks": 8.38
+                  },
+                  "go_sample_offset_ms": -1193,
+                  "linux_sample_offset_ms": 594
+                }
+              }
+            },
+            {
+              "series": 2,
+              "verified": 200,
+              "failures_by_stage": {},
+              "up": 1024000,
+              "down": 1638400,
+              "launch_span_ms": 19900,
+              "max_launch_lateness_ms": 2,
+              "socket_lifetime_median_ms": 1331.0,
+              "median_elapsed_ms": null,
+              "cpu_mean_pct": 9.57,
+              "cpu_peak_pct": 9.96,
+              "cpu_sampled_seconds": 15.67,
+              "cpu_peak_interval_seconds": 5.22,
+              "tun_gc_load_count": 0,
+              "tun_gc_load_live_peak_mib": null,
+              "tun_gc_idle_count": 1,
+              "tun_gc_idle_live_peak_mib": 4,
+              "tun_sampled_socket_fd_peak": 16,
+              "xray_go_idle": {
+                "seconds": 60.04,
+                "alloc_delta_mib": 0.08,
+                "total_alloc_delta_mib": 3.46,
+                "sys_delta_mib": 0.0,
+                "cycles": 1
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 4.08,
+                  "xray_go_sys_mib": 21.67,
+                  "xray_go_total_alloc_mib": 76.9,
+                  "xray_go_num_gc": 38,
+                  "xray_go_total_gc_pause_ms": 11.5,
+                  "xray_go_live_objects": 20852,
+                  "xray_go_goroutines": 60,
+                  "tun_socket_fds": 21,
+                  "linux_rss_mib": {
+                    "service": 100.15,
+                    "xray": 47.25,
+                    "tun2socks": 21.5
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 30.88,
+                    "xray": 16.0,
+                    "tun2socks": 9.75
+                  },
+                  "go_sample_offset_ms": 411,
+                  "linux_sample_offset_ms": 315
+                }
+              }
+            },
+            {
+              "series": 3,
+              "verified": 200,
+              "failures_by_stage": {},
+              "up": 1024000,
+              "down": 1638400,
+              "launch_span_ms": 19901,
+              "max_launch_lateness_ms": 6,
+              "socket_lifetime_median_ms": 1331.0,
+              "median_elapsed_ms": null,
+              "cpu_mean_pct": 9.58,
+              "cpu_peak_pct": 9.68,
+              "cpu_sampled_seconds": 15.66,
+              "cpu_peak_interval_seconds": 5.27,
+              "tun_gc_load_count": 0,
+              "tun_gc_load_live_peak_mib": null,
+              "tun_gc_idle_count": 1,
+              "tun_gc_idle_live_peak_mib": 3,
+              "tun_sampled_socket_fd_peak": 35,
+              "xray_go_idle": {
+                "seconds": 60.01,
+                "alloc_delta_mib": -0.01,
+                "total_alloc_delta_mib": 3.21,
+                "sys_delta_mib": 0.0,
+                "cycles": 1
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 3.07,
+                  "xray_go_sys_mib": 21.92,
+                  "xray_go_total_alloc_mib": 113.56,
+                  "xray_go_num_gc": 52,
+                  "xray_go_total_gc_pause_ms": 13.02,
+                  "xray_go_live_objects": 14886,
+                  "xray_go_goroutines": 11,
+                  "tun_socket_fds": 3,
+                  "linux_rss_mib": {
+                    "service": 100.12,
+                    "xray": 47.62,
+                    "tun2socks": 21.75
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 30.84,
+                    "xray": 16.25,
+                    "tun2socks": 10.0
+                  },
+                  "go_sample_offset_ms": 1960,
+                  "linux_sample_offset_ms": 95
+                }
+              }
+            }
+          ],
+          "baseline": {
+            "xray_go_alloc_mib": 3.27,
+            "xray_go_sys_mib": 17.1,
+            "xray_go_total_alloc_mib": 3.89,
+            "xray_go_num_gc": 10,
+            "xray_go_total_gc_pause_ms": 8.17,
+            "xray_go_live_objects": 17601,
+            "xray_go_goroutines": 40,
+            "tun_socket_fds": 11,
+            "linux_rss_mib": {
+              "service": 99.29,
+              "xray": 39.62,
+              "tun2socks": 15.25
+            },
+            "linux_anon_rss_mib": {
+              "service": 30.01,
+              "xray": 10.12,
+              "tun2socks": 3.75
+            },
+            "go_sample_offset_ms": 52,
+            "linux_sample_offset_ms": -1265
+          }
+        },
+        "vless-xhttp-h2-tls": {
+          "instrumentation_result": "connect_timeout",
+          "origin_verified_distinct_by_series": {
+            "0": 200,
+            "1": 140
+          },
+          "total_origin_verified": 340,
+          "instrumentation_sha256": "69993c419d917dafa935bfa3a088cf8d9a63726893301223310af4b03e4a3153",
+          "origin_log_sha256": "799a160c584397e6acdf3de96d4f33f6f65793e270315211a9064c5bef0e5ad4",
+          "timeout_ms": 3000
+        }
+      }
+    },
+    {
+      "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48601725859",
+      "test_revision": "dfc457399ea0ab799f9c2b193bf57f032ba5bc4c",
+      "actions_result": "failure",
+      "setup": "Validated virtual cellular, independent scheduled connections, 8 s connect deadline; default peer uplinkOnly.",
+      "profiles": {
+        "vless-raw-reality-vision": {
+          "status": "no emulator cellular network available before benchmark",
+          "vpn_observation": null,
+          "log_sha256": "04d1850d772a394b62a7706b95923b086eda3c482954cbfc0a92a163b3a1a1c6"
+        },
+        "vless-websocket-tls": {
+          "direct_verified": 200,
+          "vpn_verified": 600,
+          "gate_errors": [],
+          "tun_gc_total_observed": 4,
+          "tun_gc_trace_gaps": 0,
+          "resource_sampler_failures": 0,
+          "native_xray_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+          "native_tun_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+          "apk_sha256": "a1b7078ab4aa9d1b6b05fd475cd68c710738cfb9455e5551863be6c75ff65d29",
+          "raw_sha256": {
+            "tcp-churn.json": "57d1eea17d1d8e29fa180d6d58a18a2061100c4bd6e8e1aa4cc18d7a36db6616",
+            "churn-memory.json": "cac7ba1cef1400eb25dac943cd19e0544a5ecb9f9f25e3bc19ceb722a4c12f65",
+            "vless-peer.log": "b42bc8bea8ec76a6936bff7b20864d2e2a9e9d06536475ef1e04bdb5c91d97ee",
+            "vless-tun-gc.log": "9e642076b1378770045a1b59ba11932316ee5d6447a3ccbe86afe9144c883116",
+            "vless-resources.jsonl": "c9acae7de57cee4502944634ba3aad505547cd7421718ecbd72d83ce17dc71b6"
+          },
+          "tun_smaps_checkpoints": [
+            {
+              "seconds_since_first_vpn_wave": -12.11,
+              "state": "ok",
+              "pss_kib": 13374,
+              "rss_kib": 15936,
+              "anonymous_kib": 4064,
+              "private_dirty_kib": 4064
+            },
+            {
+              "seconds_since_first_vpn_wave": 50.9,
+              "state": "ok",
+              "pss_kib": 18787,
+              "rss_kib": 21348,
+              "anonymous_kib": 9220,
+              "private_dirty_kib": 9220
+            },
+            {
+              "seconds_since_first_vpn_wave": 114.04,
+              "state": "ok",
+              "pss_kib": 20282,
+              "rss_kib": 22844,
+              "anonymous_kib": 10652,
+              "private_dirty_kib": 10652
+            },
+            {
+              "seconds_since_first_vpn_wave": 177.05,
+              "state": "ok",
+              "pss_kib": 20394,
+              "rss_kib": 22956,
+              "anonymous_kib": 10764,
+              "private_dirty_kib": 10764
+            },
+            {
+              "seconds_since_first_vpn_wave": 240.01,
+              "state": "ok",
+              "pss_kib": 20750,
+              "rss_kib": 23312,
+              "anonymous_kib": 11120,
+              "private_dirty_kib": 10564
+            }
+          ],
+          "series": [
+            {
+              "series": 1,
+              "verified": 200,
+              "failures_by_stage": {},
+              "up": 1024000,
+              "down": 1638400,
+              "launch_span_ms": 19899,
+              "max_launch_lateness_ms": 4,
+              "socket_lifetime_median_ms": 1334.0,
+              "median_elapsed_ms": {
+                "connected_ms": 1.0,
+                "tls_ready_ms": 8.0,
+                "response_header_ms": 332.0,
+                "verified_body_ms": 333.0,
+                "eof_ms": 1333.0
+              },
+              "cpu_mean_pct": 11.86,
+              "cpu_peak_pct": 12.38,
+              "cpu_sampled_seconds": 15.77,
+              "cpu_peak_interval_seconds": 5.25,
+              "tun_gc_load_count": 2,
+              "tun_gc_load_live_peak_mib": 3,
+              "tun_gc_idle_count": 0,
+              "tun_gc_idle_live_peak_mib": null,
+              "tun_sampled_socket_fd_peak": 25,
+              "xray_go_idle": {
+                "seconds": 55.01,
+                "alloc_delta_mib": -2.98,
+                "total_alloc_delta_mib": 2.96,
+                "sys_delta_mib": 0.0,
+                "cycles": 2
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 2.37,
+                  "xray_go_sys_mib": 17.6,
+                  "xray_go_total_alloc_mib": 40.33,
+                  "xray_go_num_gc": 26,
+                  "xray_go_total_gc_pause_ms": 22.14,
+                  "xray_go_live_objects": 11207,
+                  "xray_go_goroutines": 51,
+                  "tun_socket_fds": 17,
+                  "linux_rss_mib": {
+                    "service": 99.95,
+                    "xray": 47.75,
+                    "tun2socks": 20.5
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 31.01,
+                    "xray": 15.62,
+                    "tun2socks": 8.88
+                  },
+                  "go_sample_offset_ms": -1179,
+                  "linux_sample_offset_ms": 1175
+                }
+              }
+            },
+            {
+              "series": 2,
+              "verified": 200,
+              "failures_by_stage": {},
+              "up": 1024000,
+              "down": 1638400,
+              "launch_span_ms": 19900,
+              "max_launch_lateness_ms": 4,
+              "socket_lifetime_median_ms": 1334.0,
+              "median_elapsed_ms": {
+                "connected_ms": 1.0,
+                "tls_ready_ms": 8.0,
+                "response_header_ms": 332.0,
+                "verified_body_ms": 333.0,
+                "eof_ms": 1333.0
+              },
+              "cpu_mean_pct": 11.63,
+              "cpu_peak_pct": 11.79,
+              "cpu_sampled_seconds": 15.82,
+              "cpu_peak_interval_seconds": 5.26,
+              "tun_gc_load_count": 1,
+              "tun_gc_load_live_peak_mib": 4,
+              "tun_gc_idle_count": 0,
+              "tun_gc_idle_live_peak_mib": null,
+              "tun_sampled_socket_fd_peak": 22,
+              "xray_go_idle": {
+                "seconds": 60.02,
+                "alloc_delta_mib": -0.15,
+                "total_alloc_delta_mib": 3.18,
+                "sys_delta_mib": 0.0,
+                "cycles": 1
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 3.29,
+                  "xray_go_sys_mib": 17.6,
+                  "xray_go_total_alloc_mib": 76.79,
+                  "xray_go_num_gc": 40,
+                  "xray_go_total_gc_pause_ms": 23.43,
+                  "xray_go_live_objects": 16007,
+                  "xray_go_goroutines": 11,
+                  "tun_socket_fds": 3,
+                  "linux_rss_mib": {
+                    "service": 100.09,
+                    "xray": 48.0,
+                    "tun2socks": 21.88
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 31.15,
+                    "xray": 15.88,
+                    "tun2socks": 10.25
+                  },
+                  "go_sample_offset_ms": 398,
+                  "linux_sample_offset_ms": 1879
+                }
+              }
+            },
+            {
+              "series": 3,
+              "verified": 200,
+              "failures_by_stage": {},
+              "up": 1024000,
+              "down": 1638400,
+              "launch_span_ms": 19904,
+              "max_launch_lateness_ms": 4,
+              "socket_lifetime_median_ms": 1332.0,
+              "median_elapsed_ms": {
+                "connected_ms": 1.0,
+                "tls_ready_ms": 8.0,
+                "response_header_ms": 331.0,
+                "verified_body_ms": 332.0,
+                "eof_ms": 1332.0
+              },
+              "cpu_mean_pct": 10.91,
+              "cpu_peak_pct": 11.81,
+              "cpu_sampled_seconds": 15.86,
+              "cpu_peak_interval_seconds": 5.25,
+              "tun_gc_load_count": 0,
+              "tun_gc_load_live_peak_mib": null,
+              "tun_gc_idle_count": 1,
+              "tun_gc_idle_live_peak_mib": 2,
+              "tun_sampled_socket_fd_peak": 16,
+              "xray_go_idle": {
+                "seconds": 59.99,
+                "alloc_delta_mib": -2.49,
+                "total_alloc_delta_mib": 3.22,
+                "sys_delta_mib": 0.0,
+                "cycles": 2
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 2.51,
+                  "xray_go_sys_mib": 17.6,
+                  "xray_go_total_alloc_mib": 113.33,
+                  "xray_go_num_gc": 55,
+                  "xray_go_total_gc_pause_ms": 24.37,
+                  "xray_go_live_objects": 12557,
+                  "xray_go_goroutines": 11,
+                  "tun_socket_fds": 3,
+                  "linux_rss_mib": {
+                    "service": 100.25,
+                    "xray": 48.25,
+                    "tun2socks": 22.38
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 31.31,
+                    "xray": 16.12,
+                    "tun2socks": 10.75
+                  },
+                  "go_sample_offset_ms": 1949,
+                  "linux_sample_offset_ms": 2432
+                }
+              }
+            }
+          ],
+          "baseline": {
+            "xray_go_alloc_mib": 3.27,
+            "xray_go_sys_mib": 13.35,
+            "xray_go_total_alloc_mib": 3.88,
+            "xray_go_num_gc": 10,
+            "xray_go_total_gc_pause_ms": 19.59,
+            "xray_go_live_objects": 17608,
+            "xray_go_goroutines": 40,
+            "tun_socket_fds": 11,
+            "linux_rss_mib": {
+              "service": 98.68,
+              "xray": 40.38,
+              "tun2socks": 15.25
+            },
+            "linux_anon_rss_mib": {
+              "service": 29.86,
+              "xray": 9.88,
+              "tun2socks": 3.88
+            },
+            "go_sample_offset_ms": 49,
+            "linux_sample_offset_ms": -1557
+          }
+        },
+        "vless-xhttp-h2-tls": {
+          "direct_verified": 200,
+          "vpn_verified": 594,
+          "gate_errors": [
+            "Origin must verify and answer 200 distinct IDs per series, including direct"
+          ],
+          "tun_gc_total_observed": 4,
+          "tun_gc_trace_gaps": 0,
+          "resource_sampler_failures": 0,
+          "native_xray_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+          "native_tun_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+          "apk_sha256": "f26c45b049e213961b3cf7ffdee74161368777dcd36a1d024326c5f31001eca3",
+          "raw_sha256": {
+            "tcp-churn.json": "4199c3876e8478b458154cf740470d2a4d06a3efd9f79a6b094312238f7c17f8",
+            "churn-memory.json": "a5a8f2914aacea1fdd88291c4e34b61f689f94ac4c79802ed88a9fa1c300ee18",
+            "vless-peer.log": "7bed598c6bcc945bdc0fd27046d303592391252629a3213780d6698c455943a0",
+            "vless-tun-gc.log": "5434116d1c5a5edddcede4ddfdc5df9b41594140352c4f9c5c853d2c298469a7",
+            "vless-resources.jsonl": "b1cf84e22e0d3659b8c322fa6dd280d60ba80a731a7da99c6f6d455bd0e49139"
+          },
+          "tun_smaps_checkpoints": [
+            {
+              "seconds_since_first_vpn_wave": -11.73,
+              "state": "ok",
+              "pss_kib": 13630,
+              "rss_kib": 16156,
+              "anonymous_kib": 4000,
+              "private_dirty_kib": 4000
+            },
+            {
+              "seconds_since_first_vpn_wave": 50.09,
+              "state": "ok",
+              "pss_kib": 19244,
+              "rss_kib": 21768,
+              "anonymous_kib": 9484,
+              "private_dirty_kib": 9484
+            },
+            {
+              "seconds_since_first_vpn_wave": 111.98,
+              "state": "ok",
+              "pss_kib": 21785,
+              "rss_kib": 24308,
+              "anonymous_kib": 11896,
+              "private_dirty_kib": 11896
+            },
+            {
+              "seconds_since_first_vpn_wave": 173.9,
+              "state": "ok",
+              "pss_kib": 21836,
+              "rss_kib": 24360,
+              "anonymous_kib": 11948,
+              "private_dirty_kib": 11948
+            },
+            {
+              "seconds_since_first_vpn_wave": 235.83,
+              "state": "ok",
+              "pss_kib": 22465,
+              "rss_kib": 24988,
+              "anonymous_kib": 12576,
+              "private_dirty_kib": 11164
+            }
+          ],
+          "series": [
+            {
+              "series": 1,
+              "verified": 200,
+              "failures_by_stage": {},
+              "up": 1024000,
+              "down": 1638400,
+              "launch_span_ms": 19900,
+              "max_launch_lateness_ms": 17,
+              "socket_lifetime_median_ms": 2328.0,
+              "median_elapsed_ms": {
+                "connected_ms": 1.0,
+                "tls_ready_ms": 4.0,
+                "response_header_ms": 327.0,
+                "verified_body_ms": 327.0,
+                "eof_ms": 2328.0
+              },
+              "cpu_mean_pct": 7.03,
+              "cpu_peak_pct": 7.16,
+              "cpu_sampled_seconds": 15.37,
+              "cpu_peak_interval_seconds": 5.17,
+              "tun_gc_load_count": 2,
+              "tun_gc_load_live_peak_mib": 3,
+              "tun_gc_idle_count": 0,
+              "tun_gc_idle_live_peak_mib": null,
+              "tun_sampled_socket_fd_peak": 36,
+              "xray_go_idle": {
+                "seconds": 55.01,
+                "alloc_delta_mib": 2.95,
+                "total_alloc_delta_mib": 2.95,
+                "sys_delta_mib": 0.0,
+                "cycles": 0
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 15.16,
+                  "xray_go_sys_mib": 29.67,
+                  "xray_go_total_alloc_mib": 23.14,
+                  "xray_go_num_gc": 14,
+                  "xray_go_total_gc_pause_ms": 8.2,
+                  "xray_go_live_objects": 39563,
+                  "xray_go_goroutines": 15,
+                  "tun_socket_fds": 3,
+                  "linux_rss_mib": {
+                    "service": 99.68,
+                    "xray": 49.12,
+                    "tun2socks": 21.0
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 30.85,
+                    "xray": 18.0,
+                    "tun2socks": 9.12
+                  },
+                  "go_sample_offset_ms": -2195,
+                  "linux_sample_offset_ms": -1195
+                }
+              }
+            },
+            {
+              "series": 2,
+              "verified": 194,
+              "failures_by_stage": {
+                "connect": 6
+              },
+              "up": 993280,
+              "down": 1589248,
+              "launch_span_ms": 19900,
+              "max_launch_lateness_ms": 5,
+              "socket_lifetime_median_ms": 2328.0,
+              "median_elapsed_ms": {
+                "connected_ms": 1.0,
+                "tls_ready_ms": 4.0,
+                "response_header_ms": 326.0,
+                "verified_body_ms": 327.0,
+                "eof_ms": 2327.0
+              },
+              "cpu_mean_pct": 4.88,
+              "cpu_peak_pct": 6.99,
+              "cpu_sampled_seconds": 25.8,
+              "cpu_peak_interval_seconds": 5.15,
+              "tun_gc_load_count": 1,
+              "tun_gc_load_live_peak_mib": 4,
+              "tun_gc_idle_count": 0,
+              "tun_gc_idle_live_peak_mib": null,
+              "tun_sampled_socket_fd_peak": 40,
+              "xray_go_idle": {
+                "seconds": 55.01,
+                "alloc_delta_mib": 2.94,
+                "total_alloc_delta_mib": 2.94,
+                "sys_delta_mib": 0.0,
+                "cycles": 0
+              },
+              "failed_id_offsets_ms": {
+                "586": 18600,
+                "588": 18805,
+                "590": 19000,
+                "593": 19301,
+                "596": 19600,
+                "597": 19700
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 16.09,
+                  "xray_go_sys_mib": 33.92,
+                  "xray_go_total_alloc_mib": 33.96,
+                  "xray_go_num_gc": 15,
+                  "xray_go_total_gc_pause_ms": 8.68,
+                  "xray_go_live_objects": 52556,
+                  "xray_go_goroutines": 14,
+                  "tun_socket_fds": 3,
+                  "linux_rss_mib": {
+                    "service": 99.03,
+                    "xray": 53.75,
+                    "tun2socks": 23.38
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 30.07,
+                    "xray": 22.5,
+                    "tun2socks": 11.5
+                  },
+                  "go_sample_offset_ms": -2092,
+                  "linux_sample_offset_ms": 1762
+                }
+              }
+            },
+            {
+              "series": 3,
+              "verified": 200,
+              "failures_by_stage": {},
+              "up": 1024000,
+              "down": 1638400,
+              "launch_span_ms": 19901,
+              "max_launch_lateness_ms": 5,
+              "socket_lifetime_median_ms": 2328.0,
+              "median_elapsed_ms": {
+                "connected_ms": 1.0,
+                "tls_ready_ms": 4.0,
+                "response_header_ms": 327.0,
+                "verified_body_ms": 327.0,
+                "eof_ms": 2328.0
+              },
+              "cpu_mean_pct": 7.01,
+              "cpu_peak_pct": 7.74,
+              "cpu_sampled_seconds": 15.54,
+              "cpu_peak_interval_seconds": 5.17,
+              "tun_gc_load_count": 0,
+              "tun_gc_load_live_peak_mib": null,
+              "tun_gc_idle_count": 1,
+              "tun_gc_idle_live_peak_mib": 4,
+              "tun_sampled_socket_fd_peak": 26,
+              "xray_go_idle": {
+                "seconds": 55.01,
+                "alloc_delta_mib": 2.95,
+                "total_alloc_delta_mib": 2.95,
+                "sys_delta_mib": 0.0,
+                "cycles": 0
+              },
+              "tun0_kernel_cumulative_errors_and_drops": {
+                "rx": {
+                  "errors": 0,
+                  "dropped": 0
+                },
+                "tx": {
+                  "errors": 0,
+                  "dropped": 0
+                }
+              },
+              "markers": {
+                "idle_60s": {
+                  "xray_go_alloc_mib": 16.33,
+                  "xray_go_sys_mib": 33.92,
+                  "xray_go_total_alloc_mib": 44.39,
+                  "xray_go_num_gc": 16,
+                  "xray_go_total_gc_pause_ms": 8.74,
+                  "xray_go_live_objects": 56922,
+                  "xray_go_goroutines": 14,
+                  "tun_socket_fds": 3,
+                  "linux_rss_mib": {
+                    "service": 98.93,
+                    "xray": 54.12,
+                    "tun2socks": 24.0
+                  },
+                  "linux_anon_rss_mib": {
+                    "service": 29.97,
+                    "xray": 22.75,
+                    "tun2socks": 12.12
+                  },
+                  "go_sample_offset_ms": -1512,
+                  "linux_sample_offset_ms": -13
+                }
+              }
+            }
+          ],
+          "baseline": {
+            "xray_go_alloc_mib": 2.44,
+            "xray_go_sys_mib": 13.35,
+            "xray_go_total_alloc_mib": 4.11,
+            "xray_go_num_gc": 11,
+            "xray_go_total_gc_pause_ms": 7.83,
+            "xray_go_live_objects": 11435,
+            "xray_go_goroutines": 42,
+            "tun_socket_fds": 11,
+            "linux_rss_mib": {
+              "service": 98.84,
+              "xray": 39.38,
+              "tun2socks": 15.62
+            },
+            "linux_anon_rss_mib": {
+              "service": 30.01,
+              "xray": 9.88,
+              "tun2socks": 3.88
+            },
+            "go_sample_offset_ms": 46,
+            "linux_sample_offset_ms": -1378
+          }
+        }
+      }
+    }
+  ],
+  "wifi_replay": {
+    "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48604228140",
+    "test_revision": "625c36401f75aa410a01497b4c26ca7548546772",
+    "actions_result": "failure",
+    "setup": "Validated virtual Wi-Fi, independent scheduled connections, 8 s connect deadline. Controlled remote VLESS Xray level-0 uplinkOnly=0, scoped loopback peer tcpdump control-flag timestamps, no client policy change.",
+    "profiles": {
+      "vless-raw-reality-vision": {
+        "direct_verified": 200,
+        "vpn_verified": 600,
+        "gate_errors": [],
+        "tun_gc_total_observed": 4,
+        "tun_gc_trace_gaps": 0,
+        "resource_sampler_failures": 0,
+        "native_xray_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+        "native_tun_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+        "apk_sha256": "b4bfcf6d7a934752fb78bc85ea1291ca098d5294c9505270f2d0ba4744606fb8",
+        "raw_sha256": {
+          "tcp-churn.json": "3732324afe4db4fc27a81aefaa8959be03e0cd7a2719c0f366115c073a7db883",
+          "churn-memory.json": "9cddf84429f354491319bb58410b54eec03892ce9e8e7e0a0f5756707f8adc5d",
+          "vless-peer.log": "9737d38a9060089ac0239c6f61b6e103e14fad51a2c316647f86355cfb5ac658",
+          "vless-tun-gc.log": "d7abd4768376e0eff76f5c46dc9535d0fea278ffab34abad93daae35a39d9608",
+          "vless-resources.jsonl": "6617aae6b385b1aa0c69c2612bdeb5dc2a100cb7b6f087b416fa45623b9a3ee7",
+          "churn-peer-wire.json": "6ccc7d291672702d0e0d13ff3caa4ba6cacbb23f522b105dc135b9cc8899aefe"
+        },
+        "tun_smaps_checkpoints": [
+          {
+            "seconds_since_first_vpn_wave": -12.73,
+            "state": "ok",
+            "pss_kib": 13359,
+            "rss_kib": 15792,
+            "anonymous_kib": 3740,
+            "private_dirty_kib": 3740
+          },
+          {
+            "seconds_since_first_vpn_wave": 50.45,
+            "state": "ok",
+            "pss_kib": 18243,
+            "rss_kib": 20676,
+            "anonymous_kib": 8560,
+            "private_dirty_kib": 8560
+          },
+          {
+            "seconds_since_first_vpn_wave": 113.52,
+            "state": "ok",
+            "pss_kib": 20071,
+            "rss_kib": 22504,
+            "anonymous_kib": 10196,
+            "private_dirty_kib": 10196
+          },
+          {
+            "seconds_since_first_vpn_wave": 176.55,
+            "state": "ok",
+            "pss_kib": 20139,
+            "rss_kib": 22572,
+            "anonymous_kib": 10264,
+            "private_dirty_kib": 10264
+          },
+          {
+            "seconds_since_first_vpn_wave": 239.5,
+            "state": "ok",
+            "pss_kib": 20775,
+            "rss_kib": 23208,
+            "anonymous_kib": 10900,
+            "private_dirty_kib": 10900
+          }
+        ],
+        "underlay": "validated_emulator_wifi",
+        "peer_wire": {
+          "flow_count": 600,
+          "capture_kernel_drops": 0,
+          "host_minus_guest_median_ms": 331135,
+          "alignment_spread_ms": 15
+        },
+        "series": [
+          {
+            "series": 1,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19899,
+            "max_launch_lateness_ms": 1,
+            "socket_lifetime_median_ms": 1376.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 47.5,
+              "response_header_ms": 374.5,
+              "verified_body_ms": 376.0,
+              "eof_ms": 1375.5
+            },
+            "cpu_mean_pct": 12.11,
+            "cpu_peak_pct": 12.48,
+            "cpu_sampled_seconds": 15.86,
+            "cpu_peak_interval_seconds": 5.29,
+            "tun_gc_load_count": 2,
+            "tun_gc_load_live_peak_mib": 3,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 22,
+            "xray_go_idle": {
+              "seconds": 55.02,
+              "alloc_delta_mib": -0.0,
+              "total_alloc_delta_mib": 3.12,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 367.5,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.11,
+                "xray_go_sys_mib": 17.1,
+                "xray_go_total_alloc_mib": 3.72,
+                "xray_go_num_gc": 10,
+                "xray_go_total_gc_pause_ms": 5.49,
+                "xray_go_live_objects": 16216,
+                "xray_go_goroutines": 26,
+                "tun_socket_fds": 7,
+                "linux_rss_mib": {
+                  "service": 100.98,
+                  "xray": 39.62,
+                  "tun2socks": 15.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.13,
+                  "xray": 9.75,
+                  "tun2socks": 3.62
+                },
+                "go_sample_offset_ms": 27,
+                "linux_sample_offset_ms": -2173
+              },
+              "end": {
+                "xray_go_alloc_mib": 2.97,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 29.97,
+                "xray_go_num_gc": 22,
+                "xray_go_total_gc_pause_ms": 8.4,
+                "xray_go_live_objects": 15720,
+                "xray_go_goroutines": 54,
+                "tun_socket_fds": 10,
+                "linux_rss_mib": {
+                  "service": 101.1,
+                  "xray": 46.0,
+                  "tun2socks": 19.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.25,
+                  "xray": 14.88,
+                  "tun2socks": 8.12
+                },
+                "go_sample_offset_ms": -1184,
+                "linux_sample_offset_ms": -2327
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 3.25,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 30.26,
+                "xray_go_num_gc": 22,
+                "xray_go_total_gc_pause_ms": 8.4,
+                "xray_go_live_objects": 17315,
+                "xray_go_goroutines": 24,
+                "tun_socket_fds": 7,
+                "linux_rss_mib": {
+                  "service": 101.1,
+                  "xray": 46.0,
+                  "tun2socks": 19.88
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.25,
+                  "xray": 14.88,
+                  "tun2socks": 8.25
+                },
+                "go_sample_offset_ms": -1188,
+                "linux_sample_offset_ms": -2047
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 4.55,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 31.56,
+                "xray_go_num_gc": 22,
+                "xray_go_total_gc_pause_ms": 8.4,
+                "xray_go_live_objects": 24661,
+                "xray_go_goroutines": 12,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 102.23,
+                  "xray": 46.12,
+                  "tun2socks": 19.88
+                },
+                "linux_anon_rss_mib": {
+                  "service": 32.38,
+                  "xray": 15.0,
+                  "tun2socks": 8.25
+                },
+                "go_sample_offset_ms": -1183,
+                "linux_sample_offset_ms": -797
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 3.25,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 33.38,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 9.34,
+                "xray_go_live_objects": 17856,
+                "xray_go_goroutines": 51,
+                "tun_socket_fds": 17,
+                "linux_rss_mib": {
+                  "service": 101.66,
+                  "xray": 46.25,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.81,
+                  "xray": 15.0,
+                  "tun2socks": 8.5
+                },
+                "go_sample_offset_ms": -1164,
+                "linux_sample_offset_ms": 693
+              }
+            }
+          },
+          {
+            "series": 2,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 5,
+            "socket_lifetime_median_ms": 1379.5,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 52.0,
+              "response_header_ms": 378.0,
+              "verified_body_ms": 378.5,
+              "eof_ms": 1379.0
+            },
+            "cpu_mean_pct": 11.65,
+            "cpu_peak_pct": 11.76,
+            "cpu_sampled_seconds": 15.8,
+            "cpu_peak_interval_seconds": 5.27,
+            "tun_gc_load_count": 1,
+            "tun_gc_load_live_peak_mib": 3,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 31,
+            "xray_go_idle": {
+              "seconds": 60.01,
+              "alloc_delta_mib": -2.58,
+              "total_alloc_delta_mib": 3.23,
+              "sys_delta_mib": 0.0,
+              "cycles": 2
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 372.5,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.92,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 35.76,
+                "xray_go_num_gc": 24,
+                "xray_go_total_gc_pause_ms": 9.4,
+                "xray_go_live_objects": 23041,
+                "xray_go_goroutines": 85,
+                "tun_socket_fds": 17,
+                "linux_rss_mib": {
+                  "service": 101.66,
+                  "xray": 46.25,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.81,
+                  "xray": 15.0,
+                  "tun2socks": 8.5
+                },
+                "go_sample_offset_ms": 1661,
+                "linux_sample_offset_ms": -1514
+              },
+              "end": {
+                "xray_go_alloc_mib": 4.99,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 60.27,
+                "xray_go_num_gc": 33,
+                "xray_go_total_gc_pause_ms": 11.97,
+                "xray_go_live_objects": 30990,
+                "xray_go_goroutines": 50,
+                "tun_socket_fds": 17,
+                "linux_rss_mib": {
+                  "service": 101.15,
+                  "xray": 47.0,
+                  "tun2socks": 21.62
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.3,
+                  "xray": 15.75,
+                  "tun2socks": 9.75
+                },
+                "go_sample_offset_ms": 278,
+                "linux_sample_offset_ms": -1788
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 5.25,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 60.53,
+                "xray_go_num_gc": 33,
+                "xray_go_total_gc_pause_ms": 11.97,
+                "xray_go_live_objects": 32743,
+                "xray_go_goroutines": 50,
+                "tun_socket_fds": 17,
+                "linux_rss_mib": {
+                  "service": 101.4,
+                  "xray": 47.0,
+                  "tun2socks": 21.62
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.55,
+                  "xray": 15.75,
+                  "tun2socks": 9.75
+                },
+                "go_sample_offset_ms": 299,
+                "linux_sample_offset_ms": -1528
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 3.3,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 61.86,
+                "xray_go_num_gc": 34,
+                "xray_go_total_gc_pause_ms": 12.0,
+                "xray_go_live_objects": 16161,
+                "xray_go_goroutines": 20,
+                "tun_socket_fds": 9,
+                "linux_rss_mib": {
+                  "service": 102.29,
+                  "xray": 47.0,
+                  "tun2socks": 21.62
+                },
+                "linux_anon_rss_mib": {
+                  "service": 32.43,
+                  "xray": 15.75,
+                  "tun2socks": 9.75
+                },
+                "go_sample_offset_ms": 306,
+                "linux_sample_offset_ms": -208
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 2.42,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 63.5,
+                "xray_go_num_gc": 35,
+                "xray_go_total_gc_pause_ms": 12.54,
+                "xray_go_live_objects": 11319,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.96,
+                  "xray": 47.0,
+                  "tun2socks": 21.62
+                },
+                "linux_anon_rss_mib": {
+                  "service": 32.11,
+                  "xray": 15.75,
+                  "tun2socks": 9.75
+                },
+                "go_sample_offset_ms": 288,
+                "linux_sample_offset_ms": 1242
+              }
+            }
+          },
+          {
+            "series": 3,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 1,
+            "socket_lifetime_median_ms": 1391.5,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 63.5,
+              "response_header_ms": 391.0,
+              "verified_body_ms": 392.0,
+              "eof_ms": 1390.5
+            },
+            "cpu_mean_pct": 11.47,
+            "cpu_peak_pct": 11.95,
+            "cpu_sampled_seconds": 15.87,
+            "cpu_peak_interval_seconds": 5.27,
+            "tun_gc_load_count": 0,
+            "tun_gc_load_live_peak_mib": null,
+            "tun_gc_idle_count": 1,
+            "tun_gc_idle_live_peak_mib": 3,
+            "tun_sampled_socket_fd_peak": 17,
+            "xray_go_idle": {
+              "seconds": 60.02,
+              "alloc_delta_mib": 0.07,
+              "total_alloc_delta_mib": 3.19,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 385.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 2.42,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 63.5,
+                "xray_go_num_gc": 35,
+                "xray_go_total_gc_pause_ms": 12.54,
+                "xray_go_live_objects": 11319,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 4,
+                "linux_rss_mib": {
+                  "service": 101.96,
+                  "xray": 47.0,
+                  "tun2socks": 21.62
+                },
+                "linux_anon_rss_mib": {
+                  "service": 32.11,
+                  "xray": 15.75,
+                  "tun2socks": 9.75
+                },
+                "go_sample_offset_ms": -1918,
+                "linux_sample_offset_ms": -964
+              },
+              "end": {
+                "xray_go_alloc_mib": 3.66,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 90.2,
+                "xray_go_num_gc": 46,
+                "xray_go_total_gc_pause_ms": 13.15,
+                "xray_go_live_objects": 20820,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 6,
+                "linux_rss_mib": {
+                  "service": 101.55,
+                  "xray": 47.25,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.7,
+                  "xray": 16.0,
+                  "tun2socks": 10.25
+                },
+                "go_sample_offset_ms": 1833,
+                "linux_sample_offset_ms": -1115
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 3.93,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 90.48,
+                "xray_go_num_gc": 46,
+                "xray_go_total_gc_pause_ms": 13.15,
+                "xray_go_live_objects": 22275,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.68,
+                  "xray": 47.25,
+                  "tun2socks": 22.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.83,
+                  "xray": 16.0,
+                  "tun2socks": 10.38
+                },
+                "go_sample_offset_ms": 1834,
+                "linux_sample_offset_ms": -875
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 5.22,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 91.77,
+                "xray_go_num_gc": 46,
+                "xray_go_total_gc_pause_ms": 13.15,
+                "xray_go_live_objects": 29437,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.19,
+                  "xray": 47.25,
+                  "tun2socks": 22.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.34,
+                  "xray": 16.0,
+                  "tun2socks": 10.38
+                },
+                "go_sample_offset_ms": 1860,
+                "linux_sample_offset_ms": 305
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 3.73,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 93.39,
+                "xray_go_num_gc": 47,
+                "xray_go_total_gc_pause_ms": 13.59,
+                "xray_go_live_objects": 18772,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 102.31,
+                  "xray": 47.25,
+                  "tun2socks": 22.38
+                },
+                "linux_anon_rss_mib": {
+                  "service": 32.46,
+                  "xray": 16.0,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": 1850,
+                "linux_sample_offset_ms": 1765
+              }
+            }
+          }
+        ],
+        "baseline": {
+          "xray_go_alloc_mib": 3.11,
+          "xray_go_sys_mib": 17.1,
+          "xray_go_total_alloc_mib": 3.72,
+          "xray_go_num_gc": 10,
+          "xray_go_total_gc_pause_ms": 5.49,
+          "xray_go_live_objects": 16216,
+          "xray_go_goroutines": 26,
+          "tun_socket_fds": 7,
+          "linux_rss_mib": {
+            "service": 100.98,
+            "xray": 39.62,
+            "tun2socks": 15.25
+          },
+          "linux_anon_rss_mib": {
+            "service": 31.13,
+            "xray": 9.75,
+            "tun2socks": 3.62
+          },
+          "go_sample_offset_ms": 27,
+          "linux_sample_offset_ms": -2173
+        }
+      },
+      "vless-websocket-tls": {
+        "direct_verified": 200,
+        "vpn_verified": 580,
+        "gate_errors": [
+          "Origin must verify and answer 200 distinct IDs per series, including direct"
+        ],
+        "tun_gc_total_observed": 4,
+        "tun_gc_trace_gaps": 0,
+        "resource_sampler_failures": 0,
+        "native_xray_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+        "native_tun_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+        "apk_sha256": "c5f5b6e5b15215b7dd06539256cbf01594d1e1bedc8b9ae8169fa907f2c459f1",
+        "raw_sha256": {
+          "tcp-churn.json": "fe6a9d42201278770bf51f8ffb7c45ac60d18c291f7f8d1855f3aa5b9ce596d0",
+          "churn-memory.json": "f7956307ace911bbbfe0dc98de969a37bc325195edd41c62d6c3e19a8c5cf52d",
+          "vless-peer.log": "49e188a2b154a37c3646c90c1af89653e64a755ccbca19a957df553777178a98",
+          "vless-tun-gc.log": "85a3b6b9b31aa666c651883590ff38954690c5c8f8ff59dd9031a14282cad793",
+          "vless-resources.jsonl": "5833e612686784e244a0df7a5aadba1fa484607a2939b7fcf59603393227cfe8",
+          "churn-peer-wire.json": "21f808d01b91bf910481e30defd4697933026b296465b06afeeb08f7ff241497"
+        },
+        "tun_smaps_checkpoints": [
+          {
+            "seconds_since_first_vpn_wave": -12.88,
+            "state": "ok",
+            "pss_kib": 13214,
+            "rss_kib": 15680,
+            "anonymous_kib": 3780,
+            "private_dirty_kib": 3780
+          },
+          {
+            "seconds_since_first_vpn_wave": 50.04,
+            "state": "ok",
+            "pss_kib": 18515,
+            "rss_kib": 20980,
+            "anonymous_kib": 8824,
+            "private_dirty_kib": 8824
+          },
+          {
+            "seconds_since_first_vpn_wave": 112.97,
+            "state": "ok",
+            "pss_kib": 20099,
+            "rss_kib": 22564,
+            "anonymous_kib": 10280,
+            "private_dirty_kib": 10280
+          },
+          {
+            "seconds_since_first_vpn_wave": 175.91,
+            "state": "ok",
+            "pss_kib": 20099,
+            "rss_kib": 22564,
+            "anonymous_kib": 10280,
+            "private_dirty_kib": 10280
+          },
+          {
+            "seconds_since_first_vpn_wave": 238.86,
+            "state": "ok",
+            "pss_kib": 20451,
+            "rss_kib": 22916,
+            "anonymous_kib": 10632,
+            "private_dirty_kib": 10632
+          }
+        ],
+        "underlay": "validated_emulator_wifi",
+        "peer_wire": {
+          "flow_count": 580,
+          "capture_kernel_drops": 0,
+          "host_minus_guest_median_ms": 187598.0,
+          "alignment_spread_ms": 20
+        },
+        "series": [
+          {
+            "series": 1,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 5,
+            "socket_lifetime_median_ms": 1374.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 45.0,
+              "response_header_ms": 373.0,
+              "verified_body_ms": 373.5,
+              "eof_ms": 1373.0
+            },
+            "cpu_mean_pct": 12.63,
+            "cpu_peak_pct": 12.79,
+            "cpu_sampled_seconds": 15.68,
+            "cpu_peak_interval_seconds": 5.24,
+            "tun_gc_load_count": 2,
+            "tun_gc_load_live_peak_mib": 3,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 22,
+            "xray_go_idle": {
+              "seconds": 55.01,
+              "alloc_delta_mib": -2.39,
+              "total_alloc_delta_mib": 3.21,
+              "sys_delta_mib": 0.0,
+              "cycles": 2
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 367.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.09,
+                "xray_go_sys_mib": 13.35,
+                "xray_go_total_alloc_mib": 3.7,
+                "xray_go_num_gc": 10,
+                "xray_go_total_gc_pause_ms": 40.97,
+                "xray_go_live_objects": 16475,
+                "xray_go_goroutines": 26,
+                "tun_socket_fds": 7,
+                "linux_rss_mib": {
+                  "service": 100.42,
+                  "xray": 39.62,
+                  "tun2socks": 15.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.19,
+                  "xray": 9.75,
+                  "tun2socks": 3.62
+                },
+                "go_sample_offset_ms": 48,
+                "linux_sample_offset_ms": -2322
+              },
+              "end": {
+                "xray_go_alloc_mib": 4.56,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 36.81,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 44.2,
+                "xray_go_live_objects": 25259,
+                "xray_go_goroutines": 56,
+                "tun_socket_fds": 10,
+                "linux_rss_mib": {
+                  "service": 100.84,
+                  "xray": 47.0,
+                  "tun2socks": 19.88
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.61,
+                  "xray": 15.25,
+                  "tun2socks": 8.25
+                },
+                "go_sample_offset_ms": -1284,
+                "linux_sample_offset_ms": 2516
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 4.9,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 37.16,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 44.2,
+                "xray_go_live_objects": 27152,
+                "xray_go_goroutines": 24,
+                "tun_socket_fds": 7,
+                "linux_rss_mib": {
+                  "service": 100.84,
+                  "xray": 47.0,
+                  "tun2socks": 19.88
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.61,
+                  "xray": 15.25,
+                  "tun2socks": 8.25
+                },
+                "go_sample_offset_ms": -1292,
+                "linux_sample_offset_ms": -2484
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 2.84,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 38.7,
+                "xray_go_num_gc": 24,
+                "xray_go_total_gc_pause_ms": 44.81,
+                "xray_go_live_objects": 15333,
+                "xray_go_goroutines": 51,
+                "tun_socket_fds": 19,
+                "linux_rss_mib": {
+                  "service": 100.62,
+                  "xray": 47.12,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.39,
+                  "xray": 15.38,
+                  "tun2socks": 8.5
+                },
+                "go_sample_offset_ms": -1288,
+                "linux_sample_offset_ms": -1304
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 2.51,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 40.36,
+                "xray_go_num_gc": 25,
+                "xray_go_total_gc_pause_ms": 44.9,
+                "xray_go_live_objects": 12095,
+                "xray_go_goroutines": 56,
+                "tun_socket_fds": 19,
+                "linux_rss_mib": {
+                  "service": 101.62,
+                  "xray": 47.12,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.39,
+                  "xray": 15.38,
+                  "tun2socks": 8.5
+                },
+                "go_sample_offset_ms": -1281,
+                "linux_sample_offset_ms": 186
+              }
+            }
+          },
+          {
+            "series": 2,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 5,
+            "socket_lifetime_median_ms": 1376.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 48.0,
+              "response_header_ms": 374.5,
+              "verified_body_ms": 375.0,
+              "eof_ms": 1375.0
+            },
+            "cpu_mean_pct": 12.39,
+            "cpu_peak_pct": 12.55,
+            "cpu_sampled_seconds": 15.74,
+            "cpu_peak_interval_seconds": 5.18,
+            "tun_gc_load_count": 1,
+            "tun_gc_load_live_peak_mib": 3,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 33,
+            "xray_go_idle": {
+              "seconds": 60.03,
+              "alloc_delta_mib": -0.8,
+              "total_alloc_delta_mib": 3.19,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 369.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.8,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 43.11,
+                "xray_go_num_gc": 26,
+                "xray_go_total_gc_pause_ms": 44.96,
+                "xray_go_live_objects": 20025,
+                "xray_go_goroutines": 87,
+                "tun_socket_fds": 24,
+                "linux_rss_mib": {
+                  "service": 101.62,
+                  "xray": 47.12,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.39,
+                  "xray": 15.38,
+                  "tun2socks": 8.5
+                },
+                "go_sample_offset_ms": 1515,
+                "linux_sample_offset_ms": -2022
+              },
+              "end": {
+                "xray_go_alloc_mib": 3.4,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 73.77,
+                "xray_go_num_gc": 37,
+                "xray_go_total_gc_pause_ms": 47.18,
+                "xray_go_live_objects": 16337,
+                "xray_go_goroutines": 55,
+                "tun_socket_fds": 19,
+                "linux_rss_mib": {
+                  "service": 101.19,
+                  "xray": 47.88,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.84,
+                  "xray": 16.12,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 250,
+                "linux_sample_offset_ms": -2309
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 3.65,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 74.02,
+                "xray_go_num_gc": 37,
+                "xray_go_total_gc_pause_ms": 47.18,
+                "xray_go_live_objects": 18036,
+                "xray_go_goroutines": 20,
+                "tun_socket_fds": 9,
+                "linux_rss_mib": {
+                  "service": 101.44,
+                  "xray": 47.88,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.09,
+                  "xray": 16.12,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 272,
+                "linux_sample_offset_ms": -2049
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 4.97,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 75.34,
+                "xray_go_num_gc": 37,
+                "xray_go_total_gc_pause_ms": 47.18,
+                "xray_go_live_objects": 25053,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.81,
+                  "xray": 47.88,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.46,
+                  "xray": 16.12,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 253,
+                "linux_sample_offset_ms": -839
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 2.6,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 76.96,
+                "xray_go_num_gc": 38,
+                "xray_go_total_gc_pause_ms": 47.26,
+                "xray_go_live_objects": 11500,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 102.02,
+                  "xray": 48.0,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.66,
+                  "xray": 16.25,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 281,
+                "linux_sample_offset_ms": 611
+              }
+            }
+          },
+          {
+            "series": 3,
+            "verified": 180,
+            "failures_by_stage": {
+              "connect": 20
+            },
+            "up": 921600,
+            "down": 1474560,
+            "launch_span_ms": 19901,
+            "max_launch_lateness_ms": 6,
+            "socket_lifetime_median_ms": 1373.5,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 44.0,
+              "response_header_ms": 371.0,
+              "verified_body_ms": 371.5,
+              "eof_ms": 1372.0
+            },
+            "cpu_mean_pct": 9.09,
+            "cpu_peak_pct": 13.12,
+            "cpu_sampled_seconds": 21.13,
+            "cpu_peak_interval_seconds": 5.26,
+            "tun_gc_load_count": 0,
+            "tun_gc_load_live_peak_mib": null,
+            "tun_gc_idle_count": 1,
+            "tun_gc_idle_live_peak_mib": 3,
+            "tun_sampled_socket_fd_peak": 18,
+            "xray_go_idle": {
+              "seconds": 59.99,
+              "alloc_delta_mib": -0.25,
+              "total_alloc_delta_mib": 3.18,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "failed_id_offsets_ms": {
+              "707": 10700,
+              "709": 10900,
+              "710": 11000,
+              "712": 11201,
+              "730": 13001,
+              "733": 13300,
+              "735": 13500,
+              "736": 13600,
+              "739": 13900,
+              "741": 14100,
+              "743": 14300,
+              "747": 14700,
+              "750": 15000,
+              "751": 15100,
+              "762": 16201,
+              "764": 16400,
+              "768": 16800,
+              "774": 17400,
+              "778": 17800,
+              "788": 18801
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 180,
+              "syn_ack": 180,
+              "with_fin": 180,
+              "median_syn_ack_to_first_fin_ms": 365.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 2.6,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 76.96,
+                "xray_go_num_gc": 38,
+                "xray_go_total_gc_pause_ms": 47.26,
+                "xray_go_live_objects": 11500,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 4,
+                "linux_rss_mib": {
+                  "service": 102.02,
+                  "xray": 48.0,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.66,
+                  "xray": 16.25,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": -1926,
+                "linux_sample_offset_ms": -1596
+              },
+              "end": {
+                "xray_go_alloc_mib": 3.77,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 107.34,
+                "xray_go_num_gc": 50,
+                "xray_go_total_gc_pause_ms": 49.23,
+                "xray_go_live_objects": 19254,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.57,
+                  "xray": 48.12,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.21,
+                  "xray": 16.38,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 1275,
+                "linux_sample_offset_ms": -2035
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 4.07,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 107.64,
+                "xray_go_num_gc": 50,
+                "xray_go_total_gc_pause_ms": 49.23,
+                "xray_go_live_objects": 21136,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.82,
+                  "xray": 48.12,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.46,
+                  "xray": 16.38,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 1274,
+                "linux_sample_offset_ms": -1815
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 5.39,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 108.96,
+                "xray_go_num_gc": 50,
+                "xray_go_total_gc_pause_ms": 49.23,
+                "xray_go_live_objects": 28166,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.4,
+                  "xray": 48.12,
+                  "tun2socks": 22.0
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.05,
+                  "xray": 16.38,
+                  "tun2socks": 10.25
+                },
+                "go_sample_offset_ms": 1290,
+                "linux_sample_offset_ms": -645
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 3.52,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 110.53,
+                "xray_go_num_gc": 51,
+                "xray_go_total_gc_pause_ms": 49.31,
+                "xray_go_live_objects": 17088,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.04,
+                  "xray": 48.12,
+                  "tun2socks": 22.0
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.68,
+                  "xray": 16.38,
+                  "tun2socks": 10.25
+                },
+                "go_sample_offset_ms": 1269,
+                "linux_sample_offset_ms": 815
+              }
+            }
+          }
+        ],
+        "baseline": {
+          "xray_go_alloc_mib": 3.09,
+          "xray_go_sys_mib": 13.35,
+          "xray_go_total_alloc_mib": 3.7,
+          "xray_go_num_gc": 10,
+          "xray_go_total_gc_pause_ms": 40.97,
+          "xray_go_live_objects": 16475,
+          "xray_go_goroutines": 26,
+          "tun_socket_fds": 7,
+          "linux_rss_mib": {
+            "service": 100.42,
+            "xray": 39.62,
+            "tun2socks": 15.12
+          },
+          "linux_anon_rss_mib": {
+            "service": 30.19,
+            "xray": 9.75,
+            "tun2socks": 3.62
+          },
+          "go_sample_offset_ms": 48,
+          "linux_sample_offset_ms": -2322
+        }
+      },
+      "vless-xhttp-h2-tls": {
+        "direct_verified": 200,
+        "vpn_verified": 600,
+        "gate_errors": [],
+        "tun_gc_total_observed": 4,
+        "tun_gc_trace_gaps": 0,
+        "resource_sampler_failures": 0,
+        "native_xray_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+        "native_tun_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+        "apk_sha256": "8e9e361c60149396ee10c2a1dce470f38c53ad91d17fd8bc152e12979ff2175c",
+        "raw_sha256": {
+          "tcp-churn.json": "de36b0a65be1beb7cd3b134722b07c07f9bb7bfe6fc765f6965b3c4f64f4be72",
+          "churn-memory.json": "9f313b3aba6d9da557e507e646dab21327e8fd4652a615d3d362b510122a3124",
+          "vless-peer.log": "89e2bc980ca95b87ed0500ef8c31d03d36e3bf9c8a01501203e3157d1c656a45",
+          "vless-tun-gc.log": "5ba2f528b667b3ae9a21d1742f42e3d344cea496072836c665bcbad947c9e241",
+          "vless-resources.jsonl": "d8a7f2e484280edd9d572e9dfb45ce18b78ad939890d1a9c259a998afc1d78ae",
+          "churn-peer-wire.json": "e42bdc093fedeb46fb73e2aae7cf8cc51476814aa048389d785a4c9227d2efa9"
+        },
+        "tun_smaps_checkpoints": [
+          {
+            "seconds_since_first_vpn_wave": -12.9,
+            "state": "ok",
+            "pss_kib": 13530,
+            "rss_kib": 15992,
+            "anonymous_kib": 3784,
+            "private_dirty_kib": 3784
+          },
+          {
+            "seconds_since_first_vpn_wave": 50.23,
+            "state": "ok",
+            "pss_kib": 18687,
+            "rss_kib": 21148,
+            "anonymous_kib": 8876,
+            "private_dirty_kib": 8876
+          },
+          {
+            "seconds_since_first_vpn_wave": 113.41,
+            "state": "ok",
+            "pss_kib": 20111,
+            "rss_kib": 22572,
+            "anonymous_kib": 10300,
+            "private_dirty_kib": 10300
+          },
+          {
+            "seconds_since_first_vpn_wave": 176.68,
+            "state": "ok",
+            "pss_kib": 20207,
+            "rss_kib": 22668,
+            "anonymous_kib": 10332,
+            "private_dirty_kib": 10332
+          },
+          {
+            "seconds_since_first_vpn_wave": 239.83,
+            "state": "ok",
+            "pss_kib": 20779,
+            "rss_kib": 23240,
+            "anonymous_kib": 10904,
+            "private_dirty_kib": 10904
+          }
+        ],
+        "underlay": "validated_emulator_wifi",
+        "peer_wire": {
+          "flow_count": 3,
+          "capture_kernel_drops": 0,
+          "host_minus_guest_median_ms": 150741,
+          "alignment_spread_ms": 14
+        },
+        "series": [
+          {
+            "series": 1,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 8,
+            "socket_lifetime_median_ms": 1335.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 7.0,
+              "response_header_ms": 334.0,
+              "verified_body_ms": 335.0,
+              "eof_ms": 1335.0
+            },
+            "cpu_mean_pct": 10.75,
+            "cpu_peak_pct": 11.2,
+            "cpu_sampled_seconds": 15.82,
+            "cpu_peak_interval_seconds": 5.27,
+            "tun_gc_load_count": 2,
+            "tun_gc_load_live_peak_mib": 3,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 21,
+            "xray_go_idle": {
+              "seconds": 55.01,
+              "alloc_delta_mib": 3.12,
+              "total_alloc_delta_mib": 3.12,
+              "sys_delta_mib": 0.0,
+              "cycles": 0
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 3,
+              "syn_ack": 3,
+              "with_fin": 3,
+              "median_syn_ack_to_first_fin_ms": 251128,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.13,
+                "xray_go_sys_mib": 17.1,
+                "xray_go_total_alloc_mib": 3.79,
+                "xray_go_num_gc": 10,
+                "xray_go_total_gc_pause_ms": 18.1,
+                "xray_go_live_objects": 16941,
+                "xray_go_goroutines": 28,
+                "tun_socket_fds": 7,
+                "linux_rss_mib": {
+                  "service": 100.09,
+                  "xray": 39.5,
+                  "tun2socks": 15.38
+                },
+                "linux_anon_rss_mib": {
+                  "service": 29.85,
+                  "xray": 9.75,
+                  "tun2socks": 3.62
+                },
+                "go_sample_offset_ms": 49,
+                "linux_sample_offset_ms": -2354
+              },
+              "end": {
+                "xray_go_alloc_mib": 5.51,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 14.55,
+                "xray_go_num_gc": 14,
+                "xray_go_total_gc_pause_ms": 18.32,
+                "xray_go_live_objects": 15443,
+                "xray_go_goroutines": 60,
+                "tun_socket_fds": 10,
+                "linux_rss_mib": {
+                  "service": 101.46,
+                  "xray": 46.88,
+                  "tun2socks": 19.88
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.22,
+                  "xray": 15.0,
+                  "tun2socks": 8.12
+                },
+                "go_sample_offset_ms": -1184,
+                "linux_sample_offset_ms": -2508
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 5.82,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 14.86,
+                "xray_go_num_gc": 14,
+                "xray_go_total_gc_pause_ms": 18.32,
+                "xray_go_live_objects": 17107,
+                "xray_go_goroutines": 27,
+                "tun_socket_fds": 7,
+                "linux_rss_mib": {
+                  "service": 100.29,
+                  "xray": 47.12,
+                  "tun2socks": 20.0
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.05,
+                  "xray": 15.25,
+                  "tun2socks": 8.25
+                },
+                "go_sample_offset_ms": -1184,
+                "linux_sample_offset_ms": -2248
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 7.31,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 16.35,
+                "xray_go_num_gc": 14,
+                "xray_go_total_gc_pause_ms": 18.32,
+                "xray_go_live_objects": 27464,
+                "xray_go_goroutines": 54,
+                "tun_socket_fds": 17,
+                "linux_rss_mib": {
+                  "service": 101.54,
+                  "xray": 47.62,
+                  "tun2socks": 20.38
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.18,
+                  "xray": 15.75,
+                  "tun2socks": 8.62
+                },
+                "go_sample_offset_ms": -1177,
+                "linux_sample_offset_ms": -1008
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 8.94,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 17.98,
+                "xray_go_num_gc": 14,
+                "xray_go_total_gc_pause_ms": 18.32,
+                "xray_go_live_objects": 36536,
+                "xray_go_goroutines": 54,
+                "tun_socket_fds": 17,
+                "linux_rss_mib": {
+                  "service": 101.12,
+                  "xray": 47.75,
+                  "tun2socks": 20.38
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.76,
+                  "xray": 15.88,
+                  "tun2socks": 8.62
+                },
+                "go_sample_offset_ms": -1176,
+                "linux_sample_offset_ms": 622
+              }
+            }
+          },
+          {
+            "series": 2,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19899,
+            "max_launch_lateness_ms": 23,
+            "socket_lifetime_median_ms": 1335.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 7.0,
+              "response_header_ms": 334.0,
+              "verified_body_ms": 335.0,
+              "eof_ms": 1334.0
+            },
+            "cpu_mean_pct": 10.39,
+            "cpu_peak_pct": 10.83,
+            "cpu_sampled_seconds": 15.78,
+            "cpu_peak_interval_seconds": 5.17,
+            "tun_gc_load_count": 1,
+            "tun_gc_load_live_peak_mib": 3,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 30,
+            "xray_go_idle": {
+              "seconds": 60.01,
+              "alloc_delta_mib": -1.94,
+              "total_alloc_delta_mib": 3.19,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 0,
+              "syn_ack": 0,
+              "with_fin": 0,
+              "median_syn_ack_to_first_fin_ms": null,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 9.69,
+                "xray_go_sys_mib": 21.6,
+                "xray_go_total_alloc_mib": 18.73,
+                "xray_go_num_gc": 14,
+                "xray_go_total_gc_pause_ms": 18.32,
+                "xray_go_live_objects": 42889,
+                "xray_go_goroutines": 90,
+                "tun_socket_fds": 17,
+                "linux_rss_mib": {
+                  "service": 101.12,
+                  "xray": 47.75,
+                  "tun2socks": 20.38
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.76,
+                  "xray": 15.88,
+                  "tun2socks": 8.62
+                },
+                "go_sample_offset_ms": 1625,
+                "linux_sample_offset_ms": -1585
+              },
+              "end": {
+                "xray_go_alloc_mib": 7.29,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 25.8,
+                "xray_go_num_gc": 16,
+                "xray_go_total_gc_pause_ms": 19.28,
+                "xray_go_live_objects": 27644,
+                "xray_go_goroutines": 16,
+                "tun_socket_fds": 5,
+                "linux_rss_mib": {
+                  "service": 100.3,
+                  "xray": 48.75,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 29.93,
+                  "xray": 16.88,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 390,
+                "linux_sample_offset_ms": -1790
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 7.59,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 26.1,
+                "xray_go_num_gc": 16,
+                "xray_go_total_gc_pause_ms": 19.28,
+                "xray_go_live_objects": 29502,
+                "xray_go_goroutines": 14,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.67,
+                  "xray": 48.75,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.31,
+                  "xray": 16.88,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 392,
+                "linux_sample_offset_ms": -1510
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 8.9,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 27.42,
+                "xray_go_num_gc": 16,
+                "xray_go_total_gc_pause_ms": 19.28,
+                "xray_go_live_objects": 36493,
+                "xray_go_goroutines": 14,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.63,
+                  "xray": 48.75,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.14,
+                  "xray": 16.88,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 394,
+                "linux_sample_offset_ms": -160
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 5.36,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 28.99,
+                "xray_go_num_gc": 17,
+                "xray_go_total_gc_pause_ms": 19.34,
+                "xray_go_live_objects": 12436,
+                "xray_go_goroutines": 14,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.39,
+                  "xray": 48.75,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.9,
+                  "xray": 16.88,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": 402,
+                "linux_sample_offset_ms": 1460
+              }
+            }
+          },
+          {
+            "series": 3,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19901,
+            "max_launch_lateness_ms": 4,
+            "socket_lifetime_median_ms": 1335.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 7.0,
+              "response_header_ms": 334.0,
+              "verified_body_ms": 335.0,
+              "eof_ms": 1334.0
+            },
+            "cpu_mean_pct": 10.13,
+            "cpu_peak_pct": 10.75,
+            "cpu_sampled_seconds": 15.99,
+            "cpu_peak_interval_seconds": 5.3,
+            "tun_gc_load_count": 0,
+            "tun_gc_load_live_peak_mib": null,
+            "tun_gc_idle_count": 1,
+            "tun_gc_idle_live_peak_mib": 3,
+            "tun_sampled_socket_fd_peak": 16,
+            "xray_go_idle": {
+              "seconds": 60.02,
+              "alloc_delta_mib": -1.7,
+              "total_alloc_delta_mib": 3.18,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 0,
+              "syn_ack": 0,
+              "with_fin": 0,
+              "median_syn_ack_to_first_fin_ms": null,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 5.36,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 28.99,
+                "xray_go_num_gc": 17,
+                "xray_go_total_gc_pause_ms": 19.34,
+                "xray_go_live_objects": 12436,
+                "xray_go_goroutines": 14,
+                "tun_socket_fds": 5,
+                "linux_rss_mib": {
+                  "service": 101.39,
+                  "xray": 48.75,
+                  "tun2socks": 21.75
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.9,
+                  "xray": 16.88,
+                  "tun2socks": 10.0
+                },
+                "go_sample_offset_ms": -1809,
+                "linux_sample_offset_ms": -751
+              },
+              "end": {
+                "xray_go_alloc_mib": 8.11,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 36.31,
+                "xray_go_num_gc": 18,
+                "xray_go_total_gc_pause_ms": 19.4,
+                "xray_go_live_objects": 41704,
+                "xray_go_goroutines": 14,
+                "tun_socket_fds": 4,
+                "linux_rss_mib": {
+                  "service": 100.81,
+                  "xray": 49.25,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.32,
+                  "xray": 17.38,
+                  "tun2socks": 10.25
+                },
+                "go_sample_offset_ms": 1960,
+                "linux_sample_offset_ms": -758
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 8.38,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 36.58,
+                "xray_go_num_gc": 18,
+                "xray_go_total_gc_pause_ms": 19.4,
+                "xray_go_live_objects": 43144,
+                "xray_go_goroutines": 14,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.06,
+                  "xray": 49.25,
+                  "tun2socks": 22.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.57,
+                  "xray": 17.38,
+                  "tun2socks": 10.38
+                },
+                "go_sample_offset_ms": 1940,
+                "linux_sample_offset_ms": -518
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 9.68,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 37.87,
+                "xray_go_num_gc": 18,
+                "xray_go_total_gc_pause_ms": 19.4,
+                "xray_go_live_objects": 50322,
+                "xray_go_goroutines": 14,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.64,
+                  "xray": 49.25,
+                  "tun2socks": 22.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.16,
+                  "xray": 17.38,
+                  "tun2socks": 10.38
+                },
+                "go_sample_offset_ms": 1964,
+                "linux_sample_offset_ms": 712
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 6.42,
+                "xray_go_sys_mib": 25.6,
+                "xray_go_total_alloc_mib": 39.49,
+                "xray_go_num_gc": 19,
+                "xray_go_total_gc_pause_ms": 19.49,
+                "xray_go_live_objects": 18875,
+                "xray_go_goroutines": 14,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.77,
+                  "xray": 49.38,
+                  "tun2socks": 22.5
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.28,
+                  "xray": 17.5,
+                  "tun2socks": 10.62
+                },
+                "go_sample_offset_ms": 1976,
+                "linux_sample_offset_ms": 2312
+              }
+            }
+          }
+        ],
+        "baseline": {
+          "xray_go_alloc_mib": 3.13,
+          "xray_go_sys_mib": 17.1,
+          "xray_go_total_alloc_mib": 3.79,
+          "xray_go_num_gc": 10,
+          "xray_go_total_gc_pause_ms": 18.1,
+          "xray_go_live_objects": 16941,
+          "xray_go_goroutines": 28,
+          "tun_socket_fds": 7,
+          "linux_rss_mib": {
+            "service": 100.09,
+            "xray": 39.5,
+            "tun2socks": 15.38
+          },
+          "linux_anon_rss_mib": {
+            "service": 29.85,
+            "xray": 9.75,
+            "tun2socks": 3.62
+          },
+          "go_sample_offset_ms": 49,
+          "linux_sample_offset_ms": -2354
+        }
+      }
+    }
+  },
+  "wifi_prerequisite_failure": {
+    "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48607412923",
+    "test_revision": "26c76bfdbbd7f8ad416a28051c5782fe549869d0",
+    "actions_result": "failure",
+    "transport": "vless-websocket-tls",
+    "stage": "Validated default Wi-Fi was unavailable for 45 s before the direct control. No benchmark traffic was sent.",
+    "test_log_sha256": "0d3d58a3668cad05ef101c94883cf5f6357640c95ed4174d1387c54d1474614a"
+  },
+  "wifi_websocket_diagnostic_first_capture": {
+    "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48609137259",
+    "test_revision": "f1231394f223c6b0561e87a6667b935ee447f1c9",
+    "actions_result": "failure",
+    "setup": "Validated Wi-Fi passed on first attempt. Guest observer was bound to the IPv4-specific packet tap; Android packet observer coverage failed. Application, Linux worker, peer handshake and origin receipts were present and validated offline using the same report builder. 600/600 verified. Guest-side SYN count unavailable.",
+    "profiles": {
+      "vless-websocket-tls": {
+        "direct_verified": 200,
+        "vpn_verified": 600,
+        "gate_errors": [],
+        "tun_gc_total_observed": 4,
+        "tun_gc_trace_gaps": 0,
+        "resource_sampler_failures": 0,
+        "native_xray_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+        "native_tun_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+        "apk_sha256": "591b5a9ed0307c3456dcfa36fbfa7eccafd18e7abc273292cbf08dc406beb0b5",
+        "raw_sha256": {
+          "tcp-churn.json": "3c3b91456a5e00c46d3e63e894759953b6f69e691f10b70752448043d0361db8",
+          "churn-memory.json": "5da5aaa6d14c490afab2091522e893658da9fa818452dee41f5d61fa630f19a2",
+          "vless-peer.log": "aea3300a9c9ba2cee791b40a32f286fa858fd97feab32eed357dc232b27fea15",
+          "vless-tun-gc.log": "b5736ff2f42fcb8c21cdb133a6696819b05029382fd7292d39b4c5f1de0145d5",
+          "vless-resources.jsonl": "c17580140ac00eccffdfe209934a0f67f9e1fb1fd0c5e879afe6ac6cd73cea35",
+          "churn-peer-wire.json": "9931b00cc54a48018f6425fbdd3869ca2bfc9fbeb1f583a2afb931ca5d068204"
+        },
+        "tun_smaps_checkpoints": [
+          {
+            "seconds_since_first_vpn_wave": -13.07,
+            "state": "ok",
+            "pss_kib": 13227,
+            "rss_kib": 15728,
+            "anonymous_kib": 3792,
+            "private_dirty_kib": 3792
+          },
+          {
+            "seconds_since_first_vpn_wave": 49.58,
+            "state": "ok",
+            "pss_kib": 18355,
+            "rss_kib": 20856,
+            "anonymous_kib": 8664,
+            "private_dirty_kib": 8664
+          },
+          {
+            "seconds_since_first_vpn_wave": 112.28,
+            "state": "ok",
+            "pss_kib": 20483,
+            "rss_kib": 22984,
+            "anonymous_kib": 10664,
+            "private_dirty_kib": 10664
+          },
+          {
+            "seconds_since_first_vpn_wave": 174.72,
+            "state": "ok",
+            "pss_kib": 21447,
+            "rss_kib": 23948,
+            "anonymous_kib": 11628,
+            "private_dirty_kib": 11628
+          },
+          {
+            "seconds_since_first_vpn_wave": 237.31,
+            "state": "ok",
+            "pss_kib": 21515,
+            "rss_kib": 24016,
+            "anonymous_kib": 11696,
+            "private_dirty_kib": 11696
+          }
+        ],
+        "underlay": "validated_emulator_wifi",
+        "peer_wire": {
+          "flow_count": 600,
+          "capture_kernel_drops": 0,
+          "host_minus_guest_median_ms": 167820,
+          "alignment_spread_ms": 18
+        },
+        "series": [
+          {
+            "series": 1,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 6,
+            "socket_lifetime_median_ms": 1372.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 43.0,
+              "response_header_ms": 370.0,
+              "verified_body_ms": 370.5,
+              "eof_ms": 1371.0
+            },
+            "cpu_mean_pct": 10.98,
+            "cpu_peak_pct": 11.11,
+            "cpu_sampled_seconds": 15.67,
+            "cpu_peak_interval_seconds": 5.22,
+            "tun_gc_load_count": 2,
+            "tun_gc_load_live_peak_mib": 3,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 30,
+            "xray_go_idle": {
+              "seconds": 54.99,
+              "alloc_delta_mib": -0.84,
+              "total_alloc_delta_mib": 3.0,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 363.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.32,
+                "xray_go_sys_mib": 13.1,
+                "xray_go_total_alloc_mib": 3.93,
+                "xray_go_num_gc": 10,
+                "xray_go_total_gc_pause_ms": 10.33,
+                "xray_go_live_objects": 18221,
+                "xray_go_goroutines": 50,
+                "tun_socket_fds": 15,
+                "linux_rss_mib": {
+                  "service": 100.23,
+                  "xray": 39.62,
+                  "tun2socks": 15.62
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.27,
+                  "xray": 10.12,
+                  "tun2socks": 4.12
+                },
+                "go_sample_offset_ms": 49,
+                "linux_sample_offset_ms": -2475
+              },
+              "end": {
+                "xray_go_alloc_mib": 3.16,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 37.05,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 12.15,
+                "xray_go_live_objects": 14803,
+                "xray_go_goroutines": 78,
+                "tun_socket_fds": 18,
+                "linux_rss_mib": {
+                  "service": 100.71,
+                  "xray": 47.12,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.74,
+                  "xray": 15.88,
+                  "tun2socks": 8.38
+                },
+                "go_sample_offset_ms": -1184,
+                "linux_sample_offset_ms": 2376
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 3.5,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 37.4,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 12.15,
+                "xray_go_live_objects": 16656,
+                "xray_go_goroutines": 48,
+                "tun_socket_fds": 15,
+                "linux_rss_mib": {
+                  "service": 100.83,
+                  "xray": 47.12,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.86,
+                  "xray": 15.88,
+                  "tun2socks": 8.38
+                },
+                "go_sample_offset_ms": -1182,
+                "linux_sample_offset_ms": 2566
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 4.84,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 38.74,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 12.15,
+                "xray_go_live_objects": 24157,
+                "xray_go_goroutines": 12,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.46,
+                  "xray": 47.12,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.49,
+                  "xray": 15.88,
+                  "tun2socks": 8.38
+                },
+                "go_sample_offset_ms": -1200,
+                "linux_sample_offset_ms": -1664
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 2.65,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 40.39,
+                "xray_go_num_gc": 24,
+                "xray_go_total_gc_pause_ms": 12.23,
+                "xray_go_live_objects": 11984,
+                "xray_go_goroutines": 12,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.16,
+                  "xray": 47.25,
+                  "tun2socks": 20.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.2,
+                  "xray": 16.0,
+                  "tun2socks": 8.38
+                },
+                "go_sample_offset_ms": -1188,
+                "linux_sample_offset_ms": -384
+              }
+            }
+          },
+          {
+            "series": 2,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19899,
+            "max_launch_lateness_ms": 3,
+            "socket_lifetime_median_ms": 1371.5,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 43.5,
+              "response_header_ms": 370.0,
+              "verified_body_ms": 370.5,
+              "eof_ms": 1370.5
+            },
+            "cpu_mean_pct": 11.32,
+            "cpu_peak_pct": 11.47,
+            "cpu_sampled_seconds": 15.73,
+            "cpu_peak_interval_seconds": 5.23,
+            "tun_gc_load_count": 0,
+            "tun_gc_load_live_peak_mib": null,
+            "tun_gc_idle_count": 1,
+            "tun_gc_idle_live_peak_mib": 4,
+            "tun_sampled_socket_fd_peak": 17,
+            "xray_go_idle": {
+              "seconds": 59.99,
+              "alloc_delta_mib": 0.46,
+              "total_alloc_delta_mib": 3.62,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 364.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.68,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 43.19,
+                "xray_go_num_gc": 25,
+                "xray_go_total_gc_pause_ms": 12.29,
+                "xray_go_live_objects": 19841,
+                "xray_go_goroutines": 45,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.16,
+                  "xray": 47.25,
+                  "tun2socks": 20.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.2,
+                  "xray": 16.0,
+                  "tun2socks": 8.38
+                },
+                "go_sample_offset_ms": 1624,
+                "linux_sample_offset_ms": -2590
+              },
+              "end": {
+                "xray_go_alloc_mib": 4.37,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 73.81,
+                "xray_go_num_gc": 37,
+                "xray_go_total_gc_pause_ms": 16.92,
+                "xray_go_live_objects": 23639,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.75,
+                  "xray": 47.38,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.78,
+                  "xray": 16.12,
+                  "tun2socks": 10.25
+                },
+                "go_sample_offset_ms": 340,
+                "linux_sample_offset_ms": 2352
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 4.62,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 74.05,
+                "xray_go_num_gc": 37,
+                "xray_go_total_gc_pause_ms": 16.92,
+                "xray_go_live_objects": 25239,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.14,
+                  "xray": 47.38,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.05,
+                  "xray": 16.12,
+                  "tun2socks": 10.25
+                },
+                "go_sample_offset_ms": 340,
+                "linux_sample_offset_ms": 2552
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 3.2,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 75.8,
+                "xray_go_num_gc": 38,
+                "xray_go_total_gc_pause_ms": 17.37,
+                "xray_go_live_objects": 15699,
+                "xray_go_goroutines": 79,
+                "tun_socket_fds": 27,
+                "linux_rss_mib": {
+                  "service": 100.27,
+                  "xray": 47.38,
+                  "tun2socks": 23.0
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.17,
+                  "xray": 16.12,
+                  "tun2socks": 11.12
+                },
+                "go_sample_offset_ms": 330,
+                "linux_sample_offset_ms": -1608
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 4.83,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 77.43,
+                "xray_go_num_gc": 38,
+                "xray_go_total_gc_pause_ms": 17.37,
+                "xray_go_live_objects": 24736,
+                "xray_go_goroutines": 79,
+                "tun_socket_fds": 27,
+                "linux_rss_mib": {
+                  "service": 101.39,
+                  "xray": 47.38,
+                  "tun2socks": 23.0
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.3,
+                  "xray": 16.12,
+                  "tun2socks": 11.12
+                },
+                "go_sample_offset_ms": 334,
+                "linux_sample_offset_ms": -428
+              }
+            }
+          },
+          {
+            "series": 3,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 8,
+            "socket_lifetime_median_ms": 1367.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 40.0,
+              "response_header_ms": 366.0,
+              "verified_body_ms": 366.0,
+              "eof_ms": 1367.0
+            },
+            "cpu_mean_pct": 11.4,
+            "cpu_peak_pct": 11.66,
+            "cpu_sampled_seconds": 15.79,
+            "cpu_peak_interval_seconds": 5.23,
+            "tun_gc_load_count": 0,
+            "tun_gc_load_live_peak_mib": null,
+            "tun_gc_idle_count": 1,
+            "tun_gc_idle_live_peak_mib": 4,
+            "tun_sampled_socket_fd_peak": 42,
+            "xray_go_idle": {
+              "seconds": 60.01,
+              "alloc_delta_mib": 0.58,
+              "total_alloc_delta_mib": 3.22,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 360.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 4.83,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 77.43,
+                "xray_go_num_gc": 38,
+                "xray_go_total_gc_pause_ms": 17.37,
+                "xray_go_live_objects": 24736,
+                "xray_go_goroutines": 79,
+                "tun_socket_fds": 29,
+                "linux_rss_mib": {
+                  "service": 100.14,
+                  "xray": 47.38,
+                  "tun2socks": 23.0
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.05,
+                  "xray": 16.12,
+                  "tun2socks": 11.12
+                },
+                "go_sample_offset_ms": -1872,
+                "linux_sample_offset_ms": 2556
+              },
+              "end": {
+                "xray_go_alloc_mib": 2.47,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 111.1,
+                "xray_go_num_gc": 52,
+                "xray_go_total_gc_pause_ms": 20.45,
+                "xray_go_live_objects": 11507,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 6,
+                "linux_rss_mib": {
+                  "service": 101.02,
+                  "xray": 48.0,
+                  "tun2socks": 23.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.93,
+                  "xray": 16.75,
+                  "tun2socks": 11.25
+                },
+                "go_sample_offset_ms": 1863,
+                "linux_sample_offset_ms": 2308
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 2.74,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 111.37,
+                "xray_go_num_gc": 52,
+                "xray_go_total_gc_pause_ms": 20.45,
+                "xray_go_live_objects": 12970,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.14,
+                  "xray": 48.0,
+                  "tun2socks": 23.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.05,
+                  "xray": 16.75,
+                  "tun2socks": 11.25
+                },
+                "go_sample_offset_ms": 1864,
+                "linux_sample_offset_ms": 2488
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 4.08,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 112.71,
+                "xray_go_num_gc": 52,
+                "xray_go_total_gc_pause_ms": 20.45,
+                "xray_go_live_objects": 20360,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.57,
+                  "xray": 48.0,
+                  "tun2socks": 23.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.47,
+                  "xray": 16.75,
+                  "tun2socks": 11.25
+                },
+                "go_sample_offset_ms": 1891,
+                "linux_sample_offset_ms": -1712
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 3.05,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 114.32,
+                "xray_go_num_gc": 53,
+                "xray_go_total_gc_pause_ms": 20.88,
+                "xray_go_live_objects": 15271,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.19,
+                  "xray": 48.0,
+                  "tun2socks": 23.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.09,
+                  "xray": 16.75,
+                  "tun2socks": 11.38
+                },
+                "go_sample_offset_ms": 1873,
+                "linux_sample_offset_ms": -382
+              }
+            }
+          }
+        ],
+        "baseline": {
+          "xray_go_alloc_mib": 3.32,
+          "xray_go_sys_mib": 13.1,
+          "xray_go_total_alloc_mib": 3.93,
+          "xray_go_num_gc": 10,
+          "xray_go_total_gc_pause_ms": 10.33,
+          "xray_go_live_objects": 18221,
+          "xray_go_goroutines": 50,
+          "tun_socket_fds": 15,
+          "linux_rss_mib": {
+            "service": 100.23,
+            "xray": 39.62,
+            "tun2socks": 15.62
+          },
+          "linux_anon_rss_mib": {
+            "service": 30.27,
+            "xray": 10.12,
+            "tun2socks": 4.12
+          },
+          "go_sample_offset_ms": 49,
+          "linux_sample_offset_ms": -2475
+        }
+      }
+    }
+  },
+  "wifi_websocket_diagnostic": {
+    "run_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48611918945",
+    "test_revision": "e502cf5c1bcf5896177887d754385f4b5df97604",
+    "actions_result": "success",
+    "setup": "Targeted Wi-Fi WebSocket repeat with near-side SYN/SYN-ACK observer on tun0. Same app/peer bytes, timings, routing, deadlines, and origin verification as the three-transport Wi-Fi test.",
+    "profiles": {
+      "vless-websocket-tls": {
+        "direct_verified": 200,
+        "vpn_verified": 600,
+        "gate_errors": [],
+        "tun_gc_total_observed": 4,
+        "tun_gc_trace_gaps": 0,
+        "resource_sampler_failures": 0,
+        "native_xray_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+        "native_tun_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+        "apk_sha256": "f2892b06ffc865ce3ee6198b73b49d944ec895c9af91a01b11582d7f25973242",
+        "raw_sha256": {
+          "tcp-churn.json": "a8d4c2fc42d0553fe279a1e6fa82cc15423e5b45a939dceb7f0c69717b02c9a4",
+          "churn-memory.json": "95325ad77f973aa7c3734922c478e05ac1b40c2ffa18748887768b891af97f4c",
+          "vless-peer.log": "7c6df2e231af23741dfc40c2dd8d5929e94c9cdc4ba5608eff92167f76e8c9b6",
+          "vless-tun-gc.log": "aa69461d5cdda1c86b4ee7b43e859166370776cfa0fa7b8521bf72ef329072c0",
+          "vless-resources.jsonl": "ecd09ab4accd301a62ee7a4decabf3f569ca17876ae0ddf2f335b61f9ebdcdcd",
+          "churn-peer-wire.json": "156b8ac4f6fd15c925d5e17d49bcfd727cf3ed538e21f7eed8602b69aa57cdf2",
+          "churn-guest-syn.json": "303717aaaa775f0930b93a22a7d9366ed3268d6ded4396c03baede8e2c8e5c20"
+        },
+        "tun_smaps_checkpoints": [
+          {
+            "seconds_since_first_vpn_wave": -12.57,
+            "state": "ok",
+            "pss_kib": 13316,
+            "rss_kib": 15760,
+            "anonymous_kib": 4012,
+            "private_dirty_kib": 4012
+          },
+          {
+            "seconds_since_first_vpn_wave": 49.58,
+            "state": "ok",
+            "pss_kib": 18560,
+            "rss_kib": 21004,
+            "anonymous_kib": 8936,
+            "private_dirty_kib": 8936
+          },
+          {
+            "seconds_since_first_vpn_wave": 111.86,
+            "state": "ok",
+            "pss_kib": 20432,
+            "rss_kib": 22876,
+            "anonymous_kib": 10808,
+            "private_dirty_kib": 10808
+          },
+          {
+            "seconds_since_first_vpn_wave": 173.89,
+            "state": "ok",
+            "pss_kib": 20480,
+            "rss_kib": 22924,
+            "anonymous_kib": 10856,
+            "private_dirty_kib": 10856
+          },
+          {
+            "seconds_since_first_vpn_wave": 236.04,
+            "state": "ok",
+            "pss_kib": 20576,
+            "rss_kib": 23020,
+            "anonymous_kib": 10952,
+            "private_dirty_kib": 10952
+          }
+        ],
+        "underlay": "validated_emulator_wifi",
+        "peer_wire": {
+          "flow_count": 600,
+          "capture_kernel_drops": 0,
+          "host_minus_guest_median_ms": 161923,
+          "alignment_spread_ms": 39
+        },
+        "series": [
+          {
+            "series": 1,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 4,
+            "socket_lifetime_median_ms": 1367.0,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 40.0,
+              "response_header_ms": 365.5,
+              "verified_body_ms": 366.0,
+              "eof_ms": 1367.0
+            },
+            "cpu_mean_pct": 10.15,
+            "cpu_peak_pct": 10.38,
+            "cpu_sampled_seconds": 15.57,
+            "cpu_peak_interval_seconds": 5.2,
+            "tun_gc_load_count": 2,
+            "tun_gc_load_live_peak_mib": 3,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 27,
+            "xray_go_idle": {
+              "seconds": 55.0,
+              "alloc_delta_mib": -0.59,
+              "total_alloc_delta_mib": 2.97,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 359.5,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.18,
+                "xray_go_sys_mib": 13.1,
+                "xray_go_total_alloc_mib": 3.79,
+                "xray_go_num_gc": 10,
+                "xray_go_total_gc_pause_ms": 3.25,
+                "xray_go_live_objects": 17301,
+                "xray_go_goroutines": 38,
+                "tun_socket_fds": 11,
+                "linux_rss_mib": {
+                  "service": 99.98,
+                  "xray": 40.0,
+                  "tun2socks": 15.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 29.85,
+                  "xray": 9.75,
+                  "tun2socks": 3.88
+                },
+                "go_sample_offset_ms": 47,
+                "linux_sample_offset_ms": -2180
+              },
+              "end": {
+                "xray_go_alloc_mib": 3.7,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 37.01,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 5.08,
+                "xray_go_live_objects": 18997,
+                "xray_go_goroutines": 66,
+                "tun_socket_fds": 14,
+                "linux_rss_mib": {
+                  "service": 100.57,
+                  "xray": 47.5,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.32,
+                  "xray": 15.62,
+                  "tun2socks": 8.62
+                },
+                "go_sample_offset_ms": -1221,
+                "linux_sample_offset_ms": 2489
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 4.05,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 37.36,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 5.08,
+                "xray_go_live_objects": 20873,
+                "xray_go_goroutines": 36,
+                "tun_socket_fds": 11,
+                "linux_rss_mib": {
+                  "service": 100.57,
+                  "xray": 47.5,
+                  "tun2socks": 20.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.32,
+                  "xray": 15.62,
+                  "tun2socks": 8.62
+                },
+                "go_sample_offset_ms": -1241,
+                "linux_sample_offset_ms": -2511
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 5.39,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 38.7,
+                "xray_go_num_gc": 23,
+                "xray_go_total_gc_pause_ms": 5.08,
+                "xray_go_live_objects": 28342,
+                "xray_go_goroutines": 12,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.04,
+                  "xray": 47.62,
+                  "tun2socks": 20.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 29.78,
+                  "xray": 15.75,
+                  "tun2socks": 8.62
+                },
+                "go_sample_offset_ms": -1217,
+                "linux_sample_offset_ms": -1691
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 3.45,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 40.32,
+                "xray_go_num_gc": 24,
+                "xray_go_total_gc_pause_ms": 5.16,
+                "xray_go_live_objects": 16859,
+                "xray_go_goroutines": 12,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.16,
+                  "xray": 47.62,
+                  "tun2socks": 20.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.91,
+                  "xray": 15.75,
+                  "tun2socks": 8.62
+                },
+                "go_sample_offset_ms": -1237,
+                "linux_sample_offset_ms": -631
+              }
+            }
+          },
+          {
+            "series": 2,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19899,
+            "max_launch_lateness_ms": 7,
+            "socket_lifetime_median_ms": 1369.5,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 39.5,
+              "response_header_ms": 367.5,
+              "verified_body_ms": 367.5,
+              "eof_ms": 1369.5
+            },
+            "cpu_mean_pct": 9.82,
+            "cpu_peak_pct": 10.27,
+            "cpu_sampled_seconds": 15.68,
+            "cpu_peak_interval_seconds": 5.26,
+            "tun_gc_load_count": 1,
+            "tun_gc_load_live_peak_mib": 4,
+            "tun_gc_idle_count": 0,
+            "tun_gc_idle_live_peak_mib": null,
+            "tun_sampled_socket_fd_peak": 35,
+            "xray_go_idle": {
+              "seconds": 60.01,
+              "alloc_delta_mib": -0.73,
+              "total_alloc_delta_mib": 3.19,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 359.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 3.49,
+                "xray_go_sys_mib": 17.6,
+                "xray_go_total_alloc_mib": 43.12,
+                "xray_go_num_gc": 26,
+                "xray_go_total_gc_pause_ms": 5.27,
+                "xray_go_live_objects": 13764,
+                "xray_go_goroutines": 45,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.41,
+                  "xray": 47.75,
+                  "tun2socks": 20.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.15,
+                  "xray": 15.88,
+                  "tun2socks": 8.62
+                },
+                "go_sample_offset_ms": 1562,
+                "linux_sample_offset_ms": 2313
+              },
+              "end": {
+                "xray_go_alloc_mib": 3.49,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 74.07,
+                "xray_go_num_gc": 37,
+                "xray_go_total_gc_pause_ms": 8.07,
+                "xray_go_live_objects": 17008,
+                "xray_go_goroutines": 60,
+                "tun_socket_fds": 21,
+                "linux_rss_mib": {
+                  "service": 100.76,
+                  "xray": 48.12,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.5,
+                  "xray": 16.12,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": 326,
+                "linux_sample_offset_ms": 1977
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 3.72,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 74.3,
+                "xray_go_num_gc": 37,
+                "xray_go_total_gc_pause_ms": 8.07,
+                "xray_go_live_objects": 18298,
+                "xray_go_goroutines": 63,
+                "tun_socket_fds": 21,
+                "linux_rss_mib": {
+                  "service": 100.99,
+                  "xray": 48.12,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.73,
+                  "xray": 16.12,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": 326,
+                "linux_sample_offset_ms": 2147
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 5.1,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 75.68,
+                "xray_go_num_gc": 37,
+                "xray_go_total_gc_pause_ms": 8.07,
+                "xray_go_live_objects": 25811,
+                "xray_go_goroutines": 60,
+                "tun_socket_fds": 21,
+                "linux_rss_mib": {
+                  "service": 100.25,
+                  "xray": 48.12,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 29.99,
+                  "xray": 16.12,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": 358,
+                "linux_sample_offset_ms": -2163
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 2.76,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 77.27,
+                "xray_go_num_gc": 38,
+                "xray_go_total_gc_pause_ms": 8.61,
+                "xray_go_live_objects": 12433,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.48,
+                  "xray": 48.38,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 31.22,
+                  "xray": 16.38,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": 340,
+                "linux_sample_offset_ms": -1153
+              }
+            }
+          },
+          {
+            "series": 3,
+            "verified": 200,
+            "failures_by_stage": {},
+            "up": 1024000,
+            "down": 1638400,
+            "launch_span_ms": 19900,
+            "max_launch_lateness_ms": 10,
+            "socket_lifetime_median_ms": 1364.5,
+            "median_elapsed_ms": {
+              "connected_ms": 1.0,
+              "tls_ready_ms": 38.5,
+              "response_header_ms": 363.0,
+              "verified_body_ms": 364.0,
+              "eof_ms": 1364.0
+            },
+            "cpu_mean_pct": 9.21,
+            "cpu_peak_pct": 9.46,
+            "cpu_sampled_seconds": 15.64,
+            "cpu_peak_interval_seconds": 5.18,
+            "tun_gc_load_count": 0,
+            "tun_gc_load_live_peak_mib": null,
+            "tun_gc_idle_count": 1,
+            "tun_gc_idle_live_peak_mib": 4,
+            "tun_sampled_socket_fd_peak": 18,
+            "xray_go_idle": {
+              "seconds": 60.03,
+              "alloc_delta_mib": -0.19,
+              "total_alloc_delta_mib": 3.18,
+              "sys_delta_mib": 0.0,
+              "cycles": 1
+            },
+            "tun0_kernel_cumulative_errors_and_drops": {
+              "rx": {
+                "errors": 0,
+                "dropped": 0
+              },
+              "tx": {
+                "errors": 0,
+                "dropped": 0
+              }
+            },
+            "wire": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "median_syn_ack_to_first_fin_ms": 358.0,
+              "reset_before_fin": 0
+            },
+            "markers": {
+              "before": {
+                "xray_go_alloc_mib": 2.76,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 77.27,
+                "xray_go_num_gc": 38,
+                "xray_go_total_gc_pause_ms": 8.61,
+                "xray_go_live_objects": 12433,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 5,
+                "linux_rss_mib": {
+                  "service": 100.16,
+                  "xray": 48.38,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 29.9,
+                  "xray": 16.38,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": -1866,
+                "linux_sample_offset_ms": 1791
+              },
+              "end": {
+                "xray_go_alloc_mib": 3.17,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 110.62,
+                "xray_go_num_gc": 51,
+                "xray_go_total_gc_pause_ms": 9.59,
+                "xray_go_live_objects": 15251,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 5,
+                "linux_rss_mib": {
+                  "service": 101.04,
+                  "xray": 48.5,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.78,
+                  "xray": 16.5,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": 1905,
+                "linux_sample_offset_ms": 1389
+              },
+              "idle_5s": {
+                "xray_go_alloc_mib": 3.44,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 110.89,
+                "xray_go_num_gc": 51,
+                "xray_go_total_gc_pause_ms": 9.59,
+                "xray_go_live_objects": 16694,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 101.16,
+                  "xray": 48.5,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.9,
+                  "xray": 16.5,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": 1908,
+                "linux_sample_offset_ms": 1549
+              },
+              "idle_30s": {
+                "xray_go_alloc_mib": 4.78,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 112.23,
+                "xray_go_num_gc": 51,
+                "xray_go_total_gc_pause_ms": 9.59,
+                "xray_go_live_objects": 24069,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.66,
+                  "xray": 48.5,
+                  "tun2socks": 22.12
+                },
+                "linux_anon_rss_mib": {
+                  "service": 30.41,
+                  "xray": 16.5,
+                  "tun2socks": 10.5
+                },
+                "go_sample_offset_ms": 1912,
+                "linux_sample_offset_ms": 2369
+              },
+              "idle_60s": {
+                "xray_go_alloc_mib": 2.98,
+                "xray_go_sys_mib": 17.85,
+                "xray_go_total_alloc_mib": 113.8,
+                "xray_go_num_gc": 52,
+                "xray_go_total_gc_pause_ms": 9.74,
+                "xray_go_live_objects": 14445,
+                "xray_go_goroutines": 11,
+                "tun_socket_fds": 3,
+                "linux_rss_mib": {
+                  "service": 100.18,
+                  "xray": 48.5,
+                  "tun2socks": 22.25
+                },
+                "linux_anon_rss_mib": {
+                  "service": 29.93,
+                  "xray": 16.5,
+                  "tun2socks": 10.62
+                },
+                "go_sample_offset_ms": 1940,
+                "linux_sample_offset_ms": -1741
+              }
+            }
+          }
+        ],
+        "baseline": {
+          "xray_go_alloc_mib": 3.18,
+          "xray_go_sys_mib": 13.1,
+          "xray_go_total_alloc_mib": 3.79,
+          "xray_go_num_gc": 10,
+          "xray_go_total_gc_pause_ms": 3.25,
+          "xray_go_live_objects": 17301,
+          "xray_go_goroutines": 38,
+          "tun_socket_fds": 11,
+          "linux_rss_mib": {
+            "service": 99.98,
+            "xray": 40.0,
+            "tun2socks": 15.12
+          },
+          "linux_anon_rss_mib": {
+            "service": 29.85,
+            "xray": 9.75,
+            "tun2socks": 3.88
+          },
+          "go_sample_offset_ms": 47,
+          "linux_sample_offset_ms": -2180
+        },
+        "guest_tun_handshakes": {
+          "capture": "fixed 34-byte IPv4/TCP prefix on tun0, 10.0.2.2:18083 only; no payload stored",
+          "coverage_errors": [],
+          "observer_tun_ifindex": 18,
+          "sampled_tun_indices": [
+            18
+          ],
+          "ready_at_guest_ms": 233735,
+          "end_at_guest_ms": 500985,
+          "socket_packets": 2588,
+          "socket_drops": 0,
+          "malformed_records": 0,
+          "series": [
+            {
+              "series": 1,
+              "app_attempts": 200,
+              "app_connect_timeouts": 0,
+              "distinct_guest_syn": 200,
+              "guest_syn_ack_received": 200,
+              "guest_no_syn_ack": 0,
+              "guest_rst_acked_initial_syn": 0,
+              "all_syn_retransmits": 0,
+              "unanswered_syn_retransmits": 0,
+              "uniquely_matched_failures_within_30ms": []
+            },
+            {
+              "series": 2,
+              "app_attempts": 200,
+              "app_connect_timeouts": 0,
+              "distinct_guest_syn": 200,
+              "guest_syn_ack_received": 200,
+              "guest_no_syn_ack": 0,
+              "guest_rst_acked_initial_syn": 0,
+              "all_syn_retransmits": 0,
+              "unanswered_syn_retransmits": 0,
+              "uniquely_matched_failures_within_30ms": []
+            },
+            {
+              "series": 3,
+              "app_attempts": 200,
+              "app_connect_timeouts": 0,
+              "distinct_guest_syn": 200,
+              "guest_syn_ack_received": 200,
+              "guest_no_syn_ack": 0,
+              "guest_rst_acked_initial_syn": 0,
+              "all_syn_retransmits": 0,
+              "unanswered_syn_retransmits": 0,
+              "uniquely_matched_failures_within_30ms": []
+            }
+          ]
+        }
+      }
+    }
+  }
+}

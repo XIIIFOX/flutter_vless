@@ -4,19 +4,18 @@ from contextlib import ExitStack
 from collections import Counter
 import hashlib
 import http.client
-import json
 import socket
 import statistics
-import subprocess
 import time
 
 from runtime_soak import HOST, PayloadOrigin, TlsPayloadServer, sample
 from runtime_transport_fixture import SERVER_NAME
+from xray_churn_stats import go_stats
 
 SERIES = 3
 RATE = 10
 SECONDS = 20
-REQUEST_BYTES = 4096
+REQUEST_BYTES = 5120
 RESPONSE_BYTES = 8192
 
 
@@ -37,7 +36,7 @@ class Origin(PayloadOrigin):
             self.send_error(422)
             return
         # The real incident had a median completed socket lifetime of 321 ms.
-        time.sleep(0.30)
+        time.sleep(0.32)
         body = payload("reply-" + key, RESPONSE_BYTES)
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
@@ -96,15 +95,6 @@ def burst(number, start, target, tls, origin):
     return dict(connections=len(rows), upload_bytes=len(rows)*REQUEST_BYTES,
                 download_bytes=len(rows)*RESPONSE_BYTES, median_lifetime_ms=statistics.median(r["duration_ms"] for r in rows),
                 start_lag_max_ms=max(lags), flows=rows)
-
-
-def go_stats(core, api_port):
-    raw = subprocess.check_output([str(core),"api","statssys",f"-server=127.0.0.1:{api_port}","-timeout=2"],
-                                  timeout=5,text=True)
-    stats = {k.lower():int(v) for k,v in json.loads(raw).items()}
-    assert stats.get("alloc",0)>0 and stats.get("sys",0)>=stats["alloc"], "Invalid Go StatsService sample"
-    # Protobuf JSON may omit zero-valued counters.
-    return {k:stats.get(k,0) for k in ("alloc","totalalloc","sys","numgc","pausetotalns","liveobjects","numgoroutine")}
 
 
 def measure(report, workers, core, port, target, tls, origin):

@@ -445,6 +445,7 @@ private struct OwnedVisionFixture {
     let pressure: Bool
     let longNormal: Bool
     let churn: Bool
+    let idleChurnControl: Bool
     let endpointMode: String?
 
     init(_ arguments: [String]) throws {
@@ -453,8 +454,13 @@ private struct OwnedVisionFixture {
             arguments[4] == "normal"
         let endpoint = !shippedRuntime && arguments.count == 6 && arguments[4] == "normal" &&
             ["--endpoint-default", "--endpoint-nodelay", "--endpoint-steady"].contains(arguments[5])
+        #if MACOS_CHURN_GO_DIAGNOSTICS
+        idleChurnControl = arguments.count == 6 && arguments[5] == "--churn-idle-control" && arguments[4] == "normal"
+        #else
+        idleChurnControl = false
+        #endif
         #if MACOS_TCP_CHURN
-        churn = arguments.count == 6 && arguments[5] == "--churn" && arguments[4] == "normal"
+        churn = idleChurnControl || (arguments.count == 6 && arguments[5] == "--churn" && arguments[4] == "normal")
         #else
         churn = false
         #endif
@@ -634,7 +640,7 @@ private enum NativeFixture {
     }
 
     #if MACOS_TCP_CHURN
-    private static func churnSeries(originFD: Int32, ifindex: UInt32,
+    private static func churnSeries(originFD: Int32, ifindex: UInt32, profileDirectory: URL, idleControl: Bool,
                                     flow: OwnedUtunFlow, bridge: TunnelPacketBridge) throws {
         let start = ProcessInfo.processInfo.systemUptime
         func sample(_ stage: String, round: Int) throws {
@@ -675,9 +681,33 @@ private enum NativeFixture {
                 emitReceipt("MACOS_TCP_CHURN_SAMPLE", row)
             }
         }
+        #if MACOS_CHURN_GO_DIAGNOSTICS
+        func profile(_ label: String) throws {
+            let path = profileDirectory.appendingPathComponent("churn-" + label + ".pprof")
+            guard XRayWriteChurnHeapProfile(path.path) == "ok" else {
+                throw FixtureFailure("Could not save the requested Go heap profile")
+            }
+            emitReceipt("MACOS_TCP_CHURN_PROFILE", ["label": label, "elapsed_s": ProcessInfo.processInfo.systemUptime - start])
+        }
+        #endif
         try sample("baseline_start", round: 0)
         // Sample at the identical cadence before first traffic to warm the observer.
         for _ in 1...5 { Thread.sleep(forTimeInterval: 1); try sample("baseline", round: 0) }
+        #if MACOS_CHURN_GO_DIAGNOSTICS
+        if idleControl {
+            // A second fresh process on the same runner supplies the zero-traffic
+            // post-GC reference. No collection perturbs the measured three waves.
+            try profile("idle_natural")
+            guard XRayRunChurnMemoryDiagnostic("gc") == "gc" else {
+                throw FixtureFailure("Idle control GC failed")
+            }
+            Thread.sleep(forTimeInterval: 5)
+            try sample("idle_control_after_gc", round: 0)
+            try profile("idle_after_gc")
+            return
+        }
+        try profile("baseline")
+        #endif
         for round in 1...3 {
             let client = Process()
             client.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
@@ -713,6 +743,7 @@ private enum NativeFixture {
         #if MACOS_CHURN_GO_DIAGNOSTICS
         // Explicit interventions are deliberately after all natural cooldowns and
         // never included in the observed normal memory or CPU measurements.
+        try profile("natural_end")
         for action in ["gc", "return_pages"] {
             guard XRayRunChurnMemoryDiagnostic(action) == action else {
                 throw FixtureFailure("Diagnostic runtime refused its labeled intervention")
@@ -720,6 +751,7 @@ private enum NativeFixture {
             try sample("after_" + action, round: 3)
             Thread.sleep(forTimeInterval: 5)
             try sample("after_" + action + "_5s", round: 3)
+            try profile("after_" + action)
         }
         let released = malloc_zone_pressure_relief(nil, 0)
         emitReceipt("MACOS_TCP_CHURN_MALLOC_RELIEF", ["reported_bytes": released])
@@ -854,8 +886,10 @@ private enum NativeFixture {
         }
         defer { _ = stopWorker() }
         #if MACOS_TCP_CHURN
-        if vision?.churn == true {
-            try churnSeries(originFD: origin.fd, ifindex: ifindex, flow: flow, bridge: bridge)
+        if let vision, vision.churn {
+            try churnSeries(originFD: origin.fd, ifindex: ifindex,
+                            profileDirectory: vision.configuration.deletingLastPathComponent(),
+                            idleControl: vision.idleChurnControl, flow: flow, bridge: bridge)
             guard stopWorker(), flow.statistics()["failed"] as? Bool == false else {
                 throw FixtureFailure("HEV or the bridge failed during TCP churn")
             }

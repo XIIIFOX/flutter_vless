@@ -31,6 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C build/xray-r2 rev-parse HEAD)" = 369900f8f02dfcf28a0e7bec67778673638c6387
+          go test tool/fixtures/churn_memory_diagnostics{,_test}.go
           cp tool/fixtures/churn_memory_diagnostics.go build/xray-r2/third_party/xray-mobile/
           bash build/xray-r2/tool/build_apple_core_preview.sh macos "$PWD/build/churn-sdk" --vpn-routing --balancer-diagnostics
           slice=build/churn-sdk/XRay.xcframework/macos-arm64_x86_64
@@ -103,5 +104,5 @@ jobs:
           path: |
             build/churn/results/
             build/churn/inputs.sha256
-            build/churn/hev/*manifest*.json
+            build/churn/hev/build-info.txt
           retention-days: 14

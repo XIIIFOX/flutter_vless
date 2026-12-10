@@ -1,5 +1,4 @@
 import asyncio
-import copy
 import socket
 import unittest
 
@@ -39,8 +38,12 @@ def evidence():
     for seq in range(1,4):
         previous=(seq-1)*200
         add('before_burst',seq,t,previous,previous)
-        add('burst',seq,t+6,previous+60,previous+57)
-        for seconds in (0,5,30,60): add('drain_'+str(seconds),seq,t+20.4+seconds,previous+200,previous+200)
+        for tick in range(40):
+            created = previous+min(tick*5+1,200)
+            add('burst',seq,t+tick/2+.1,created,max(previous,created-3))
+        for seconds in range(61):
+            stage='drain_'+str(seconds) if seconds in (0,5,30,60) else 'draining'
+            add(stage,seq,t+20.4+seconds,previous+200,previous+200)
         traffic.append(dict(round=seq,connections=200,origin_verified=200,client_verified_eof=200,
                             upload_bytes=1024000,download_bytes=1638400,duration_s=20,offered_connections_per_s=10,
                             hold_s=.32,launch_span_s=19.9,max_schedule_error_s=.01,median_connection_lifetime_s=.35))
@@ -57,7 +60,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(result['post_observation_interventions'],{})
 
     def test_rejects_missing_connections_pacing_and_leaked_sessions(self):
-        for mutation in ('corrupt','pacing','session','ring','queue','clock','missing','growth'):
+        for mutation in ('corrupt','pacing','session','ring','queue','clock','missing','unobserved','growth'):
             with self.subTest(mutation=mutation):
                 samples,traffic=evidence()
                 if mutation=='corrupt':
@@ -74,6 +77,8 @@ class ReportTest(unittest.TestCase):
                     samples[-1]['elapsed_s']+=5
                 elif mutation=='missing':
                     samples.pop()
+                elif mutation=='unobserved':
+                    samples[:]=[r for r in samples if r['round']!=1 or not 11<r['elapsed_s']<19]
                 else:
                     for r in samples:
                         if r['stage']=='drain_60':

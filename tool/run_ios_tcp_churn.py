@@ -1,0 +1,90 @@
+"""Observe the serving iOS Xray using its StatsService during the simulator HEV fixture."""
+import argparse
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+from xray_churn_stats import go_stats
+
+
+def run(core, directory, command):
+    # The fixture prints its dynamically allocated port when its loopback
+    # Xray API is ready. Track its own phase markers independently of wall time.
+    directory.mkdir(parents=True, exist_ok=True)
+    stats_path=directory/'xray-go-samples.jsonl'
+    with stats_path.open('x') as out, subprocess.Popen(command) as child:
+        log=directory/'runtime.log'
+        port=None
+        last_phase=None
+        offset=0
+        pending=''
+        samples=[]
+        start=time.monotonic()
+        try:
+            while child.poll() is None:
+                if time.monotonic()-start>600:
+                    raise TimeoutError('Simulator TCP fixture exceeded ten minutes')
+                if log.exists():
+                    with log.open(encoding='utf-8',errors='replace') as stream:
+                        stream.seek(offset)
+                        pending+=stream.read()
+                        offset=stream.tell()
+                    complete=pending.split('\n')
+                    pending=complete.pop()
+                    for line in complete:
+                        match=re.search(r'IOS_CHURN_API_PORT=(\d+)\b',line)
+                        if match:
+                            discovered=int(match[1])
+                            if not 0<discovered<65536 or port not in (discovered,None):
+                                raise ValueError('Simulator API port changed')
+                            port=discovered
+                        marker='IOS_CHURN_SAMPLE='
+                        if marker in line:
+                            last_phase=json.loads(line.split(marker,1)[1])
+                if port is None:
+                    time.sleep(.25)
+                    continue
+                stamp=dict(host_utc=datetime.now(timezone.utc).isoformat(), elapsed_s=time.monotonic()-start,
+                           last_simulator_marker=last_phase)
+                try:
+                    stamp['xray_go']=go_stats(core,port)
+                except (OSError,ValueError,subprocess.SubprocessError) as error:
+                    stamp['error']=type(error).__name__
+                samples.append(stamp)
+                print(json.dumps(stamp,separators=(',',':')),file=out,flush=True)
+                time.sleep(2)
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+    if child.returncode:
+        raise SystemExit(child.returncode)
+    valid=[r for r in samples if 'xray_go' in r]
+    if len(valid)<60:
+        raise AssertionError(f'Only {len(valid)} valid simulator Xray Go measurements')
+    rounds_seen={r['last_simulator_marker'].get('series') for r in valid if r['last_simulator_marker']}
+    if not {1,2,3} <= rounds_seen:
+        raise AssertionError(f'Go telemetry missed a TCP series: {rounds_seen}')
+    for left,right in zip(valid,valid[1:]):
+        if any(right['xray_go'][f]<left['xray_go'][f] for f in ('numgc','totalalloc','pausetotalns')):
+            raise AssertionError('The Go counters indicate a serving core restart')
+    print(f'{len(valid)} measurements from the iOS Xray StatsService; {len(samples)-len(valid)} unavailable.')
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--core',required=True,type=Path)
+    parser.add_argument('--results',required=True,type=Path)
+    parser.add_argument('command',nargs=argparse.REMAINDER)
+    args=parser.parse_args()
+    if not args.command or args.command[0]!='--' or len(args.command)<2:
+        parser.error('Pass the simulator fixture command after --')
+    run(args.core.resolve(),args.results.resolve(),args.command[1:])

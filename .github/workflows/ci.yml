@@ -35,6 +35,7 @@ on:
           - macos-native-vision-shipped
           - macos-native-vision-shipped-intel-calibrated
           - macos-tcp-churn
+          - macos-tcp-churn-diagnostics
           - ios-tcp-churn
           - macos-released-default
           - macos-released-pressure
@@ -133,6 +134,12 @@ on:
       - master
 
 jobs:
+  ios-tcp-churn:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'ios-tcp-churn'
+    uses: ./.github/workflows/tcp-churn-ios.yml
+    permissions:
+      contents: read
+
   macos-churn-published:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-tcp-churn'
     uses: ./.github/workflows/tcp-churn-apple.yml
@@ -142,7 +149,7 @@ jobs:
       contents: read
 
   macos-churn-diagnostic:
-    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'macos-tcp-churn'
+    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-tcp-churn' || inputs.validation == 'macos-tcp-churn-diagnostics')
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: true
@@ -1648,6 +1655,11 @@ jobs:
           python-version: "3.12"
       - name: Test parent-local deadlines and different clock origins
         run: python tool/test_live_acceptance_clock.py -v
+      - name: Test TCP cadence, transfer receipts and memory regression reports
+        run: |
+          python tool/test_macos_tcp_churn.py
+          python tool/test_android_vless_churn.py
+          python -m unittest discover -s tool/windows -p test_runtime_tcp_churn.py
       - name: Test Android emulator TCP relay ownership and peer interface policy
         run: python tool/test_android_emulator_tcp_relay.py -v
 
@@ -1963,6 +1975,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify the Android short-connection fixture
+        if: inputs.validation == 'android-tcp-session-churn'
+        run: python3 tool/test_android_vless_churn.py
       - name: Require an exact Android consumer revision
         if: inputs.runtime_consumer_sha != ''
         run: '[[ "$ANDROID_CONSUMER_SHA" =~ ^[0-9a-f]{40}$ ]]'

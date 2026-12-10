@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -228,6 +229,19 @@ def main():
                     receipt=json.loads(reply)
                 except (OSError,ValueError,subprocess.SubprocessError): pass
             (output/'probe-crash.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        if args.churn:
+            if probe_status == 0 and (private/'churn-baseline.pprof').is_file():
+                assert command[-1] == '--churn'
+                with (output/'idle-control.log').open('xb') as control_log:
+                    control = subprocess.run([*command[:-1], '--churn-idle-control'], cwd=ROOT,
+                                             stdin=subprocess.DEVNULL, stdout=control_log, stderr=subprocess.STDOUT)
+                if control.returncode:
+                    probe_status = control.returncode
+            # Keep collected profiles even if a later resource or traffic gate failed.
+            for label in ('baseline', 'natural_end', 'after_gc', 'after_return_pages', 'idle_natural', 'idle_after_gc'):
+                path = private / f'churn-{label}.pprof'
+                if path.is_file() and not path.is_symlink():
+                    shutil.copyfile(path, output / path.name)
         peer_log = (private / 'peer.log').read_text(errors='replace')
         acceptances = len(re.findall(r'\baccepted tcp:192\.0\.2\.1:80(?=\s|$)', peer_log))
         peer_receipt = {'transport': 'vless-raw-reality-vision', 'inner_tls': False, 'profile': args.profile,

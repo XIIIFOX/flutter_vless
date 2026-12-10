@@ -10,6 +10,7 @@
 // deliberately describes the public SDK and has no intervention API.
 extern NSString *_Nonnull XRayGetChurnRuntimeMetrics(void);
 extern NSString *_Nonnull XRayRunChurnMemoryDiagnostic(NSString *_Nonnull action);
+extern NSString *_Nonnull XRayWriteChurnHeapProfile(NSString *_Nonnull path);
 #endif
 
 static inline int fixture_churn_memory(uint64_t *rss, uint64_t *footprint,

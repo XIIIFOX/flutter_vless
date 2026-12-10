@@ -4,9 +4,11 @@ package XRay
 
 import (
 	"encoding/json"
+	"os"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"runtime/pprof"
 )
 
 // GetChurnRuntimeMetrics samples Go's memory classes without collecting garbage.
@@ -51,4 +53,26 @@ func RunChurnMemoryDiagnostic(action string) string {
 		return ""
 	}
 	return action
+}
+
+// WriteChurnHeapProfile writes a sampled heap profile without forcing a GC.
+// The gateway supplies a fresh path inside its owned, mode-0700 scratch area.
+// The profile is read by the fixture user after its privileged utun helper exits.
+func WriteChurnHeapProfile(path string) string {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return err.Error()
+	}
+	err = pprof.WriteHeapProfile(file)
+	if err == nil {
+		err = file.Chmod(0644)
+	}
+	closeErr := file.Close()
+	if err != nil {
+		return err.Error()
+	}
+	if closeErr != nil {
+		return closeErr.Error()
+	}
+	return "ok"
 }

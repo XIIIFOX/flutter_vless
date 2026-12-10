@@ -1,5 +1,6 @@
 """Check the evidence from the original three-wave TCP churn fixture."""
 import json
+import subprocess
 from pathlib import Path
 
 MIB = 1024 * 1024
@@ -52,6 +53,9 @@ def analyze(samples, traffic):
             errors.append(f'Round {seq}: missing measured load or drain checkpoint')
             continue
         before, drained = stage['before_burst'], stage['drain_60']
+        if (len(load) < 30 or len(rows) < 90 or
+                any(b['elapsed_s']-a['elapsed_s'] > 3 for a,b in zip(rows,rows[1:]))):
+            errors.append(f'Round {seq}: gaps in burst or cooldown memory sampling')
         if not (19.9 <= stage['drain_0']['elapsed_s']-before['elapsed_s'] < 40):
             errors.append(f'Round {seq}: incorrect burst observation duration')
         if any(abs(stage[f'drain_{sec}']['elapsed_s']-stage['drain_0']['elapsed_s']-sec)>1.5 for sec in (5,30,60)):
@@ -112,6 +116,41 @@ def write_report(folder, exit_status, peer):
     exits = receipts(lines,'MACOS_NATIVE_TCP_HEV_EXIT')
     if len(exits)!=1 or exits[0].get('result')!=0 or exits[0].get('stop_requested') is not True:
         report['errors'].append('HEV did not survive the series and stop normally')
+    if any('go_classes' in row for row in samples):
+        profiles = receipts(lines,'MACOS_TCP_CHURN_PROFILE')
+        labels = ['baseline', 'natural_end', 'after_gc', 'after_return_pages']
+        if [row.get('label') for row in profiles] != labels:
+            report['errors'].append('Incomplete heap profile receipts')
+        report['heap_profiles'] = profiles
+        control_path = folder/'idle-control.log'
+        control_lines = control_path.read_text(errors='replace').splitlines() if control_path.is_file() else []
+        control = receipts(control_lines,'MACOS_TCP_CHURN_SAMPLE')
+        control_routes = receipts(control_lines,'MACOS_NATIVE_TCP_ROUTE_CLEANUP')
+        control_exits = receipts(control_lines,'MACOS_NATIVE_TCP_HEV_EXIT')
+        if (len(control)<2 or control[-1].get('stage')!='idle_control_after_gc' or
+                control[-1]['go']['gc_cycles']<=control[0]['go']['gc_cycles'] or
+                any(r.get('hev_created')!=0 or r.get('pid')==samples[0].get('pid') for r in control) or
+                len(control_routes)!=1 or not all(control_routes[0].get(k) is True for k in ('closed_owned_fd','test_route_restored','default_ipv4_restored')) or
+                len(control_exits)!=1 or control_exits[0].get('result')!=0 or not control_exits[0].get('stop_requested')):
+            report['errors'].append('Fresh zero-traffic post-GC control failed')
+        if control:
+            report['idle_control_after_gc'] = brief(control[-1])
+        for label in [*labels,'idle_natural','idle_after_gc']:
+            target = folder/f'churn-{label}.pprof'
+            if not target.is_file() or target.stat().st_size==0:
+                report['errors'].append('Missing heap profile: '+label)
+                continue
+            command = ['go', 'tool', 'pprof', '-top', '-nodecount=40', '-sample_index=inuse_space', '-unit=bytes']
+            # Compare at matched GC state. Heap profiles are sampled
+            # allocation-site estimates; totals need not equal heap_live_bytes.
+            if label in ('after_gc', 'after_return_pages'):
+                command.append('-base='+str(folder/'churn-idle_after_gc.pprof'))
+            elif label=='natural_end':
+                command.append('-base='+str(folder/'churn-baseline.pprof'))
+            result = subprocess.run([*command,str(target)], capture_output=True, text=True)
+            (folder/f'heap-{label}-inuse.txt').write_text(result.stdout)
+            if result.returncode:
+                report['errors'].append('Could not render sampled allocation sites: '+label)
     report.update(qualified=not report['errors'], peer=peer, probe_exit_status=exit_status,
                   route_cleanup=cleanup, hev_exit=exits, sample_count=len(samples),
                   field_footprint_growth_bytes=FIELD_FOOTPRINT_GROWTH_BYTES,

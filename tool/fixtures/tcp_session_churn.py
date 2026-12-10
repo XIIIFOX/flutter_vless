@@ -11,7 +11,6 @@ import os
 import socket
 import statistics
 import struct
-import time
 
 UPLOAD_BYTES = 5 * 1024
 DOWNLOAD_BYTES = 8 * 1024

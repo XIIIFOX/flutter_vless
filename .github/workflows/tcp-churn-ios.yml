@@ -1,0 +1,50 @@
+name: iOS simulator HEV and Xray connection churn
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  ios-tcp-churn:
+    if: github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare the iOS r2 Xray framework, HEV r1 counters and the host stats client
+        run: |
+          set -euo pipefail
+          out="$PWD/build/ios-churn"
+          mkdir -p "$out"
+          curl -fsSL --retry 3 https://github.com/XIIIFOX/flutter_vless/releases/download/xray-ios-v26.11.9-r2/XRay.xcframework.zip -o "$out/xray.zip"
+          echo "21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f  $out/xray.zip" | shasum -a 256 -c
+          unzip -q "$out/xray.zip" -d "$out"
+          test -d "$out/XRay.xcframework/ios-arm64_x86_64-simulator/XRay.framework"
+          curl -fsSL --retry 3 https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-macos-arm64-v8a.zip -o "$out/stats.zip"
+          echo "233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26  $out/stats.zip" | shasum -a 256 -c
+          unzip -p "$out/stats.zip" xray > "$out/stats-client"
+          chmod 755 "$out/stats-client"
+          bash tool/build_hev_churn_probe.sh "$out/hev" iphonesimulator
+      - name: Run three measured TCP bursts in a dedicated simulator
+        run: |
+          set -euo pipefail
+          out="$PWD/build/ios-churn"
+          export IOS_CHURN_XRAY_SLICE="$out/XRay.xcframework/ios-arm64_x86_64-simulator"
+          SIMULATOR_UDID="$(xcrun simctl create 'TCP churn' com.apple.CoreSimulator.SimDeviceType.iPhone-16)"
+          export SIMULATOR_UDID
+          trap 'xcrun simctl shutdown "$SIMULATOR_UDID" || true; xcrun simctl delete "$SIMULATOR_UDID" || true' EXIT
+          xcrun simctl boot "$SIMULATOR_UDID"
+          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+          python3 tool/run_ios_tcp_churn.py --core "$out/stats-client" --results "$out/results" -- \
+            bash tool/test_ios_hev_churn.sh "$out/hev/slice" "$out/results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tcp-churn-ios-simulator-${{ github.run_attempt }}
+          path: |
+            build/ios-churn/results/*.json
+            build/ios-churn/results/*.jsonl
+            build/ios-churn/results/*.log
+            build/ios-churn/hev/build-info.txt
+          retention-days: 14

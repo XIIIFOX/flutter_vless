@@ -211,6 +211,59 @@ The existing iOS arm64 HEV library also allocates the 64 KiB TCP buffer on
 the task stack. Its generated instructions adjust the stack pointer directly.
 We have no matching fault trace from a physical iPhone.
 
+### Proxy routing with the published desktop runtimes
+
+The 10 December probe used the released managed Windows x64 executable and
+the macOS Xray r2 static SDK selected by Example 151. On macOS it compared
+every file in the bundled framework with the public release ZIP and linked a
+small client against that library. Each of the four runners sent new HTTP
+requests continuously for at least a minute per strategy, verified the
+payloads, checked the direct route before and after load, then took one
+group member offline and brought it back. Random selected both participants
+and roundRobin alternated between them. The health-based strategies also
+blocked the group when both peers went offline while the direct route kept
+serving requests. [Published-runtime run](https://github.com/XIIIFOX/flutter_vless/actions/runs/48527029099)
+
+CPU includes the Xray proxy process or SDK client. Each sample spans about
+ten seconds. Memory is macOS RSS or Windows working set. The peer latency,
+request size and number of concurrent HTTP clients determine the throughput
+in this test. The separate VPN test above offers a fixed 41.94 Mbit/s.
+
+| Platform | Strategy | Verified MiB / Mbit/s | Mean / peak CPU | Peak memory, MiB | First response, ms | Failover / recovery, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | random | 124.00 / 17.30 | 1.11 / 1.23% | 32.61 | 108 | — |
+| Apple Silicon | roundRobin | 122.00 / 17.01 | 1.15 / 1.20% | 31.98 | 117 | — |
+| Apple Silicon | leastPing | 122.00 / 17.04 | 1.42 / 1.69% | 33.19 | 96 | 637 / 526 |
+| Apple Silicon | leastLoad | 124.00 / 17.25 | 1.09 / 1.13% | 32.83 | 100 | 6018 / 4220 |
+| Intel | random | 122.00 / 16.87 | 3.08 / 3.39% | 22.87 | 177 | — |
+| Intel | roundRobin | 122.00 / 17.05 | 3.00 / 4.06% | 22.38 | 77 | — |
+| Intel | leastPing | 126.00 / 17.46 | 2.82 / 3.13% | 22.82 | 77 | 131 / 636 |
+| Intel | leastLoad | 126.00 / 17.45 | 2.30 / 2.90% | 22.84 | 69 | 9335 / 3782 |
+| Windows Server 2022 | random | 126.00 / 17.60 | 3.04 / 6.09% | 24.66 | 535 | — |
+| Windows Server 2022 | roundRobin | 128.00 / 17.65 | 1.85 / 3.03% | 24.43 | 509 | — |
+| Windows Server 2022 | leastPing | 128.00 / 17.70 | 2.37 / 2.84% | 25.81 | 507 | 501 / 626 |
+| Windows Server 2022 | leastLoad | 128.00 / 17.68 | 2.80 / 3.43% | 25.00 | 506 | 5621 / 10579 |
+| Windows Server 2025 | random | 126.00 / 17.51 | 1.17 / 2.07% | 25.66 | 540 | — |
+| Windows Server 2025 | roundRobin | 126.00 / 17.49 | 1.27 / 2.51% | 25.97 | 510 | — |
+| Windows Server 2025 | leastPing | 126.00 / 17.56 | 1.48 / 2.22% | 27.07 | 509 | 378 / 502 |
+| Windows Server 2025 | leastLoad | 126.00 / 17.57 | 0.73 / 1.18% | 26.05 | 509 | 11844 / 8216 |
+
+The leastPing health-probe interval was 400 ms. With leastLoad the configured
+probe interval was ten seconds, and the longest observed failover was
+11.844 s. The route checks distinguish traffic through each group member
+from the direct origin. The macOS test exercises the SDK's explicit HTTP
+proxy. System proxy preference changes and signed extension activation have
+separate integration coverage. [All samples, verified bytes and release digests](evidence/published-desktop-proxy-2026-12-10.json)
+
+The full Windows Server 2022 and 2025 published binary checks also passed
+191 VPN checks, 21 proxy checks, and 21 portable proxy checks per OS. Each
+ran the typed leastPing route with uncached A and AAAA requests after
+primary loss. Four roundRobin checks per OS verified Wintun traffic,
+selection history, protected worker recovery and cleanup. The
+macOS published SDK ran two generations of native routing, an owned drain,
+FakeDNS, DNS data mapping and three balancer diagnostics checks.
+[Windows integration](https://github.com/XIIIFOX/flutter_vless/actions/runs/47551090565) · [Apple SDK integration](https://github.com/XIIIFOX/flutter_vless/actions/runs/47563342616)
+
 ### Windows Server with the published r2 executable
 
 The [45-minute Wintun run](https://github.com/XIIIFOX/flutter_vless/actions/runs/47543467517)

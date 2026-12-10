@@ -1676,5 +1676,1056 @@
         }
       }
     }
+  },
+  "darwin_vm_repeat": {
+    "source": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48613660985",
+    "revision": "54021b4d",
+    "method": "Seven same-process VM snapshots and three in an unloaded independent control. Task ledgers and mapping-level dirty/resident/reusable values overlap. Mapping categories identify VM tags, not language ownership. Largest dirty changes are ordered by absolute change including negative values. Full raw snapshots are archived.",
+    "measurements": {
+      "arm-diag": {
+        "measured_snapshots": 7,
+        "idle_snapshots": 3,
+        "max_snapshot_ms": 44.757458,
+        "phases": {
+          "cold_to_natural_end": {
+            "task_delta_mib": {
+              "phys_footprint": 5.3906,
+              "resident_size": 4.5625,
+              "internal": 2.2656,
+              "external": 2.2969,
+              "reusable": 0.0,
+              "compressed": 3.125,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": -0.0156,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 2.8281,
+                "reusable_mib": 0.0,
+                "resident_mib": 2.8281
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.7188,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.7188
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.3125,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.3125
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.1406,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.9375
+              },
+              {
+                "tag": 30,
+                "tag_name": "STACK",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0938,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0938
+              },
+              {
+                "tag": 35,
+                "tag_name": "UNSHARED_PMAP",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.0625,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0625
+              }
+            ]
+          },
+          "first_to_third_cooldown": {
+            "task_delta_mib": {
+              "phys_footprint": 1.1562,
+              "resident_size": 1.5156,
+              "internal": 1.4062,
+              "external": 0.1094,
+              "reusable": 0.0,
+              "compressed": -0.25,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.6094,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.6094
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.5781,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.5781
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.125,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.125
+              },
+              {
+                "tag": 30,
+                "tag_name": "STACK",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0781,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0781
+              },
+              {
+                "tag": 73,
+                "tag_name": "OS_ALLOC_ONCE",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0156,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": 22.3594
+              }
+            ]
+          },
+          "gc_effect": {
+            "task_delta_mib": {
+              "phys_footprint": 0.25,
+              "resident_size": 0.7812,
+              "internal": 0.3125,
+              "external": 0.4688,
+              "reusable": 0.0,
+              "compressed": -0.0625,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.2344,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.2344
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0781,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0781
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.125
+              }
+            ]
+          },
+          "scavenge_effect": {
+            "task_delta_mib": {
+              "phys_footprint": 0.0,
+              "resident_size": 0.0,
+              "internal": 0.0,
+              "external": 0.0,
+              "reusable": 0.0,
+              "compressed": 0.0,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.625
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 0,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0938
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0312
+              }
+            ]
+          },
+          "cold_to_after_return_pages": {
+            "task_delta_mib": {
+              "phys_footprint": 5.6406,
+              "resident_size": 5.3438,
+              "internal": 2.5781,
+              "external": 2.7656,
+              "reusable": 0.0,
+              "compressed": 3.0625,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": -0.0156,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 3.0625,
+                "reusable_mib": 0.0,
+                "resident_mib": 3.0625
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.6406,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.6406
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.3125,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.3125
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.1406,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.9688
+              },
+              {
+                "tag": 30,
+                "tag_name": "STACK",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0938,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0938
+              },
+              {
+                "tag": 35,
+                "tag_name": "UNSHARED_PMAP",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.0625,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0625
+              }
+            ]
+          },
+          "idle_initial_to_profiled_baseline": {
+            "task_delta_mib": {
+              "phys_footprint": 0.375,
+              "resident_size": 0.7812,
+              "internal": 0.375,
+              "external": 0.4062,
+              "reusable": 0.0,
+              "compressed": 0.0,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.2188,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.2188
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0781,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0781
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0625,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0625
+              },
+              {
+                "tag": 30,
+                "tag_name": "STACK",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0156,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -1.3438
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 0,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0938
+              }
+            ]
+          },
+          "idle_gc_effect": {
+            "task_delta_mib": {
+              "phys_footprint": 0.0625,
+              "resident_size": 0.2188,
+              "internal": 0.0625,
+              "external": 0.1562,
+              "reusable": 0.0,
+              "compressed": 0.0,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0469,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0469
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0156,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0781
+              }
+            ]
+          }
+        }
+      },
+      "arm15-diag": {
+        "measured_snapshots": 7,
+        "idle_snapshots": 3,
+        "max_snapshot_ms": 42.565541,
+        "phases": {
+          "cold_to_natural_end": {
+            "task_delta_mib": {
+              "phys_footprint": 4.4532,
+              "resident_size": 4.6094,
+              "internal": 1.7812,
+              "external": 2.3438,
+              "reusable": 0.4844,
+              "compressed": 2.6562,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 1.4062,
+                "reusable_mib": 0.0,
+                "resident_mib": 1.4062
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.375,
+                "reusable_mib": 0.4844,
+                "resident_mib": 0.8594
+              },
+              {
+                "tag": 35,
+                "tag_name": "UNSHARED_PMAP",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.2031,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.625
+              },
+              {
+                "tag": 12,
+                "tag_name": "MALLOC_MEDIUM",
+                "external_pager": 0,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0938,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0938
+              },
+              {
+                "tag": 30,
+                "tag_name": "STACK",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0938,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0938
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0781,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0781
+              }
+            ]
+          },
+          "first_to_third_cooldown": {
+            "task_delta_mib": {
+              "phys_footprint": 0.4062,
+              "resident_size": -1.5469,
+              "internal": -2.25,
+              "external": 0.2188,
+              "reusable": 0.4844,
+              "compressed": 2.6562,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -1.7656,
+                "reusable_mib": 0.4844,
+                "resident_mib": -1.2812
+              },
+              {
+                "tag": 35,
+                "tag_name": "UNSHARED_PMAP",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.2188,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.3594
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.125,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.125
+              },
+              {
+                "tag": 12,
+                "tag_name": "MALLOC_MEDIUM",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.0781,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0781
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.0469,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.5312
+              },
+              {
+                "tag": 11,
+                "tag_name": "MALLOC_NANO",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.0469,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0469
+              }
+            ]
+          },
+          "gc_effect": {
+            "task_delta_mib": {
+              "phys_footprint": -0.7656,
+              "resident_size": 0.5625,
+              "internal": -0.7344,
+              "external": 0.4531,
+              "reusable": 0.8438,
+              "compressed": -0.0312,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.7812,
+                "reusable_mib": 0.8438,
+                "resident_mib": 0.0625
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0469,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0469
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": 1.7812
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 0,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0781
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "shared",
+                "writable": 0,
+                "executable": 0,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              }
+            ]
+          },
+          "scavenge_effect": {
+            "task_delta_mib": {
+              "phys_footprint": 0.0,
+              "resident_size": 0.0156,
+              "internal": 0.0,
+              "external": 0.0,
+              "reusable": 0.0156,
+              "compressed": 0.0,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.0156,
+                "reusable_mib": 0.0156,
+                "resident_mib": 0.0
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0156,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -2.2188
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 0,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0312
+              }
+            ]
+          },
+          "cold_to_after_return_pages": {
+            "task_delta_mib": {
+              "phys_footprint": 3.6876,
+              "resident_size": 5.1875,
+              "internal": 1.0469,
+              "external": 2.7969,
+              "reusable": 1.3438,
+              "compressed": 2.625,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 1.4688,
+                "reusable_mib": 0.0,
+                "resident_mib": 1.4688
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.4219,
+                "reusable_mib": 1.3438,
+                "resident_mib": 0.9219
+              },
+              {
+                "tag": 35,
+                "tag_name": "UNSHARED_PMAP",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": -0.2031,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.6406
+              },
+              {
+                "tag": 12,
+                "tag_name": "MALLOC_MEDIUM",
+                "external_pager": 0,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0938,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0938
+              },
+              {
+                "tag": 30,
+                "tag_name": "STACK",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0938,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0938
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0781,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0781
+              }
+            ]
+          },
+          "idle_initial_to_profiled_baseline": {
+            "task_delta_mib": {
+              "phys_footprint": 0.7031,
+              "resident_size": 1.3594,
+              "internal": 0.7031,
+              "external": 0.6562,
+              "reusable": 0.0,
+              "compressed": 0.0,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.6094,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.6094
+              },
+              {
+                "tag": 35,
+                "tag_name": "UNSHARED_PMAP",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0312,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0469
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0312,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0312
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0156,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0156,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.625
+              }
+            ]
+          },
+          "idle_gc_effect": {
+            "task_delta_mib": {
+              "phys_footprint": 0.0781,
+              "resident_size": 0.2188,
+              "internal": 0.0781,
+              "external": 0.1406,
+              "reusable": 0.0,
+              "compressed": 0.0,
+              "device": 0.0,
+              "purgeable_volatile_pmap": 0.0,
+              "ledger_purgeable_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile": 0.0,
+              "ledger_tag_network_nonvolatile_compressed": 0.0
+            },
+            "largest_dirty_changes": [
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0469,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0469
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 0,
+                "share": "private aliased",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0156,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 2,
+                "tag_name": "MALLOC_SMALL",
+                "external_pager": 0,
+                "share": "private",
+                "writable": 1,
+                "executable": 0,
+                "dirty_mib": 0.0156,
+                "reusable_mib": 0.0,
+                "resident_mib": 0.0156
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 1,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.3438
+              },
+              {
+                "tag": 0,
+                "tag_name": "untagged",
+                "external_pager": 1,
+                "share": "copy-on-write",
+                "writable": 0,
+                "executable": 0,
+                "dirty_mib": 0.0,
+                "reusable_mib": 0.0,
+                "resident_mib": -0.0312
+              }
+            ]
+          }
+        }
+      }
+    }
   }
 }

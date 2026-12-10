@@ -112,6 +112,43 @@ The historical process reached 42.64 MiB **before** its late rise, with
 mixed video traffic. No original-process Go profile was available.
 [ARM diagnostic repeats](https://github.com/XIIIFOX/flutter_vless/actions/runs/48611384802) · [Per-burst memory classes, GC and HEV](evidence/macos-tcp-churn-2026-12-10.json) · [Time series](evidence/macos-tcp-churn-2026-12-10.png) · [Raw profiles and measurements](evidence/tcp-churn-raw-2026-12-10.zip)
 
+#### Which Darwin memory categories retained the footprint on arm64?
+
+A separate repeat sampled the Darwin task ledger and VM regions at seven
+checkpoints in the measured process and at three in a fresh idle control.
+The table reports **changes relative to the same process immediately before
+its first burst**. The second checkpoint is five seconds after forced GC and
+subsequent explicit return of Go pages. Values are MiB. The kernel's
+internal and compressed values are reported independently of the VM-region
+breakdown.
+
+| ARM runner and checkpoint | Footprint change | Internal memory change | Compressed memory change |
+| --- | ---: | ---: | ---: |
+| macOS 26, 60 s after third burst | +5.39 | +2.27 | +3.12 |
+| macOS 26, after GC and page return | +5.64 | +2.58 | +3.06 |
+| macOS 15, 60 s after third burst | +4.45 | +1.78 | +2.66 |
+| macOS 15, after GC and page return | +3.69 | +1.05 | +2.62 |
+
+On macOS 26, after page return, the largest region change was in anonymous
+writable memory with user tag zero. Across those mappings, dirty pages
+increased by 2.42 MiB and pages reported as swapped out by Mach increased
+by 2.53 MiB. The latter figure alone cannot establish disk I/O. Smaller
+changes appeared in MALLOC_SMALL and stack mappings. These region counts
+describe another view of the same memory; adding them to the task ledger
+would double count. The Go runtime counter fell from 12.74 to 10.35 MiB
+across the intervention, while current Go heap objects fell from 2.29 to
+1.61 MiB. HEV had zero live sessions and zero live ring bytes.
+
+This locates the retained footprint in internal and compressed pages on
+these runners. A writable anonymous VM mapping has no allocation-site
+identity, so the data cannot split all those pages among Go, C and Swift.
+The short idle control had no increase in compressed bytes across its GC.
+It measures observer overhead and does not replicate four minutes of
+system-wide compression pressure. Neither architecture reproduced the
+late 17.06 MiB increase seen in the signed extension. The profiling
+interventions are test operations only.
+[Darwin VM measurements on macOS 15 and 26](https://github.com/XIIIFOX/flutter_vless/actions/runs/48613660985) · [Task and region deltas](evidence/macos-tcp-churn-2026-12-10.json)
+
 ### iOS simulator
 
 The simulator links the published iOS Xray r2, the iOS HEV r1 with session

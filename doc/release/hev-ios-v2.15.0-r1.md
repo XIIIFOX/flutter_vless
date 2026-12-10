@@ -1,5 +1,7 @@
 # HEV iOS 2.15.0-r1
 
+This test branch pins the candidate built in Actions. Public distribution and a clean download using the release URL are pending.
+
 The iOS Packet Tunnel uses HEV to forward packets to the authenticated
 loopback SOCKS listener. Revision r1 allocates the TCP ring and UDP batch
 buffers once per session on the heap. SwiftPM selects an arm64 library for

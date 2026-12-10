@@ -48,7 +48,73 @@ Extension. Each run checks a first session and a separate ten-second
 reconnect. These measurements exclude the Flutter UI and cannot rule out
 spikes from other traffic patterns or real server failures.
 
-### macOS with the default Xray r2 and HEV r1
+### macOS with published Xray r2 and HEV r2
+
+On 5 December the Release Example build 151 resolved Xray `26.11.9-r2` and
+HEV `2.15.0-r2` from consumer commit `b7ae98ff`. All six runner artifacts
+matched their GitHub digests. The first two tables report the hour of ordinary
+REALITY/Vision traffic and the 45-minute run with 770,000 routing domains.
+Each long run was followed immediately by a ten-second reconnect.
+[One-hour results](https://github.com/XIIIFOX/flutter_vless/actions/runs/47563342835) · [Routing pressure results](https://github.com/XIIIFOX/flutter_vless/actions/runs/47563342721)
+
+All rates use verified payload bytes. First-block time includes worker startup.
+CPU is a percentage of one logical core, sampled about every five seconds.
+Residual CPU subtracts the measured client and traffic generator threads from
+the full test process and includes the packet adapter. RSS covers the whole
+process. The first and last values are taken during active traffic.
+
+| Architecture, first connection | Verified bytes | Rate, Mbit/s | First block, ms | Residual CPU mean / peak | Whole CPU mean / peak | RSS first / peak / last, MiB | Longest delivery gap, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, 60 min | 18,874,368,000 | 41.942 | 19 | 10.61 / 15.21% | 13.95 / 19.72% | 33.94 / 39.22 / 39.22 | 821 |
+| Intel, 60 min | 18,874,368,000 | 41.942 | 31 | 16.65 / 22.82% | 20.10 / 27.39% | 22.98 / 29.97 / 29.97 | 366 |
+| Apple Silicon, 45 min pressure | 14,155,776,000 | 41.943 | 4454 | 11.46 / 20.15% | 14.97 / 24.51% | 509.41 / 510.83 / 291.62 | 837 |
+| Intel, 45 min pressure | 14,155,776,000 | 41.943 | 5218 | 16.97 / 29.08% | 20.53 / 35.99% | 475.01 / 478.28 / 478.28 | 540 |
+
+| Same runner, reconnect | Verified bytes | Rate, Mbit/s | First block, ms | Residual CPU mean / peak | Whole CPU mean / peak | Peak RSS, MiB | Longest delivery gap, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, 60 min | 52,428,800 | 41.939 | 56 | 11.59 / 12.78% | 14.18 / 15.73% | 41.61 | 117 |
+| Intel, 60 min | 52,428,800 | 41.808 | 11 | 16.25 / 16.44% | 19.59 / 19.87% | 30.45 | 105 |
+| Apple Silicon, 45 min pressure | 52,428,800 | 41.946 | 3829 | 14.62 / 15.33% | 17.73 / 18.20% | 608.16 | 120 |
+| Intel, 45 min pressure | 52,428,800 | 41.940 | 3596 | 16.63 / 16.76% | 20.12 / 20.26% | 576.04 | 109 |
+
+| Long session | Mean residual CPU by successive 15-minute periods | Go GC CPU seconds | Go collections |
+| --- | ---: | ---: | ---: |
+| Apple Silicon, 60 min | 10.35 / 10.85 / 10.68 / 10.55% | 1.186 | 84 |
+| Intel, 60 min | 16.66 / 16.51 / 16.45 / 16.99% | 0.218 | 84 |
+| Apple Silicon, 45 min pressure | 11.41 / 11.23 / 11.74% | 6.321 | 22 |
+| Intel, 45 min pressure | 17.07 / 16.82 / 17.02% | 1.898 | 22 |
+
+Every five-second window made progress. Across the hour, residual CPU averaged
+10.35% in the first quarter and 10.55% in the last on Apple Silicon. On Intel it
+averaged 16.66% and 16.99%. Both machines held their offered rate during the
+long transfer. The pressure profile took 3.6–5.2 s to reach the first verified
+block across the initial and reconnected sessions, and used 576–608 MiB of
+process RSS on reconnect. The ordinary reconnect used 30–42 MiB. The older
+Intel 68.36% CPU result used a different MTU and bridge configuration.
+
+A third run started twelve fresh processes per architecture. Each process
+verified 50 MiB on first connection and again after restarting the tunnel.
+Across all three runs, the application received all 68,786,585,600 offered
+bytes. The sampled socket counters recorded zero retransmitted uplink bytes
+and zero out-of-order downlink bytes. All workers shut down and each test
+restored its owned route. The four UDP checks exercised IPv4, IPv6 and their
+FakeDNS cases. [Twelve connection pairs per architecture](https://github.com/XIIIFOX/flutter_vless/actions/runs/47563342792)
+
+| Published worker, 12 transfers per phase | Mbit/s range | First block range, ms | Residual CPU mean / peak | Whole CPU mean / peak | Peak RSS, MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, first connection | 41.700–41.987 | 8.8–24.9 | 9.91 / 12.00% | 11.93 / 14.38% | 35.78 |
+| Apple Silicon, reconnect | 41.578–41.974 | 7.3–22.3 | 10.03 / 11.77% | 11.98 / 13.99% | 36.53 |
+| Intel, first connection | 41.635–41.959 | 20.4–43.8 | 27.82 / 46.78% | 33.76 / 61.75% | 23.82 |
+| Intel, reconnect | 41.702–41.982 | 18.6–29.8 | 28.30 / 39.52% | 34.28 / 49.26% | 24.66 |
+
+The largest five-second residual CPU interval across all these runs was
+46.78%, during an Intel first connection. That same window used 61.75%
+of one core in the entire test process. The ordinary hour reached a peak RSS
+of 29.97 MiB on Intel and 39.22 MiB on Apple Silicon. End-of-hour RSS exceeded
+the first active sample by 6.99 MiB and 5.28 MiB, respectively. The measured
+interval covers the hosted packet fixture. [Phase results and digests](evidence/macos-hev-r2-published-2026-12-05.json) · [Five-second windows](evidence/macos-hev-r2-windows-2026-12-05.jsonl)
+
+### Earlier macOS baseline with Xray r2 and HEV r1
 
 The [one-hour traffic test](https://github.com/XIIIFOX/flutter_vless/actions/runs/47542902895)
 and [45-minute memory-pressure test](https://github.com/XIIIFOX/flutter_vless/actions/runs/47542906811)
@@ -119,7 +185,7 @@ that also waited explicitly for the HEV quit call to finish. Both groups
 used Xray r2 and HEV r1. Unrelated network failures, user-initiated tunnel
 stops, and the historical CPU spikes require their own evidence.
 
-The proposed HEV update puts the session buffers on the heap. It also
+The HEV r2 update puts the session buffers on the heap. It also
 disables Nagle on the accepted lwIP session to address the measured delay
 of a final partial TCP segment. The [producer](https://github.com/XIIIFOX/flutter_vless/actions/runs/47562276532)
 checks stack use at compile time. The

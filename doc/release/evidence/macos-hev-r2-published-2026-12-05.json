@@ -1,0 +1,2469 @@
+{
+  "date_utc": "2026-12-05",
+  "example_build": "151",
+  "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+  "units": {
+    "cpu_percent": "100 = one logical CPU, time-weighted sample mean and maximum observed 5-second interval",
+    "residual": "process CPU minus the measured TCP client and traffic origin threads, includes adapter",
+    "rss_mib": "current resident bytes in the whole test process / 1048576",
+    "time_to_first_block_ms": "start of phase to first verified application block, includes worker startup",
+    "max_progress_gap_ms": "maximum time between verified application blocks",
+    "transfer": "each 100 ms block verified by the native client",
+    "window_columns": [
+      "case",
+      "arch",
+      "trial",
+      "phase",
+      "elapsed_s",
+      "window_s",
+      "whole_cpu_percent",
+      "residual_cpu_percent",
+      "rss_bytes",
+      "verified_bytes"
+    ]
+  },
+  "runs": [
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "createdAt": "2026-12-05T20:05:32Z",
+      "headSha": "c00ce50a14da00c8c6fedd8c9965f37dfe907f56",
+      "status": "completed",
+      "updatedAt": "2026-12-05T21:48:42Z",
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/47563342835",
+      "workflowName": "CI",
+      "case": "hour",
+      "architectures": [
+        {
+          "arch": "arm64",
+          "artifact_id": 15953413503,
+          "artifact_name": "default-release-macos-26-1",
+          "artifact_digest": "sha256:73227846e9bcc4f11a5694d9de02ed75c6b9bacd697d8b223fdee670770c9d9d",
+          "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+          "public_archives": {
+            "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+            "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+          },
+          "app_plugin_sha256": "0dba0b75577ab59f40b11d3b48f60c4eddcb12cd2baf92e389469c9b868752c7",
+          "extension_sha256": "a4a43f6ae82eea917847ff2a65042ae3f5ab8125370fd8c0c00775b0ae2e2d69",
+          "udp_verified_modes": [
+            "ipv4",
+            "ipv6",
+            "fakedns",
+            "fakedns6"
+          ],
+          "trials": [
+            {
+              "trial": 1,
+              "native_report_sha256": "69421b413e1584991ae00d00dfc8691dd36cb74d083ad77597d515dc2aac7cc2",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 3600.081364,
+                  "verified_bytes": 18874368000,
+                  "rate_mbit_s": 41.942092,
+                  "time_to_first_block_ms": 18.945,
+                  "max_progress_gap_ms": 820.891,
+                  "progress_gaps_250ms_or_longer": 2,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 13.952,
+                      "peak": 19.723
+                    },
+                    "residual": {
+                      "mean": 10.607,
+                      "peak": 15.211
+                    },
+                    "hev_thread": {
+                      "mean": 2.46,
+                      "peak": 3.506
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.938,
+                    "peak": 39.219,
+                    "last": 39.219
+                  },
+                  "samples": 720,
+                  "go_gc_cpu_seconds": 1.185902,
+                  "go_gc_cycles": 84,
+                  "fifteen_minute_blocks": [
+                    {
+                      "seconds": 900.018,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 13.64,
+                          "peak": 19.723
+                        },
+                        "residual": {
+                          "mean": 10.352,
+                          "peak": 15.211
+                        },
+                        "hev_thread": {
+                          "mean": 2.386,
+                          "peak": 3.469
+                        }
+                      },
+                      "peak_rss_mib": 37.922
+                    },
+                    {
+                      "seconds": 899.986,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 14.186,
+                          "peak": 18.482
+                        },
+                        "residual": {
+                          "mean": 10.852,
+                          "peak": 14.232
+                        },
+                        "hev_thread": {
+                          "mean": 2.522,
+                          "peak": 3.371
+                        }
+                      },
+                      "peak_rss_mib": 37.125
+                    },
+                    {
+                      "seconds": 899.991,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 14.043,
+                          "peak": 17.506
+                        },
+                        "residual": {
+                          "mean": 10.676,
+                          "peak": 13.573
+                        },
+                        "hev_thread": {
+                          "mean": 2.477,
+                          "peak": 3.252
+                        }
+                      },
+                      "peak_rss_mib": 38.359
+                    },
+                    {
+                      "seconds": 900.087,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 13.938,
+                          "peak": 18.979
+                        },
+                        "residual": {
+                          "mean": 10.547,
+                          "peak": 14.589
+                        },
+                        "hev_thread": {
+                          "mean": 2.456,
+                          "peak": 3.506
+                        }
+                      },
+                      "peak_rss_mib": 39.219
+                    }
+                  ]
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.000847,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.939489,
+                  "time_to_first_block_ms": 56.21,
+                  "max_progress_gap_ms": 116.74,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 14.178,
+                      "peak": 15.732
+                    },
+                    "residual": {
+                      "mean": 11.587,
+                      "peak": 12.776
+                    },
+                    "hev_thread": {
+                      "mean": 2.659,
+                      "peak": 2.92
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 41.578,
+                    "peak": 41.609,
+                    "last": 41.609
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "arch": "x86_64",
+          "artifact_id": 15954774169,
+          "artifact_name": "default-release-macos-26-intel-1",
+          "artifact_digest": "sha256:c0e89d60743dc9e4540d8728f2b78dd69dfe49eb152a5fa5037863c5c2b003e4",
+          "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+          "public_archives": {
+            "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+            "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+          },
+          "app_plugin_sha256": "056b8f1307ec3206fffe0f24a7ccd6ee98fa52715def16e33b0be7ece30daebf",
+          "extension_sha256": "c5b17caf8e1a71c21f3176f907e69e98e3cef9198b16714e96d41956f77a1d1e",
+          "udp_verified_modes": [
+            "ipv4",
+            "ipv6",
+            "fakedns",
+            "fakedns6"
+          ],
+          "trials": [
+            {
+              "trial": 1,
+              "native_report_sha256": "41c1542cde6e1428fe0eb7f84c658c462f09c8b667e943a4ee2ae0f71180e939",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 3600.058356,
+                  "verified_bytes": 18874368000,
+                  "rate_mbit_s": 41.94236,
+                  "time_to_first_block_ms": 31.069,
+                  "max_progress_gap_ms": 365.994,
+                  "progress_gaps_250ms_or_longer": 3,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 20.102,
+                      "peak": 27.391
+                    },
+                    "residual": {
+                      "mean": 16.652,
+                      "peak": 22.817
+                    },
+                    "hev_thread": {
+                      "mean": 4.702,
+                      "peak": 6.395
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.984,
+                    "peak": 29.973,
+                    "last": 29.973
+                  },
+                  "samples": 720,
+                  "go_gc_cpu_seconds": 0.217831,
+                  "go_gc_cycles": 84,
+                  "fifteen_minute_blocks": [
+                    {
+                      "seconds": 899.995,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 20.085,
+                          "peak": 24.239
+                        },
+                        "residual": {
+                          "mean": 16.661,
+                          "peak": 20.177
+                        },
+                        "hev_thread": {
+                          "mean": 4.709,
+                          "peak": 5.718
+                        }
+                      },
+                      "peak_rss_mib": 26.91
+                    },
+                    {
+                      "seconds": 900.01,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 19.916,
+                          "peak": 23.395
+                        },
+                        "residual": {
+                          "mean": 16.507,
+                          "peak": 19.16
+                        },
+                        "hev_thread": {
+                          "mean": 4.655,
+                          "peak": 5.267
+                        }
+                      },
+                      "peak_rss_mib": 28.258
+                    },
+                    {
+                      "seconds": 900.011,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 19.856,
+                          "peak": 22.226
+                        },
+                        "residual": {
+                          "mean": 16.452,
+                          "peak": 18.505
+                        },
+                        "hev_thread": {
+                          "mean": 4.644,
+                          "peak": 5.231
+                        }
+                      },
+                      "peak_rss_mib": 29.191
+                    },
+                    {
+                      "seconds": 900.043,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 20.551,
+                          "peak": 27.391
+                        },
+                        "residual": {
+                          "mean": 16.988,
+                          "peak": 22.817
+                        },
+                        "hev_thread": {
+                          "mean": 4.799,
+                          "peak": 6.395
+                        }
+                      },
+                      "peak_rss_mib": 29.973
+                    }
+                  ]
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.032392,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.807615,
+                  "time_to_first_block_ms": 10.938,
+                  "max_progress_gap_ms": 105.247,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 19.586,
+                      "peak": 19.874
+                    },
+                    "residual": {
+                      "mean": 16.245,
+                      "peak": 16.437
+                    },
+                    "hev_thread": {
+                      "mean": 4.631,
+                      "peak": 4.697
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 30.445,
+                    "peak": 30.445,
+                    "last": 30.445
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "createdAt": "2026-12-05T20:05:32Z",
+      "headSha": "c00ce50a14da00c8c6fedd8c9965f37dfe907f56",
+      "status": "completed",
+      "updatedAt": "2026-12-05T21:20:59Z",
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/47563342721",
+      "workflowName": "CI",
+      "case": "pressure",
+      "architectures": [
+        {
+          "arch": "arm64",
+          "artifact_id": 15953066972,
+          "artifact_name": "default-release-macos-26-1",
+          "artifact_digest": "sha256:f05644201c38f2146c83bb13a71928a227bfffddc26e5ea4ad4e7313de3c5ec1",
+          "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+          "public_archives": {
+            "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+            "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+          },
+          "app_plugin_sha256": "0dba0b75577ab59f40b11d3b48f60c4eddcb12cd2baf92e389469c9b868752c7",
+          "extension_sha256": "4e76ba249cd918fbd543e9f527d912bd5903b1666369c04435c3b3caea72427d",
+          "udp_verified_modes": [
+            "ipv4",
+            "ipv6",
+            "fakedns",
+            "fakedns6"
+          ],
+          "trials": [
+            {
+              "trial": 1,
+              "native_report_sha256": "c31f4fad9e6bb8d02fc24b4f9ea7076269029852ba96acc3228ea01a0b5618b5",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 2700.021455,
+                  "verified_bytes": 14155776000,
+                  "rate_mbit_s": 41.942707,
+                  "time_to_first_block_ms": 4453.556,
+                  "max_progress_gap_ms": 836.85,
+                  "progress_gaps_250ms_or_longer": 3,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 14.974,
+                      "peak": 24.514
+                    },
+                    "residual": {
+                      "mean": 11.462,
+                      "peak": 20.146
+                    },
+                    "hev_thread": {
+                      "mean": 2.594,
+                      "peak": 3.665
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 509.406,
+                    "peak": 510.828,
+                    "last": 291.625
+                  },
+                  "samples": 540,
+                  "go_gc_cpu_seconds": 6.320676,
+                  "go_gc_cycles": 22,
+                  "fifteen_minute_blocks": [
+                    {
+                      "seconds": 900.011,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 14.889,
+                          "peak": 22.295
+                        },
+                        "residual": {
+                          "mean": 11.412,
+                          "peak": 18.518
+                        },
+                        "hev_thread": {
+                          "mean": 2.584,
+                          "peak": 3.605
+                        }
+                      },
+                      "peak_rss_mib": 510.828
+                    },
+                    {
+                      "seconds": 900.017,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 14.716,
+                          "peak": 23.862
+                        },
+                        "residual": {
+                          "mean": 11.235,
+                          "peak": 19.738
+                        },
+                        "hev_thread": {
+                          "mean": 2.54,
+                          "peak": 3.665
+                        }
+                      },
+                      "peak_rss_mib": 290.797
+                    },
+                    {
+                      "seconds": 899.993,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 15.317,
+                          "peak": 24.514
+                        },
+                        "residual": {
+                          "mean": 11.74,
+                          "peak": 20.146
+                        },
+                        "hev_thread": {
+                          "mean": 2.66,
+                          "peak": 3.612
+                        }
+                      },
+                      "peak_rss_mib": 291.625
+                    }
+                  ]
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 9.99938,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.94564,
+                  "time_to_first_block_ms": 3828.522,
+                  "max_progress_gap_ms": 120.277,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 17.733,
+                      "peak": 18.202
+                    },
+                    "residual": {
+                      "mean": 14.619,
+                      "peak": 15.334
+                    },
+                    "hev_thread": {
+                      "mean": 3.286,
+                      "peak": 3.504
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 608.141,
+                    "peak": 608.156,
+                    "last": 608.156
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "arch": "x86_64",
+          "artifact_id": 15954106963,
+          "artifact_name": "default-release-macos-26-intel-1",
+          "artifact_digest": "sha256:d839a311c77af2c35b81620ae194cb057e369de0fdb0cb2ade2d805ab7e8da56",
+          "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+          "public_archives": {
+            "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+            "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+          },
+          "app_plugin_sha256": "056b8f1307ec3206fffe0f24a7ccd6ee98fa52715def16e33b0be7ece30daebf",
+          "extension_sha256": "c5b17caf8e1a71c21f3176f907e69e98e3cef9198b16714e96d41956f77a1d1e",
+          "udp_verified_modes": [
+            "ipv4",
+            "ipv6",
+            "fakedns",
+            "fakedns6"
+          ],
+          "trials": [
+            {
+              "trial": 1,
+              "native_report_sha256": "6e1a5781247e4ff1b01c27423977043029d8c0af3043ed23c8fe3dcbd79c41cc",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 2700.012081,
+                  "verified_bytes": 14155776000,
+                  "rate_mbit_s": 41.942852,
+                  "time_to_first_block_ms": 5217.542,
+                  "max_progress_gap_ms": 539.694,
+                  "progress_gaps_250ms_or_longer": 4,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 20.526,
+                      "peak": 35.991
+                    },
+                    "residual": {
+                      "mean": 16.971,
+                      "peak": 29.084
+                    },
+                    "hev_thread": {
+                      "mean": 4.725,
+                      "peak": 7.814
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 475.012,
+                    "peak": 478.277,
+                    "last": 478.277
+                  },
+                  "samples": 540,
+                  "go_gc_cpu_seconds": 1.897912,
+                  "go_gc_cycles": 22,
+                  "fifteen_minute_blocks": [
+                    {
+                      "seconds": 900.004,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 20.6,
+                          "peak": 35.991
+                        },
+                        "residual": {
+                          "mean": 17.071,
+                          "peak": 29.084
+                        },
+                        "hev_thread": {
+                          "mean": 4.759,
+                          "peak": 7.814
+                        }
+                      },
+                      "peak_rss_mib": 476.547
+                    },
+                    {
+                      "seconds": 899.994,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 20.364,
+                          "peak": 25.462
+                        },
+                        "residual": {
+                          "mean": 16.818,
+                          "peak": 21.456
+                        },
+                        "hev_thread": {
+                          "mean": 4.678,
+                          "peak": 5.348
+                        }
+                      },
+                      "peak_rss_mib": 477.438
+                    },
+                    {
+                      "seconds": 900.014,
+                      "cpu_percent": {
+                        "whole": {
+                          "mean": 20.614,
+                          "peak": 29.451
+                        },
+                        "residual": {
+                          "mean": 17.024,
+                          "peak": 24.195
+                        },
+                        "hev_thread": {
+                          "mean": 4.737,
+                          "peak": 6.626
+                        }
+                      },
+                      "peak_rss_mib": 478.277
+                    }
+                  ]
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.000818,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.939611,
+                  "time_to_first_block_ms": 3596.293,
+                  "max_progress_gap_ms": 109.019,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 20.121,
+                      "peak": 20.26
+                    },
+                    "residual": {
+                      "mean": 16.63,
+                      "peak": 16.759
+                    },
+                    "hev_thread": {
+                      "mean": 4.667,
+                      "peak": 4.707
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 576.027,
+                    "peak": 576.035,
+                    "last": 576.035
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "attempt": 1,
+      "conclusion": "success",
+      "createdAt": "2026-12-05T20:05:32Z",
+      "headSha": "c00ce50a14da00c8c6fedd8c9965f37dfe907f56",
+      "status": "completed",
+      "updatedAt": "2026-12-05T20:49:06Z",
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/47563342792",
+      "workflowName": "CI",
+      "case": "twelve_short_pairs",
+      "architectures": [
+        {
+          "arch": "arm64",
+          "artifact_id": 15951329180,
+          "artifact_name": "default-release-macos-26-1",
+          "artifact_digest": "sha256:02bc76c8273eaa2e48a242e96ec58d5c4e878a93e2a316cb9d6669e8e22543d9",
+          "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+          "public_archives": {
+            "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+            "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+          },
+          "app_plugin_sha256": "0dba0b75577ab59f40b11d3b48f60c4eddcb12cd2baf92e389469c9b868752c7",
+          "extension_sha256": "79e9c84fe44c70ce37057c906361b7a2f98919f072d0df8c5cdfb14574750597",
+          "udp_verified_modes": [
+            "ipv4",
+            "ipv6",
+            "fakedns",
+            "fakedns6"
+          ],
+          "trials": [
+            {
+              "trial": 1,
+              "native_report_sha256": "b11e33924848738370cdf31e3d18fa45adee59c0cc844fb985599ad3f62dd902",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 9.991542,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.978545,
+                  "time_to_first_block_ms": 23.242,
+                  "max_progress_gap_ms": 113.754,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 9.905,
+                      "peak": 10.593
+                    },
+                    "residual": {
+                      "mean": 7.422,
+                      "peak": 7.855
+                    },
+                    "hev_thread": {
+                      "mean": 1.698,
+                      "peak": 1.828
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 34.219,
+                    "peak": 35.781,
+                    "last": 35.781
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.024408,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.840913,
+                  "time_to_first_block_ms": 22.298,
+                  "max_progress_gap_ms": 116.803,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 13.156,
+                      "peak": 13.535
+                    },
+                    "residual": {
+                      "mean": 11.089,
+                      "peak": 11.395
+                    },
+                    "hev_thread": {
+                      "mean": 2.631,
+                      "peak": 2.696
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 36.391,
+                    "peak": 36.438,
+                    "last": 36.438
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 2,
+              "native_report_sha256": "5ad060806b5d0e72b6f2a9cf839295fc56bed00a4631345b047f6f12a9bf30e1",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 9.992312,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.975311,
+                  "time_to_first_block_ms": 23.846,
+                  "max_progress_gap_ms": 116.496,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 11.719,
+                      "peak": 12.872
+                    },
+                    "residual": {
+                      "mean": 9.832,
+                      "peak": 10.822
+                    },
+                    "hev_thread": {
+                      "mean": 2.303,
+                      "peak": 2.511
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 34.0,
+                    "peak": 35.531,
+                    "last": 35.531
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 9.994089,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.967846,
+                  "time_to_first_block_ms": 16.986,
+                  "max_progress_gap_ms": 115.119,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.05,
+                      "peak": 12.783
+                    },
+                    "residual": {
+                      "mean": 9.98,
+                      "peak": 10.526
+                    },
+                    "hev_thread": {
+                      "mean": 2.305,
+                      "peak": 2.418
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 36.422,
+                    "peak": 36.531,
+                    "last": 36.531
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 3,
+              "native_report_sha256": "b7b110f8fe816170a3fa905aa2e05a2e7bf5674ea9e471cbe25383d71ac433bd",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 9.991362,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.979301,
+                  "time_to_first_block_ms": 8.821,
+                  "max_progress_gap_ms": 115.546,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 11.509,
+                      "peak": 12.408
+                    },
+                    "residual": {
+                      "mean": 9.623,
+                      "peak": 10.287
+                    },
+                    "hev_thread": {
+                      "mean": 2.253,
+                      "peak": 2.401
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.688,
+                    "peak": 35.219,
+                    "last": 35.219
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.030716,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.814602,
+                  "time_to_first_block_ms": 18.47,
+                  "max_progress_gap_ms": 122.801,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.539,
+                      "peak": 13.991
+                    },
+                    "residual": {
+                      "mean": 10.522,
+                      "peak": 11.773
+                    },
+                    "hev_thread": {
+                      "mean": 2.463,
+                      "peak": 2.771
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 35.875,
+                    "peak": 35.922,
+                    "last": 35.922
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 4,
+              "native_report_sha256": "b33013c232402122a0b8d668a6a9584d4bb9dc9d111c9d2889b0dd5990c71a94",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.047564,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.744486,
+                  "time_to_first_block_ms": 18.108,
+                  "max_progress_gap_ms": 117.12,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.322,
+                      "peak": 12.744
+                    },
+                    "residual": {
+                      "mean": 10.353,
+                      "peak": 10.724
+                    },
+                    "hev_thread": {
+                      "mean": 2.402,
+                      "peak": 2.481
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.641,
+                    "peak": 35.125,
+                    "last": 35.125
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.08784,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.577822,
+                  "time_to_first_block_ms": 18.424,
+                  "max_progress_gap_ms": 116.336,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.209,
+                      "peak": 12.428
+                    },
+                    "residual": {
+                      "mean": 10.305,
+                      "peak": 10.471
+                    },
+                    "hev_thread": {
+                      "mean": 2.393,
+                      "peak": 2.413
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 35.906,
+                    "peak": 36.078,
+                    "last": 36.078
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 5,
+              "native_report_sha256": "0c5fa7a0a84decd3b5617a0a4d7e035ff799fb963e1d3493c697c28d12166f48",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.028569,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.823556,
+                  "time_to_first_block_ms": 17.506,
+                  "max_progress_gap_ms": 116.072,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 13.039,
+                      "peak": 13.738
+                    },
+                    "residual": {
+                      "mean": 10.857,
+                      "peak": 11.376
+                    },
+                    "hev_thread": {
+                      "mean": 2.544,
+                      "peak": 2.674
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.672,
+                    "peak": 35.25,
+                    "last": 35.25
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.033285,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.803894,
+                  "time_to_first_block_ms": 9.014,
+                  "max_progress_gap_ms": 109.463,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 6.966,
+                      "peak": 7.34
+                    },
+                    "residual": {
+                      "mean": 5.7,
+                      "peak": 6.05
+                    },
+                    "hev_thread": {
+                      "mean": 1.333,
+                      "peak": 1.39
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 35.953,
+                    "peak": 36.031,
+                    "last": 36.031
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 6,
+              "native_report_sha256": "5394e5d65ae3ae7d627219ada68b836e5f7b8059a6b713353ce1f224eec6392c",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.038432,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.78246,
+                  "time_to_first_block_ms": 24.95,
+                  "max_progress_gap_ms": 115.456,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 13.136,
+                      "peak": 13.445
+                    },
+                    "residual": {
+                      "mean": 11.016,
+                      "peak": 11.331
+                    },
+                    "hev_thread": {
+                      "mean": 2.579,
+                      "peak": 2.629
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.984,
+                    "peak": 35.516,
+                    "last": 35.516
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.012842,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.889247,
+                  "time_to_first_block_ms": 13.289,
+                  "max_progress_gap_ms": 116.885,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.882,
+                      "peak": 13.288
+                    },
+                    "residual": {
+                      "mean": 10.77,
+                      "peak": 11.063
+                    },
+                    "hev_thread": {
+                      "mean": 2.495,
+                      "peak": 2.547
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 36.344,
+                    "peak": 36.531,
+                    "last": 36.531
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 7,
+              "native_report_sha256": "61050fa33eb91b52b0b22c87826087aaa28e9695a868504ffffb0bf93d5ee955",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.038169,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.783555,
+                  "time_to_first_block_ms": 22.949,
+                  "max_progress_gap_ms": 120.395,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.862,
+                      "peak": 13.268
+                    },
+                    "residual": {
+                      "mean": 10.767,
+                      "peak": 11.095
+                    },
+                    "hev_thread": {
+                      "mean": 2.498,
+                      "peak": 2.579
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.594,
+                    "peak": 35.156,
+                    "last": 35.156
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 9.992866,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.972985,
+                  "time_to_first_block_ms": 18.299,
+                  "max_progress_gap_ms": 122.399,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 13.024,
+                      "peak": 13.875
+                    },
+                    "residual": {
+                      "mean": 10.993,
+                      "peak": 11.714
+                    },
+                    "hev_thread": {
+                      "mean": 2.573,
+                      "peak": 2.747
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 35.859,
+                    "peak": 35.953,
+                    "last": 35.953
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 8,
+              "native_report_sha256": "36255fef42428600083e7349ea190e7d8a1e1c84041d8cdd9652ffe97997a6df",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 9.991804,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.977445,
+                  "time_to_first_block_ms": 22.198,
+                  "max_progress_gap_ms": 121.462,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 11.99,
+                      "peak": 12.271
+                    },
+                    "residual": {
+                      "mean": 10.015,
+                      "peak": 10.328
+                    },
+                    "hev_thread": {
+                      "mean": 2.323,
+                      "peak": 2.414
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.594,
+                    "peak": 35.281,
+                    "last": 35.281
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.014214,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.883506,
+                  "time_to_first_block_ms": 7.331,
+                  "max_progress_gap_ms": 121.818,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 11.812,
+                      "peak": 12.502
+                    },
+                    "residual": {
+                      "mean": 9.935,
+                      "peak": 10.51
+                    },
+                    "hev_thread": {
+                      "mean": 2.338,
+                      "peak": 2.441
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 35.938,
+                    "peak": 36.203,
+                    "last": 36.203
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 9,
+              "native_report_sha256": "94beb4be19437889d80eafb96f7196782562fe3f01229920f0e12536b02f4b51",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.027582,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.827673,
+                  "time_to_first_block_ms": 21.3,
+                  "max_progress_gap_ms": 117.301,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.402,
+                      "peak": 12.619
+                    },
+                    "residual": {
+                      "mean": 10.414,
+                      "peak": 10.586
+                    },
+                    "hev_thread": {
+                      "mean": 2.41,
+                      "peak": 2.468
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.828,
+                    "peak": 35.234,
+                    "last": 35.234
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.072763,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.640056,
+                  "time_to_first_block_ms": 15.843,
+                  "max_progress_gap_ms": 119.847,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 13.337,
+                      "peak": 13.357
+                    },
+                    "residual": {
+                      "mean": 11.253,
+                      "peak": 11.261
+                    },
+                    "hev_thread": {
+                      "mean": 2.615,
+                      "peak": 2.625
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 36.234,
+                    "peak": 36.266,
+                    "last": 36.266
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 10,
+              "native_report_sha256": "cabafec09b49e7a18f3e099367085c420decdcbc9519532c7bff9ade4b0bd124",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.058312,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.699878,
+                  "time_to_first_block_ms": 12.207,
+                  "max_progress_gap_ms": 116.663,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.244,
+                      "peak": 12.505
+                    },
+                    "residual": {
+                      "mean": 10.267,
+                      "peak": 10.475
+                    },
+                    "hev_thread": {
+                      "mean": 2.395,
+                      "peak": 2.466
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.625,
+                    "peak": 35.188,
+                    "last": 35.188
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.001992,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.934686,
+                  "time_to_first_block_ms": 14.049,
+                  "max_progress_gap_ms": 116.549,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 11.592,
+                      "peak": 13.142
+                    },
+                    "residual": {
+                      "mean": 9.502,
+                      "peak": 10.976
+                    },
+                    "hev_thread": {
+                      "mean": 2.226,
+                      "peak": 2.572
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 36.188,
+                    "peak": 36.25,
+                    "last": 36.25
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 11,
+              "native_report_sha256": "edd8e058dab7fef7b4940715b75f5a7a97726b060ef97907860d5042aeeab886",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 9.999726,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.944188,
+                  "time_to_first_block_ms": 19.139,
+                  "max_progress_gap_ms": 112.841,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 8.822,
+                      "peak": 10.966
+                    },
+                    "residual": {
+                      "mean": 7.352,
+                      "peak": 9.176
+                    },
+                    "hev_thread": {
+                      "mean": 1.725,
+                      "peak": 2.14
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.422,
+                    "peak": 34.984,
+                    "last": 34.984
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.055437,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.711802,
+                  "time_to_first_block_ms": 13.658,
+                  "max_progress_gap_ms": 116.564,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 12.298,
+                      "peak": 12.991
+                    },
+                    "residual": {
+                      "mean": 10.305,
+                      "peak": 10.864
+                    },
+                    "hev_thread": {
+                      "mean": 2.393,
+                      "peak": 2.546
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 35.875,
+                    "peak": 36.141,
+                    "last": 36.141
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 12,
+              "native_report_sha256": "6c77cff749694ecba881d91c24085da7dcd28facc9bcee63c90255ede464cdc6",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 9.989635,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.986559,
+                  "time_to_first_block_ms": 21.159,
+                  "max_progress_gap_ms": 121.897,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 13.185,
+                      "peak": 14.379
+                    },
+                    "residual": {
+                      "mean": 11.011,
+                      "peak": 12.002
+                    },
+                    "hev_thread": {
+                      "mean": 2.569,
+                      "peak": 2.815
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 33.75,
+                    "peak": 35.266,
+                    "last": 35.266
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 9.992512,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.97447,
+                  "time_to_first_block_ms": 16.481,
+                  "max_progress_gap_ms": 119.855,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 11.907,
+                      "peak": 13.733
+                    },
+                    "residual": {
+                      "mean": 9.986,
+                      "peak": 11.507
+                    },
+                    "hev_thread": {
+                      "mean": 2.295,
+                      "peak": 2.63
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 36.219,
+                    "peak": 36.312,
+                    "last": 36.312
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "arch": "x86_64",
+          "artifact_id": 15953035468,
+          "artifact_name": "default-release-macos-26-intel-1",
+          "artifact_digest": "sha256:3210e8ef60a60aa91b5933eb7ed0c4aae770bce9383e43856b469db4cec8d0cf",
+          "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+          "public_archives": {
+            "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+            "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+          },
+          "app_plugin_sha256": "056b8f1307ec3206fffe0f24a7ccd6ee98fa52715def16e33b0be7ece30daebf",
+          "extension_sha256": "c5b17caf8e1a71c21f3176f907e69e98e3cef9198b16714e96d41956f77a1d1e",
+          "udp_verified_modes": [
+            "ipv4",
+            "ipv6",
+            "fakedns",
+            "fakedns6"
+          ],
+          "trials": [
+            {
+              "trial": 1,
+              "native_report_sha256": "813dfecbc329dc23e661ac4cec38672f83041c9f54cca0137ad85240ab4c0675",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.061957,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.684772,
+                  "time_to_first_block_ms": 43.797,
+                  "max_progress_gap_ms": 138.244,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 51.979,
+                      "peak": 61.752
+                    },
+                    "residual": {
+                      "mean": 39.91,
+                      "peak": 46.781
+                    },
+                    "hev_thread": {
+                      "mean": 10.02,
+                      "peak": 11.256
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.656,
+                    "peak": 23.477,
+                    "last": 23.477
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.027504,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.827994,
+                  "time_to_first_block_ms": 25.309,
+                  "max_progress_gap_ms": 129.694,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 38.39,
+                      "peak": 43.6
+                    },
+                    "residual": {
+                      "mean": 30.284,
+                      "peak": 33.085
+                    },
+                    "hev_thread": {
+                      "mean": 8.158,
+                      "peak": 8.7
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.227,
+                    "peak": 24.363,
+                    "last": 24.363
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 2,
+              "native_report_sha256": "5460bc3116dc52d8c12ccd43e421ff38e714ef07d48f74bf9dde8d8654427cb2",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.018212,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.866792,
+                  "time_to_first_block_ms": 21.727,
+                  "max_progress_gap_ms": 108.655,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 28.69,
+                      "peak": 29.342
+                    },
+                    "residual": {
+                      "mean": 23.921,
+                      "peak": 24.616
+                    },
+                    "hev_thread": {
+                      "mean": 6.461,
+                      "peak": 6.705
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.605,
+                    "peak": 23.379,
+                    "last": 23.379
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.023308,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.845507,
+                  "time_to_first_block_ms": 23.553,
+                  "max_progress_gap_ms": 106.422,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 30.726,
+                      "peak": 32.919
+                    },
+                    "residual": {
+                      "mean": 25.692,
+                      "peak": 27.495
+                    },
+                    "hev_thread": {
+                      "mean": 7.05,
+                      "peak": 7.552
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.156,
+                    "peak": 24.172,
+                    "last": 24.172
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 3,
+              "native_report_sha256": "d5252c95181d63a3e33f1d909003778ddaf94a3a0ca9fdb4a0faeabbb4e0d24a",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.035617,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.794181,
+                  "time_to_first_block_ms": 27.568,
+                  "max_progress_gap_ms": 108.598,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.637,
+                      "peak": 32.69
+                    },
+                    "residual": {
+                      "mean": 27.216,
+                      "peak": 27.231
+                    },
+                    "hev_thread": {
+                      "mean": 7.408,
+                      "peak": 7.418
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.812,
+                    "peak": 23.641,
+                    "last": 23.641
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.033043,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.804904,
+                  "time_to_first_block_ms": 19.04,
+                  "max_progress_gap_ms": 111.554,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.663,
+                      "peak": 32.796
+                    },
+                    "residual": {
+                      "mean": 27.2,
+                      "peak": 27.302
+                    },
+                    "hev_thread": {
+                      "mean": 7.42,
+                      "peak": 7.454
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.172,
+                    "peak": 24.195,
+                    "last": 24.195
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 4,
+              "native_report_sha256": "f38e0f176b42749ece4a3787d80d518fa50e5a0c146921142dcd3882845fa473",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.000504,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.940924,
+                  "time_to_first_block_ms": 30.744,
+                  "max_progress_gap_ms": 108.756,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.558,
+                      "peak": 32.725
+                    },
+                    "residual": {
+                      "mean": 27.118,
+                      "peak": 27.125
+                    },
+                    "hev_thread": {
+                      "mean": 7.36,
+                      "peak": 7.456
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.703,
+                    "peak": 23.488,
+                    "last": 23.488
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.016159,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.875373,
+                  "time_to_first_block_ms": 18.72,
+                  "max_progress_gap_ms": 109.614,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.86,
+                      "peak": 32.935
+                    },
+                    "residual": {
+                      "mean": 27.457,
+                      "peak": 27.528
+                    },
+                    "hev_thread": {
+                      "mean": 7.468,
+                      "peak": 7.504
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.184,
+                    "peak": 24.305,
+                    "last": 24.305
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 5,
+              "native_report_sha256": "d142699b3ec858463f64f8097087b23ab1772e61ada46aa6eabf186143900b51",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.043813,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.760075,
+                  "time_to_first_block_ms": 28.61,
+                  "max_progress_gap_ms": 108.001,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 31.926,
+                      "peak": 32.348
+                    },
+                    "residual": {
+                      "mean": 26.51,
+                      "peak": 26.888
+                    },
+                    "hev_thread": {
+                      "mean": 6.912,
+                      "peak": 7.011
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.895,
+                    "peak": 23.695,
+                    "last": 23.695
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.007246,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.912671,
+                  "time_to_first_block_ms": 18.571,
+                  "max_progress_gap_ms": 107.199,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.605,
+                      "peak": 32.636
+                    },
+                    "residual": {
+                      "mean": 27.226,
+                      "peak": 27.255
+                    },
+                    "hev_thread": {
+                      "mean": 7.363,
+                      "peak": 7.436
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.324,
+                    "peak": 24.434,
+                    "last": 24.434
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 6,
+              "native_report_sha256": "29dbfc487c2a30fed769eb5d982e4409ad749d923279ae21ac25775a7baf0032",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 9.996536,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.957573,
+                  "time_to_first_block_ms": 27.456,
+                  "max_progress_gap_ms": 107.811,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.797,
+                      "peak": 32.911
+                    },
+                    "residual": {
+                      "mean": 27.381,
+                      "peak": 27.525
+                    },
+                    "hev_thread": {
+                      "mean": 7.428,
+                      "peak": 7.528
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.609,
+                    "peak": 23.438,
+                    "last": 23.438
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.019847,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.859959,
+                  "time_to_first_block_ms": 29.819,
+                  "max_progress_gap_ms": 106.828,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.231,
+                      "peak": 32.435
+                    },
+                    "residual": {
+                      "mean": 26.897,
+                      "peak": 27.083
+                    },
+                    "hev_thread": {
+                      "mean": 7.279,
+                      "peak": 7.345
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.273,
+                    "peak": 24.285,
+                    "last": 24.285
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 7,
+              "native_report_sha256": "87fd342c85412d15341edb393d8d33e530fb37479d8832cdacf12ea2e9e8b881",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.052518,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.723916,
+                  "time_to_first_block_ms": 29.175,
+                  "max_progress_gap_ms": 107.824,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.532,
+                      "peak": 32.969
+                    },
+                    "residual": {
+                      "mean": 27.176,
+                      "peak": 27.574
+                    },
+                    "hev_thread": {
+                      "mean": 7.415,
+                      "peak": 7.512
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 23.07,
+                    "peak": 23.816,
+                    "last": 23.816
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.000527,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.940828,
+                  "time_to_first_block_ms": 20.058,
+                  "max_progress_gap_ms": 107.334,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.752,
+                      "peak": 34.138
+                    },
+                    "residual": {
+                      "mean": 27.321,
+                      "peak": 28.449
+                    },
+                    "hev_thread": {
+                      "mean": 7.334,
+                      "peak": 7.544
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.395,
+                    "peak": 24.648,
+                    "last": 24.648
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 8,
+              "native_report_sha256": "1d277717c2926a7dfcc49eb9c097cd99d38db67340cda27e0886ab5c9be0f51f",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.073998,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.634949,
+                  "time_to_first_block_ms": 29.165,
+                  "max_progress_gap_ms": 109.05,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 31.746,
+                      "peak": 32.083
+                    },
+                    "residual": {
+                      "mean": 26.411,
+                      "peak": 26.66
+                    },
+                    "hev_thread": {
+                      "mean": 7.221,
+                      "peak": 7.234
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.836,
+                    "peak": 23.668,
+                    "last": 23.668
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.056958,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.705494,
+                  "time_to_first_block_ms": 19.319,
+                  "max_progress_gap_ms": 136.764,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 42.118,
+                      "peak": 49.262
+                    },
+                    "residual": {
+                      "mean": 34.266,
+                      "peak": 39.518
+                    },
+                    "hev_thread": {
+                      "mean": 8.716,
+                      "peak": 9.661
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.465,
+                    "peak": 24.66,
+                    "last": 24.66
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 9,
+              "native_report_sha256": "4f2cbba7456b661fcb26a1e08b6757102ee5e2403b1f3aa66513a98c5caa4216",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.018076,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.86736,
+                  "time_to_first_block_ms": 29.457,
+                  "max_progress_gap_ms": 108.253,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 35.052,
+                      "peak": 36.711
+                    },
+                    "residual": {
+                      "mean": 29.068,
+                      "peak": 30.393
+                    },
+                    "hev_thread": {
+                      "mean": 7.896,
+                      "peak": 8.226
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.875,
+                    "peak": 23.672,
+                    "last": 23.672
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.057761,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.702165,
+                  "time_to_first_block_ms": 18.978,
+                  "max_progress_gap_ms": 110.832,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 33.221,
+                      "peak": 34.172
+                    },
+                    "residual": {
+                      "mean": 27.667,
+                      "peak": 28.435
+                    },
+                    "hev_thread": {
+                      "mean": 7.516,
+                      "peak": 7.67
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.48,
+                    "peak": 24.637,
+                    "last": 24.637
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 10,
+              "native_report_sha256": "afeaf9f4acb18020d74aae288027af710640284844b447ac9bb7fe847fb5759f",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.007999,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.909515,
+                  "time_to_first_block_ms": 26.738,
+                  "max_progress_gap_ms": 113.35,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 31.541,
+                      "peak": 31.824
+                    },
+                    "residual": {
+                      "mean": 26.271,
+                      "peak": 26.647
+                    },
+                    "hev_thread": {
+                      "mean": 7.088,
+                      "peak": 7.292
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.707,
+                    "peak": 23.527,
+                    "last": 23.527
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 10.009991,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.901177,
+                  "time_to_first_block_ms": 22.909,
+                  "max_progress_gap_ms": 123.388,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 35.576,
+                      "peak": 37.636
+                    },
+                    "residual": {
+                      "mean": 29.1,
+                      "peak": 30.279
+                    },
+                    "hev_thread": {
+                      "mean": 7.648,
+                      "peak": 7.74
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.078,
+                    "peak": 24.254,
+                    "last": 24.254
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 11,
+              "native_report_sha256": "91c6d48cffaebcdcb3c4d64c97b4e34fcea648d319a33cbe6ea0d0e7f39a72b2",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 10.020272,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.858186,
+                  "time_to_first_block_ms": 20.442,
+                  "max_progress_gap_ms": 110.313,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 31.674,
+                      "peak": 32.319
+                    },
+                    "residual": {
+                      "mean": 26.334,
+                      "peak": 26.805
+                    },
+                    "hev_thread": {
+                      "mean": 7.131,
+                      "peak": 7.266
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.82,
+                    "peak": 23.664,
+                    "last": 23.664
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 9.990675,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.982187,
+                  "time_to_first_block_ms": 19.613,
+                  "max_progress_gap_ms": 107.145,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 32.78,
+                      "peak": 33.322
+                    },
+                    "residual": {
+                      "mean": 27.314,
+                      "peak": 27.747
+                    },
+                    "hev_thread": {
+                      "mean": 7.449,
+                      "peak": 7.535
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.254,
+                    "peak": 24.387,
+                    "last": 24.387
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            },
+            {
+              "trial": 12,
+              "native_report_sha256": "ed1e9c75291dc6fa245551e6f8d1f17ee944b1e73d2443c03c59cd2f8f475a63",
+              "phases": [
+                {
+                  "phase": "first_connection",
+                  "seconds": 9.996228,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.958866,
+                  "time_to_first_block_ms": 26.103,
+                  "max_progress_gap_ms": 110.128,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 31.874,
+                      "peak": 32.332
+                    },
+                    "residual": {
+                      "mean": 26.492,
+                      "peak": 26.874
+                    },
+                    "hev_thread": {
+                      "mean": 7.248,
+                      "peak": 7.356
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 22.906,
+                    "peak": 23.77,
+                    "last": 23.77
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                },
+                {
+                  "phase": "reconnected",
+                  "seconds": 9.991845,
+                  "verified_bytes": 52428800,
+                  "rate_mbit_s": 41.977274,
+                  "time_to_first_block_ms": 19.364,
+                  "max_progress_gap_ms": 109.023,
+                  "progress_gaps_250ms_or_longer": 0,
+                  "client_kernel_tx_retransmit_bytes": 0,
+                  "client_kernel_rx_out_of_order_bytes": 0,
+                  "cpu_percent": {
+                    "whole": {
+                      "mean": 35.461,
+                      "peak": 39.208
+                    },
+                    "residual": {
+                      "mean": 29.134,
+                      "peak": 31.962
+                    },
+                    "hev_thread": {
+                      "mean": 7.767,
+                      "peak": 8.529
+                    }
+                  },
+                  "rss_mib": {
+                    "first": 24.422,
+                    "peak": 24.488,
+                    "last": 24.488
+                  },
+                  "samples": 2,
+                  "go_gc_cpu_seconds": 0.0,
+                  "go_gc_cycles": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "window_series": "macos-hev-r2-windows-2026-12-05.jsonl"
+}

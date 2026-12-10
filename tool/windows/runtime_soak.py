@@ -327,7 +327,9 @@ def stop_owned(child, stop_path, timeout):
             child.wait(timeout=5)
 
 
-def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport):
+def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport, tcp_churn=False):
+    if tcp_churn:
+        import runtime_tcp_churn as churn
     # Select the same underlay as the native fixture without sending a packet.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         route.connect(("192.0.2.1", 9))
@@ -344,14 +346,17 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
             origin_tls, transport_outbound = None, None
         else:
             origin, origin_tls, transport_outbound = servers.enter_context(
-                protocols.start(probe.with_name("xray.exe"), address, transport, TlsPayloadServer))
+                protocols.start(probe.with_name("xray.exe"), address, transport, churn.ChurnOrigin if tcp_churn else TlsPayloadServer))
         dns = smoke.Server((address, 0), smoke.DirectDns)
         dns.questions, dns.questions_lock = [], threading.Lock()
         smoke.start_profile_server(servers, dns)
         origin_port, dns_port = origin.server_address[1], dns.server_address[1]
-        profile.write_text(json.dumps(load_profile(address, origin_port, dns_port, transport_outbound)),
-                           encoding="utf-8")
-        load_seconds = load_minutes * 60
+        config = load_profile(address, origin_port, dns_port, transport_outbound)
+        if tcp_churn:
+            api_port = protocols.port_on("127.0.0.1")
+            config["api"] = {"tag":"churn-stats","listen":f"127.0.0.1:{api_port}","services":["StatsService"]}
+        profile.write_text(json.dumps(config), encoding="utf-8")
+        load_seconds = 300 if tcp_churn else load_minutes * 60
         worker_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 45)
         guard_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 90)
         with (directory / "soak-service.log").open("w") as log:
@@ -383,9 +388,12 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 start = time.monotonic()
                 run_phase(report, "idle", 10, workers, start)
                 before = smoke.await_traffic_baseline(state, True)
-                for label in ("early_load", "middle_load", "late_load"):
-                    run_phase(report, label, load_seconds // 3, workers, start, transfer, **traffic_options)
-                run_phase(report, "post_load_idle", 15, workers, start)
+                if tcp_churn:
+                    churn.measure(report, workers, probe.with_name("xray.exe"), api_port, target, origin_tls, origin)
+                else:
+                    for label in ("early_load", "middle_load", "late_load"):
+                        run_phase(report, label, load_seconds // 3, workers, start, transfer, **traffic_options)
+                    run_phase(report, "post_load_idle", 15, workers, start)
                 after = smoke.await_traffic_counters(state, before, True, True)
                 report["tunnel_downlink_bytes"] = after["download"] - before["download"]
                 report["tunnel_uplink_bytes"] = after["upload"] - before["upload"]
@@ -416,7 +424,10 @@ def main():
     parser.add_argument("--transfers-per-second", type=int, choices=(4, 5), default=TRANSFERS_PER_SECOND)
     parser.add_argument("--transport", choices=protocols.TRANSPORTS)
     parser.add_argument("--exercise-stalls", action="store_true", help="Suspend each owned worker after the short soak")
+    parser.add_argument("--tcp-churn", action="store_true", help="Three 20-second series of short verified TCP exchanges")
     args = parser.parse_args()
+    if args.tcp_churn and (not args.transport or args.exercise_stalls):
+        parser.error("--tcp-churn needs an owned VLESS transport without injected stalls")
     if args.exercise_stalls and args.load_minutes != 3:
         parser.error("--exercise-stalls requires the short 3-minute soak")
     if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true":
@@ -431,7 +442,7 @@ def main():
                   cpu_scope="Owned long-lived workers only; one-shot stats queries are separate processes.")
     try:
         run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes,
-            args.transfers_per_second, args.exercise_stalls, args.transport)
+            args.transfers_per_second, args.exercise_stalls, args.transport, args.tcp_churn)
         report["passed"] = True
     finally:
         (directory / "soak-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

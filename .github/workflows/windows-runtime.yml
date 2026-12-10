@@ -13,6 +13,10 @@ on:
         type: choice
         options: ['3', '10', '45']
         default: '3'
+      tcp_churn:
+        description: Run three 20-second bursts of 10 short TCP sessions per second through Wintun transports
+        type: boolean
+        default: false
       runtime_source:
         description: Build a candidate or test the public release (r2 for Wintun transports, r1 for previous controls)
         type: choice
@@ -580,6 +584,7 @@ jobs:
           VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
           VLESS_FIXTURE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           VLESS_FIXTURE_MINUTES: ${{ inputs.soak_minutes }}
+          TCP_CHURN: ${{ inputs.tcp_churn }}
         run: |
           if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
             $receipt = Get-Content build/windows-transport/published-runtime-results.json -Raw | ConvertFrom-Json
@@ -603,7 +608,12 @@ jobs:
           New-Item -ItemType File build/windows-transport/fixture-admitted | Out-Null
           $minutes = [int]$env:VLESS_FIXTURE_MINUTES
           $expectedBytes = [long]$minutes * 60 * 5 * 1048576
-          python tool/windows/runtime_soak.py --directory build/windows-transport --load-minutes $minutes `
+          $churnArgs = @()
+          if ($env:TCP_CHURN -eq 'true') {
+            $churnArgs = @('--tcp-churn')
+            $expectedBytes = 3 * 200 * 8192
+          }
+          python tool/windows/runtime_soak.py --directory build/windows-transport --load-minutes $minutes @churnArgs `
             --transfers-per-second 5 --transport $env:VLESS_FIXTURE_TRANSPORT 2>&1 |
             Tee-Object -FilePath build/windows-transport/transport-console.log
           if ($LASTEXITCODE) { throw 'Wintun VLESS transport validation failed' }
@@ -613,7 +623,11 @@ jobs:
               $results.cleanup.policy_filters -ne 0 -or @($results.cleanup.workers_remaining).Count -ne 0) {
             throw 'Wintun VLESS result identity, exact payload or cleanup proof is incomplete'
           }
-          "$($results.transport) transferred $($results.payload_bytes) exact bytes over $minutes minutes." |
+          if ($env:TCP_CHURN -eq 'true' -and (@($results.churn_series).Count -ne 3 -or
+                @($results.churn_series | Where-Object { $_.connections -ne 200 }).Count -ne 0)) {
+            throw 'Short TCP session counts diverged from the three scheduled bursts'
+          }
+          "$($results.transport) transferred $($results.payload_bytes) exact bytes (TCP churn: $env:TCP_CHURN)." |
             Add-Content $env:GITHUB_STEP_SUMMARY
       - name: Verify the disposable runner released its Wintun policy
         if: always()

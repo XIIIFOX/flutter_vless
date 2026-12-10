@@ -6,6 +6,7 @@
 #include <malloc/malloc.h>
 #ifdef MACOS_CHURN_GO_DIAGNOSTICS
 #import <Foundation/Foundation.h>
+#include "macos_churn_vm.h"
 // Exports of the test-only gomobile overlay. The vendored CXRay shim
 // deliberately describes the public SDK and has no intervention API.
 extern NSString *_Nonnull XRayGetChurnRuntimeMetrics(void);

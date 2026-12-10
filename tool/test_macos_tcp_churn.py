@@ -3,6 +3,7 @@ import socket
 import unittest
 
 from fixtures.tcp_session_churn import DOWNLOAD_BYTES, UPLOAD_BYTES, WireSessions, exercise
+from macos_churn_vm_report import GROUP, MEASURES, TASK, region_delta
 from summarize_macos_tcp_churn import analyze, FIELD_FOOTPRINT_GROWTH_BYTES
 
 
@@ -66,6 +67,17 @@ class WireTimingTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
+    def test_vm_delta_keeps_shared_and_private_regions_separate(self):
+        private = {**dict.fromkeys(GROUP,0), **dict.fromkeys(MEASURES,0), 'share':2,
+                   'writable':1, 'dirty':8192, 'regions':1}
+        shared = {**private, 'share':4, 'external':1, 'writable':0, 'dirty':4096}
+        base = {'task':dict.fromkeys(TASK,0), 'groups':[private,shared]}
+        end = {'task':{**base['task'],'phys_footprint':512}, 'groups':[{**private,'dirty':12288}]}
+        delta = region_delta(base,end)
+        self.assertEqual(delta['task']['phys_footprint'],512)
+        self.assertEqual({row['share_name']:row['dirty'] for row in delta['groups']},
+                         {'private':4096,'shared':-4096})
+
     def test_warmed_footprint_jumps_and_cumulative_growth(self):
         limit = FIELD_FOOTPRINT_GROWTH_BYTES
         # A single jump with a flat next wave, one that recovers, and two

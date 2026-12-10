@@ -13,6 +13,8 @@ on:
       - 'tool/run_macos_native_vision.py'
       - 'tool/test_macos_packet_bridge.sh'
       - 'tool/fixtures/macos_native_tcp_utun_probe.h'
+      - 'tool/fixtures/macos_churn_vm*'
+      - 'tool/macos_churn_vm_report.py'
       - 'tool/fixtures/tcp_session_churn.py'
       - 'tool/fixtures/macos_native_tcp_utun_probe.swift'
       - 'tool/summarize_macos_tcp_churn.py'
@@ -30,11 +32,31 @@ jobs:
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: true
-  arm-retry:
+  previous-sdk:
     if: startsWith(github.event.head_commit.message, '[arm-profile-retry]')
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.verify.outputs.id }}
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - id: verify
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          read -r mode id digest description <<< "$MESSAGE"
+          [[ "$mode" == '[arm-profile-retry]' && "$id" =~ ^[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" |
+            jq -e --arg digest "sha256:$digest" --arg branch "$GITHUB_REF_NAME" '
+              .expired == false and .digest == $digest and .workflow_run.head_branch == $branch
+              and (.name | startswith("xray-churn-sdk-"))'
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+  arm-retry:
+    needs: previous-sdk
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: true
-      # Exact SDK from the Intel diagnostic run of the same experiment.
-      sdk_artifact_id: '16433533961'
-      sdk_artifact_digest: ffa1f8234f18db2773738f9a03f117ee0643d229f9b19aab450a68cee4e439b5
+      sdk_artifact_id: ${{ needs.previous-sdk.outputs.id }}
+      sdk_artifact_digest: ${{ needs.previous-sdk.outputs.digest }}

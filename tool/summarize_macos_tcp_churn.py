@@ -166,6 +166,16 @@ def write_report(folder, exit_status, peer, *, output_dir=None):
             report['errors'].append('Fresh zero-traffic post-GC control failed')
         if control:
             report['idle_control_after_gc'] = brief(control[-1])
+        vm_rows = receipts(lines,'MACOS_TCP_CHURN_VM')
+        idle_vm_rows = receipts(control_lines,'MACOS_TCP_CHURN_VM')
+        if vm_rows or idle_vm_rows or peer.get('darwin_vm_regions_expected'):
+            from macos_churn_vm_report import vm_accounting
+            try:
+                report['darwin_vm'] = vm_accounting(vm_rows, idle_vm_rows, samples[0]['pid'],
+                                                    control[0]['pid'] if control else None)
+            except (KeyError, ValueError, TypeError) as error:
+                report['errors'].append(f'Could not verify Darwin VM accounting: {error}')
+            (dest/'tcp-churn-vm-snapshots.json').write_text(json.dumps({'measured':vm_rows, 'idle_control':idle_vm_rows},indent=2)+'\n')
         for label in [*labels,'idle_natural','idle_after_gc']:
             target = folder/f'churn-{label}.pprof'
             if not target.is_file() or target.stat().st_size==0:

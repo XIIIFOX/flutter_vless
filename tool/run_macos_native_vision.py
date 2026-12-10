@@ -260,6 +260,7 @@ def main():
         if args.churn:
             peer_receipt['peer_post_response_uplink_grace_s'] = server['policy']['levels']['0']['uplinkOnly']
             peer_receipt['probe_exit_status'] = probe_status
+            peer_receipt['darwin_vm_regions_expected'] = (output/'churn-baseline.pprof').is_file()
         (output / 'vision-peer.json').write_text(json.dumps(peer_receipt, indent=2) + '\n')
     if args.churn:
         from summarize_macos_tcp_churn import write_report

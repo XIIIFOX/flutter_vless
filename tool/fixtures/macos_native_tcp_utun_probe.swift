@@ -687,6 +687,14 @@ private enum NativeFixture {
                 row["go_classes"] = classes
                 #endif
                 emitReceipt("MACOS_TCP_CHURN_SAMPLE", row)
+                #if MACOS_CHURN_GO_DIAGNOSTICS
+                if stage == "baseline_start" || (stage == "before_burst" && round == 1) ||
+                    ["drain_60", "after_gc_5s", "after_return_pages_5s", "idle_control_after_gc"].contains(stage) {
+                    guard fixture_emit_churn_vm(stage, Int32(round)) == 0 else {
+                        throw FixtureFailure("Could not measure the fixture's Darwin VM regions")
+                    }
+                }
+                #endif
             }
         }
         #if MACOS_CHURN_GO_DIAGNOSTICS
@@ -706,6 +714,9 @@ private enum NativeFixture {
             // A second fresh process on the same runner supplies the zero-traffic
             // post-GC reference. No collection perturbs the measured three waves.
             try profile("idle_natural")
+            guard fixture_emit_churn_vm("idle_before_gc", 0) == 0 else {
+                throw FixtureFailure("Could not measure the idle control's Darwin VM regions")
+            }
             guard XRayRunChurnMemoryDiagnostic("gc") == "gc" else {
                 throw FixtureFailure("Idle control GC failed")
             }

@@ -82,7 +82,7 @@ on:
         default: all
         options: [all, vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
       android_vless_tun_diagnostics:
-        description: Record tun2socks GC during a Vision replay
+        description: Record tun2socks GC during an owned VLESS replay
         type: boolean
         default: false
       macos_tunnel_probe_seconds:
@@ -1956,7 +1956,10 @@ jobs:
           FIXTURE_SECONDS: ${{ inputs.android_vless_soak_seconds }}
         run: |
           set -euo pipefail
-          test "$FIXTURE_TRANSPORT" = vless-raw-reality-vision
+          case "$FIXTURE_TRANSPORT" in
+            vless-raw-reality-vision|vless-websocket-tls|vless-xhttp-h2-tls) ;;
+            *) exit 2 ;;
+          esac
           [[ "$FIXTURE_SECONDS" == 2700 || "$FIXTURE_SECONDS" == 600 ]]
           git apply --check tool/fixtures/android-vless-tun-gc.patch
           git apply tool/fixtures/android-vless-tun-gc.patch

@@ -82,8 +82,9 @@ case "$VLESS_SCAN" in
   *) echo 'Invalid Android Wi-Fi scan mode.' >&2; exit 2 ;;
 esac
 if [ "$VLESS_TUN_DIAGNOSTICS" = true ]; then
-  if [[ "$VLESS_TRANSPORT" != vless-raw-reality-vision || ( "$VLESS_SECONDS" != 2700 && "$VLESS_SECONDS" != 600 ) ]]; then
-    echo 'Android TUN diagnostics require an owned 10- or 45-minute Vision replay.' >&2
+  # The same tun2socks process serves every supported owned transport below.
+  if [[ -z "$VLESS_TRANSPORT" || ( "$VLESS_SECONDS" != 2700 && "$VLESS_SECONDS" != 600 ) ]]; then
+    echo 'Android TUN diagnostics require an owned 10- or 45-minute VLESS replay.' >&2
     exit 2
   fi
   VLESS_IDLE_SECONDS=120

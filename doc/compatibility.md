@@ -14,7 +14,7 @@ the packaged revision.
 | Platform | Modes | Requirements | Runtime |
 | --- | --- | --- | --- |
 | Android | VPN, proxy-only | Android 6 / API 23+, VPN permission | Maven `26.11.9-protect2`, device and emulator ABIs |
-| iOS | VPN, proxy-only | iOS 15+, signed Packet Tunnel extension and App Group | `26.11.9-r2` SDK |
+| iOS | VPN, proxy-only | iOS 15+, signed Packet Tunnel extension and App Group | `26.11.9-r2` SDK and [HEV `2.15.0-r1`](release/hev-ios-v2.15.0-r1.md) |
 | macOS | VPN, proxy-only | macOS 13+, signed Packet Tunnel extension and App Group | `26.11.9-r2` SDK and HEV `2.15.0-r1` |
 | Windows | VPN, proxy-only | Supported Flutter Windows toolchain, administrator privileges for VPN, local runtime/helpers | Managed `26.11.9-r2` companion |
 

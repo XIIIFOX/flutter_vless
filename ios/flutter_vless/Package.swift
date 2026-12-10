@@ -5,6 +5,8 @@ import Foundation
 
 let xrayReleaseTag = "xray-ios-v26.11.9-r2"
 let xrayChecksum = "21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f"
+let hevReleaseTag = "hev-ios-v2.15.0-r1"
+let hevChecksum = "84997ce226207980a0c36b736e7aaa9db02cf0dd3cb7bfdb46374f099501d822"
 let packageDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let xrayPackageLocalPath = "XRay.xcframework"
 let xrayRepoLocalPath = "../XRay.xcframework"
@@ -54,10 +56,24 @@ let package = Package(
         .library(name: "flutter-vless-tunnel-support", targets: ["flutter_vless_tunnel_support"])
     ],
     dependencies: [
-        .package(name: "FlutterFramework", path: "../FlutterFramework"),
-        .package(url: "https://github.com/EbrahimTahernejad/Tun2SocksKit", exact: "5.15.0")
+        .package(name: "FlutterFramework", path: "../FlutterFramework")
     ],
     targets: [
+        .binaryTarget(
+            name: "HevSocks5Tunnel",
+            url: "https://github.com/XIIIFOX/flutter_vless/releases/download/\(hevReleaseTag)/HevSocks5Tunnel.xcframework.zip",
+            checksum: hevChecksum
+        ),
+        .target(
+            name: "Tun2SocksKitC",
+            path: "Vendor/Tun2SocksKit/Sources/Tun2SocksKitC",
+            publicHeadersPath: "."
+        ),
+        .target(
+            name: "Tun2SocksKit",
+            dependencies: ["HevSocks5Tunnel", "Tun2SocksKitC"],
+            path: "Vendor/Tun2SocksKit/Sources/Tun2SocksKit"
+        ),
         .target(
             name: "flutter_vless_core_compat",
             publicHeadersPath: "include",
@@ -85,8 +101,8 @@ let package = Package(
                 "flutter_vless_privacy",
                 "flutter_vless_core_compat",
                 "XRay",
-                .product(name: "Tun2SocksKit", package: "Tun2SocksKit"),
-                .product(name: "Tun2SocksKitC", package: "Tun2SocksKit")
+                "HevSocks5Tunnel",
+                "Tun2SocksKit"
             ],
             linkerSettings: [
                 .linkedLibrary("resolv")

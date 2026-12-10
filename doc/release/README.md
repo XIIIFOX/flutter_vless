@@ -29,7 +29,7 @@ The repository uses Xray-core **26.11.9**, pinned to
 | Platform | Runtime notes |
 | --- | --- |
 | Android | [26.11.9-protect2](xray-android-v26.11.9-protect2.md) |
-| iOS | [26.11.9-r2](xray-ios-v26.11.9-r2.md) |
+| iOS | [26.11.9-r2](xray-ios-v26.11.9-r2.md) and [HEV 2.15.0-r1](hev-ios-v2.15.0-r1.md) |
 | macOS | [26.11.9-r2](xray-macos-v26.11.9-r2.md) and [HEV 2.15.0-r1](https://github.com/XIIIFOX/flutter_vless/releases/tag/hev-macos-v2.15.0-r1) |
 | Windows | [26.11.9-r2](xray-windows-v26.11.9-r2.md) |
 

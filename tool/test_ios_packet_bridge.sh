@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # CI-only iOS simulator HEV binary proof using the macOS bridge as a test adapter.
 # This does not exercise the iOS provider's utun descriptor discovery or NE path.
-# Stock Tun2SocksKit5.15.0 simulator HEV is a link-only stub returning -2.
-# --compile-only validates that app; --device-compile-only links the real shipped
-# device library. Neither installs/launches; physical packet qualification is pending.
+# Default mode exercises the resolved iOS simulator runtime. The device mode links
+# the same fixture against the arm64 device library.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HEV_DIR="${1:?Pass the matching simulator or device directory of the shipped HevSocks5Tunnel.xcframework}"

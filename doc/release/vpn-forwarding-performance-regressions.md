@@ -311,6 +311,36 @@ Xray. The cause was not established. The [JSON receipt](evidence/android-protect
 and [individual CPU and TUN samples](evidence/android-protect2-load-2026-12-05.csv)
 retain these peaks and the resident memory that remained after them.
 
+#### Coverage of the Android peak measurements
+
+In the published protect2 run of 5 December the service, Xray and tun2socks
+exceeded 50% of one core in eight combined CPU windows. Five of those eight
+windows lacked a matching single TUN counter interval. Only seven of the
+1,522 lower-CPU windows had this gap. The available bounding reads span
+10.52–15.86 s around the five affected peaks. Assigning a packet count from
+one of those longer intervals to a single five-second CPU peak would
+distort its cost per packet. The original logs record an absent read without
+its cause. [Original samples](evidence/android-protect2-load-2026-12-05.csv)
+
+Three peaks have consecutive TUN observations. The two examples below
+compare each peak with the median of the preceding minute's ordinary intervals
+with combined CPU under 40%, leaving a five-second gap before the peak.
+The CPU and TUN read times differ by 190–220 ms at the window boundaries.
+CPU cost divides the process CPU delta by total TUN packets in both directions.
+An average packet size gives no individual packet or TCP flag information.
+
+| Transport, CPU window end | Download Mbit/s before / during | Mean RX bytes per packet | TX packets/s | tun2socks CPU µs/packet | Xray CPU µs/packet |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vision, 2,123.08 s | 43.52 / 44.84 | 1387 / 981 | 648 / 2575 | 18.91 / 50.24 | 7.55 / 21.95 |
+| XHTTP, 1,007.18 s | 44.10 / 44.60 | 1417 / 1092 | 561 / 1906 | 30.32 / 61.70 | 26.58 / 37.39 |
+
+Subsequent harness revisions record the TUN read stage or timeout plus its
+host-side duration. A successful read also records the offset from the CPU
+snapshot in guest uptime. The report counts excluded adjacent samples and
+returns a null counter summary when no interval was observed. Valid adjacent
+reads can independently establish zero traffic. The diagnostic replays
+started on 10 December used earlier revisions of this measurement code.
+
 ## Symptoms and baseline
 
 | Observed case | Baseline evidence |

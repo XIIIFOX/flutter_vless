@@ -47,19 +47,47 @@ class TunCountersTest(unittest.TestCase):
         self.assertIsNone(ipv4["ifindex"])
         self.assertEqual(ipv4["sysfs_identity"], "21:38823")
 
+    def test_read_time_and_offset_use_separate_host_and_guest_clocks(self):
+        row = resource_row(2400, 0, 20)
+        with patch.object(resources.time, "monotonic_ns", side_effect=[1_000_000_000, 1_223_000_000]), \
+                patch.object(resources.subprocess, "check_output", return_value=counter_reply()):
+            tun = resources.read_owned_tun(["adb", "shell"], row)
+        self.assertEqual(tun["guest_uptime_ms"], 2550)
+        self.assertEqual(row["tun_read"], {"state": "ok", "host_start_monotonic_ms": 1000,
+                                          "host_elapsed_ms": 223, "guest_offset_from_cpu_ms": 150})
+
     def test_counter_access_failure_leaves_worker_sample_available(self):
         row = resource_row(1000, 0, 20)
         base = ["adb", "-s", "emulator-5554", "shell"]
-        with patch.object(resources.subprocess, "check_output",
-                          side_effect=subprocess.TimeoutExpired("adb", timeout=1.5)) as adb:
+        timeout = subprocess.TimeoutExpired("adb", timeout=1.5, output=b"unrelated private output")
+        with patch.object(resources.time, "monotonic_ns", side_effect=[1_000_000_000, 2_500_000_000]), \
+                patch.object(resources.subprocess, "check_output", side_effect=timeout) as adb:
             self.assertIsNone(resources.read_owned_tun(base, row))
+        self.assertEqual(row["tun_read"], {"state": "timeout", "host_start_monotonic_ms": 1000,
+                                          "host_elapsed_ms": 1500})
         self.assertIn("run-as", adb.call_args.args[0][-1])
         self.assertIn("fdinfo", adb.call_args.args[0][-1])
         self.assertIn("/proc/net/dev", adb.call_args.args[0][-1])
         self.assertIn("libtun2socks.so", row["workers"])
         with patch.object(resources.subprocess, "check_output") as adb:
-            self.assertIsNone(resources.read_owned_tun(base, {"workers": {}}))
+            absent = {"workers": {}}
+            self.assertIsNone(resources.read_owned_tun(base, absent))
         adb.assert_not_called()
+        self.assertEqual(absent["tun_read"]["state"], "worker_unavailable")
+        self.assertEqual(absent["tun_read"]["host_elapsed_ms"], 0)
+
+    def test_failures_record_only_bounded_states_and_numeric_timing(self):
+        for code, state in {**resources.TUN_READ_EXIT_STATES, 1: "command_failed"}.items():
+            row = resource_row(1000, 0, 20)
+            failure = subprocess.CalledProcessError(code, "private-command", output=b"private", stderr=b"private")
+            with patch.object(resources.subprocess, "check_output", side_effect=failure):
+                self.assertIsNone(resources.read_owned_tun(["adb", "shell"], row))
+            self.assertEqual(row["tun_read"]["state"], state)
+            self.assertEqual(set(row["tun_read"]), {"state", "host_start_monotonic_ms", "host_elapsed_ms"})
+        with patch.object(resources.subprocess, "check_output", return_value="private malformed content"):
+            self.assertIsNone(resources.read_owned_tun(["adb", "shell"], row))
+        self.assertEqual(row["tun_read"]["state"], "invalid_counters")
+        self.assertNotIn("private", repr(row["tun_read"]))
 
     def test_guest_probe_requires_a_unique_owned_fd_and_process_birth(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -98,10 +126,10 @@ class TunCountersTest(unittest.TestCase):
             tun = resources.parse_tun_snapshot(result.stdout, {"pid": 53, "start_ticks": 88})
             self.assertEqual(tun["ifindex"], 7)
             self.assertEqual(tun["guest_uptime_ms"], 2550)
-            self.assertNotEqual(execute("89").returncode, 0)
+            self.assertEqual(execute("89").returncode, 41)
             ipv6.write_text("fd260000000000000000000000000001 08 80 00 80 tun0\n"
                             "fe800000000000000000000000000002 12 40 20 80 tun0\n")
-            self.assertNotEqual(execute("88").returncode, 0)
+            self.assertEqual(execute("88").returncode, 42)
             ipv6.unlink()
             result = execute("88")
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -116,10 +144,13 @@ else
     printf '%s\\n' '21:38823'
 fi
 """)
-            self.assertNotEqual(execute("88").returncode, 0)
+            self.assertEqual(execute("88").returncode, 41)
             stat.write_text("#!/bin/sh\nprintf '%s\\n' '21:38823'\n")
             (pid / "fdinfo" / "7").write_text("pos:\t0\niff:\ttun9\n")
-            self.assertNotEqual(execute("88").returncode, 0)
+            self.assertEqual(execute("88").returncode, 40)
+            (pid / "fdinfo" / "7").unlink()
+            (proc / "net" / "dev").write_text("")
+            self.assertEqual(execute("88").returncode, 43)
 
     def test_normalizes_matching_process_cpu_to_rx_and_tx_packet_deltas(self):
         before = resource_row(1000, 10, 100)
@@ -138,6 +169,36 @@ fi
         self.assertEqual(report["load_interval_ms"], 5030)
         self.assertEqual(report["load_sampled_counters"]["rx"]["bytes"], 6000)
         self.assertEqual(resources.load_tun_metrics([before, after], {})["load_intervals"], 0)
+
+    def test_timeout_and_replaced_worker_leave_unobserved_load_distinct_from_zero(self):
+        rows = [resource_row(1000 + 5000*i, 10*i, 30*i) for i in range(5)]
+        del rows[1]["tun"]
+        rows[1]["tun_read"] = {"state": "timeout"}
+        # Once sampling resumes, the third pair crosses a worker generation.
+        # The last pair observes zero traffic on the replacement worker.
+        for row in rows[3:]:
+            row["tun"]["worker_start_ticks"] += 1
+            for direction in ("rx", "tx"):
+                row["tun"][direction] = dict(rows[2]["tun"][direction])
+        for before, after in zip(rows, rows[1:]):
+            after["tun_interval_state"] = resources.tun_interval(before, after)
+        receipt = {"started_ms": 1000, "elapsed_ms": 20100}
+        missing = resources.load_tun_metrics(rows[:4], receipt)
+        self.assertEqual(missing["load_candidate_pairs"], 3)
+        self.assertEqual(missing["load_intervals"], 0)
+        self.assertIsNone(missing["load_sampled_counters"])
+        self.assertEqual(missing["load_excluded_pairs_by_reason"], {"missing_endpoint": 2, "identity_changed": 1})
+        self.assertEqual(missing["load_read_states"], {"ok": 3, "timeout": 1})
+        partial = resources.load_tun_metrics(rows, receipt)
+        self.assertEqual(partial["load_candidate_pairs"], 4)
+        self.assertEqual(partial["load_intervals"], 1)
+        self.assertEqual(partial["load_interval_ms"], 5000)
+        self.assertEqual(partial["load_excluded_pairs_by_reason"], missing["load_excluded_pairs_by_reason"])
+        self.assertEqual(partial["load_sampled_counters"]["rx"]["bytes"], 0)
+        self.assertEqual(partial["load_normalized_cpu_intervals"], 0)
+        clipped = resources.load_tun_metrics(rows, {"started_ms": 1000, "elapsed_ms": 20000})
+        self.assertEqual(clipped["load_excluded_pairs_by_reason"]["outside_load"], 1)
+        self.assertIsNone(clipped["load_sampled_counters"])
 
     def test_never_normalizes_an_interface_replacement_reset_or_unaligned_sample(self):
         before = resource_row(1000, 10, 100)

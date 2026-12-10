@@ -18,6 +18,9 @@ DAEMON = PACKAGE + ":RunSoLibXrayDaemon"
 WORKERS = (DAEMON, "libxray.so", "libtun2socks.so")
 TUN_FIELDS = ("bytes", "packets", "errors", "dropped")
 TUN_SAMPLE_MAX_OFFSET_MS = 500
+# Exit status is the only failure detail retained from the remote shell.
+TUN_READ_EXIT_STATES = {40: "owner_unavailable", 41: "identity_mismatch",
+                        42: "interface_unavailable", 43: "counters_unavailable"}
 TUN_SMAPS_GROWTH_KIB = 8 * 1024
 TUN_SMAPS_CHECKPOINT_MS = 60_000
 TUN_SMAPS_FIELDS = {"Rss": "rss_kib", "Pss": "pss_kib", "Anonymous": "anonymous_kib",
@@ -62,7 +65,7 @@ pid=$1
 package=$2
 lookup=$3
 expected_start=$4
-namespace=$(readlink /proc/self/ns/net) || exit 1
+namespace=$(readlink /proc/self/ns/net) || exit 40
 owner() {
     sh -c "$lookup" sh "$pid" 2>/dev/null ||
         run-as "$package" sh -c "$lookup" sh "$pid" 2>/dev/null
@@ -76,30 +79,32 @@ index() {
         found = $2
     } END { print found }'
 }
-before=$(owner) || exit 1
+before=$(owner) || exit 40
 set -- $before
-[ "$#" -eq 3 ] && [ "$1" = "$expected_start" ] && [ "$2" = "$namespace" ] || exit 1
+[ "$#" -eq 3 ] || exit 40
+[ "$1" = "$expected_start" ] && [ "$2" = "$namespace" ] || exit 41
 interface=$3
 case "$interface" in
     tun[0-9]*) ;;
-    *) exit 1 ;;
+    *) exit 40 ;;
 esac
 case "$interface" in
-    *[!a-z0-9]*) exit 1 ;;
+    *[!a-z0-9]*) exit 40 ;;
 esac
 link="/sys/class/net/$interface"
-inode_before=$(stat -L -c '%d:%i' "$link" 2>/dev/null) || exit 1
-index_before=$(index) || exit 1
-read -r uptime _ < /proc/uptime || exit 1
+inode_before=$(stat -L -c '%d:%i' "$link" 2>/dev/null) || exit 42
+index_before=$(index) || exit 42
+read -r uptime _ < /proc/uptime || exit 43
 stats=$(awk -F: -v expected="$interface" '{
     name = $1
     sub(/^[[:space:]]+/, "", name)
     if (name == expected) print
-}' /proc/net/dev 2>/dev/null) || exit 1
-inode_after=$(stat -L -c '%d:%i' "$link" 2>/dev/null) || exit 1
-index_after=$(index) || exit 1
-after=$(owner) || exit 1
-[ "$after" = "$before" ] && [ "$inode_after" = "$inode_before" ] && [ "$index_after" = "$index_before" ] || exit 1
+}' /proc/net/dev 2>/dev/null) || exit 43
+[ -n "$stats" ] || exit 43
+inode_after=$(stat -L -c '%d:%i' "$link" 2>/dev/null) || exit 42
+index_after=$(index) || exit 42
+after=$(owner) || exit 40
+[ "$after" = "$before" ] && [ "$inode_after" = "$inode_before" ] && [ "$index_after" = "$index_before" ] || exit 41
 printf '%s\n%s\n%s\n%s\n%s\n' "$uptime" "$interface" "$inode_before" "$index_before" "$stats"
 '''
 
@@ -262,41 +267,58 @@ def parse_tun_snapshot(text, worker):
 
 
 def read_owned_tun(base, row):
+    started = time.monotonic_ns()
+    read = {"state": "worker_unavailable", "host_start_monotonic_ms": started // 1_000_000}
+    row["tun_read"] = read
     worker = row["workers"].get("libtun2socks.so")
     if not worker:
+        read["host_elapsed_ms"] = 0
         return None
     command = shlex.join(("sh", "-c", TUN_COUNTER_SHELL, "sh", str(worker["pid"]), PACKAGE,
-                         TUN_OWNER_SHELL, str(worker["start_ticks"])))
+                          TUN_OWNER_SHELL, str(worker["start_ticks"])))
     try:
         raw = subprocess.check_output(base + [command], text=True, timeout=1.5, stderr=subprocess.DEVNULL)
-        return parse_tun_snapshot(raw, worker)
-    except (OSError, ValueError, TypeError, KeyError, OverflowError, subprocess.SubprocessError):
-        # Older images or non-debuggable packages may not expose these reads.
-        return None
+        tun = parse_tun_snapshot(raw, worker)
+        if tun is None:
+            read["state"] = "invalid_counters"
+        else:
+            read.update(state="ok", guest_offset_from_cpu_ms=tun["guest_uptime_ms"] - row["guest_uptime_ms"])
+        return tun
+    except subprocess.TimeoutExpired:
+        read["state"] = "timeout"
+    except subprocess.CalledProcessError as error:
+        read["state"] = TUN_READ_EXIT_STATES.get(error.returncode, "command_failed")
+    except (OSError, subprocess.SubprocessError):
+        read["state"] = "command_failed"
+    except (ValueError, OverflowError):
+        read["state"] = "invalid_counters"
+    finally:
+        read["host_elapsed_ms"] = round((time.monotonic_ns() - started) / 1_000_000)
+    return None
 
 
 def tun_interval(before, after):
     if "tun" not in before or "tun" not in after:
-        return
+        return "missing_endpoint"
     old, new = before["tun"], after["tun"]
     identity_fields = ("ifname", "ifindex", "sysfs_identity", "worker_pid", "worker_start_ticks")
     if any(old[key] != new[key] for key in identity_fields):
-        return
+        return "identity_changed"
     interval_ms = new["guest_uptime_ms"] - old["guest_uptime_ms"]
     if interval_ms <= 0:
-        return
+        return "nonincreasing_time"
     delta = {direction: {field: new[direction][field] - old[direction][field] for field in TUN_FIELDS}
              for direction in ("rx", "tx")}
     if any(value < 0 for direction in delta.values() for value in direction.values()):
-        return
+        return "counter_reset"
     new["interval"] = {"elapsed_ms": interval_ms, **delta}
     packet_count = delta["rx"]["packets"] + delta["tx"]["packets"]
     offsets = [row["tun"]["guest_uptime_ms"] - row["guest_uptime_ms"] for row in (before, after)]
     if packet_count == 0 or any(not 0 <= offset <= TUN_SAMPLE_MAX_OFFSET_MS for offset in offsets):
-        return
+        return "observed"
     hz = after["ticks_per_second"]
     if hz <= 0 or hz != before["ticks_per_second"]:
-        return
+        return "observed"
     # The existing CPU sampler only publishes a percentage when the process
     # birth tick matches the previous row and the tick counter is monotonic.
     cpu_ticks = {role: worker["cpu_ticks"] - before["workers"][role]["cpu_ticks"]
@@ -306,6 +328,7 @@ def tun_interval(before, after):
     if cpu_ticks:
         new["interval"]["cpu_ns_per_packet"] = {role: ticks * 1_000_000_000 / hz / packet_count
                                                  for role, ticks in cpu_ticks.items()}
+    return "observed"
 
 
 def load_metrics(samples, receipt):
@@ -331,18 +354,33 @@ def load_metrics(samples, receipt):
 def load_tun_metrics(samples, receipt):
     start = receipt.get("started_ms")
     duration = receipt.get("elapsed_ms")
-    intervals = [after["tun"]["interval"] for before, after in zip(samples, samples[1:])
-                 if start is not None and duration is not None
-                 and "tun" in before and "interval" in after.get("tun", {})
-                 and start <= before["tun"]["guest_uptime_ms"] <= after["tun"]["guest_uptime_ms"] <= start + duration]
+    load = [row for row in samples if start is not None and duration is not None
+            and start <= row["guest_uptime_ms"] <= start + duration]
+    intervals = []
+    missed = Counter()
+    for before, after in zip(load, load[1:]):
+        old, new = before.get("tun"), after.get("tun")
+        if old is None or new is None:
+            missed["missing_endpoint"] += 1
+        elif "interval" not in new:
+            missed[after.get("tun_interval_state", "unavailable")] += 1
+        elif not start <= old["guest_uptime_ms"] <= new["guest_uptime_ms"] <= start + duration:
+            missed["outside_load"] += 1
+        else:
+            intervals.append(new["interval"])
+    read_states = Counter(row.get("tun_read", {}).get("state", "ok" if "tun" in row else "unrecorded")
+                          for row in load)
+    # Summing an empty set would report zero drops even when nothing was read.
+    counters = {direction: {field: sum(i[direction][field] for i in intervals) for field in TUN_FIELDS}
+                for direction in ("rx", "tx")} if intervals else None
     return {"samples_with_owned_tun": sum("tun" in row for row in samples),
+            "load_read_states": dict(read_states),
+            "load_candidate_pairs": max(0, len(load) - 1),
+            "load_excluded_pairs_by_reason": dict(missed),
             "load_intervals": len(intervals),
             "load_normalized_cpu_intervals": sum("combined" in i.get("cpu_ns_per_packet", {}) for i in intervals),
             "load_interval_ms": sum(i["elapsed_ms"] for i in intervals),
-            "load_sampled_counters": {
-                direction: {field: sum(i[direction][field] for i in intervals) for field in TUN_FIELDS}
-                for direction in ("rx", "tx")
-            }}
+            "load_sampled_counters": counters}
 
 
 def main():
@@ -371,8 +409,10 @@ def main():
             stopped.set()
         while not stopped.is_set() and time.monotonic() < deadline:
             try:
+                cpu_poll_started_ms = time.monotonic_ns() // 1_000_000
                 raw = subprocess.check_output(base + [SHELL], text=True, timeout=4)
                 row = snapshot(raw, uid)
+                row["host_cpu_poll_start_monotonic_ms"] = cpu_poll_started_ms
                 tun = read_owned_tun(base, row)
                 if tun is not None:
                     row["tun"] = tun
@@ -388,7 +428,7 @@ def main():
                             delta = worker["cpu_ticks"] - old["cpu_ticks"]
                             if delta >= 0:
                                 worker["cpu_one_vcpu_pct"] = 100000 * delta / row["ticks_per_second"] / elapsed_ms
-                    tun_interval(before, row)
+                    row["tun_interval_state"] = tun_interval(before, row)
                 stream.write(json.dumps(row) + "\n")
                 stream.flush()
                 samples.append(row)

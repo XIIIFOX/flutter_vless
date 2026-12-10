@@ -14,6 +14,9 @@ on:
       android_vless_soak_seconds:
         type: string
         required: true
+      observe_guest_syn:
+        type: boolean
+        default: false
       android_vless_tun_diagnostics:
         type: boolean
         required: true
@@ -135,6 +138,7 @@ jobs:
           FIXTURE_TRANSPORT: ${{ matrix.transport }}
           ANDROID_VLESS_SOAK_SECONDS: ${{ inputs.android_vless_soak_seconds }}
           ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics || inputs.validation == 'android-tcp-session-churn' }}
+          ANDROID_VLESS_GUEST_SYN: ${{ inputs.observe_guest_syn }}
           ANDROID_VLESS_TCP_CHURN: ${{ inputs.validation == 'android-tcp-session-churn' }}
           ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
           ANDROID_VLESS_SCAN: ${{ matrix.scan }}

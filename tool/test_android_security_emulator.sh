@@ -22,6 +22,8 @@ VLESS_SMAPS="${ANDROID_VLESS_SMAPS:-on}"
 VLESS_SCAN="${ANDROID_VLESS_SCAN:-none}"
 VLESS_IDLE_SECONDS=0
 VLESS_CHURN="${ANDROID_VLESS_TCP_CHURN:-false}"
+GUEST_SYN_PID=""
+GUEST_SYN_DIR=""
 usage() {
   cat <<'USAGE'
 Usage: tool/test_android_security_emulator.sh [--no-capture] [--native-dns-preview BUILD_DIRECTORY] [--native-tun-preview BUILD_DIRECTORY] [--native-routing-preview BUILD_DIRECTORY]
@@ -360,6 +362,16 @@ PY
     # after it confirms that this run successfully installed its disposable APK.
     bounded 30 "$OUT_DIR/cleanup-adversary.log" "$ADB" -s "$SERIAL" uninstall "$ADVERSARY_PACKAGE"
     [ "$?" -eq 0 ] || result=1
+  fi
+  if [ -n "$GUEST_SYN_DIR" ]; then
+    "$ADB" -s "$SERIAL" shell touch "$GUEST_SYN_DIR/stop"
+    if [ -n "$GUEST_SYN_PID" ]; then
+      wait "$GUEST_SYN_PID" || result=1
+      python3 "$ROOT_DIR/tool/android_churn_guest_syn.py" "$VLESS_INPUT_DIR/guest-syn.txt" "$OUT_DIR" || result=1
+    fi
+    "$ADB" -s "$SERIAL" shell rm -f "$GUEST_SYN_DIR/observer" "$GUEST_SYN_DIR/stop"
+    "$ADB" -s "$SERIAL" shell rmdir "$GUEST_SYN_DIR"
+    rm -f "$VLESS_INPUT_DIR/guest-syn.txt" "$VLESS_INPUT_DIR/observer"
   fi
   for fixture in "$FIXTURE_PID" "$DNS_PID"; do
     if [ -n "$fixture" ] && kill -0 "$fixture" 2>/dev/null; then
@@ -718,6 +730,19 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   fi
   if [[ "$VLESS_CHURN" == true ]]; then
     [[ "$VLESS_TUN_DIAGNOSTICS" == true && "$VLESS_SCAN" == none ]]
+    if [[ "${ANDROID_VLESS_GUEST_SYN:-false}" == true ]]; then
+      [[ "$VLESS_TRANSPORT" == vless-websocket-tls && "$RUNNER_OS" == Linux && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+      # A separate passive observer on the disposable userdebug guest. It opens only
+      # tun0, captures a fixed IPv4/TCP header prefix and exits on our own stop file.
+      cc="$ANDROID_SDK_ROOT/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang"
+      "$cc" -std=c17 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror "$ROOT_DIR/tool/fixtures/android_churn_syn.c" -o "$VLESS_INPUT_DIR/observer"
+      GUEST_SYN_DIR="/data/local/tmp/churn-syn-${OUT_DIR##*.}"
+      "$ADB" -s "$SERIAL" shell mkdir "$GUEST_SYN_DIR"
+      "$ADB" -s "$SERIAL" push "$VLESS_INPUT_DIR/observer" "$GUEST_SYN_DIR/observer" >/dev/null
+      "$ADB" -s "$SERIAL" shell chmod 755 "$GUEST_SYN_DIR/observer"
+      "$ADB" -s "$SERIAL" exec-out su 0 "$GUEST_SYN_DIR/observer" "$GUEST_SYN_DIR/stop" >"$VLESS_INPUT_DIR/guest-syn.txt" &
+      GUEST_SYN_PID=$!
+    fi
     instrument local-vless-churn "$CLASS_PREFIX.SessionRecoveryDeviceTest#shortOwnedTcpConnectionsAndIdle" 1 0 "${instrumentation_args[@]}"
     bounded 20 "$OUT_DIR/tcp-churn.json" "$ADB" -s "$SERIAL" exec-out run-as "$PACKAGE" cat files/tcp-churn.json
     kill -0 "$FIXTURE_PID"

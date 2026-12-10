@@ -8,6 +8,8 @@ on:
       - '**/OwnedTcpChurn.kt'
       - 'tool/android_churn_report.py'
       - 'tool/android_churn_wire.py'
+      - 'tool/android_churn_guest_syn.py'
+      - 'tool/fixtures/android_churn_syn.c'
       - 'tool/test_android_vless_churn.py'
       - 'tool/android_vless_soak_fixture.py'
       - 'tool/test_android_security_emulator.sh'
@@ -21,6 +23,8 @@ jobs:
     with:
       validation: android-tcp-session-churn
       runtime_consumer_sha: b7ae98ffa8b56822d889fdfdb7728025785d29f5
-      android_vless_transport: all
+      # A targeted diagnostic repeat keeps the full transport matrix as the default.
+      android_vless_transport: ${{ startsWith(github.event.head_commit.message, '[android-ws-diagnostic]') && 'vless-websocket-tls' || 'all' }}
+      observe_guest_syn: ${{ startsWith(github.event.head_commit.message, '[android-ws-diagnostic]') }}
       android_vless_soak_seconds: '600'
       android_vless_tun_diagnostics: true

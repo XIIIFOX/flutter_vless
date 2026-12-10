@@ -36,6 +36,7 @@ on:
           - macos-native-vision-shipped-intel-calibrated
           - macos-tcp-churn
           - macos-tcp-churn-diagnostics
+          - macos-video-churn
           - ios-tcp-churn
           - macos-released-default
           - macos-released-pressure
@@ -150,12 +151,14 @@ jobs:
       actions: read
 
   macos-churn-diagnostic:
-    if: github.event_name == 'workflow_dispatch' && (inputs.validation == 'macos-tcp-churn' || inputs.validation == 'macos-tcp-churn-diagnostics')
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["macos-tcp-churn","macos-tcp-churn-diagnostics","macos-video-churn"]'), inputs.validation)
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: true
+      video_hour: ${{ inputs.validation == 'macos-video-churn' }}
     permissions:
       contents: read
+      actions: read
 
   macos-released-default:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)

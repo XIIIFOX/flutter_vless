@@ -1,0 +1,5324 @@
+{
+  "workflow_run": 48620508064,
+  "workflow_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064",
+  "tested_commit": "944a49519e104ce61832d508f97033e7e580f545",
+  "sdk_artifact_id": 16433533961,
+  "sdk_artifact_sha256": "ffa1f8234f18db2773738f9a03f117ee0643d229f9b19aab450a68cee4e439b5",
+  "field_profile_sha256": "352d6fd71983e9b5a50bd6857ca8c5d6e65e7b0f09172c3ad601d13a9ab8cf3e",
+  "raw_archive": "macos-video-churn-raw-2026-12-10.zip",
+  "raw_archive_sha256": "78c7cfe6eeba8e9816ded0aa858caa24079aec462646f9ad9ca0240468c8b264",
+  "duration_s": 3600,
+  "natural_drain_s": 60,
+  "short_wave_start_seconds": [
+    3300,
+    3420,
+    3551
+  ],
+  "field_incident": {
+    "physical_footprint_before_mib": 42.641517639160156,
+    "physical_footprint_after_mib": 59.704063415527344,
+    "observed_seconds": 50.004,
+    "difference_metric": "physical footprint, MiB (2^20 bytes); both points in one signed process"
+  },
+  "runners": {
+    "arm64": {
+      "uname": "Darwin 25.6.0 arm64",
+      "attempt": 1,
+      "actions_job_id": 149417226302,
+      "qualified": true,
+      "errors": [],
+      "sender_max_lateness_seconds": 0.46647701421903776,
+      "sample_gaps_over_4s": [],
+      "delivery_more_than_2s_after_bin_end": [],
+      "samples": 3664,
+      "profile_sha256": {
+        "after_gc": "50ad4e586913124254ac57f57b850c9ac6eb1eb21652518331803309e098fb16",
+        "after_return_pages": "2ee6976808a2e65d782f7a0710bbf2ad8e6ff70b673bf7124cd682f571782753",
+        "cold": "ffd9d6d221f406f446e11b08787a4f1103306c7674f4c79c4b3d660e1e000fef",
+        "mid1": "ec9195237d71c8ef394d7dc39ac1ffe78583f07bd4f063854ceff6bbe77ba64a",
+        "mid2": "1b5ae6e4ee738e14742d25e68507bed4078c47f6daa34828c0f9f89cde6e0a2d",
+        "mid3": "4dd416d9ccef26e0b52a1b3358bc277f0d6cf06f8e5a2f989060cfa3945e27ad",
+        "natural_end": "4176960457c86b22fed5967076eb8fdf4ae6d56a2d799b3c941be0c4e30b5691",
+        "periodic1500": "a5a4ca95600368316c2d01588bf05bd87e863750c47114dafe7dafc3773ecb94",
+        "periodic1800": "53a2d6a76b8c1eb363e14d231aa136cf19d1e618cde1481f96caec7cbe5b9e7e",
+        "periodic2100": "670f71f855132f3625515df767f56077296a63658fd36dd4216aa1a72b39e87f",
+        "periodic2400": "6b4e5230ea91fce6daed3f4cac21bb4115a14b76398df1ebb87be0d706a4cc81",
+        "periodic2700": "6dafb5dca000a1b9693a0c8c4fa4ff4160f100e755d1367245ea306fbb5f84cb",
+        "periodic3000": "ed0d3ee5db6fb548da502abda008a1a01ef5affc2b65965275f4007f0d8789ca",
+        "pre1": "81d901b15c00e7044d41c6d629cca43485f6f01b8d1bb354580de295b428038f",
+        "pre2": "73bbf2d206b76b87f87c1222559f5b2a4fc1510f898fd6b6256ab52cd1d1241c",
+        "pre3": "3536f2f3fb62ae6da9d7690084e6503e0a60d96f1e55f78cdfe7ab093db0d566",
+        "stream_end": "1943767d0292b4ea0f97ebf7b5edb1faf04e80e25685916519454fb88cc886a6",
+        "warm": "fee582bc3227b87b801ab900399affe184a097e002db713f46b9865f311bf81b"
+      },
+      "field_aligned_50s": {
+        "from_s": 3555.118086,
+        "to_s": 3605.109186,
+        "span_s": 49.9911,
+        "footprint_start_bytes": 18008064,
+        "footprint_end_bytes": 18974720,
+        "footprint_delta_bytes": 966656,
+        "rss_delta_bytes": 786432,
+        "go_last_gc_live_delta_bytes": 308912,
+        "go_runtime_delta_bytes": 966656,
+        "go_heap_object_delta_bytes": -47760,
+        "gc_cycles_delta": 19,
+        "gc_cpu_delta_s": 0.099808,
+        "go_gc_cpu_pct_one_core": 0.199651,
+        "process_cpu_delta_s": 1.798936,
+        "cpu_mean_pct": 3.598513,
+        "hev_live_start": 5,
+        "hev_live_end": 0,
+        "hev_ring_delta_bytes": -327840,
+        "observer_profiles_in_window": [
+          "mid3",
+          "stream_end"
+        ]
+      },
+      "max_warmed_rolling_50s": {
+        "from_s": 3268.148703,
+        "to_s": 3318.031917,
+        "span_s": 49.883215,
+        "footprint_start_bytes": 16812032,
+        "footprint_end_bytes": 18253824,
+        "footprint_delta_bytes": 1441792,
+        "rss_delta_bytes": 1556480,
+        "go_last_gc_live_delta_bytes": 228752,
+        "go_runtime_delta_bytes": 745472,
+        "go_heap_object_delta_bytes": -327752,
+        "gc_cycles_delta": 20,
+        "gc_cpu_delta_s": 0.107102,
+        "go_gc_cpu_pct_one_core": 0.214706,
+        "process_cpu_delta_s": 4.125099,
+        "cpu_mean_pct": 8.269513,
+        "hev_live_start": 1,
+        "hev_live_end": 5,
+        "hev_ring_delta_bytes": 262272,
+        "observer_profiles_in_window": [
+          "pre1",
+          "mid1"
+        ]
+      },
+      "checkpoints": {
+        "cold": {
+          "t": -7.993921,
+          "footprint_bytes": 11716608,
+          "rss_bytes": 33308672,
+          "malloc_in_use_bytes": 491776,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1581480,
+          "runtime_memory_bytes": 9070856,
+          "heap_allocated_total_bytes": 2139672,
+          "gc_cycles": 4,
+          "gc_cpu_seconds": 0.004306376,
+          "goroutines": 15,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 558480,
+            "/gc/heap/objects:objects": 7639,
+            "/memory/classes/heap/free:bytes": 147456,
+            "/memory/classes/heap/objects:bytes": 1581192,
+            "/memory/classes/heap/released:bytes": 5021696,
+            "/memory/classes/heap/stacks:bytes": 491520,
+            "/memory/classes/heap/unused:bytes": 1146744,
+            "/memory/classes/total:bytes": 14092552
+          },
+          "process_cpu_s": 0.053331,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        },
+        "warm": {
+          "t": 1200.092522,
+          "footprint_bytes": 16467968,
+          "rss_bytes": 36913152,
+          "malloc_in_use_bytes": 659984,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1780624,
+          "runtime_memory_bytes": 12437768,
+          "heap_allocated_total_bytes": 37117312,
+          "gc_cycles": 21,
+          "gc_cpu_seconds": 0.235261039,
+          "goroutines": 21,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 34018808,
+            "/gc/heap/objects:objects": 53317,
+            "/memory/classes/heap/free:bytes": 1261568,
+            "/memory/classes/heap/objects:bytes": 3113928,
+            "/memory/classes/heap/released:bytes": 1916928,
+            "/memory/classes/heap/stacks:bytes": 655360,
+            "/memory/classes/heap/unused:bytes": 1440824,
+            "/memory/classes/total:bytes": 14354696
+          },
+          "process_cpu_s": 84.540247,
+          "hev_created": 1,
+          "hev_destroyed": 0
+        },
+        "pre1": {
+          "t": 3299.070558,
+          "footprint_bytes": 16828416,
+          "rss_bytes": 38780928,
+          "malloc_in_use_bytes": 735936,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1786576,
+          "runtime_memory_bytes": 12257544,
+          "heap_allocated_total_bytes": 83610216,
+          "gc_cycles": 45,
+          "gc_cpu_seconds": 0.475954296,
+          "goroutines": 21,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 80052240,
+            "/gc/heap/objects:objects": 65056,
+            "/memory/classes/heap/free:bytes": 630784,
+            "/memory/classes/heap/objects:bytes": 3565752,
+            "/memory/classes/heap/released:bytes": 6291456,
+            "/memory/classes/heap/stacks:bytes": 655360,
+            "/memory/classes/heap/unused:bytes": 1439560,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 189.554111,
+          "hev_created": 1,
+          "hev_destroyed": 0
+        },
+        "mid1": {
+          "t": 3310.126112,
+          "footprint_bytes": 17696768,
+          "rss_bytes": 39944192,
+          "malloc_in_use_bytes": 992528,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 5,
+          "hev_ring_bytes": 327840,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1990296,
+          "runtime_memory_bytes": 12568840,
+          "heap_allocated_total_bytes": 98563656,
+          "gc_cycles": 56,
+          "gc_cpu_seconds": 0.534266714,
+          "goroutines": 38,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 96174704,
+            "/gc/heap/objects:objects": 12334,
+            "/memory/classes/heap/free:bytes": 1056768,
+            "/memory/classes/heap/objects:bytes": 2388952,
+            "/memory/classes/heap/released:bytes": 5980160,
+            "/memory/classes/heap/stacks:bytes": 1179648,
+            "/memory/classes/heap/unused:bytes": 1977384,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 190.643709,
+          "hev_created": 103,
+          "hev_destroyed": 98
+        },
+        "pre2": {
+          "t": 3419.104321,
+          "footprint_bytes": 17664000,
+          "rss_bytes": 40271872,
+          "malloc_in_use_bytes": 664720,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1862200,
+          "runtime_memory_bytes": 12462344,
+          "heap_allocated_total_bytes": 115627560,
+          "gc_cycles": 68,
+          "gc_cpu_seconds": 0.593267838,
+          "goroutines": 21,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 112489888,
+            "/gc/heap/objects:objects": 46868,
+            "/memory/classes/heap/free:bytes": 712704,
+            "/memory/classes/heap/objects:bytes": 3137672,
+            "/memory/classes/heap/released:bytes": 6086656,
+            "/memory/classes/heap/stacks:bytes": 950272,
+            "/memory/classes/heap/unused:bytes": 1695608,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 196.373877,
+          "hev_created": 201,
+          "hev_destroyed": 200
+        },
+        "mid2": {
+          "t": 3430.090249,
+          "footprint_bytes": 18319360,
+          "rss_bytes": 40517632,
+          "malloc_in_use_bytes": 910480,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 4,
+          "hev_ring_bytes": 262272,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2063632,
+          "runtime_memory_bytes": 12962056,
+          "heap_allocated_total_bytes": 131199920,
+          "gc_cycles": 81,
+          "gc_cpu_seconds": 0.67190317,
+          "goroutines": 35,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 129137984,
+            "/gc/heap/objects:objects": 9832,
+            "/memory/classes/heap/free:bytes": 2023424,
+            "/memory/classes/heap/objects:bytes": 2061936,
+            "/memory/classes/heap/released:bytes": 5586944,
+            "/memory/classes/heap/stacks:bytes": 1048576,
+            "/memory/classes/heap/unused:bytes": 1862032,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 197.399297,
+          "hev_created": 302,
+          "hev_destroyed": 298
+        },
+        "pre3": {
+          "t": 3550.12626,
+          "footprint_bytes": 17909760,
+          "rss_bytes": 40615936,
+          "malloc_in_use_bytes": 664720,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1877872,
+          "runtime_memory_bytes": 12110088,
+          "heap_allocated_total_bytes": 147217736,
+          "gc_cycles": 91,
+          "gc_cpu_seconds": 0.729728549,
+          "goroutines": 21,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 144657312,
+            "/gc/heap/objects:objects": 22620,
+            "/memory/classes/heap/free:bytes": 1048576,
+            "/memory/classes/heap/objects:bytes": 2568488,
+            "/memory/classes/heap/released:bytes": 6438912,
+            "/memory/classes/heap/stacks:bytes": 983040,
+            "/memory/classes/heap/unused:bytes": 1543896,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 200.475884,
+          "hev_created": 401,
+          "hev_destroyed": 400
+        },
+        "mid3": {
+          "t": 3561.125079,
+          "footprint_bytes": 18089984,
+          "rss_bytes": 40828928,
+          "malloc_in_use_bytes": 992400,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 5,
+          "hev_ring_bytes": 327840,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2111872,
+          "runtime_memory_bytes": 12552456,
+          "heap_allocated_total_bytes": 162546360,
+          "gc_cycles": 103,
+          "gc_cpu_seconds": 0.799177684,
+          "goroutines": 38,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 160139288,
+            "/gc/heap/objects:objects": 11672,
+            "/memory/classes/heap/free:bytes": 835584,
+            "/memory/classes/heap/objects:bytes": 2407072,
+            "/memory/classes/heap/released:bytes": 5996544,
+            "/memory/classes/heap/stacks:bytes": 1474560,
+            "/memory/classes/heap/unused:bytes": 1869152,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 201.341444,
+          "hev_created": 503,
+          "hev_destroyed": 498
+        },
+        "stream_end": {
+          "t": 3600.018123,
+          "footprint_bytes": 18745344,
+          "rss_bytes": 41304064,
+          "malloc_in_use_bytes": 582800,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2083312,
+          "runtime_memory_bytes": 13256968,
+          "heap_allocated_total_bytes": 177877360,
+          "gc_cycles": 114,
+          "gc_cpu_seconds": 0.85785865,
+          "goroutines": 18,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 175671144,
+            "/gc/heap/objects:objects": 11477,
+            "/memory/classes/heap/free:bytes": 2048000,
+            "/memory/classes/heap/objects:bytes": 2206216,
+            "/memory/classes/heap/released:bytes": 5292032,
+            "/memory/classes/heap/stacks:bytes": 1114112,
+            "/memory/classes/heap/unused:bytes": 1922552,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 202.58963,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "natural_end": {
+          "t": 3660.108558,
+          "footprint_bytes": 18974720,
+          "rss_bytes": 41533440,
+          "malloc_in_use_bytes": 582240,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2368520,
+          "runtime_memory_bytes": 13461768,
+          "heap_allocated_total_bytes": 179643464,
+          "gc_cycles": 115,
+          "gc_cpu_seconds": 0.861763563,
+          "goroutines": 18,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 176797920,
+            "/gc/heap/objects:objects": 8630,
+            "/memory/classes/heap/free:bytes": 1966080,
+            "/memory/classes/heap/objects:bytes": 2845544,
+            "/memory/classes/heap/released:bytes": 5087232,
+            "/memory/classes/heap/stacks:bytes": 1114112,
+            "/memory/classes/heap/unused:bytes": 1569944,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 202.769293,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "after_gc": {
+          "t": 3665.260941,
+          "footprint_bytes": 18286592,
+          "rss_bytes": 41615360,
+          "malloc_in_use_bytes": 582240,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1696312,
+          "runtime_memory_bytes": 12159240,
+          "heap_allocated_total_bytes": 181027192,
+          "gc_cycles": 116,
+          "gc_cpu_seconds": 0.867411565,
+          "goroutines": 18,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 179331296,
+            "/gc/heap/objects:objects": 8114,
+            "/memory/classes/heap/free:bytes": 2129920,
+            "/memory/classes/heap/objects:bytes": 1695896,
+            "/memory/classes/heap/released:bytes": 6389760,
+            "/memory/classes/heap/stacks:bytes": 1081344,
+            "/memory/classes/heap/unused:bytes": 1285992,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 202.849948,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "after_return_pages": {
+          "t": 3670.349959,
+          "footprint_bytes": 18008064,
+          "rss_bytes": 41615360,
+          "malloc_in_use_bytes": 582304,
+          "malloc_allocated_bytes": 25165824,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1692808,
+          "runtime_memory_bytes": 10496264,
+          "heap_allocated_total_bytes": 182338192,
+          "gc_cycles": 117,
+          "gc_cpu_seconds": 0.869855647,
+          "goroutines": 18,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 180645800,
+            "/gc/heap/objects:objects": 8094,
+            "/memory/classes/heap/free:bytes": 516096,
+            "/memory/classes/heap/objects:bytes": 1692392,
+            "/memory/classes/heap/released:bytes": 8052736,
+            "/memory/classes/heap/stacks:bytes": 1081344,
+            "/memory/classes/heap/unused:bytes": 1240344,
+            "/memory/classes/total:bytes": 18549000
+          },
+          "process_cpu_s": 202.927038,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        }
+      },
+      "observer_cost": {
+        "samples": [
+          {
+            "label": "cold",
+            "video_elapsed_s": -7.993921,
+            "vm_wall_ms": 37.500417,
+            "heap_wall_ms": 1.459167,
+            "immediate_footprint_delta_bytes": 688128
+          },
+          {
+            "label": "warm",
+            "video_elapsed_s": 1200.092522,
+            "vm_wall_ms": 42.174542,
+            "heap_wall_ms": 31.954583,
+            "immediate_footprint_delta_bytes": 98304
+          },
+          {
+            "label": "periodic1500",
+            "video_elapsed_s": 1500.064891,
+            "vm_wall_ms": 43.956125,
+            "heap_wall_ms": 4.514875,
+            "immediate_footprint_delta_bytes": 327680
+          },
+          {
+            "label": "periodic1800",
+            "video_elapsed_s": 1800.049012,
+            "vm_wall_ms": 45.592042,
+            "heap_wall_ms": 5.379417,
+            "immediate_footprint_delta_bytes": 344064
+          },
+          {
+            "label": "periodic2100",
+            "video_elapsed_s": 2100.132077,
+            "vm_wall_ms": 38.917375,
+            "heap_wall_ms": 2.574958,
+            "immediate_footprint_delta_bytes": 294912
+          },
+          {
+            "label": "periodic2400",
+            "video_elapsed_s": 2400.101497,
+            "vm_wall_ms": 44.441667,
+            "heap_wall_ms": 5.632417,
+            "immediate_footprint_delta_bytes": 344064
+          },
+          {
+            "label": "periodic2700",
+            "video_elapsed_s": 2700.112172,
+            "vm_wall_ms": 41.0205,
+            "heap_wall_ms": 4.09675,
+            "immediate_footprint_delta_bytes": 16384
+          },
+          {
+            "label": "periodic3000",
+            "video_elapsed_s": 3000.078659,
+            "vm_wall_ms": 41.162167,
+            "heap_wall_ms": 2.294083,
+            "immediate_footprint_delta_bytes": 0
+          },
+          {
+            "label": "pre1",
+            "video_elapsed_s": 3299.070558,
+            "vm_wall_ms": 43.955625,
+            "heap_wall_ms": 4.88825,
+            "immediate_footprint_delta_bytes": -32768
+          },
+          {
+            "label": "mid1",
+            "video_elapsed_s": 3310.126112,
+            "vm_wall_ms": 33.554708,
+            "heap_wall_ms": 6.772125,
+            "immediate_footprint_delta_bytes": 786432
+          },
+          {
+            "label": "pre2",
+            "video_elapsed_s": 3419.104321,
+            "vm_wall_ms": 41.938833,
+            "heap_wall_ms": 12.888917,
+            "immediate_footprint_delta_bytes": 589824
+          },
+          {
+            "label": "mid2",
+            "video_elapsed_s": 3430.090249,
+            "vm_wall_ms": 42.733375,
+            "heap_wall_ms": 7.459292,
+            "immediate_footprint_delta_bytes": 475136
+          },
+          {
+            "label": "pre3",
+            "video_elapsed_s": 3550.12626,
+            "vm_wall_ms": 37.394583,
+            "heap_wall_ms": 10.000667,
+            "immediate_footprint_delta_bytes": 638976
+          },
+          {
+            "label": "mid3",
+            "video_elapsed_s": 3561.125079,
+            "vm_wall_ms": 48.853917,
+            "heap_wall_ms": 6.774583,
+            "immediate_footprint_delta_bytes": 819200
+          },
+          {
+            "label": "stream_end",
+            "video_elapsed_s": 3600.018123,
+            "vm_wall_ms": 35.844208,
+            "heap_wall_ms": 11.502292,
+            "immediate_footprint_delta_bytes": 229376
+          },
+          {
+            "label": "natural_end",
+            "video_elapsed_s": 3660.108558,
+            "vm_wall_ms": 41.188208,
+            "heap_wall_ms": 16.697958,
+            "immediate_footprint_delta_bytes": 327680
+          },
+          {
+            "label": "after_gc",
+            "video_elapsed_s": 3665.260941,
+            "vm_wall_ms": 55.733417,
+            "heap_wall_ms": 9.674917,
+            "immediate_footprint_delta_bytes": 327680
+          },
+          {
+            "label": "after_return_pages",
+            "video_elapsed_s": 3670.349959,
+            "vm_wall_ms": 48.090583,
+            "heap_wall_ms": 11.251792,
+            "immediate_footprint_delta_bytes": 311296
+          }
+        ],
+        "total_capture_wall_s": 0.919869,
+        "max_capture_wall_ms": 74.129125,
+        "largest_immediate_observed_increase_bytes": 819200
+      },
+      "cpu_windows": {
+        "1s_all": {
+          "windows": 3600,
+          "weighted_mean_pct": 5.624384,
+          "p95_pct": 20.051518,
+          "peak_pct": 38.591376,
+          "peak_from_s": 1200.092522,
+          "peak_to_s": 1201.005734,
+          "peak_span_s": 0.913212,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.848253,
+          "max_span_s": 1.148527,
+          "profiles_overlapping_peak": [
+            "warm"
+          ],
+          "profiles_within_five_s_of_peak": [
+            "warm"
+          ]
+        },
+        "1s_actual_duration": {
+          "windows": 3600,
+          "weighted_mean_pct": 5.624384,
+          "p95_pct": 20.051518,
+          "peak_pct": 38.591376,
+          "peak_from_s": 1200.092522,
+          "peak_to_s": 1201.005734,
+          "peak_span_s": 0.913212,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.848253,
+          "max_span_s": 1.148527,
+          "profiles_overlapping_peak": [
+            "warm"
+          ],
+          "profiles_within_five_s_of_peak": [
+            "warm"
+          ]
+        },
+        "1s_actual_duration_excluding_capture_plus_5s": {
+          "windows": 3523,
+          "weighted_mean_pct": 5.541293,
+          "p95_pct": 19.928469,
+          "peak_pct": 36.336872,
+          "peak_from_s": 1663.10047,
+          "peak_to_s": 1664.038275,
+          "peak_span_s": 0.937805,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.848253,
+          "max_span_s": 1.148527,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "1s_excluding_capture": {
+          "windows": 3587,
+          "weighted_mean_pct": 5.596435,
+          "p95_pct": 20.04238,
+          "peak_pct": 36.336872,
+          "peak_from_s": 1663.10047,
+          "peak_to_s": 1664.038275,
+          "peak_span_s": 0.937805,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.848253,
+          "max_span_s": 1.148527,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "1s_excluding_capture_plus_5s": {
+          "windows": 3523,
+          "weighted_mean_pct": 5.541293,
+          "p95_pct": 19.928469,
+          "peak_pct": 36.336872,
+          "peak_from_s": 1663.10047,
+          "peak_to_s": 1664.038275,
+          "peak_span_s": 0.937805,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.848253,
+          "max_span_s": 1.148527,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_all": {
+          "windows": 3596,
+          "weighted_mean_pct": 5.629358,
+          "p95_pct": 17.999602,
+          "peak_pct": 33.222148,
+          "peak_from_s": 305.008134,
+          "peak_to_s": 310.072867,
+          "peak_span_s": 5.064733,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.850118,
+          "max_span_s": 5.152586,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_actual_duration": {
+          "windows": 3596,
+          "weighted_mean_pct": 5.629358,
+          "p95_pct": 17.999602,
+          "peak_pct": 33.222148,
+          "peak_from_s": 305.008134,
+          "peak_to_s": 310.072867,
+          "peak_span_s": 5.064733,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.850118,
+          "max_span_s": 5.152586,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_actual_duration_excluding_capture_plus_5s": {
+          "windows": 3467,
+          "weighted_mean_pct": 5.527578,
+          "p95_pct": 17.873229,
+          "peak_pct": 33.222148,
+          "peak_from_s": 305.008134,
+          "peak_to_s": 310.072867,
+          "peak_span_s": 5.064733,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.850118,
+          "max_span_s": 5.152586,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_excluding_capture": {
+          "windows": 3531,
+          "weighted_mean_pct": 5.573962,
+          "p95_pct": 17.979813,
+          "peak_pct": 33.222148,
+          "peak_from_s": 305.008134,
+          "peak_to_s": 310.072867,
+          "peak_span_s": 5.064733,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.850118,
+          "max_span_s": 5.152586,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_excluding_capture_plus_5s": {
+          "windows": 3467,
+          "weighted_mean_pct": 5.527578,
+          "p95_pct": 17.873229,
+          "peak_pct": 33.222148,
+          "peak_from_s": 305.008134,
+          "peak_to_s": 310.072867,
+          "peak_span_s": 5.064733,
+          "windows_above_50_pct": 0,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.850118,
+          "max_span_s": 5.152586,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        }
+      },
+      "hour_cpu_pct_one_core": 5.624384,
+      "quarter_hour_cpu_pct_one_core": [
+        6.697915,
+        7.683589,
+        3.878643,
+        4.237443
+      ],
+      "wave_cpu_pct_one_core": [
+        10.604063,
+        10.695443,
+        8.172399
+      ],
+      "video_sampled_peaks": {
+        "footprint_bytes": {
+          "value": 18843648,
+          "at_s": 3433.029789
+        },
+        "rss_bytes": {
+          "value": 41385984,
+          "at_s": 3567.048851
+        },
+        "malloc_in_use_bytes": {
+          "value": 992528,
+          "at_s": 3310.126112
+        },
+        "malloc_allocated_bytes": {
+          "value": 25165824,
+          "at_s": 0.064846
+        },
+        "hev_live": {
+          "value": 5,
+          "at_s": 3301.11339
+        },
+        "hev_ring_bytes": {
+          "value": 327840,
+          "at_s": 3305.146431
+        },
+        "bridge_queued_bytes": {
+          "value": 0,
+          "at_s": 0.064846
+        },
+        "heap_live_bytes": {
+          "value": 2582320,
+          "at_s": 3551.01429
+        },
+        "runtime_memory_bytes": {
+          "value": 13420808,
+          "at_s": 3433.029789
+        },
+        "goroutines": {
+          "value": 39,
+          "at_s": 3425.110394
+        },
+        "/memory/classes/heap/objects:bytes": {
+          "value": 4992088,
+          "at_s": 1570.010371
+        },
+        "/memory/classes/heap/free:bytes": {
+          "value": 3309568,
+          "at_s": 3107.141535
+        },
+        "/memory/classes/heap/unused:bytes": {
+          "value": 2244336,
+          "at_s": 3309.131569
+        },
+        "/memory/classes/heap/released:bytes": {
+          "value": 7979008,
+          "at_s": 2849.151098
+        },
+        "/gc/heap/objects:objects": {
+          "value": 92164,
+          "at_s": 1570.010371
+        }
+      },
+      "hour_gc_cycles": 110,
+      "hour_gc_cpu_seconds": 0.853552,
+      "traffic": {
+        "duration_s": 3600,
+        "bin_s": 5,
+        "profile_sha256": "352d6fd71983e9b5a50bd6857ca8c5d6e65e7b0f09172c3ad601d13a9ab8cf3e",
+        "source_csv_sha256": "21221a4ef84e4f045d7dfa02b68af4dd825ef079db61b99d58877c6bc9467f91",
+        "origin_accepted": 601,
+        "video": {
+          "connections": 1,
+          "origin_verified_eof": true,
+          "client_verified_eof": true,
+          "upload_bytes": 196709143,
+          "download_bytes": 5918985642,
+          "upload_sha256": "601214f042ff9b42c06b6b07db5f67b4337bc7ffbd45be6f800fc9468813ed79",
+          "origin_upload_sha256": "601214f042ff9b42c06b6b07db5f67b4337bc7ffbd45be6f800fc9468813ed79",
+          "download_sha256": "21d28e69e4d15837bff8176da33e69d1538dacd99c85c144ad1d72260127e8ee",
+          "origin_download_sha256": "21d28e69e4d15837bff8176da33e69d1538dacd99c85c144ad1d72260127e8ee",
+          "max_send_lateness_s": 0.46647701421903776,
+          "outer_tcp": {
+            "syn": 1,
+            "syn_ack": 1,
+            "with_fin": 1,
+            "with_reset": 1,
+            "reset_before_fin": 0,
+            "median_syn_ack_to_first_fin_s": 3600.606110095978,
+            "syn_ack_to_first_fin_s": 3600.606110095978
+          }
+        },
+        "rounds": [
+          {
+            "round": 1,
+            "start_s": 3300,
+            "actual_start_s": 3300.0013235747374,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.902746750000006,
+            "max_schedule_error_s": 0.012836791000154335,
+            "median_connection_lifetime_s": 0.3357638129998577,
+            "application_median_s": {
+              "connect": 0.0012901250001959852,
+              "first_byte": 0.3343011459999161,
+              "last_byte": 0.3346096874997784,
+              "eof": 0.33554864600000656
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.3318840265274048,
+              "capture_kernel_drops": 0
+            }
+          },
+          {
+            "round": 2,
+            "start_s": 3420,
+            "actual_start_s": 3420.0010123657376,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.912404041999707,
+            "max_schedule_error_s": 0.012698667000222486,
+            "median_connection_lifetime_s": 0.33306833300002836,
+            "application_median_s": {
+              "connect": 0.001241062500184853,
+              "first_byte": 0.331932229000131,
+              "last_byte": 0.3321731665000698,
+              "eof": 0.33285943750001934
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.3295329809188843,
+              "capture_kernel_drops": 0
+            }
+          },
+          {
+            "round": 3,
+            "start_s": 3551,
+            "actual_start_s": 3551.0122295327374,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.90433433299995,
+            "max_schedule_error_s": 0.012490166999668872,
+            "median_connection_lifetime_s": 0.33516722950002986,
+            "application_median_s": {
+              "connect": 0.001239936999809288,
+              "first_byte": 0.3339737910000622,
+              "last_byte": 0.33415195800012043,
+              "eof": 0.33497620849993837
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.33157050609588623,
+              "capture_kernel_drops": 0
+            }
+          }
+        ],
+        "outer_capture_kernel_drops": 0
+      },
+      "post_intervention_minus_natural_end": {
+        "after_gc": {
+          "t": 5.1523830000001,
+          "footprint_bytes": -688128,
+          "rss_bytes": 81920,
+          "malloc_in_use_bytes": 0,
+          "malloc_allocated_bytes": 0,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": -672208,
+          "runtime_memory_bytes": -1302528,
+          "heap_allocated_total_bytes": 1383728,
+          "gc_cycles": 1,
+          "gc_cpu_seconds": 0.005648002000000041,
+          "goroutines": 0,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 2533376,
+            "/gc/heap/objects:objects": -516,
+            "/memory/classes/heap/free:bytes": 163840,
+            "/memory/classes/heap/objects:bytes": -1149648,
+            "/memory/classes/heap/released:bytes": 1302528,
+            "/memory/classes/heap/stacks:bytes": -32768,
+            "/memory/classes/heap/unused:bytes": -283952,
+            "/memory/classes/total:bytes": 0
+          },
+          "process_cpu_s": 0.08065500000000725,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        },
+        "after_return_pages": {
+          "t": 10.241401000000224,
+          "footprint_bytes": -966656,
+          "rss_bytes": 81920,
+          "malloc_in_use_bytes": 64,
+          "malloc_allocated_bytes": 0,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": -675712,
+          "runtime_memory_bytes": -2965504,
+          "heap_allocated_total_bytes": 2694728,
+          "gc_cycles": 2,
+          "gc_cpu_seconds": 0.008092083999999944,
+          "goroutines": 0,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 3847880,
+            "/gc/heap/objects:objects": -536,
+            "/memory/classes/heap/free:bytes": -1449984,
+            "/memory/classes/heap/objects:bytes": -1153152,
+            "/memory/classes/heap/released:bytes": 2965504,
+            "/memory/classes/heap/stacks:bytes": -32768,
+            "/memory/classes/heap/unused:bytes": -329600,
+            "/memory/classes/total:bytes": 0
+          },
+          "process_cpu_s": 0.15774500000000558,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        }
+      },
+      "threshold_events": [],
+      "outer_peer": {
+        "transport": "vless-raw-reality-vision",
+        "inner_tls": false,
+        "profile": "normal",
+        "synthetic_heap_domains": 0,
+        "owned_peer_verified_acceptances": 601,
+        "peer_alive_at_probe_exit": true,
+        "peer_post_response_uplink_grace_s": 0,
+        "probe_exit_status": 0,
+        "darwin_vm_regions_expected": true
+      },
+      "actions_artifact": {
+        "artifact": "video-hour-macos-26-diagnostic-1",
+        "id": 16450911295,
+        "bytes": 853338,
+        "sha256": "e37a7620777060ad46fbb81019ae7cda4de80f4c99b81197e372e3f6aa45952a",
+        "download_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064/artifacts/16450911295"
+      },
+      "validated_vm_deltas": {
+        "pre1-to-natural_end": {
+          "task": {
+            "phys_footprint": 2129920,
+            "resident_size": 2736128,
+            "internal": 2211840,
+            "external": 737280,
+            "reusable": -212992,
+            "compressed": -81920,
+            "device": 0,
+            "purgeable_volatile_pmap": 0,
+            "ledger_purgeable_nonvolatile": 0,
+            "ledger_tag_network_nonvolatile": 0,
+            "ledger_tag_network_nonvolatile_compressed": 0
+          },
+          "groups": [
+            {
+              "tag": 0,
+              "external": 1,
+              "share": 1,
+              "writable": 0,
+              "executable": 1,
+              "tag_name": "untagged",
+              "share_name": "copy-on-write",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 2539520,
+              "dirty": 0,
+              "reusable": 0,
+              "swapped": 0,
+              "cow_private": 0
+            },
+            {
+              "tag": 0,
+              "external": 0,
+              "share": 2,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "private",
+              "regions": -1,
+              "virtual_bytes": -98304,
+              "resident": 1867776,
+              "dirty": 2080768,
+              "reusable": -212992,
+              "swapped": -49152,
+              "cow_private": 0
+            },
+            {
+              "tag": 0,
+              "external": 1,
+              "share": 1,
+              "writable": 0,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "copy-on-write",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 458752,
+              "dirty": 0,
+              "reusable": 0,
+              "swapped": 0,
+              "cow_private": 0
+            },
+            {
+              "tag": 0,
+              "external": 1,
+              "share": 1,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "copy-on-write",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 81920,
+              "dirty": 0,
+              "reusable": 0,
+              "swapped": 0,
+              "cow_private": 0
+            },
+            {
+              "tag": 2,
+              "external": 0,
+              "share": 2,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "MALLOC_SMALL",
+              "share_name": "private",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 65536,
+              "dirty": 65536,
+              "reusable": 0,
+              "swapped": 0,
+              "cow_private": 0
+            },
+            {
+              "tag": 0,
+              "external": 0,
+              "share": 6,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "private aliased",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 49152,
+              "dirty": 49152,
+              "reusable": 0,
+              "swapped": -16384,
+              "cow_private": 0
+            },
+            {
+              "tag": 30,
+              "external": 0,
+              "share": 2,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "STACK",
+              "share_name": "private",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 0,
+              "dirty": -32768,
+              "reusable": 32768,
+              "swapped": 0,
+              "cow_private": 0
+            },
+            {
+              "tag": 7,
+              "external": 0,
+              "share": 2,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "MALLOC_TINY",
+              "share_name": "private",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 16384,
+              "dirty": 16384,
+              "reusable": 0,
+              "swapped": -16384,
+              "cow_private": 0
+            },
+            {
+              "tag": 0,
+              "external": 0,
+              "share": 3,
+              "writable": 0,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "empty",
+              "regions": -1,
+              "virtual_bytes": -16384,
+              "resident": 0,
+              "dirty": 0,
+              "reusable": 0,
+              "swapped": 0,
+              "cow_private": 0
+            }
+          ]
+        },
+        "stream_end-to-natural_end": {
+          "task": {
+            "phys_footprint": 229376,
+            "resident_size": 229376,
+            "internal": 245760,
+            "external": 0,
+            "reusable": -16384,
+            "compressed": -16384,
+            "device": 0,
+            "purgeable_volatile_pmap": 0,
+            "ledger_purgeable_nonvolatile": 0,
+            "ledger_tag_network_nonvolatile": 0,
+            "ledger_tag_network_nonvolatile_compressed": 0
+          },
+          "groups": [
+            {
+              "tag": 0,
+              "external": 0,
+              "share": 2,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "private",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 196608,
+              "dirty": 212992,
+              "reusable": -16384,
+              "swapped": 0,
+              "cow_private": 0
+            },
+            {
+              "tag": 0,
+              "external": 0,
+              "share": 6,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "private aliased",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 16384,
+              "dirty": 16384,
+              "reusable": 0,
+              "swapped": 0,
+              "cow_private": 0
+            },
+            {
+              "tag": 7,
+              "external": 0,
+              "share": 2,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "MALLOC_TINY",
+              "share_name": "private",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 16384,
+              "dirty": 16384,
+              "reusable": 0,
+              "swapped": -16384,
+              "cow_private": 0
+            }
+          ]
+        },
+        "natural_end-to-after_gc": {
+          "task": {
+            "phys_footprint": -688128,
+            "resident_size": 81920,
+            "internal": -688128,
+            "external": 32768,
+            "reusable": 737280,
+            "compressed": 0,
+            "device": 0,
+            "purgeable_volatile_pmap": 0,
+            "ledger_purgeable_nonvolatile": 0,
+            "ledger_tag_network_nonvolatile": 0,
+            "ledger_tag_network_nonvolatile_compressed": 0
+          },
+          "groups": [
+            {
+              "tag": 0,
+              "external": 0,
+              "share": 2,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "private",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 49152,
+              "dirty": -688128,
+              "reusable": 737280,
+              "swapped": 0,
+              "cow_private": 0
+            }
+          ]
+        },
+        "after_gc-to-after_return_pages": {
+          "task": {
+            "phys_footprint": -278528,
+            "resident_size": 0,
+            "internal": -278528,
+            "external": 0,
+            "reusable": 278528,
+            "compressed": 0,
+            "device": 0,
+            "purgeable_volatile_pmap": 0,
+            "ledger_purgeable_nonvolatile": 0,
+            "ledger_tag_network_nonvolatile": 0,
+            "ledger_tag_network_nonvolatile_compressed": 0
+          },
+          "groups": [
+            {
+              "tag": 0,
+              "external": 0,
+              "share": 2,
+              "writable": 1,
+              "executable": 0,
+              "tag_name": "untagged",
+              "share_name": "private",
+              "regions": 0,
+              "virtual_bytes": 0,
+              "resident": 0,
+              "dirty": -278528,
+              "reusable": 278528,
+              "swapped": 0,
+              "cow_private": 0
+            }
+          ]
+        }
+      }
+    },
+    "intel": {
+      "uname": "Darwin 25.6.0 x86_64",
+      "attempt": 1,
+      "actions_job_id": 149417226324,
+      "qualified": false,
+      "errors": [
+        "Video bytes outside intended five-second delivery window"
+      ],
+      "sender_max_lateness_seconds": 6.829562077222022,
+      "sample_gaps_over_4s": [
+        [
+          969.1213795400001,
+          974.392589694,
+          5.27121
+        ],
+        [
+          1200.0589353970001,
+          1207.134153944,
+          7.075219
+        ]
+      ],
+      "delivery_more_than_2s_after_bin_end": [
+        [
+          159,
+          "down",
+          2.155589989475857
+        ],
+        [
+          193,
+          "up",
+          4.688300633475819
+        ],
+        [
+          193,
+          "down",
+          6.836489333475811
+        ],
+        [
+          194,
+          "down",
+          4.770637884475832
+        ]
+      ],
+      "samples": 3664,
+      "profile_sha256": {
+        "after_gc": "19367335beec256582be72a1068321be85f1d85592b8eaa8db7de87c644aef81",
+        "after_return_pages": "b37984f1e0ff05b19d1c31dbcd0c577a6de231cb8ee2574af34f4dc36bbccd35",
+        "cold": "bf002f838698818df96104adb0471f86daea5f04c35bf9c1d5dc2fb143bc62a1",
+        "mid1": "c9e5ba14ba88a3555cd0f3b451f6387751f595fa83b091d12492d931f1d8a694",
+        "mid2": "1e58568b209dae2d5aee27e9accb7a27225dd36d0c370df510d1bb4b03d4878a",
+        "mid3": "f8a2f3c5718193ff20281f59f2e48026bba39d12d46d22144fc1e6e85a765c59",
+        "natural_end": "62b30cc2c41eb772c5dd239426ccbaf15338674fedba7ba2bb5bc1f6a34240ab",
+        "periodic1500": "2ca4dfbee8606e3adc3bd651dd0435e00691c33a50ead4ba052a6d36034297f4",
+        "periodic1800": "d2dc8de49e21b78950711c3a7f49d6ab90eb09a6ae74a175ce4c21fc1f0c64cc",
+        "periodic2100": "9b2eb578c9e2ebbfc8e9fde3079143df3701ea5733f8770c1f031924b27bdaf6",
+        "periodic2400": "7520a99ffa2603bd4dc057b44a68a2ead7b0619859cac7cbcc3be2647756369d",
+        "periodic2700": "1369c2d063fada74e3f9f64018c95dea6ba24f117671b19d0b2396b4d18322ea",
+        "periodic3000": "ef5add355780e3c40081bb114fd51f93e2672f59752ab7cac3e969d183494bbd",
+        "pre1": "e4c9cc95118f6d7e73977319109d1ca2407c62430b2ed7954af7985e23cc41e3",
+        "pre2": "740de1ec71eb8c385943f1cc7268d4cc18f85e92725be22ee2e9fa4dbf5557c8",
+        "pre3": "5bf57031445968a985ea1d7f75d1b6c09913092cad7186a0634d504c805c0bce",
+        "stream_end": "e27ecc8769240a98b8b5c731814266080152d1ef2fcf4e7e205b62824eb731cb",
+        "warm": "0fda1558eea8f431144ac0227ede16ca08f69cb07abf218181a38ed2851d91bb"
+      },
+      "field_aligned_50s": {
+        "from_s": 3555.130187,
+        "to_s": 3605.113516,
+        "span_s": 49.983329,
+        "footprint_start_bytes": 17068032,
+        "footprint_end_bytes": 18337792,
+        "footprint_delta_bytes": 1269760,
+        "rss_delta_bytes": 266240,
+        "go_last_gc_live_delta_bytes": 449256,
+        "go_runtime_delta_bytes": 1179648,
+        "go_heap_object_delta_bytes": 335088,
+        "gc_cycles_delta": 18,
+        "gc_cpu_delta_s": 0.098606,
+        "go_gc_cpu_pct_one_core": 0.197279,
+        "process_cpu_delta_s": 4.171911,
+        "cpu_mean_pct": 8.346605,
+        "hev_live_start": 5,
+        "hev_live_end": 0,
+        "hev_ring_delta_bytes": -327840,
+        "observer_profiles_in_window": [
+          "mid3",
+          "stream_end"
+        ]
+      },
+      "max_warmed_rolling_50s": {
+        "from_s": 3261.148759,
+        "to_s": 3311.105327,
+        "span_s": 49.956568,
+        "footprint_start_bytes": 15777792,
+        "footprint_end_bytes": 17981440,
+        "footprint_delta_bytes": 2203648,
+        "rss_delta_bytes": 1470464,
+        "go_last_gc_live_delta_bytes": 1004880,
+        "go_runtime_delta_bytes": 1990656,
+        "go_heap_object_delta_bytes": 1025856,
+        "gc_cycles_delta": 14,
+        "gc_cpu_delta_s": 0.080609,
+        "go_gc_cpu_pct_one_core": 0.161358,
+        "process_cpu_delta_s": 9.675654,
+        "cpu_mean_pct": 19.368132,
+        "hev_live_start": 1,
+        "hev_live_end": 4,
+        "hev_ring_delta_bytes": 196704,
+        "observer_profiles_in_window": [
+          "pre1",
+          "mid1"
+        ]
+      },
+      "checkpoints": {
+        "cold": {
+          "t": -7.988735,
+          "footprint_bytes": 11735040,
+          "rss_bytes": 21958656,
+          "malloc_in_use_bytes": 484208,
+          "malloc_allocated_bytes": 38785024,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1626368,
+          "runtime_memory_bytes": 9033992,
+          "heap_allocated_total_bytes": 2178336,
+          "gc_cycles": 4,
+          "gc_cpu_seconds": 0.008495627,
+          "goroutines": 16,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 555712,
+            "/gc/heap/objects:objects": 7658,
+            "/memory/classes/heap/free:bytes": 172032,
+            "/memory/classes/heap/objects:bytes": 1622624,
+            "/memory/classes/heap/released:bytes": 4972544,
+            "/memory/classes/heap/stacks:bytes": 524288,
+            "/memory/classes/heap/unused:bytes": 1097120,
+            "/memory/classes/total:bytes": 14006536
+          },
+          "process_cpu_s": 0.133203,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        },
+        "warm": {
+          "t": 1200.058935,
+          "footprint_bytes": 15765504,
+          "rss_bytes": 28844032,
+          "malloc_in_use_bytes": 655152,
+          "malloc_allocated_bytes": 38887424,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1841896,
+          "runtime_memory_bytes": 12237064,
+          "heap_allocated_total_bytes": 37244784,
+          "gc_cycles": 23,
+          "gc_cpu_seconds": 0.799155166,
+          "goroutines": 22,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 34745000,
+            "/gc/heap/objects:objects": 31377,
+            "/memory/classes/heap/free:bytes": 1622016,
+            "/memory/classes/heap/objects:bytes": 2499784,
+            "/memory/classes/heap/released:bytes": 6234112,
+            "/memory/classes/heap/stacks:bytes": 720896,
+            "/memory/classes/heap/unused:bytes": 1506104,
+            "/memory/classes/total:bytes": 18471176
+          },
+          "process_cpu_s": 270.292508,
+          "hev_created": 1,
+          "hev_destroyed": 0
+        },
+        "pre1": {
+          "t": 3299.139197,
+          "footprint_bytes": 15777792,
+          "rss_bytes": 29523968,
+          "malloc_in_use_bytes": 652736,
+          "malloc_allocated_bytes": 38887424,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1842672,
+          "runtime_memory_bytes": 12065032,
+          "heap_allocated_total_bytes": 83809976,
+          "gc_cycles": 48,
+          "gc_cpu_seconds": 0.914183522,
+          "goroutines": 22,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 80756960,
+            "/gc/heap/objects:objects": 47520,
+            "/memory/classes/heap/free:bytes": 868352,
+            "/memory/classes/heap/objects:bytes": 3053016,
+            "/memory/classes/heap/released:bytes": 6406144,
+            "/memory/classes/heap/stacks:bytes": 720896,
+            "/memory/classes/heap/unused:bytes": 1534504,
+            "/memory/classes/total:bytes": 18471176
+          },
+          "process_cpu_s": 519.591177,
+          "hev_created": 1,
+          "hev_destroyed": 0
+        },
+        "mid1": {
+          "t": 3310.071924,
+          "footprint_bytes": 16822272,
+          "rss_bytes": 30375936,
+          "malloc_in_use_bytes": 863216,
+          "malloc_allocated_bytes": 39112704,
+          "hev_live": 4,
+          "hev_ring_bytes": 262272,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2055392,
+          "runtime_memory_bytes": 12876040,
+          "heap_allocated_total_bytes": 98689520,
+          "gc_cycles": 60,
+          "gc_cpu_seconds": 0.984728558,
+          "goroutines": 36,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 96093784,
+            "/gc/heap/objects:objects": 12819,
+            "/memory/classes/heap/free:bytes": 1073152,
+            "/memory/classes/heap/objects:bytes": 2595736,
+            "/memory/classes/heap/released:bytes": 5857280,
+            "/memory/classes/heap/stacks:bytes": 1114112,
+            "/memory/classes/heap/unused:bytes": 1942632,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 522.378518,
+          "hev_created": 102,
+          "hev_destroyed": 98
+        },
+        "pre2": {
+          "t": 3419.071415,
+          "footprint_bytes": 16445440,
+          "rss_bytes": 31293440,
+          "malloc_in_use_bytes": 654320,
+          "malloc_allocated_bytes": 38903808,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1907816,
+          "runtime_memory_bytes": 12376328,
+          "heap_allocated_total_bytes": 116046968,
+          "gc_cycles": 71,
+          "gc_cpu_seconds": 1.042246402,
+          "goroutines": 22,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 112969024,
+            "/gc/heap/objects:objects": 44055,
+            "/memory/classes/heap/free:bytes": 368640,
+            "/memory/classes/heap/objects:bytes": 3077944,
+            "/memory/classes/heap/released:bytes": 6356992,
+            "/memory/classes/heap/stacks:bytes": 950272,
+            "/memory/classes/heap/unused:bytes": 1829064,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 536.335781,
+          "hev_created": 201,
+          "hev_destroyed": 200
+        },
+        "mid2": {
+          "t": 3430.103011,
+          "footprint_bytes": 17195008,
+          "rss_bytes": 31440896,
+          "malloc_in_use_bytes": 868848,
+          "malloc_allocated_bytes": 39112704,
+          "hev_live": 5,
+          "hev_ring_bytes": 262272,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2103328,
+          "runtime_memory_bytes": 13039880,
+          "heap_allocated_total_bytes": 131501240,
+          "gc_cycles": 82,
+          "gc_cpu_seconds": 1.099562952,
+          "goroutines": 37,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 129314440,
+            "/gc/heap/objects:objects": 10311,
+            "/memory/classes/heap/free:bytes": 1515520,
+            "/memory/classes/heap/objects:bytes": 2186800,
+            "/memory/classes/heap/released:bytes": 5693440,
+            "/memory/classes/heap/stacks:bytes": 1245184,
+            "/memory/classes/heap/unused:bytes": 1941968,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 539.309473,
+          "hev_created": 303,
+          "hev_destroyed": 298
+        },
+        "pre3": {
+          "t": 3550.113589,
+          "footprint_bytes": 16691200,
+          "rss_bytes": 31580160,
+          "malloc_in_use_bytes": 655104,
+          "malloc_allocated_bytes": 38903808,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1933808,
+          "runtime_memory_bytes": 12458248,
+          "heap_allocated_total_bytes": 147927896,
+          "gc_cycles": 93,
+          "gc_cpu_seconds": 1.218532058,
+          "goroutines": 22,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 145412832,
+            "/gc/heap/objects:objects": 19263,
+            "/memory/classes/heap/free:bytes": 1032192,
+            "/memory/classes/heap/objects:bytes": 2515064,
+            "/memory/classes/heap/released:bytes": 6275072,
+            "/memory/classes/heap/stacks:bytes": 1015808,
+            "/memory/classes/heap/unused:bytes": 1744776,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 547.066556,
+          "hev_created": 401,
+          "hev_destroyed": 400
+        },
+        "mid3": {
+          "t": 3561.110036,
+          "footprint_bytes": 17649664,
+          "rss_bytes": 31694848,
+          "malloc_in_use_bytes": 935168,
+          "malloc_allocated_bytes": 39182336,
+          "hev_live": 5,
+          "hev_ring_bytes": 327840,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2116128,
+          "runtime_memory_bytes": 13342984,
+          "heap_allocated_total_bytes": 163663320,
+          "gc_cycles": 105,
+          "gc_cpu_seconds": 1.278887123,
+          "goroutines": 39,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 161456920,
+            "/gc/heap/objects:objects": 10286,
+            "/memory/classes/heap/free:bytes": 1695744,
+            "/memory/classes/heap/objects:bytes": 2206400,
+            "/memory/classes/heap/released:bytes": 5390336,
+            "/memory/classes/heap/stacks:bytes": 1277952,
+            "/memory/classes/heap/unused:bytes": 2012480,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 549.058329,
+          "hev_created": 503,
+          "hev_destroyed": 498
+        },
+        "stream_end": {
+          "t": 3600.065491,
+          "footprint_bytes": 17670144,
+          "rss_bytes": 31866880,
+          "malloc_in_use_bytes": 589568,
+          "malloc_allocated_bytes": 38834176,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2117848,
+          "runtime_memory_bytes": 13326600,
+          "heap_allocated_total_bytes": 179010208,
+          "gc_cycles": 116,
+          "gc_cpu_seconds": 1.339616439,
+          "goroutines": 19,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 176768312,
+            "/gc/heap/objects:objects": 11217,
+            "/memory/classes/heap/free:bytes": 1761280,
+            "/memory/classes/heap/objects:bytes": 2241896,
+            "/memory/classes/heap/released:bytes": 5406720,
+            "/memory/classes/heap/stacks:bytes": 1114112,
+            "/memory/classes/heap/unused:bytes": 2058904,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 551.837797,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "natural_end": {
+          "t": 3660.111155,
+          "footprint_bytes": 18337792,
+          "rss_bytes": 31883264,
+          "malloc_in_use_bytes": 589008,
+          "malloc_allocated_bytes": 38834176,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2558968,
+          "runtime_memory_bytes": 13990152,
+          "heap_allocated_total_bytes": 180779592,
+          "gc_cycles": 117,
+          "gc_cpu_seconds": 1.343193431,
+          "goroutines": 19,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 177713104,
+            "/gc/heap/objects:objects": 9431,
+            "/memory/classes/heap/free:bytes": 2064384,
+            "/memory/classes/heap/objects:bytes": 3066488,
+            "/memory/classes/heap/released:bytes": 4743168,
+            "/memory/classes/heap/stacks:bytes": 1048576,
+            "/memory/classes/heap/unused:bytes": 1660296,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 552.429266,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "after_gc": {
+          "t": 3665.567384,
+          "footprint_bytes": 16666624,
+          "rss_bytes": 32280576,
+          "malloc_in_use_bytes": 589008,
+          "malloc_allocated_bytes": 38834176,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1756544,
+          "runtime_memory_bytes": 12302600,
+          "heap_allocated_total_bytes": 182265976,
+          "gc_cycles": 118,
+          "gc_cpu_seconds": 1.345554447,
+          "goroutines": 19,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 180509848,
+            "/gc/heap/objects:objects": 8159,
+            "/memory/classes/heap/free:bytes": 2048000,
+            "/memory/classes/heap/objects:bytes": 1756128,
+            "/memory/classes/heap/released:bytes": 6430720,
+            "/memory/classes/heap/stacks:bytes": 1048576,
+            "/memory/classes/heap/unused:bytes": 1299488,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 552.80202,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "after_return_pages": {
+          "t": 3671.023761,
+          "footprint_bytes": 14835712,
+          "rss_bytes": 32284672,
+          "malloc_in_use_bytes": 589072,
+          "malloc_allocated_bytes": 38834176,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1753568,
+          "runtime_memory_bytes": 10467592,
+          "heap_allocated_total_bytes": 183641192,
+          "gc_cycles": 119,
+          "gc_cpu_seconds": 1.347645338,
+          "goroutines": 19,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 181888040,
+            "/gc/heap/objects:objects": 8145,
+            "/memory/classes/heap/free:bytes": 262144,
+            "/memory/classes/heap/objects:bytes": 1753152,
+            "/memory/classes/heap/released:bytes": 8265728,
+            "/memory/classes/heap/stacks:bytes": 1048576,
+            "/memory/classes/heap/unused:bytes": 1253312,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 553.12768,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        }
+      },
+      "observer_cost": {
+        "samples": [
+          {
+            "label": "cold",
+            "video_elapsed_s": -7.988735,
+            "vm_wall_ms": 7082.695082,
+            "heap_wall_ms": 10.491986,
+            "immediate_footprint_delta_bytes": 679936
+          },
+          {
+            "label": "warm",
+            "video_elapsed_s": 1200.058935,
+            "vm_wall_ms": 6931.107302,
+            "heap_wall_ms": 142.084539,
+            "immediate_footprint_delta_bytes": 585728
+          },
+          {
+            "label": "periodic1500",
+            "video_elapsed_s": 1500.062279,
+            "vm_wall_ms": 460.466995,
+            "heap_wall_ms": 8.98113,
+            "immediate_footprint_delta_bytes": 196608
+          },
+          {
+            "label": "periodic1800",
+            "video_elapsed_s": 1800.125678,
+            "vm_wall_ms": 384.310219,
+            "heap_wall_ms": 7.889967,
+            "immediate_footprint_delta_bytes": 327680
+          },
+          {
+            "label": "periodic2100",
+            "video_elapsed_s": 2100.123014,
+            "vm_wall_ms": 245.790146,
+            "heap_wall_ms": 2.010041,
+            "immediate_footprint_delta_bytes": 425984
+          },
+          {
+            "label": "periodic2400",
+            "video_elapsed_s": 2400.096999,
+            "vm_wall_ms": 302.828523,
+            "heap_wall_ms": 5.776501,
+            "immediate_footprint_delta_bytes": 536576
+          },
+          {
+            "label": "periodic2700",
+            "video_elapsed_s": 2700.118894,
+            "vm_wall_ms": 319.454427,
+            "heap_wall_ms": 4.716271,
+            "immediate_footprint_delta_bytes": 339968
+          },
+          {
+            "label": "periodic3000",
+            "video_elapsed_s": 3000.088323,
+            "vm_wall_ms": 526.566048,
+            "heap_wall_ms": 6.753686,
+            "immediate_footprint_delta_bytes": 897024
+          },
+          {
+            "label": "pre1",
+            "video_elapsed_s": 3299.139197,
+            "vm_wall_ms": 441.094177,
+            "heap_wall_ms": 6.174372,
+            "immediate_footprint_delta_bytes": 704512
+          },
+          {
+            "label": "mid1",
+            "video_elapsed_s": 3310.071924,
+            "vm_wall_ms": 457.155097,
+            "heap_wall_ms": 21.620382,
+            "immediate_footprint_delta_bytes": 1150976
+          },
+          {
+            "label": "pre2",
+            "video_elapsed_s": 3419.071415,
+            "vm_wall_ms": 370.865328,
+            "heap_wall_ms": 7.313162,
+            "immediate_footprint_delta_bytes": 1163264
+          },
+          {
+            "label": "mid2",
+            "video_elapsed_s": 3430.103011,
+            "vm_wall_ms": 394.615685,
+            "heap_wall_ms": 13.214971,
+            "immediate_footprint_delta_bytes": 729088
+          },
+          {
+            "label": "pre3",
+            "video_elapsed_s": 3550.113589,
+            "vm_wall_ms": 357.221529,
+            "heap_wall_ms": 8.6641,
+            "immediate_footprint_delta_bytes": 851968
+          },
+          {
+            "label": "mid3",
+            "video_elapsed_s": 3561.110036,
+            "vm_wall_ms": 339.731766,
+            "heap_wall_ms": 7.815571,
+            "immediate_footprint_delta_bytes": 733184
+          },
+          {
+            "label": "stream_end",
+            "video_elapsed_s": 3600.065491,
+            "vm_wall_ms": 385.307678,
+            "heap_wall_ms": 9.287606,
+            "immediate_footprint_delta_bytes": 667648
+          },
+          {
+            "label": "natural_end",
+            "video_elapsed_s": 3660.111155,
+            "vm_wall_ms": 343.910195,
+            "heap_wall_ms": 6.302969,
+            "immediate_footprint_delta_bytes": 753664
+          },
+          {
+            "label": "after_gc",
+            "video_elapsed_s": 3665.567384,
+            "vm_wall_ms": 300.266325,
+            "heap_wall_ms": 4.57992,
+            "immediate_footprint_delta_bytes": 602112
+          },
+          {
+            "label": "after_return_pages",
+            "video_elapsed_s": 3671.023761,
+            "vm_wall_ms": 308.45553,
+            "heap_wall_ms": 6.304206,
+            "immediate_footprint_delta_bytes": 1495040
+          }
+        ],
+        "total_capture_wall_s": 20.231823,
+        "max_capture_wall_ms": 7093.187068,
+        "largest_immediate_observed_increase_bytes": 1495040
+      },
+      "cpu_windows": {
+        "1s_all": {
+          "windows": 3600,
+          "weighted_mean_pct": 15.127156,
+          "p95_pct": 55.051062,
+          "peak_pct": 225.812036,
+          "peak_from_s": 974.394802,
+          "peak_to_s": 974.395709,
+          "peak_span_s": 0.000907,
+          "windows_above_50_pct": 246,
+          "windows_above_100_pct": 12,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.000821,
+          "max_span_s": 7.075219,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "1s_actual_duration": {
+          "windows": 3585,
+          "weighted_mean_pct": 14.804222,
+          "p95_pct": 54.263728,
+          "peak_pct": 108.694164,
+          "peak_from_s": 802.103495,
+          "peak_to_s": 803.001783,
+          "peak_span_s": 0.898288,
+          "windows_above_50_pct": 236,
+          "windows_above_100_pct": 3,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.758205,
+          "max_span_s": 1.242748,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "1s_actual_duration_excluding_capture_plus_5s": {
+          "windows": 3503,
+          "weighted_mean_pct": 14.5547,
+          "p95_pct": 53.913443,
+          "peak_pct": 108.694164,
+          "peak_from_s": 802.103495,
+          "peak_to_s": 803.001783,
+          "peak_span_s": 0.898288,
+          "windows_above_50_pct": 225,
+          "windows_above_100_pct": 3,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.758205,
+          "max_span_s": 1.242748,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "1s_excluding_capture": {
+          "windows": 3587,
+          "weighted_mean_pct": 14.660239,
+          "p95_pct": 54.652644,
+          "peak_pct": 225.812036,
+          "peak_from_s": 974.394802,
+          "peak_to_s": 974.395709,
+          "peak_span_s": 0.000907,
+          "windows_above_50_pct": 238,
+          "windows_above_100_pct": 11,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.000821,
+          "max_span_s": 5.27121,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "1s_excluding_capture_plus_5s": {
+          "windows": 3511,
+          "weighted_mean_pct": 14.551317,
+          "p95_pct": 54.014894,
+          "peak_pct": 225.812036,
+          "peak_from_s": 974.394802,
+          "peak_to_s": 974.395709,
+          "peak_span_s": 0.000907,
+          "windows_above_50_pct": 228,
+          "windows_above_100_pct": 5,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.000821,
+          "max_span_s": 5.27121,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_all": {
+          "windows": 3596,
+          "weighted_mean_pct": 15.134741,
+          "p95_pct": 51.335356,
+          "peak_pct": 180.752171,
+          "peak_from_s": 1200.058935,
+          "peak_to_s": 1207.144463,
+          "peak_span_s": 7.085528,
+          "windows_above_50_pct": 194,
+          "windows_above_100_pct": 7,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.009927,
+          "max_span_s": 11.071286,
+          "profiles_overlapping_peak": [
+            "warm"
+          ],
+          "profiles_within_five_s_of_peak": [
+            "warm"
+          ]
+        },
+        "5s_actual_duration": {
+          "windows": 3577,
+          "weighted_mean_pct": 14.739246,
+          "p95_pct": 50.17561,
+          "peak_pct": 82.595615,
+          "peak_from_s": 915.110401,
+          "peak_to_s": 920.112319,
+          "peak_span_s": 5.001918,
+          "windows_above_50_pct": 181,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.609667,
+          "max_span_s": 5.411584,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_actual_duration_excluding_capture_plus_5s": {
+          "windows": 3447,
+          "weighted_mean_pct": 14.542668,
+          "p95_pct": 50.676616,
+          "peak_pct": 82.595615,
+          "peak_from_s": 915.110401,
+          "peak_to_s": 920.112319,
+          "peak_span_s": 5.001918,
+          "windows_above_50_pct": 180,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.609667,
+          "max_span_s": 5.411584,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_excluding_capture": {
+          "windows": 3531,
+          "weighted_mean_pct": 14.637061,
+          "p95_pct": 51.035614,
+          "peak_pct": 172.006438,
+          "peak_from_s": 1207.138268,
+          "peak_to_s": 1207.148195,
+          "peak_span_s": 0.009927,
+          "windows_above_50_pct": 188,
+          "windows_above_100_pct": 2,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.009927,
+          "max_span_s": 9.261736,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": [
+            "warm"
+          ]
+        },
+        "5s_excluding_capture_plus_5s": {
+          "windows": 3455,
+          "weighted_mean_pct": 14.5771,
+          "p95_pct": 50.749203,
+          "peak_pct": 82.595615,
+          "peak_from_s": 915.110401,
+          "peak_to_s": 920.112319,
+          "peak_span_s": 5.001918,
+          "windows_above_50_pct": 182,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.643732,
+          "max_span_s": 9.261736,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        }
+      },
+      "hour_cpu_pct_one_core": 15.127156,
+      "quarter_hour_cpu_pct_one_core": [
+        21.340164,
+        20.796316,
+        7.712629,
+        10.658552
+      ],
+      "wave_cpu_pct_one_core": [
+        27.201118,
+        31.367671,
+        18.076674
+      ],
+      "video_sampled_peaks": {
+        "footprint_bytes": {
+          "value": 18391040,
+          "at_s": 3562.105207
+        },
+        "rss_bytes": {
+          "value": 31883264,
+          "at_s": 3570.099538
+        },
+        "malloc_in_use_bytes": {
+          "value": 938992,
+          "at_s": 3315.137645
+        },
+        "malloc_allocated_bytes": {
+          "value": 39182336,
+          "at_s": 3301.148261
+        },
+        "hev_live": {
+          "value": 5,
+          "at_s": 3301.148261
+        },
+        "hev_ring_bytes": {
+          "value": 327840,
+          "at_s": 3301.148261
+        },
+        "bridge_queued_bytes": {
+          "value": 0,
+          "at_s": 0.033651
+        },
+        "heap_live_bytes": {
+          "value": 2882768,
+          "at_s": 3562.105207
+        },
+        "runtime_memory_bytes": {
+          "value": 14080264,
+          "at_s": 3562.105207
+        },
+        "goroutines": {
+          "value": 39,
+          "at_s": 3301.148261
+        },
+        "/memory/classes/heap/objects:bytes": {
+          "value": 4952872,
+          "at_s": 1569.042205
+        },
+        "/memory/classes/heap/free:bytes": {
+          "value": 2498560,
+          "at_s": 420.004046
+        },
+        "/memory/classes/heap/unused:bytes": {
+          "value": 2404976,
+          "at_s": 3431.002391
+        },
+        "/memory/classes/heap/released:bytes": {
+          "value": 8151040,
+          "at_s": 1921.09702
+        },
+        "/gc/heap/objects:objects": {
+          "value": 88767,
+          "at_s": 1569.042205
+        }
+      },
+      "hour_gc_cycles": 112,
+      "hour_gc_cpu_seconds": 1.331121,
+      "traffic": {
+        "duration_s": 3600,
+        "bin_s": 5,
+        "profile_sha256": "352d6fd71983e9b5a50bd6857ca8c5d6e65e7b0f09172c3ad601d13a9ab8cf3e",
+        "source_csv_sha256": "21221a4ef84e4f045d7dfa02b68af4dd825ef079db61b99d58877c6bc9467f91",
+        "origin_accepted": 601,
+        "video": {
+          "connections": 1,
+          "origin_verified_eof": true,
+          "client_verified_eof": true,
+          "upload_bytes": 196709143,
+          "download_bytes": 5918985642,
+          "upload_sha256": "601214f042ff9b42c06b6b07db5f67b4337bc7ffbd45be6f800fc9468813ed79",
+          "origin_upload_sha256": "601214f042ff9b42c06b6b07db5f67b4337bc7ffbd45be6f800fc9468813ed79",
+          "download_sha256": "21d28e69e4d15837bff8176da33e69d1538dacd99c85c144ad1d72260127e8ee",
+          "origin_download_sha256": "21d28e69e4d15837bff8176da33e69d1538dacd99c85c144ad1d72260127e8ee",
+          "max_send_lateness_s": 6.829562077222022,
+          "outer_tcp": {
+            "syn": 1,
+            "syn_ack": 1,
+            "with_fin": 1,
+            "with_reset": 1,
+            "reset_before_fin": 0,
+            "median_syn_ack_to_first_fin_s": 3599.701157808304,
+            "syn_ack_to_first_fin_s": 3599.701157808304
+          }
+        },
+        "rounds": [
+          {
+            "round": 1,
+            "start_s": 3300,
+            "actual_start_s": 3300.001713761476,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.90519522800014,
+            "max_schedule_error_s": 0.00793274699981339,
+            "median_connection_lifetime_s": 0.34275638300005085,
+            "application_median_s": {
+              "connect": 0.0022748034998585354,
+              "first_byte": 0.3383073004997641,
+              "last_byte": 0.3390819185001419,
+              "eof": 0.3418378675000895
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 199,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.33353960514068604,
+              "capture_kernel_drops": 0
+            }
+          },
+          {
+            "round": 2,
+            "start_s": 3420,
+            "actual_start_s": 3420.002236086476,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.902092208999875,
+            "max_schedule_error_s": 0.2533010860001923,
+            "median_connection_lifetime_s": 0.3406282639998608,
+            "application_median_s": {
+              "connect": 0.0023552400000426132,
+              "first_byte": 0.33667252100008227,
+              "last_byte": 0.3372407409999596,
+              "eof": 0.33966676999966694
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.3325614929199219,
+              "capture_kernel_drops": 0
+            }
+          },
+          {
+            "round": 3,
+            "start_s": 3551,
+            "actual_start_s": 3551.001764084476,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.904702358000122,
+            "max_schedule_error_s": 0.005305141000008007,
+            "median_connection_lifetime_s": 0.33608966200017676,
+            "application_median_s": {
+              "connect": 0.001843514000029245,
+              "first_byte": 0.33355757749995973,
+              "last_byte": 0.3340995165001459,
+              "eof": 0.3356982450000032
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.32995498180389404,
+              "capture_kernel_drops": 0
+            }
+          }
+        ],
+        "outer_capture_kernel_drops": 0
+      },
+      "post_intervention_minus_natural_end": {
+        "after_gc": {
+          "t": 5.456228999999894,
+          "footprint_bytes": -1671168,
+          "rss_bytes": 397312,
+          "malloc_in_use_bytes": 0,
+          "malloc_allocated_bytes": 0,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": -802424,
+          "runtime_memory_bytes": -1687552,
+          "heap_allocated_total_bytes": 1486384,
+          "gc_cycles": 1,
+          "gc_cpu_seconds": 0.002361016000000049,
+          "goroutines": 0,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 2796744,
+            "/gc/heap/objects:objects": -1272,
+            "/memory/classes/heap/free:bytes": -16384,
+            "/memory/classes/heap/objects:bytes": -1310360,
+            "/memory/classes/heap/released:bytes": 1687552,
+            "/memory/classes/heap/stacks:bytes": 0,
+            "/memory/classes/heap/unused:bytes": -360808,
+            "/memory/classes/total:bytes": 0
+          },
+          "process_cpu_s": 0.37275399999998626,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        },
+        "after_return_pages": {
+          "t": 10.912605999999869,
+          "footprint_bytes": -3502080,
+          "rss_bytes": 401408,
+          "malloc_in_use_bytes": 64,
+          "malloc_allocated_bytes": 0,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": -805400,
+          "runtime_memory_bytes": -3522560,
+          "heap_allocated_total_bytes": 2861600,
+          "gc_cycles": 2,
+          "gc_cpu_seconds": 0.004451906999999977,
+          "goroutines": 0,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 4174936,
+            "/gc/heap/objects:objects": -1286,
+            "/memory/classes/heap/free:bytes": -1802240,
+            "/memory/classes/heap/objects:bytes": -1313336,
+            "/memory/classes/heap/released:bytes": 3522560,
+            "/memory/classes/heap/stacks:bytes": 0,
+            "/memory/classes/heap/unused:bytes": -406984,
+            "/memory/classes/total:bytes": 0
+          },
+          "process_cpu_s": 0.6984140000000707,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        }
+      },
+      "threshold_events": [],
+      "outer_peer": {
+        "transport": "vless-raw-reality-vision",
+        "inner_tls": false,
+        "profile": "normal",
+        "synthetic_heap_domains": 0,
+        "owned_peer_verified_acceptances": 601,
+        "peer_alive_at_probe_exit": true,
+        "peer_post_response_uplink_grace_s": 0,
+        "probe_exit_status": 0,
+        "darwin_vm_regions_expected": true
+      },
+      "actions_artifact": {
+        "artifact": "video-hour-macos-26-intel-diagnostic-1",
+        "id": 16450372338,
+        "bytes": 867998,
+        "sha256": "3d667f9dbf4cfd0874b26ca312240fe9719a53cc138acecb2b9e5e74f240980e",
+        "download_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064/artifacts/16450372338"
+      },
+      "independent_diagnostics": {
+        "status": "auxiliary_only__failed_full_hour_equivalence",
+        "run": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064/attempts/1",
+        "runner": "macos-26-intel",
+        "qualified": false,
+        "original_gate_errors": [
+          "Video bytes outside intended five-second delivery window"
+        ],
+        "raw_sha256": {
+          "native-tcp-utun.log": "ac1515c7a406fcef9926aea9a0bb41ac27f09d94385cf4f4bf68fc0f8f62386a",
+          "video-traffic.json": "945ff0fd345303cc850116e08334221bb558f1becd6ff9e8ad78ef06ce97038f",
+          "video-churn-samples.jsonl": "6ac77d0e905fd423621f2ac3241f384efb1470f7be6294001374f1155b3fbd7e",
+          "vision-peer.json": "85d77ab44403c3b200dbcd4fc316807db517e09616bedce18eccf527f7c6e46e"
+        },
+        "seconds_reference": "Seconds relative to the field-rate video replay clock. Times are real observed sample timestamps.",
+        "whole_run": {
+          "all_720_budgets_and_endpoint_hashes_match": true,
+          "video_upload_bytes": 196709143,
+          "video_download_bytes": 5918985642,
+          "short_flows_verified": 600,
+          "probe_exit": 0,
+          "max_sender_lateness_s": 6.829562077222022,
+          "late_receive_windows": [
+            {
+              "window": 159,
+              "direction": "down",
+              "bin_end_s": 800,
+              "last_verified_s": 802.1556,
+              "overrun_s": 2.1556
+            },
+            {
+              "window": 193,
+              "direction": "up",
+              "bin_end_s": 970,
+              "last_verified_s": 974.6883,
+              "overrun_s": 4.6883
+            },
+            {
+              "window": 193,
+              "direction": "down",
+              "bin_end_s": 970,
+              "last_verified_s": 976.8365,
+              "overrun_s": 6.8365
+            },
+            {
+              "window": 194,
+              "direction": "down",
+              "bin_end_s": 975,
+              "last_verified_s": 979.7706,
+              "overrun_s": 4.7706
+            }
+          ],
+          "resource_gaps_over_4s": [
+            {
+              "start_s": 969.1213795400001,
+              "end_s": 974.392589694,
+              "gap_s": 5.271210153999846
+            },
+            {
+              "start_s": 1200.0589353970001,
+              "end_s": 1207.134153944,
+              "gap_s": 7.075218546999849
+            }
+          ],
+          "resource_samples": 3664,
+          "natural_gc_and_hev_lifecycle_monotonic": true,
+          "vm_profiles_complete": 18,
+          "verified_thresholds": [],
+          "unaccounted_source_ms": 9964,
+          "video_outer_syn_ack_to_first_fin_s": 3599.701157808304
+        },
+        "observational_segments": {
+          "0_to_3600": {
+            "resource_max_gap_s": 7.075218546999849,
+            "complete_5s_traffic_windows": 720,
+            "sender_per_window_lateness": "Not recorded; whole-run maximum only.",
+            "late_directional_receipts": 4,
+            "unique_bins_with_late_receipts": 3
+          },
+          "1200_to_3600": {
+            "resource_max_gap_s": 7.075218546999849,
+            "complete_5s_traffic_windows": 480,
+            "sender_per_window_lateness": "Not recorded; whole-run maximum only.",
+            "late_directional_receipts": 0,
+            "unique_bins_with_late_receipts": 0
+          },
+          "1208_to_3600": {
+            "resource_max_gap_s": 1.4584033109999837,
+            "complete_5s_traffic_windows": 478,
+            "sender_per_window_lateness": "Not recorded; whole-run maximum only.",
+            "late_directional_receipts": 0,
+            "unique_bins_with_late_receipts": 0
+          },
+          "3298_to_3600": {
+            "resource_max_gap_s": 1.242747746000532,
+            "complete_5s_traffic_windows": 60,
+            "sender_per_window_lateness": "Not recorded; whole-run maximum only.",
+            "late_directional_receipts": 0,
+            "unique_bins_with_late_receipts": 0
+          },
+          "3298_to_3660": {
+            "resource_max_gap_s": 1.242747746000532,
+            "complete_5s_traffic_windows": 60,
+            "sender_per_window_lateness": "Not recorded; whole-run maximum only.",
+            "late_directional_receipts": 0,
+            "unique_bins_with_late_receipts": 0
+          }
+        },
+        "causal_limits": "Intel failed full-hour sender and receiver pacing and resource cadence. All 600 late short streams and their wire receipts passed. One sender maximum is unlocalized; endpoint receipt time is available per 5s window. A retained-site inference from data not sampled during a field-sized rise is unsupported. Runtime/VM/malloc overlap. Go profiles are sampled and lag collections.",
+        "fixed_profile_costs": [
+          {
+            "label": "cold",
+            "observed_at_s": -7.988735433999977,
+            "vm_read_s": 7.0826950819999865,
+            "pprof_write_s": 0.010491986000033648,
+            "footprint_before_to_after_bytes": 679936
+          },
+          {
+            "label": "warm",
+            "observed_at_s": 1200.0589353970001,
+            "vm_read_s": 6.931107301999873,
+            "pprof_write_s": 0.14208453900005225,
+            "footprint_before_to_after_bytes": 585728
+          },
+          {
+            "label": "periodic1500",
+            "observed_at_s": 1500.0622785290002,
+            "vm_read_s": 0.4604669949999334,
+            "pprof_write_s": 0.008981129999938275,
+            "footprint_before_to_after_bytes": 196608
+          },
+          {
+            "label": "periodic1800",
+            "observed_at_s": 1800.125678459,
+            "vm_read_s": 0.3843102189998717,
+            "pprof_write_s": 0.007889966999755416,
+            "footprint_before_to_after_bytes": 327680
+          },
+          {
+            "label": "periodic2100",
+            "observed_at_s": 2100.123014204,
+            "vm_read_s": 0.2457901459997629,
+            "pprof_write_s": 0.0020100410001759883,
+            "footprint_before_to_after_bytes": 425984
+          },
+          {
+            "label": "periodic2400",
+            "observed_at_s": 2400.096999075,
+            "vm_read_s": 0.30282852299978913,
+            "pprof_write_s": 0.00577650100012761,
+            "footprint_before_to_after_bytes": 536576
+          },
+          {
+            "label": "periodic2700",
+            "observed_at_s": 2700.11889391,
+            "vm_read_s": 0.3194544269999824,
+            "pprof_write_s": 0.004716270999779226,
+            "footprint_before_to_after_bytes": 339968
+          },
+          {
+            "label": "periodic3000",
+            "observed_at_s": 3000.088323298,
+            "vm_read_s": 0.5265660480004044,
+            "pprof_write_s": 0.006753685999683512,
+            "footprint_before_to_after_bytes": 897024
+          },
+          {
+            "label": "pre1",
+            "observed_at_s": 3299.139197076,
+            "vm_read_s": 0.44109417699974074,
+            "pprof_write_s": 0.006174372000259609,
+            "footprint_before_to_after_bytes": 704512
+          },
+          {
+            "label": "mid1",
+            "observed_at_s": 3310.0719239150003,
+            "vm_read_s": 0.4571550969999407,
+            "pprof_write_s": 0.021620382000037353,
+            "footprint_before_to_after_bytes": 1150976
+          },
+          {
+            "label": "pre2",
+            "observed_at_s": 3419.071415488,
+            "vm_read_s": 0.3708653279995815,
+            "pprof_write_s": 0.007313162000173179,
+            "footprint_before_to_after_bytes": 1163264
+          },
+          {
+            "label": "mid2",
+            "observed_at_s": 3430.103010817,
+            "vm_read_s": 0.3946156849997351,
+            "pprof_write_s": 0.013214970999797515,
+            "footprint_before_to_after_bytes": 729088
+          },
+          {
+            "label": "pre3",
+            "observed_at_s": 3550.11358861,
+            "vm_read_s": 0.35722152899961657,
+            "pprof_write_s": 0.008664100000714825,
+            "footprint_before_to_after_bytes": 851968
+          },
+          {
+            "label": "mid3",
+            "observed_at_s": 3561.110035853,
+            "vm_read_s": 0.33973176600011357,
+            "pprof_write_s": 0.007815570999810006,
+            "footprint_before_to_after_bytes": 733184
+          },
+          {
+            "label": "stream_end",
+            "observed_at_s": 3600.065491046,
+            "vm_read_s": 0.3853076780005722,
+            "pprof_write_s": 0.009287605999816151,
+            "footprint_before_to_after_bytes": 667648
+          },
+          {
+            "label": "natural_end",
+            "observed_at_s": 3660.111155134,
+            "vm_read_s": 0.3439101949998076,
+            "pprof_write_s": 0.006302968999989389,
+            "footprint_before_to_after_bytes": 753664
+          },
+          {
+            "label": "after_gc",
+            "observed_at_s": 3665.567383521,
+            "vm_read_s": 0.30026632500084816,
+            "pprof_write_s": 0.004579919999741833,
+            "footprint_before_to_after_bytes": 602112
+          },
+          {
+            "label": "after_return_pages",
+            "observed_at_s": 3671.0237612050005,
+            "vm_read_s": 0.3084555300001739,
+            "pprof_write_s": 0.0063042060000952915,
+            "footprint_before_to_after_bytes": 1495040
+          }
+        ],
+        "memory_windows": {
+          "cold_to_natural_peak": {
+            "duration_s": 3570.093942261,
+            "delta_footprint_bytes": 6656000,
+            "reached_field_delta": false,
+            "start_s": -7.988735433999977,
+            "end_s": 3562.105206827
+          },
+          "cold_to_natural_end": {
+            "duration_s": 3668.099890568,
+            "delta_footprint_bytes": 6602752,
+            "reached_field_delta": false,
+            "start_s": -7.988735433999977,
+            "end_s": 3660.111155134
+          },
+          "warm_to_natural_peak": {
+            "duration_s": 2362.04627143,
+            "delta_footprint_bytes": 2625536,
+            "reached_field_delta": false,
+            "start_s": 1200.0589353970001,
+            "end_s": 3562.105206827
+          },
+          "pre1_to_natural_peak": {
+            "duration_s": 262.966009751,
+            "delta_footprint_bytes": 2613248,
+            "reached_field_delta": false,
+            "start_s": 3299.139197076,
+            "end_s": 3562.105206827
+          },
+          "pre1_to_natural_end": {
+            "duration_s": 360.9719580579999,
+            "delta_footprint_bytes": 2560000,
+            "reached_field_delta": false,
+            "start_s": 3299.139197076,
+            "end_s": 3660.111155134
+          },
+          "largest_drawup_after_20min": {
+            "duration_s": 1641.008186901,
+            "delta_footprint_bytes": 4415488,
+            "reached_field_delta": false,
+            "start_s": 1921.097019926,
+            "end_s": 3562.105206827
+          },
+          "largest_50s_during_video_after_20min": {
+            "duration_s": 49.95656836099988,
+            "delta_footprint_bytes": 2203648,
+            "reached_field_delta": false,
+            "start_s": 3261.148759043,
+            "end_s": 3311.105327404
+          },
+          "largest_50s_after_20min_including_final_drain": {
+            "duration_s": 49.95656836099988,
+            "delta_footprint_bytes": 2203648,
+            "reached_field_delta": false,
+            "start_s": 3261.148759043,
+            "end_s": 3311.105327404
+          }
+        },
+        "material_changes": {
+          "pre1_to_stream_end": {
+            "native_delta": {
+              "footprint_bytes": 1892352,
+              "rss_bytes": 2342912,
+              "malloc_in_use_bytes": -63168,
+              "malloc_allocated_bytes": -53248,
+              "hev_live": -1,
+              "hev_ring_bytes": -65568
+            },
+            "go_delta": {
+              "heap_live_bytes": 275176,
+              "runtime_memory_bytes": 1261568,
+              "heap_allocated_total_bytes": 95200232,
+              "gc_cycles": 68,
+              "gc_cpu_seconds": 0.4254329170000001,
+              "goroutines": -3
+            },
+            "go_class_delta": {
+              "/memory/classes/heap/objects:bytes": -811120,
+              "/memory/classes/heap/free:bytes": 892928,
+              "/memory/classes/heap/unused:bytes": 524400,
+              "/memory/classes/heap/released:bytes": -999424,
+              "/memory/classes/heap/stacks:bytes": 393216,
+              "/memory/classes/total:bytes": 262144,
+              "/gc/heap/frees:bytes": 96011352,
+              "/gc/heap/objects:objects": -36303
+            },
+            "vm_task_delta": {
+              "phys_footprint": 1892352,
+              "resident_size": 2342912,
+              "internal": 1892352,
+              "external": 802816,
+              "reusable": -352256,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "vm_group_dirty_top": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 1740800
+              },
+              {
+                "tag": "MALLOC_LARGE",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 73728
+              },
+              {
+                "tag": "STACK",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -4096
+              }
+            ],
+            "pprof_inuse": {
+              "reported_header": "Showing nodes accounting for 524336B, 100% of 524336B total",
+              "top_flat_sites": [
+                {
+                  "flat_bytes": 524336,
+                  "site": "golang.org/x/crypto/cryptobyte.(*Builder).addLengthPrefixed"
+                }
+              ]
+            },
+            "pprof_alloc": {
+              "reported_header": "Showing nodes accounting for 100111618B, 97.95% of 102208810B total",
+              "top_flat_sites": [
+                {
+                  "flat_bytes": 12627684,
+                  "site": "bytes.growSlice"
+                },
+                {
+                  "flat_bytes": 10487040,
+                  "site": "crypto/internal/fips140/sha256.New (inline)"
+                },
+                {
+                  "flat_bytes": 6303749,
+                  "site": "bufio.NewWriterSize (inline)"
+                },
+                {
+                  "flat_bytes": 5791790,
+                  "site": "github.com/refraction-networking/utls.recordClone (inline)"
+                },
+                {
+                  "flat_bytes": 4194592,
+                  "site": "crypto/internal/fips140/hmac.New[go.shape.interface { BlockSize int; Reset; Size int; Sum []uint8; Write  }]"
+                },
+                {
+                  "flat_bytes": 4194496,
+                  "site": "github.com/xtls/xray-core/common/buf.New"
+                },
+                {
+                  "flat_bytes": 3672704,
+                  "site": "crypto/internal/fips140/aes/gcm.New (inline)"
+                },
+                {
+                  "flat_bytes": 3355103,
+                  "site": "compress/flate.NewWriter (inline)"
+                }
+              ]
+            }
+          },
+          "stream_end_to_natural_end": {
+            "native_delta": {
+              "footprint_bytes": 667648,
+              "rss_bytes": 16384,
+              "malloc_in_use_bytes": -560,
+              "malloc_allocated_bytes": 0,
+              "hev_live": 0,
+              "hev_ring_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": 441120,
+              "runtime_memory_bytes": 663552,
+              "heap_allocated_total_bytes": 1769384,
+              "gc_cycles": 1,
+              "gc_cpu_seconds": 0.0035769919999999455,
+              "goroutines": 0
+            },
+            "go_class_delta": {
+              "/memory/classes/heap/objects:bytes": 824592,
+              "/memory/classes/heap/free:bytes": 303104,
+              "/memory/classes/heap/unused:bytes": -398608,
+              "/memory/classes/heap/released:bytes": -663552,
+              "/memory/classes/heap/stacks:bytes": -65536,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 944792,
+              "/gc/heap/objects:objects": -1786
+            },
+            "vm_task_delta": {
+              "phys_footprint": 667648,
+              "resident_size": 16384,
+              "internal": 667648,
+              "external": 12288,
+              "reusable": -663552,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "vm_group_dirty_top": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 720896
+              }
+            ],
+            "pprof_inuse": {
+              "reported_header": "Showing nodes accounting for -524336B, 100% of 524336B total",
+              "top_flat_sites": [
+                {
+                  "flat_bytes": -524336,
+                  "site": "golang.org/x/crypto/cryptobyte.(*Builder).addLengthPrefixed"
+                }
+              ]
+            },
+            "pprof_alloc": {
+              "reported_header": "Showing nodes accounting for 524312B, 100% of 524312B total",
+              "top_flat_sites": [
+                {
+                  "flat_bytes": 524312,
+                  "site": "github.com/xtls/xray-core/common/buf.NewBufferedWriter (inline)"
+                }
+              ]
+            }
+          },
+          "pre1_to_natural_end": {
+            "native_delta": {
+              "footprint_bytes": 2560000,
+              "rss_bytes": 2359296,
+              "malloc_in_use_bytes": -63728,
+              "malloc_allocated_bytes": -53248,
+              "hev_live": -1,
+              "hev_ring_bytes": -65568
+            },
+            "go_delta": {
+              "heap_live_bytes": 716296,
+              "runtime_memory_bytes": 1925120,
+              "heap_allocated_total_bytes": 96969616,
+              "gc_cycles": 69,
+              "gc_cpu_seconds": 0.429009909,
+              "goroutines": -3
+            },
+            "go_class_delta": {
+              "/memory/classes/heap/objects:bytes": 13472,
+              "/memory/classes/heap/free:bytes": 1196032,
+              "/memory/classes/heap/unused:bytes": 125792,
+              "/memory/classes/heap/released:bytes": -1662976,
+              "/memory/classes/heap/stacks:bytes": 327680,
+              "/memory/classes/total:bytes": 262144,
+              "/gc/heap/frees:bytes": 96956144,
+              "/gc/heap/objects:objects": -38089
+            },
+            "vm_task_delta": {
+              "phys_footprint": 2560000,
+              "resident_size": 2359296,
+              "internal": 2560000,
+              "external": 815104,
+              "reusable": -1015808,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "vm_group_dirty_top": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 2461696
+              },
+              {
+                "tag": "MALLOC_LARGE",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 73728
+              },
+              {
+                "tag": "STACK",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -4096
+              }
+            ],
+            "pprof_inuse": {
+              "reported_header": "Showing nodes accounting for 0, 0% of 0 total",
+              "top_flat_sites": []
+            },
+            "pprof_alloc": {
+              "reported_header": "Showing nodes accounting for 100111626B, 97.45% of 102733122B total",
+              "top_flat_sites": [
+                {
+                  "flat_bytes": 12627684,
+                  "site": "bytes.growSlice"
+                },
+                {
+                  "flat_bytes": 10487040,
+                  "site": "crypto/internal/fips140/sha256.New (inline)"
+                },
+                {
+                  "flat_bytes": 6303749,
+                  "site": "bufio.NewWriterSize (inline)"
+                },
+                {
+                  "flat_bytes": 5791790,
+                  "site": "github.com/refraction-networking/utls.recordClone (inline)"
+                },
+                {
+                  "flat_bytes": 4194592,
+                  "site": "crypto/internal/fips140/hmac.New[go.shape.interface { BlockSize int; Reset; Size int; Sum []uint8; Write  }]"
+                },
+                {
+                  "flat_bytes": 4194496,
+                  "site": "github.com/xtls/xray-core/common/buf.New"
+                },
+                {
+                  "flat_bytes": 3672704,
+                  "site": "crypto/internal/fips140/aes/gcm.New (inline)"
+                },
+                {
+                  "flat_bytes": 3355103,
+                  "site": "compress/flate.NewWriter (inline)"
+                }
+              ]
+            }
+          },
+          "natural_end_to_after_gc": {
+            "native_delta": {
+              "footprint_bytes": -1671168,
+              "rss_bytes": 397312,
+              "malloc_in_use_bytes": 0,
+              "malloc_allocated_bytes": 0,
+              "hev_live": 0,
+              "hev_ring_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": -802424,
+              "runtime_memory_bytes": -1687552,
+              "heap_allocated_total_bytes": 1486384,
+              "gc_cycles": 1,
+              "gc_cpu_seconds": 0.002361016000000049,
+              "goroutines": 0
+            },
+            "go_class_delta": {
+              "/memory/classes/heap/objects:bytes": -1310360,
+              "/memory/classes/heap/free:bytes": -16384,
+              "/memory/classes/heap/unused:bytes": -360808,
+              "/memory/classes/heap/released:bytes": 1687552,
+              "/memory/classes/heap/stacks:bytes": 0,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 2796744,
+              "/gc/heap/objects:objects": -1272
+            },
+            "vm_task_delta": {
+              "phys_footprint": -1671168,
+              "resident_size": 397312,
+              "internal": -1671168,
+              "external": 0,
+              "reusable": 2068480,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "vm_group_dirty_top": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -1634304
+              }
+            ],
+            "pprof_inuse": {
+              "reported_header": "Showing nodes accounting for 0, 0% of 0 total",
+              "top_flat_sites": []
+            },
+            "pprof_alloc": {
+              "reported_header": "Showing nodes accounting for 1200059B, 100% of 1200059B total",
+              "top_flat_sites": [
+                {
+                  "flat_bytes": 671021,
+                  "site": "compress/flate.NewWriter (inline)"
+                },
+                {
+                  "flat_bytes": 529038,
+                  "site": "runtime/pprof.writeHeapInternal"
+                }
+              ]
+            }
+          },
+          "after_gc_to_after_return_pages": {
+            "native_delta": {
+              "footprint_bytes": -1830912,
+              "rss_bytes": 4096,
+              "malloc_in_use_bytes": 64,
+              "malloc_allocated_bytes": 0,
+              "hev_live": 0,
+              "hev_ring_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": -2976,
+              "runtime_memory_bytes": -1835008,
+              "heap_allocated_total_bytes": 1375216,
+              "gc_cycles": 1,
+              "gc_cpu_seconds": 0.002090890999999928,
+              "goroutines": 0
+            },
+            "go_class_delta": {
+              "/memory/classes/heap/objects:bytes": -2976,
+              "/memory/classes/heap/free:bytes": -1785856,
+              "/memory/classes/heap/unused:bytes": -46176,
+              "/memory/classes/heap/released:bytes": 1835008,
+              "/memory/classes/heap/stacks:bytes": 0,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 1378192,
+              "/gc/heap/objects:objects": -14
+            },
+            "vm_task_delta": {
+              "phys_footprint": -1830912,
+              "resident_size": 4096,
+              "internal": -1830912,
+              "external": 0,
+              "reusable": 1835008,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "vm_group_dirty_top": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -1830912
+              }
+            ],
+            "pprof_inuse": {
+              "reported_header": "Showing nodes accounting for 0, 0% of 0 total",
+              "top_flat_sites": []
+            },
+            "pprof_alloc": {
+              "reported_header": "Showing nodes accounting for 705084B, 100% of 705084B total",
+              "top_flat_sites": [
+                {
+                  "flat_bytes": 705084,
+                  "site": "compress/flate.(*fastGen).addBlock"
+                }
+              ]
+            }
+          },
+          "pre1_to_after_return_pages": {
+            "native_delta": {
+              "footprint_bytes": -942080,
+              "rss_bytes": 2760704,
+              "malloc_in_use_bytes": -63664,
+              "malloc_allocated_bytes": -53248,
+              "hev_live": -1,
+              "hev_ring_bytes": -65568
+            },
+            "go_delta": {
+              "heap_live_bytes": -89104,
+              "runtime_memory_bytes": -1597440,
+              "heap_allocated_total_bytes": 99831216,
+              "gc_cycles": 71,
+              "gc_cpu_seconds": 0.433461816,
+              "goroutines": -3
+            },
+            "go_class_delta": {
+              "/memory/classes/heap/objects:bytes": -1299864,
+              "/memory/classes/heap/free:bytes": -606208,
+              "/memory/classes/heap/unused:bytes": -281192,
+              "/memory/classes/heap/released:bytes": 1859584,
+              "/memory/classes/heap/stacks:bytes": 327680,
+              "/memory/classes/total:bytes": 262144,
+              "/gc/heap/frees:bytes": 101131080,
+              "/gc/heap/objects:objects": -39375
+            },
+            "vm_task_delta": {
+              "phys_footprint": -942080,
+              "resident_size": 2760704,
+              "internal": -942080,
+              "external": 815104,
+              "reusable": 2887680,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "vm_group_dirty_top": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -1003520
+              },
+              {
+                "tag": "MALLOC_LARGE",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 73728
+              },
+              {
+                "tag": "STACK",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -4096
+              }
+            ],
+            "pprof_inuse": {
+              "reported_header": "Showing nodes accounting for 0, 0% of 0 total",
+              "top_flat_sites": []
+            },
+            "pprof_alloc": {
+              "reported_header": "Showing nodes accounting for 101492465B, 96.99% of 104638265B total",
+              "top_flat_sites": [
+                {
+                  "flat_bytes": 12627684,
+                  "site": "bytes.growSlice"
+                },
+                {
+                  "flat_bytes": 10487040,
+                  "site": "crypto/internal/fips140/sha256.New (inline)"
+                },
+                {
+                  "flat_bytes": 6303749,
+                  "site": "bufio.NewWriterSize (inline)"
+                },
+                {
+                  "flat_bytes": 5791790,
+                  "site": "github.com/refraction-networking/utls.recordClone (inline)"
+                },
+                {
+                  "flat_bytes": 4194592,
+                  "site": "crypto/internal/fips140/hmac.New[go.shape.interface { BlockSize int; Reset; Size int; Sum []uint8; Write  }]"
+                },
+                {
+                  "flat_bytes": 4194496,
+                  "site": "github.com/xtls/xray-core/common/buf.New"
+                },
+                {
+                  "flat_bytes": 4026124,
+                  "site": "compress/flate.NewWriter (inline)"
+                },
+                {
+                  "flat_bytes": 3672704,
+                  "site": "crypto/internal/fips140/aes/gcm.New (inline)"
+                }
+              ]
+            }
+          }
+        },
+        "short_tcp_rounds": [
+          {
+            "round": 1,
+            "start_s": 3300,
+            "actual_start_s": 3300.001713761476,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.90519522800014,
+            "max_schedule_error_s": 0.00793274699981339,
+            "median_connection_lifetime_s": 0.34275638300005085,
+            "application_median_s": {
+              "connect": 0.0022748034998585354,
+              "first_byte": 0.3383073004997641,
+              "last_byte": 0.3390819185001419,
+              "eof": 0.3418378675000895
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 199,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.33353960514068604,
+              "capture_kernel_drops": 0
+            }
+          },
+          {
+            "round": 2,
+            "start_s": 3420,
+            "actual_start_s": 3420.002236086476,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.902092208999875,
+            "max_schedule_error_s": 0.2533010860001923,
+            "median_connection_lifetime_s": 0.3406282639998608,
+            "application_median_s": {
+              "connect": 0.0023552400000426132,
+              "first_byte": 0.33667252100008227,
+              "last_byte": 0.3372407409999596,
+              "eof": 0.33966676999966694
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.3325614929199219,
+              "capture_kernel_drops": 0
+            }
+          },
+          {
+            "round": 3,
+            "start_s": 3551,
+            "actual_start_s": 3551.001764084476,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.904702358000122,
+            "max_schedule_error_s": 0.005305141000008007,
+            "median_connection_lifetime_s": 0.33608966200017676,
+            "application_median_s": {
+              "connect": 0.001843514000029245,
+              "first_byte": 0.33355757749995973,
+              "last_byte": 0.3340995165001459,
+              "eof": 0.3356982450000032
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.32995498180389404,
+              "capture_kernel_drops": 0
+            }
+          }
+        ],
+        "resource_metrics": {
+          "video_hour": {
+            "observed_seconds": 3600.0318396559996,
+            "samples": 3601,
+            "cpu_one_core_mean_pct": 15.127156126820188,
+            "cpu_interval_median_pct": 4.903512113298168,
+            "cpu_interval_p95_pct": 54.266003274403545,
+            "cpu_interval_max_pct": 180.75933506567205,
+            "max": {
+              "footprint_bytes": 18391040,
+              "rss_bytes": 31883264,
+              "malloc_in_use_bytes": 938992,
+              "malloc_allocated_bytes": 39182336,
+              "hev_live": 5,
+              "hev_ring_bytes": 327840,
+              "bridge_queued_bytes": 0
+            },
+            "gc_cycles": 112,
+            "go_allocated_bytes": 176003664
+          },
+          "hours_last_20_minutes": {
+            "observed_seconds": 1199.9684919709998,
+            "samples": 1201,
+            "cpu_one_core_mean_pct": 10.188911027086771,
+            "cpu_interval_median_pct": 4.26903306608084,
+            "cpu_interval_p95_pct": 27.462296055842856,
+            "cpu_interval_max_pct": 90.12953438021103,
+            "max": {
+              "footprint_bytes": 18391040,
+              "rss_bytes": 31883264,
+              "malloc_in_use_bytes": 938992,
+              "malloc_allocated_bytes": 39182336,
+              "hev_live": 5,
+              "hev_ring_bytes": 327840,
+              "bridge_queued_bytes": 0
+            },
+            "gc_cycles": 78,
+            "go_allocated_bytes": 112729280
+          },
+          "short_tcp_rounds": [
+            {
+              "observed_seconds": 20.032367818999774,
+              "samples": 21,
+              "cpu_one_core_mean_pct": 27.20111795686902,
+              "cpu_interval_median_pct": 21.237255813891238,
+              "cpu_interval_p95_pct": 37.98844395469374,
+              "cpu_interval_max_pct": 89.57449920127111,
+              "max": {
+                "footprint_bytes": 17981440,
+                "rss_bytes": 31305728,
+                "malloc_in_use_bytes": 938992,
+                "malloc_allocated_bytes": 39182336,
+                "hev_live": 5,
+                "hev_ring_bytes": 327840,
+                "bridge_queued_bytes": 0
+              },
+              "gc_cycles": 21,
+              "go_allocated_bytes": 29018368
+            },
+            {
+              "observed_seconds": 20.055282410000018,
+              "samples": 21,
+              "cpu_one_core_mean_pct": 31.367670977613635,
+              "cpu_interval_median_pct": 29.350488275447443,
+              "cpu_interval_p95_pct": 54.283095107240044,
+              "cpu_interval_max_pct": 90.12953438021103,
+              "max": {
+                "footprint_bytes": 17973248,
+                "rss_bytes": 31588352,
+                "malloc_in_use_bytes": 936944,
+                "malloc_allocated_bytes": 39182336,
+                "hev_live": 5,
+                "hev_ring_bytes": 327840,
+                "bridge_queued_bytes": 0
+              },
+              "gc_cycles": 20,
+              "go_allocated_bytes": 29043104
+            },
+            {
+              "observed_seconds": 19.96694754300006,
+              "samples": 21,
+              "cpu_one_core_mean_pct": 18.076673924379563,
+              "cpu_interval_median_pct": 16.32664800670849,
+              "cpu_interval_p95_pct": 18.430873323724434,
+              "cpu_interval_max_pct": 51.66649886636607,
+              "max": {
+                "footprint_bytes": 18391040,
+                "rss_bytes": 31883264,
+                "malloc_in_use_bytes": 937728,
+                "malloc_allocated_bytes": 39182336,
+                "hev_live": 5,
+                "hev_ring_bytes": 327840,
+                "bridge_queued_bytes": 0
+              },
+              "gc_cycles": 22,
+              "go_allocated_bytes": 29534504
+            }
+          ],
+          "final_no_video_observation": {
+            "observed_seconds": 60.045664088000194,
+            "samples": 61,
+            "cpu_one_core_mean_pct": 0.9850319902085367,
+            "cpu_interval_median_pct": 0.19943759859448895,
+            "cpu_interval_p95_pct": 0.6013489398374382,
+            "cpu_interval_max_pct": 43.88966877726747,
+            "max": {
+              "footprint_bytes": 18337792,
+              "rss_bytes": 31883264,
+              "malloc_in_use_bytes": 589568,
+              "malloc_allocated_bytes": 38834176,
+              "hev_live": 0,
+              "hev_ring_bytes": 0,
+              "bridge_queued_bytes": 0
+            },
+            "gc_cycles": 1,
+            "go_allocated_bytes": 1769384
+          }
+        }
+      }
+    },
+    "intel-repeat": {
+      "uname": "Darwin 25.6.0 x86_64",
+      "attempt": 2,
+      "actions_job_id": 149467610407,
+      "qualified": false,
+      "errors": [
+        "Outer video TCP lifetime or application pacing invalid"
+      ],
+      "sender_max_lateness_seconds": 1.740708024799801,
+      "sample_gaps_over_4s": [
+        [
+          1200.147861353,
+          1207.474518271,
+          7.326657
+        ]
+      ],
+      "delivery_more_than_2s_after_bin_end": [],
+      "samples": 3664,
+      "profile_sha256": {
+        "after_gc": "3fd33a1817de9a7747a2d6dff83b2b0faf414340bdd7ef37565a119a8dc3a6f0",
+        "after_return_pages": "4885c4f911005afb70c40a20a36fa3974baf88062354b552faa842f74eaec02a",
+        "cold": "fd804143b6e03a15611e015a574cdc7a3c4ed01b9c688e4235ee8f61925a1298",
+        "mid1": "a33a9ea2277bdf93664cb3cccb7ea6fb6774b445ca40c3a49b8d37d288121020",
+        "mid2": "3f22f65a9225d6311387d002ce327a305e2d731daf307d8b5cc3be8dfd5b7ef3",
+        "mid3": "a5e5fbea0c60d2b1dd09095a6d7abc7475744ff8e1f4aba360cc2c1948eca136",
+        "natural_end": "6c84da1aecb440135be441117b5f455149156f22e5775c88745853b46bd745ad",
+        "periodic1500": "12ff7867313013f14ffd5d48b705a9a3578b96a8a83b8149432c04a79fe3cdf4",
+        "periodic1800": "fce96538b707cf1d5fff0b58a0194be57eeb28c22ba6ea28282e7b185b24d417",
+        "periodic2100": "952e2a04391a6e12ed32bb47bdd347114631693c45e3541d4e5650cb6980ffce",
+        "periodic2400": "cafbca723da63d9a9435bb34f929f7896ce49e19ae020e4c92398b973ecacaed",
+        "periodic2700": "61b4013695e528723c033c60a16498cd45ddc7da9a518ff886abe9899d8d2621",
+        "periodic3000": "fced75bf74a6fb7112077c10c754fe7f8f196e737f2ccc45c3377f8a99f07692",
+        "pre1": "ac2b1d149d9d6d0e6477ee8ee8f5fcd7df2c5d1e4ac97530c90ad976e0193ec6",
+        "pre2": "8f70d11e9d1db2aaa7be52fff7e04f4b7a4c48fb86a73ee689be640bc929405c",
+        "pre3": "bfa15a9ce37c8fd673aaadbd8908b103d630131857a3c648edb34f95ac20fdf0",
+        "stream_end": "8a41e17780e4e64bf2463e483554d4f0fe559a747a727c251febf937e00cd529",
+        "warm": "b7c550a3a748187f2e0cad2dfdd21e34295e9f6b4fcadbd8b738425d825c7244"
+      },
+      "field_aligned_50s": {
+        "from_s": 3555.133858,
+        "to_s": 3605.068094,
+        "span_s": 49.934236,
+        "footprint_start_bytes": 17342464,
+        "footprint_end_bytes": 18419712,
+        "footprint_delta_bytes": 1077248,
+        "rss_delta_bytes": 118784,
+        "go_last_gc_live_delta_bytes": 323376,
+        "go_runtime_delta_bytes": 1024000,
+        "go_heap_object_delta_bytes": 670488,
+        "gc_cycles_delta": 18,
+        "gc_cpu_delta_s": 0.083708,
+        "go_gc_cpu_pct_one_core": 0.167636,
+        "process_cpu_delta_s": 2.965607,
+        "cpu_mean_pct": 5.939026,
+        "hev_live_start": 4,
+        "hev_live_end": 0,
+        "hev_ring_delta_bytes": -262272,
+        "observer_profiles_in_window": [
+          "mid3",
+          "stream_end"
+        ]
+      },
+      "max_warmed_rolling_50s": {
+        "from_s": 3261.104183,
+        "to_s": 3311.131998,
+        "span_s": 50.027814,
+        "footprint_start_bytes": 15728640,
+        "footprint_end_bytes": 17932288,
+        "footprint_delta_bytes": 2203648,
+        "rss_delta_bytes": 1429504,
+        "go_last_gc_live_delta_bytes": 882032,
+        "go_runtime_delta_bytes": 1622016,
+        "go_heap_object_delta_bytes": 1705656,
+        "gc_cycles_delta": 14,
+        "gc_cpu_delta_s": 0.064924,
+        "go_gc_cpu_pct_one_core": 0.129776,
+        "process_cpu_delta_s": 4.91629,
+        "cpu_mean_pct": 9.827113,
+        "hev_live_start": 1,
+        "hev_live_end": 5,
+        "hev_ring_delta_bytes": 262272,
+        "observer_profiles_in_window": [
+          "pre1",
+          "mid1"
+        ]
+      },
+      "checkpoints": {
+        "cold": {
+          "t": -7.992341,
+          "footprint_bytes": 11984896,
+          "rss_bytes": 22224896,
+          "malloc_in_use_bytes": 500528,
+          "malloc_allocated_bytes": 38834176,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1627296,
+          "runtime_memory_bytes": 9222408,
+          "heap_allocated_total_bytes": 2190184,
+          "gc_cycles": 4,
+          "gc_cpu_seconds": 0.006445439,
+          "goroutines": 16,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 561512,
+            "/gc/heap/objects:objects": 7671,
+            "/memory/classes/heap/free:bytes": 262144,
+            "/memory/classes/heap/objects:bytes": 1628672,
+            "/memory/classes/heap/released:bytes": 4513792,
+            "/memory/classes/heap/stacks:bytes": 524288,
+            "/memory/classes/heap/unused:bytes": 1459712,
+            "/memory/classes/total:bytes": 13736200
+          },
+          "process_cpu_s": 0.084105,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        },
+        "warm": {
+          "t": 1200.147861,
+          "footprint_bytes": 16191488,
+          "rss_bytes": 28475392,
+          "malloc_in_use_bytes": 652272,
+          "malloc_allocated_bytes": 38936576,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1850624,
+          "runtime_memory_bytes": 12966152,
+          "heap_allocated_total_bytes": 37275048,
+          "gc_cycles": 23,
+          "gc_cpu_seconds": 0.326041406,
+          "goroutines": 23,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 34737968,
+            "/gc/heap/objects:objects": 31820,
+            "/memory/classes/heap/free:bytes": 1802240,
+            "/memory/classes/heap/objects:bytes": 2537080,
+            "/memory/classes/heap/released:bytes": 5767168,
+            "/memory/classes/heap/stacks:bytes": 688128,
+            "/memory/classes/heap/unused:bytes": 1788296,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 165.040504,
+          "hev_created": 1,
+          "hev_destroyed": 0
+        },
+        "pre1": {
+          "t": 3299.126865,
+          "footprint_bytes": 16089088,
+          "rss_bytes": 29229056,
+          "malloc_in_use_bytes": 652560,
+          "malloc_allocated_bytes": 38936576,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1858688,
+          "runtime_memory_bytes": 12638472,
+          "heap_allocated_total_bytes": 84408064,
+          "gc_cycles": 54,
+          "gc_cpu_seconds": 0.464052677,
+          "goroutines": 23,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 81510448,
+            "/gc/heap/objects:objects": 42532,
+            "/memory/classes/heap/free:bytes": 1163264,
+            "/memory/classes/heap/objects:bytes": 2897616,
+            "/memory/classes/heap/released:bytes": 6094848,
+            "/memory/classes/heap/stacks:bytes": 688128,
+            "/memory/classes/heap/unused:bytes": 1739056,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 320.842012,
+          "hev_created": 1,
+          "hev_destroyed": 0
+        },
+        "mid1": {
+          "t": 3310.127479,
+          "footprint_bytes": 17342464,
+          "rss_bytes": 30130176,
+          "malloc_in_use_bytes": 935456,
+          "malloc_allocated_bytes": 39215104,
+          "hev_live": 5,
+          "hev_ring_bytes": 327840,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2079656,
+          "runtime_memory_bytes": 13326600,
+          "heap_allocated_total_bytes": 99940928,
+          "gc_cycles": 67,
+          "gc_cpu_seconds": 0.527186918,
+          "goroutines": 40,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 97797744,
+            "/gc/heap/objects:objects": 10048,
+            "/memory/classes/heap/free:bytes": 1769472,
+            "/memory/classes/heap/objects:bytes": 2143184,
+            "/memory/classes/heap/released:bytes": 5406720,
+            "/memory/classes/heap/stacks:bytes": 1179648,
+            "/memory/classes/heap/unused:bytes": 2083888,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 322.279953,
+          "hev_created": 103,
+          "hev_destroyed": 98
+        },
+        "pre2": {
+          "t": 3419.126562,
+          "footprint_bytes": 17125376,
+          "rss_bytes": 31449088,
+          "malloc_in_use_bytes": 656928,
+          "malloc_allocated_bytes": 38936576,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1933888,
+          "runtime_memory_bytes": 13039880,
+          "heap_allocated_total_bytes": 116951408,
+          "gc_cycles": 78,
+          "gc_cpu_seconds": 0.556212033,
+          "goroutines": 23,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 114774432,
+            "/gc/heap/objects:objects": 15298,
+            "/memory/classes/heap/free:bytes": 1916928,
+            "/memory/classes/heap/objects:bytes": 2185040,
+            "/memory/classes/heap/released:bytes": 5693440,
+            "/memory/classes/heap/stacks:bytes": 950272,
+            "/memory/classes/heap/unused:bytes": 1837232,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 330.715414,
+          "hev_created": 201,
+          "hev_destroyed": 200
+        },
+        "mid2": {
+          "t": 3430.0621,
+          "footprint_bytes": 17797120,
+          "rss_bytes": 31735808,
+          "malloc_in_use_bytes": 865824,
+          "malloc_allocated_bytes": 39145472,
+          "hev_live": 4,
+          "hev_ring_bytes": 262272,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2106192,
+          "runtime_memory_bytes": 13621512,
+          "heap_allocated_total_bytes": 132267840,
+          "gc_cycles": 87,
+          "gc_cpu_seconds": 0.588239708,
+          "goroutines": 37,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 129949136,
+            "/gc/heap/objects:objects": 11127,
+            "/memory/classes/heap/free:bytes": 1556480,
+            "/memory/classes/heap/objects:bytes": 2318704,
+            "/memory/classes/heap/released:bytes": 5079040,
+            "/memory/classes/heap/stacks:bytes": 1376256,
+            "/memory/classes/heap/unused:bytes": 2252432,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 332.680166,
+          "hev_created": 302,
+          "hev_destroyed": 298
+        },
+        "pre3": {
+          "t": 3550.104861,
+          "footprint_bytes": 17063936,
+          "rss_bytes": 31948800,
+          "malloc_in_use_bytes": 656928,
+          "malloc_allocated_bytes": 38936576,
+          "hev_live": 1,
+          "hev_ring_bytes": 65568,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1960040,
+          "runtime_memory_bytes": 12826888,
+          "heap_allocated_total_bytes": 148740408,
+          "gc_cycles": 97,
+          "gc_cpu_seconds": 0.621872816,
+          "goroutines": 23,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 146299384,
+            "/gc/heap/objects:objects": 15981,
+            "/memory/classes/heap/free:bytes": 1097728,
+            "/memory/classes/heap/objects:bytes": 2441024,
+            "/memory/classes/heap/released:bytes": 5906432,
+            "/memory/classes/heap/stacks:bytes": 1146880,
+            "/memory/classes/heap/unused:bytes": 1990848,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 337.699791,
+          "hev_created": 401,
+          "hev_destroyed": 400
+        },
+        "mid3": {
+          "t": 3561.135012,
+          "footprint_bytes": 17584128,
+          "rss_bytes": 32051200,
+          "malloc_in_use_bytes": 865824,
+          "malloc_allocated_bytes": 39145472,
+          "hev_live": 4,
+          "hev_ring_bytes": 262272,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2105768,
+          "runtime_memory_bytes": 13269256,
+          "heap_allocated_total_bytes": 164195016,
+          "gc_cycles": 108,
+          "gc_cpu_seconds": 0.653920267,
+          "goroutines": 37,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 161654200,
+            "/gc/heap/objects:objects": 12718,
+            "/memory/classes/heap/free:bytes": 696320,
+            "/memory/classes/heap/objects:bytes": 2540816,
+            "/memory/classes/heap/released:bytes": 5464064,
+            "/memory/classes/heap/stacks:bytes": 1376256,
+            "/memory/classes/heap/unused:bytes": 2505456,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 339.07796,
+          "hev_created": 503,
+          "hev_destroyed": 499
+        },
+        "stream_end": {
+          "t": 3600.14744,
+          "footprint_bytes": 17764352,
+          "rss_bytes": 32120832,
+          "malloc_in_use_bytes": 587296,
+          "malloc_allocated_bytes": 38866944,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2137384,
+          "runtime_memory_bytes": 13441288,
+          "heap_allocated_total_bytes": 179791040,
+          "gc_cycles": 120,
+          "gc_cpu_seconds": 0.720559123,
+          "goroutines": 20,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 177110296,
+            "/gc/heap/objects:objects": 14620,
+            "/memory/classes/heap/free:bytes": 991232,
+            "/memory/classes/heap/objects:bytes": 2680744,
+            "/memory/classes/heap/released:bytes": 5292032,
+            "/memory/classes/heap/stacks:bytes": 1212416,
+            "/memory/classes/heap/unused:bytes": 2406488,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 341.072835,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "natural_end": {
+          "t": 3660.136115,
+          "footprint_bytes": 18419712,
+          "rss_bytes": 32141312,
+          "malloc_in_use_bytes": 588784,
+          "malloc_allocated_bytes": 38850560,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 2456128,
+          "runtime_memory_bytes": 14080264,
+          "heap_allocated_total_bytes": 181689848,
+          "gc_cycles": 121,
+          "gc_cpu_seconds": 0.722545978,
+          "goroutines": 20,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 178455016,
+            "/gc/heap/objects:objects": 10654,
+            "/memory/classes/heap/free:bytes": 1294336,
+            "/memory/classes/heap/objects:bytes": 3242896,
+            "/memory/classes/heap/released:bytes": 4653056,
+            "/memory/classes/heap/stacks:bytes": 1114112,
+            "/memory/classes/heap/unused:bytes": 2278512,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 341.476759,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "after_gc": {
+          "t": 3665.400759,
+          "footprint_bytes": 16035840,
+          "rss_bytes": 32182272,
+          "malloc_in_use_bytes": 588784,
+          "malloc_allocated_bytes": 38850560,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1754992,
+          "runtime_memory_bytes": 11655432,
+          "heap_allocated_total_bytes": 183385880,
+          "gc_cycles": 123,
+          "gc_cpu_seconds": 0.72531554,
+          "goroutines": 20,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 181631304,
+            "/gc/heap/objects:objects": 8159,
+            "/memory/classes/heap/free:bytes": 1130496,
+            "/memory/classes/heap/objects:bytes": 1754576,
+            "/memory/classes/heap/released:bytes": 7077888,
+            "/memory/classes/heap/stacks:bytes": 1114112,
+            "/memory/classes/heap/unused:bytes": 1505840,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 341.693032,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        },
+        "after_return_pages": {
+          "t": 3670.641903,
+          "footprint_bytes": 14962688,
+          "rss_bytes": 32190464,
+          "malloc_in_use_bytes": 588848,
+          "malloc_allocated_bytes": 38850560,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": 1754992,
+          "runtime_memory_bytes": 10574088,
+          "heap_allocated_total_bytes": 184796840,
+          "gc_cycles": 125,
+          "gc_cpu_seconds": 0.728789315,
+          "goroutines": 20,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 183042264,
+            "/gc/heap/objects:objects": 8159,
+            "/memory/classes/heap/free:bytes": 49152,
+            "/memory/classes/heap/objects:bytes": 1754576,
+            "/memory/classes/heap/released:bytes": 8159232,
+            "/memory/classes/heap/stacks:bytes": 1114112,
+            "/memory/classes/heap/unused:bytes": 1505840,
+            "/memory/classes/total:bytes": 18733320
+          },
+          "process_cpu_s": 341.919789,
+          "hev_created": 601,
+          "hev_destroyed": 601
+        }
+      },
+      "observer_cost": {
+        "samples": [
+          {
+            "label": "cold",
+            "video_elapsed_s": -7.992341,
+            "vm_wall_ms": 1112.135439,
+            "heap_wall_ms": 9.445371,
+            "immediate_footprint_delta_bytes": 528384
+          },
+          {
+            "label": "warm",
+            "video_elapsed_s": 1200.147861,
+            "vm_wall_ms": 7190.392115,
+            "heap_wall_ms": 134.290192,
+            "immediate_footprint_delta_bytes": 438272
+          },
+          {
+            "label": "periodic1500",
+            "video_elapsed_s": 1500.094067,
+            "vm_wall_ms": 337.947768,
+            "heap_wall_ms": 6.537865,
+            "immediate_footprint_delta_bytes": 249856
+          },
+          {
+            "label": "periodic1800",
+            "video_elapsed_s": 1800.13017,
+            "vm_wall_ms": 194.385527,
+            "heap_wall_ms": 3.955776,
+            "immediate_footprint_delta_bytes": 258048
+          },
+          {
+            "label": "periodic2100",
+            "video_elapsed_s": 2100.127373,
+            "vm_wall_ms": 265.501218,
+            "heap_wall_ms": 5.980821,
+            "immediate_footprint_delta_bytes": 544768
+          },
+          {
+            "label": "periodic2400",
+            "video_elapsed_s": 2400.096237,
+            "vm_wall_ms": 222.340788,
+            "heap_wall_ms": 4.078427,
+            "immediate_footprint_delta_bytes": 1085440
+          },
+          {
+            "label": "periodic2700",
+            "video_elapsed_s": 2700.126814,
+            "vm_wall_ms": 188.985306,
+            "heap_wall_ms": 1.950813,
+            "immediate_footprint_delta_bytes": 417792
+          },
+          {
+            "label": "periodic3000",
+            "video_elapsed_s": 3000.102683,
+            "vm_wall_ms": 187.851024,
+            "heap_wall_ms": 3.617809,
+            "immediate_footprint_delta_bytes": 942080
+          },
+          {
+            "label": "pre1",
+            "video_elapsed_s": 3299.126865,
+            "vm_wall_ms": 261.48926,
+            "heap_wall_ms": 4.051372,
+            "immediate_footprint_delta_bytes": 20480
+          },
+          {
+            "label": "mid1",
+            "video_elapsed_s": 3310.127479,
+            "vm_wall_ms": 205.030638,
+            "heap_wall_ms": 7.133282,
+            "immediate_footprint_delta_bytes": 577536
+          },
+          {
+            "label": "pre2",
+            "video_elapsed_s": 3419.126562,
+            "vm_wall_ms": 266.734837,
+            "heap_wall_ms": 5.223592,
+            "immediate_footprint_delta_bytes": 598016
+          },
+          {
+            "label": "mid2",
+            "video_elapsed_s": 3430.0621,
+            "vm_wall_ms": 227.993844,
+            "heap_wall_ms": 3.768221,
+            "immediate_footprint_delta_bytes": 929792
+          },
+          {
+            "label": "pre3",
+            "video_elapsed_s": 3550.104861,
+            "vm_wall_ms": 262.636134,
+            "heap_wall_ms": 4.936158,
+            "immediate_footprint_delta_bytes": 999424
+          },
+          {
+            "label": "mid3",
+            "video_elapsed_s": 3561.135012,
+            "vm_wall_ms": 233.410404,
+            "heap_wall_ms": 8.929313,
+            "immediate_footprint_delta_bytes": 733184
+          },
+          {
+            "label": "stream_end",
+            "video_elapsed_s": 3600.14744,
+            "vm_wall_ms": 253.238652,
+            "heap_wall_ms": 5.715111,
+            "immediate_footprint_delta_bytes": 655360
+          },
+          {
+            "label": "natural_end",
+            "video_elapsed_s": 3660.136115,
+            "vm_wall_ms": 197.668461,
+            "heap_wall_ms": 4.034106,
+            "immediate_footprint_delta_bytes": -90112
+          },
+          {
+            "label": "after_gc",
+            "video_elapsed_s": 3665.400759,
+            "vm_wall_ms": 202.782938,
+            "heap_wall_ms": 4.813002,
+            "immediate_footprint_delta_bytes": 655360
+          },
+          {
+            "label": "after_return_pages",
+            "video_elapsed_s": 3670.641903,
+            "vm_wall_ms": 198.103407,
+            "heap_wall_ms": 4.537487,
+            "immediate_footprint_delta_bytes": 1589248
+          }
+        ],
+        "total_capture_wall_s": 12.231626,
+        "max_capture_wall_ms": 7324.682307,
+        "largest_immediate_observed_increase_bytes": 1589248
+      },
+      "cpu_windows": {
+        "1s_all": {
+          "windows": 3600,
+          "weighted_mean_pct": 9.440613,
+          "p95_pct": 33.800992,
+          "peak_pct": 191.694729,
+          "peak_from_s": 1207.479272,
+          "peak_to_s": 1207.480382,
+          "peak_span_s": 0.001111,
+          "windows_above_50_pct": 29,
+          "windows_above_100_pct": 6,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.000542,
+          "max_span_s": 7.326657,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": [
+            "warm"
+          ]
+        },
+        "1s_actual_duration": {
+          "windows": 3587,
+          "weighted_mean_pct": 9.149155,
+          "p95_pct": 33.387857,
+          "peak_pct": 79.176819,
+          "peak_from_s": 536.133263,
+          "peak_to_s": 537.103119,
+          "peak_span_s": 0.969856,
+          "windows_above_50_pct": 22,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.808994,
+          "max_span_s": 1.214548,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "1s_actual_duration_excluding_capture_plus_5s": {
+          "windows": 3510,
+          "weighted_mean_pct": 9.01458,
+          "p95_pct": 33.17449,
+          "peak_pct": 79.176819,
+          "peak_from_s": 536.133263,
+          "peak_to_s": 537.103119,
+          "peak_span_s": 0.969856,
+          "windows_above_50_pct": 20,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.811862,
+          "max_span_s": 1.214548,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "1s_excluding_capture": {
+          "windows": 3587,
+          "weighted_mean_pct": 9.071991,
+          "p95_pct": 33.420139,
+          "peak_pct": 191.694729,
+          "peak_from_s": 1207.479272,
+          "peak_to_s": 1207.480382,
+          "peak_span_s": 0.001111,
+          "windows_above_50_pct": 26,
+          "windows_above_100_pct": 5,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.000542,
+          "max_span_s": 1.525293,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": [
+            "warm"
+          ]
+        },
+        "1s_excluding_capture_plus_5s": {
+          "windows": 3515,
+          "weighted_mean_pct": 9.016449,
+          "p95_pct": 33.17449,
+          "peak_pct": 79.176819,
+          "peak_from_s": 536.133263,
+          "peak_to_s": 537.103119,
+          "peak_span_s": 0.969856,
+          "windows_above_50_pct": 20,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.465443,
+          "max_span_s": 1.525293,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_all": {
+          "windows": 3596,
+          "weighted_mean_pct": 9.448685,
+          "p95_pct": 31.705876,
+          "peak_pct": 149.157624,
+          "peak_from_s": 1200.147861,
+          "peak_to_s": 1207.480382,
+          "peak_span_s": 7.332521,
+          "windows_above_50_pct": 14,
+          "windows_above_100_pct": 7,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.006763,
+          "max_span_s": 11.326542,
+          "profiles_overlapping_peak": [
+            "warm"
+          ],
+          "profiles_within_five_s_of_peak": [
+            "warm"
+          ]
+        },
+        "5s_actual_duration": {
+          "windows": 3583,
+          "weighted_mean_pct": 9.138579,
+          "p95_pct": 31.159267,
+          "peak_pct": 57.668939,
+          "peak_from_s": 309.050033,
+          "peak_to_s": 314.052868,
+          "peak_span_s": 5.002835,
+          "windows_above_50_pct": 7,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.638836,
+          "max_span_s": 5.348672,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_actual_duration_excluding_capture_plus_5s": {
+          "windows": 3457,
+          "weighted_mean_pct": 9.03249,
+          "p95_pct": 31.420754,
+          "peak_pct": 57.668939,
+          "peak_from_s": 309.050033,
+          "peak_to_s": 314.052868,
+          "peak_span_s": 5.002835,
+          "windows_above_50_pct": 7,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.638836,
+          "max_span_s": 5.348672,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        },
+        "5s_excluding_capture": {
+          "windows": 3531,
+          "weighted_mean_pct": 9.060292,
+          "p95_pct": 31.513407,
+          "peak_pct": 144.709819,
+          "peak_from_s": 1207.478115,
+          "peak_to_s": 1207.484878,
+          "peak_span_s": 0.006763,
+          "windows_above_50_pct": 9,
+          "windows_above_100_pct": 2,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 0.006763,
+          "max_span_s": 5.534047,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": [
+            "warm"
+          ]
+        },
+        "5s_excluding_capture_plus_5s": {
+          "windows": 3459,
+          "weighted_mean_pct": 9.034503,
+          "p95_pct": 31.420754,
+          "peak_pct": 57.668939,
+          "peak_from_s": 309.050033,
+          "peak_to_s": 314.052868,
+          "peak_span_s": 5.002835,
+          "windows_above_50_pct": 7,
+          "windows_above_100_pct": 0,
+          "windows_at_or_above_300_pct": 0,
+          "min_span_s": 4.468505,
+          "max_span_s": 5.534047,
+          "profiles_overlapping_peak": [],
+          "profiles_within_five_s_of_peak": []
+        }
+      },
+      "hour_cpu_pct_one_core": 9.440613,
+      "quarter_hour_cpu_pct_one_core": [
+        12.917842,
+        14.144219,
+        5.124254,
+        5.576114
+      ],
+      "wave_cpu_pct_one_core": [
+        13.440487,
+        19.093206,
+        12.59121
+      ],
+      "video_sampled_peaks": {
+        "footprint_bytes": {
+          "value": 18735104,
+          "at_s": 3431.002805
+        },
+        "rss_bytes": {
+          "value": 32153600,
+          "at_s": 3571.133931
+        },
+        "malloc_in_use_bytes": {
+          "value": 945344,
+          "at_s": 3569.100932
+        },
+        "malloc_allocated_bytes": {
+          "value": 39215104,
+          "at_s": 3301.142418
+        },
+        "hev_live": {
+          "value": 5,
+          "at_s": 3301.142418
+        },
+        "hev_ring_bytes": {
+          "value": 327840,
+          "at_s": 3301.142418
+        },
+        "bridge_queued_bytes": {
+          "value": 0,
+          "at_s": 0.102034
+        },
+        "heap_live_bytes": {
+          "value": 2773944,
+          "at_s": 1801.130562
+        },
+        "runtime_memory_bytes": {
+          "value": 14547208,
+          "at_s": 3431.002805
+        },
+        "goroutines": {
+          "value": 40,
+          "at_s": 3301.142418
+        },
+        "/memory/classes/heap/objects:bytes": {
+          "value": 4045256,
+          "at_s": 2485.108354
+        },
+        "/memory/classes/heap/free:bytes": {
+          "value": 3055616,
+          "at_s": 2486.127075
+        },
+        "/memory/classes/heap/unused:bytes": {
+          "value": 2515592,
+          "at_s": 3313.138023
+        },
+        "/memory/classes/heap/released:bytes": {
+          "value": 7970816,
+          "at_s": 2821.142449
+        },
+        "/gc/heap/objects:objects": {
+          "value": 75020,
+          "at_s": 328.064166
+        }
+      },
+      "hour_gc_cycles": 116,
+      "hour_gc_cpu_seconds": 0.714114,
+      "traffic": {
+        "duration_s": 3600,
+        "bin_s": 5,
+        "profile_sha256": "352d6fd71983e9b5a50bd6857ca8c5d6e65e7b0f09172c3ad601d13a9ab8cf3e",
+        "source_csv_sha256": "21221a4ef84e4f045d7dfa02b68af4dd825ef079db61b99d58877c6bc9467f91",
+        "origin_accepted": 601,
+        "video": {
+          "connections": 1,
+          "origin_verified_eof": true,
+          "client_verified_eof": true,
+          "upload_bytes": 196709143,
+          "download_bytes": 5918985642,
+          "upload_sha256": "601214f042ff9b42c06b6b07db5f67b4337bc7ffbd45be6f800fc9468813ed79",
+          "origin_upload_sha256": "601214f042ff9b42c06b6b07db5f67b4337bc7ffbd45be6f800fc9468813ed79",
+          "download_sha256": "21d28e69e4d15837bff8176da33e69d1538dacd99c85c144ad1d72260127e8ee",
+          "origin_download_sha256": "21d28e69e4d15837bff8176da33e69d1538dacd99c85c144ad1d72260127e8ee",
+          "max_send_lateness_s": 1.740708024799801,
+          "outer_tcp": {
+            "syn": 1,
+            "syn_ack": 1,
+            "with_fin": 1,
+            "with_reset": 1,
+            "reset_before_fin": 0,
+            "median_syn_ack_to_first_fin_s": 3600.3398501873016,
+            "syn_ack_to_first_fin_s": 3600.3398501873016
+          }
+        },
+        "rounds": [
+          {
+            "round": 1,
+            "start_s": 3300,
+            "actual_start_s": 3300.000874100979,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.901969720000125,
+            "max_schedule_error_s": 0.3296632800002044,
+            "median_connection_lifetime_s": 0.33007587199995214,
+            "application_median_s": {
+              "connect": 0.000985280000122657,
+              "first_byte": 0.3284480329998587,
+              "last_byte": 0.32887007799990897,
+              "eof": 0.3298488064999674
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.32626593112945557,
+              "capture_kernel_drops": 0
+            }
+          },
+          {
+            "round": 2,
+            "start_s": 3420,
+            "actual_start_s": 3420.000476656979,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.901810666000074,
+            "max_schedule_error_s": 0.003084321999722306,
+            "median_connection_lifetime_s": 0.33188998950004134,
+            "application_median_s": {
+              "connect": 0.001376428500179827,
+              "first_byte": 0.3299219685002299,
+              "last_byte": 0.3303437494998889,
+              "eof": 0.33154972100010127
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.3271639347076416,
+              "capture_kernel_drops": 0
+            }
+          },
+          {
+            "round": 3,
+            "start_s": 3551,
+            "actual_start_s": 3551.0005368859793,
+            "connections": 200,
+            "origin_verified": 200,
+            "client_verified_eof": 200,
+            "upload_bytes": 1024000,
+            "download_bytes": 1638400,
+            "duration_s": 20.0,
+            "offered_connections_per_s": 10,
+            "hold_s": 0.32,
+            "launch_span_s": 19.903217050999956,
+            "max_schedule_error_s": 0.07148954900003446,
+            "median_connection_lifetime_s": 0.3319654630001878,
+            "application_median_s": {
+              "connect": 0.00142094900002121,
+              "first_byte": 0.32999765700014905,
+              "last_byte": 0.3303996660001758,
+              "eof": 0.33161231400004
+            },
+            "outer_tcp": {
+              "syn": 200,
+              "syn_ack": 200,
+              "with_fin": 200,
+              "with_reset": 200,
+              "reset_before_fin": 0,
+              "median_syn_ack_to_first_fin_s": 0.32718896865844727,
+              "capture_kernel_drops": 0
+            }
+          }
+        ],
+        "outer_capture_kernel_drops": 0
+      },
+      "post_intervention_minus_natural_end": {
+        "after_gc": {
+          "t": 5.264644000000317,
+          "footprint_bytes": -2383872,
+          "rss_bytes": 40960,
+          "malloc_in_use_bytes": 0,
+          "malloc_allocated_bytes": 0,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": -701136,
+          "runtime_memory_bytes": -2424832,
+          "heap_allocated_total_bytes": 1696032,
+          "gc_cycles": 2,
+          "gc_cpu_seconds": 0.002769562000000003,
+          "goroutines": 0,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 3176288,
+            "/gc/heap/objects:objects": -2495,
+            "/memory/classes/heap/free:bytes": -163840,
+            "/memory/classes/heap/objects:bytes": -1488320,
+            "/memory/classes/heap/released:bytes": 2424832,
+            "/memory/classes/heap/stacks:bytes": 0,
+            "/memory/classes/heap/unused:bytes": -772672,
+            "/memory/classes/total:bytes": 0
+          },
+          "process_cpu_s": 0.21627300000000105,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        },
+        "after_return_pages": {
+          "t": 10.505788000000393,
+          "footprint_bytes": -3457024,
+          "rss_bytes": 49152,
+          "malloc_in_use_bytes": 64,
+          "malloc_allocated_bytes": 0,
+          "hev_live": 0,
+          "hev_ring_bytes": 0,
+          "bridge_queued_bytes": 0,
+          "heap_live_bytes": -701136,
+          "runtime_memory_bytes": -3506176,
+          "heap_allocated_total_bytes": 3106992,
+          "gc_cycles": 4,
+          "gc_cpu_seconds": 0.0062433370000000155,
+          "goroutines": 0,
+          "go_classes": {
+            "/gc/heap/frees:bytes": 4587248,
+            "/gc/heap/objects:objects": -2495,
+            "/memory/classes/heap/free:bytes": -1245184,
+            "/memory/classes/heap/objects:bytes": -1488320,
+            "/memory/classes/heap/released:bytes": 3506176,
+            "/memory/classes/heap/stacks:bytes": 0,
+            "/memory/classes/heap/unused:bytes": -772672,
+            "/memory/classes/total:bytes": 0
+          },
+          "process_cpu_s": 0.44302999999996473,
+          "hev_created": 0,
+          "hev_destroyed": 0
+        }
+      },
+      "threshold_events": [],
+      "outer_peer": {
+        "transport": "vless-raw-reality-vision",
+        "inner_tls": false,
+        "profile": "normal",
+        "synthetic_heap_domains": 0,
+        "owned_peer_verified_acceptances": 601,
+        "peer_alive_at_probe_exit": true,
+        "peer_post_response_uplink_grace_s": 0,
+        "probe_exit_status": 0,
+        "darwin_vm_regions_expected": true
+      },
+      "actions_artifact": {
+        "artifact": "video-hour-macos-26-intel-diagnostic-2",
+        "id": 16454609196,
+        "bytes": 884901,
+        "sha256": "38941d4b066b1bbec8f5686caa92d514963741614b0c655dc6be726eff8210ca",
+        "download_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064/artifacts/16454609196"
+      },
+      "independent_diagnostics": {
+        "run": "https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064/attempts/2",
+        "runner": "macos-26-intel",
+        "qualified": false,
+        "scope": "Auxiliary same-process observations. Full hour failed its original gate. No thresholds were changed.",
+        "hashes": {
+          "native-tcp-utun.log": "b125181b47c1dab557be47e916152faebc186017e1a7b0fac7d3b12989aa8589",
+          "video-traffic.json": "e1901e17469481eb9faa169ea81959444b458a9747c5bec51649fff6c8d19dbd",
+          "video-churn-samples.jsonl": "021065181d58b85eee0fd46320dcf8c77094121500582a21d24e81a9ddf7e8b9",
+          "vision-peer.json": "85d77ab44403c3b200dbcd4fc316807db517e09616bedce18eccf527f7c6e46e"
+        },
+        "official_summary": {
+          "qualified": false,
+          "probe_exit_status": 0,
+          "errors": [
+            "Outer video TCP lifetime or application pacing invalid"
+          ],
+          "peer": {
+            "transport": "vless-raw-reality-vision",
+            "inner_tls": false,
+            "profile": "normal",
+            "synthetic_heap_domains": 0,
+            "owned_peer_verified_acceptances": 601,
+            "peer_alive_at_probe_exit": true,
+            "peer_post_response_uplink_grace_s": 0,
+            "probe_exit_status": 0,
+            "darwin_vm_regions_expected": true
+          }
+        },
+        "independent_native_time_gate": "Video memory samples have gaps or insufficient coverage",
+        "endpoint_integrity": {
+          "all_720_exact_5s_delivery_budgets": true,
+          "late_endpoint_receipts": [],
+          "upload_bytes": 196709143,
+          "download_bytes": 5918985642,
+          "sha_at_both_ends": {
+            "upload": "601214f042ff9b42c06b6b07db5f67b4337bc7ffbd45be6f800fc9468813ed79",
+            "download": "21d28e69e4d15837bff8176da33e69d1538dacd99c85c144ad1d72260127e8ee"
+          },
+          "both_eof": true,
+          "outer_wire": {
+            "syn": 1,
+            "syn_ack": 1,
+            "with_fin": 1,
+            "with_reset": 1,
+            "reset_before_fin": 0,
+            "median_syn_ack_to_first_fin_s": 3600.3398501873016,
+            "syn_ack_to_first_fin_s": 3600.3398501873016
+          },
+          "600_short_flows_with_verified_bytes_fin_holds_and_no_capture_loss": true
+        },
+        "send_pacing": {
+          "max_measured_s": 1.740708024799801,
+          "max_accepted_s": 1.0,
+          "passed": false,
+          "timing_limit": "Raw driver receipt does not record where the single maximum send delay happened. Strong endpoint timing cannot exclude jitter in a particular late source interval."
+        },
+        "native": {
+          "measurements": 3664,
+          "resource_gaps_gt_4s": [
+            {
+              "start_s": 1200.147861353,
+              "end_s": 1207.474518271,
+              "seconds": 7.326656918000026
+            }
+          ],
+          "verified_dynamic_thresholds": [],
+          "hev_created_destroyed": 601,
+          "final_hev_live_and_owned_rings": 0
+        },
+        "by_time_interval": {
+          "0_to_3600": {
+            "fully_covered_5s_windows": 720,
+            "late_directional_receipts": 0,
+            "max_native_observation_gap_s": 7.326656918000026
+          },
+          "1200_to_3600": {
+            "fully_covered_5s_windows": 480,
+            "late_directional_receipts": 0,
+            "max_native_observation_gap_s": 7.326656918000026
+          },
+          "1208_to_3600": {
+            "fully_covered_5s_windows": 478,
+            "late_directional_receipts": 0,
+            "max_native_observation_gap_s": 1.198785689000033
+          },
+          "3298_to_3600": {
+            "fully_covered_5s_windows": 60,
+            "late_directional_receipts": 0,
+            "max_native_observation_gap_s": 1.140281457999663
+          },
+          "3298_to_3660": {
+            "fully_covered_5s_windows": 60,
+            "late_directional_receipts": 0,
+            "max_native_observation_gap_s": 1.140281457999663
+          }
+        },
+        "memory_windows": {
+          "cold_to_natural_peak": {
+            "from_s": -7.992341059000012,
+            "to_s": 3431.0028054710006,
+            "footprint_delta_bytes": 6750208
+          },
+          "cold_to_natural_end": {
+            "from_s": -7.992341059000012,
+            "to_s": 3660.136114758,
+            "footprint_delta_bytes": 6434816
+          },
+          "warm_to_natural_peak": {
+            "from_s": 1200.147861353,
+            "to_s": 3431.0028054710006,
+            "footprint_delta_bytes": 2543616
+          },
+          "pre1_to_natural_peak": {
+            "from_s": 3299.126864962,
+            "to_s": 3431.0028054710006,
+            "footprint_delta_bytes": 2646016
+          },
+          "pre1_to_natural_end": {
+            "from_s": 3299.126864962,
+            "to_s": 3660.136114758,
+            "footprint_delta_bytes": 2330624
+          },
+          "largest_drawup_after_20min": {
+            "from_s": 2821.1424493010004,
+            "to_s": 3431.0028054710006,
+            "footprint_delta_bytes": 4546560
+          },
+          "largest_50s_during_video_after_20min": {
+            "from_s": 3261.104183062,
+            "to_s": 3311.1319975540005,
+            "footprint_delta_bytes": 2203648
+          },
+          "largest_50s_after_20min_including_final_drain": {
+            "from_s": 3261.104183062,
+            "to_s": 3311.1319975540005,
+            "footprint_delta_bytes": 2203648
+          }
+        },
+        "memory_at_points": {
+          "pre1": {
+            "at_s": 3299.126864962,
+            "footprint_bytes": 16089088,
+            "rss_bytes": 29229056,
+            "malloc_in_use_bytes": 652560,
+            "malloc_allocated_bytes": 38936576,
+            "hev_live": 1,
+            "hev_ring_bytes": 65568,
+            "bridge_queued_bytes": 0,
+            "go": {
+              "heap_live_bytes": 1858688,
+              "runtime_memory_bytes": 12638472,
+              "heap_allocated_total_bytes": 84408064,
+              "gc_cycles": 54,
+              "gc_cpu_seconds": 0.464052677,
+              "goroutines": 23
+            }
+          },
+          "stream_end": {
+            "at_s": 3600.1474399660005,
+            "footprint_bytes": 17764352,
+            "rss_bytes": 32120832,
+            "malloc_in_use_bytes": 587296,
+            "malloc_allocated_bytes": 38866944,
+            "hev_live": 0,
+            "hev_ring_bytes": 0,
+            "bridge_queued_bytes": 0,
+            "go": {
+              "heap_live_bytes": 2137384,
+              "runtime_memory_bytes": 13441288,
+              "heap_allocated_total_bytes": 179791040,
+              "gc_cycles": 120,
+              "gc_cpu_seconds": 0.720559123,
+              "goroutines": 20
+            }
+          },
+          "natural_end": {
+            "at_s": 3660.136114758,
+            "footprint_bytes": 18419712,
+            "rss_bytes": 32141312,
+            "malloc_in_use_bytes": 588784,
+            "malloc_allocated_bytes": 38850560,
+            "hev_live": 0,
+            "hev_ring_bytes": 0,
+            "bridge_queued_bytes": 0,
+            "go": {
+              "heap_live_bytes": 2456128,
+              "runtime_memory_bytes": 14080264,
+              "heap_allocated_total_bytes": 181689848,
+              "gc_cycles": 121,
+              "gc_cpu_seconds": 0.722545978,
+              "goroutines": 20
+            }
+          },
+          "after_gc": {
+            "at_s": 3665.4007594390005,
+            "footprint_bytes": 16035840,
+            "rss_bytes": 32182272,
+            "malloc_in_use_bytes": 588784,
+            "malloc_allocated_bytes": 38850560,
+            "hev_live": 0,
+            "hev_ring_bytes": 0,
+            "bridge_queued_bytes": 0,
+            "go": {
+              "heap_live_bytes": 1754992,
+              "runtime_memory_bytes": 11655432,
+              "heap_allocated_total_bytes": 183385880,
+              "gc_cycles": 123,
+              "gc_cpu_seconds": 0.72531554,
+              "goroutines": 20
+            }
+          },
+          "after_return_pages": {
+            "at_s": 3670.641903214,
+            "footprint_bytes": 14962688,
+            "rss_bytes": 32190464,
+            "malloc_in_use_bytes": 588848,
+            "malloc_allocated_bytes": 38850560,
+            "hev_live": 0,
+            "hev_ring_bytes": 0,
+            "bridge_queued_bytes": 0,
+            "go": {
+              "heap_live_bytes": 1754992,
+              "runtime_memory_bytes": 10574088,
+              "heap_allocated_total_bytes": 184796840,
+              "gc_cycles": 125,
+              "gc_cpu_seconds": 0.728789315,
+              "goroutines": 20
+            }
+          }
+        },
+        "profile_interference": [
+          {
+            "label": "cold",
+            "vm_read_s": 1.1121354389999851,
+            "heap_write_s": 0.009445371000026626,
+            "direct_footprint_change_bytes": 528384
+          },
+          {
+            "label": "warm",
+            "vm_read_s": 7.190392115000122,
+            "heap_write_s": 0.13429019199998038,
+            "direct_footprint_change_bytes": 438272
+          },
+          {
+            "label": "periodic1500",
+            "vm_read_s": 0.3379477680000491,
+            "heap_write_s": 0.006537865000154852,
+            "direct_footprint_change_bytes": 249856
+          },
+          {
+            "label": "periodic1800",
+            "vm_read_s": 0.19438552700012224,
+            "heap_write_s": 0.0039557759996569075,
+            "direct_footprint_change_bytes": 258048
+          },
+          {
+            "label": "periodic2100",
+            "vm_read_s": 0.2655012179998266,
+            "heap_write_s": 0.005980821000321157,
+            "direct_footprint_change_bytes": 544768
+          },
+          {
+            "label": "periodic2400",
+            "vm_read_s": 0.22234078799965573,
+            "heap_write_s": 0.004078426999967633,
+            "direct_footprint_change_bytes": 1085440
+          },
+          {
+            "label": "periodic2700",
+            "vm_read_s": 0.18898530600017693,
+            "heap_write_s": 0.0019508129998939694,
+            "direct_footprint_change_bytes": 417792
+          },
+          {
+            "label": "periodic3000",
+            "vm_read_s": 0.18785102399988318,
+            "heap_write_s": 0.003617809000388661,
+            "direct_footprint_change_bytes": 942080
+          },
+          {
+            "label": "pre1",
+            "vm_read_s": 0.2614892599999621,
+            "heap_write_s": 0.0040513719995942665,
+            "direct_footprint_change_bytes": 20480
+          },
+          {
+            "label": "mid1",
+            "vm_read_s": 0.20503063800015298,
+            "heap_write_s": 0.0071332819998133346,
+            "direct_footprint_change_bytes": 577536
+          },
+          {
+            "label": "pre2",
+            "vm_read_s": 0.2667348370000582,
+            "heap_write_s": 0.005223591999765631,
+            "direct_footprint_change_bytes": 598016
+          },
+          {
+            "label": "mid2",
+            "vm_read_s": 0.22799384400013878,
+            "heap_write_s": 0.003768220999972982,
+            "direct_footprint_change_bytes": 929792
+          },
+          {
+            "label": "pre3",
+            "vm_read_s": 0.2626361339998766,
+            "heap_write_s": 0.004936157999964053,
+            "direct_footprint_change_bytes": 999424
+          },
+          {
+            "label": "mid3",
+            "vm_read_s": 0.23341040399964186,
+            "heap_write_s": 0.008929312999953254,
+            "direct_footprint_change_bytes": 733184
+          },
+          {
+            "label": "stream_end",
+            "vm_read_s": 0.25323865199970896,
+            "heap_write_s": 0.005715110999972239,
+            "direct_footprint_change_bytes": 655360
+          },
+          {
+            "label": "natural_end",
+            "vm_read_s": 0.19766846099992108,
+            "heap_write_s": 0.004034105999380699,
+            "direct_footprint_change_bytes": -90112
+          },
+          {
+            "label": "after_gc",
+            "vm_read_s": 0.20278293799947278,
+            "heap_write_s": 0.004813002000446431,
+            "direct_footprint_change_bytes": 655360
+          },
+          {
+            "label": "after_return_pages",
+            "vm_read_s": 0.19810340700041706,
+            "heap_write_s": 0.004537486999652174,
+            "direct_footprint_change_bytes": 1589248
+          }
+        ],
+        "allocator_differences": {
+          "pre1_to_stream_end": {
+            "native_delta": {
+              "footprint_bytes": 1675264,
+              "rss_bytes": 2891776,
+              "malloc_in_use_bytes": -65264,
+              "malloc_allocated_bytes": -69632,
+              "hev_live": -1,
+              "hev_ring_bytes": -65568,
+              "bridge_queued_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": 278696,
+              "runtime_memory_bytes": 802816,
+              "heap_allocated_total_bytes": 95382976,
+              "gc_cycles": 66,
+              "gc_cpu_seconds": 0.256506446,
+              "goroutines": -3
+            },
+            "go_runtime_class_delta": {
+              "/memory/classes/heap/objects:bytes": -216872,
+              "/memory/classes/heap/free:bytes": -172032,
+              "/memory/classes/heap/unused:bytes": 667432,
+              "/memory/classes/heap/released:bytes": -802816,
+              "/memory/classes/heap/stacks:bytes": 524288,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 95599848,
+              "/gc/heap/objects:objects": -27912
+            },
+            "darwin_task_delta": {
+              "phys_footprint": 1675264,
+              "resident_size": 2891776,
+              "internal": 1675264,
+              "external": 757760,
+              "reusable": 458752,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "dominant_dirty_region_deltas": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 1470464
+              },
+              {
+                "tag": "MALLOC_LARGE",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 86016
+              },
+              {
+                "tag": "STACK",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 8192
+              }
+            ],
+            "inuse_profile_difference": {
+              "header": "Showing nodes accounting for 528394B, 100% of 528394B total",
+              "flat_sites": [
+                {
+                  "site": "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1",
+                  "sampled_flat_bytes": 528394
+                }
+              ]
+            },
+            "alloc_profile_difference": {
+              "header": "Showing nodes accounting for 82533866B, 95.16% of 86728334B total",
+              "flat_sites": [
+                {
+                  "site": "bytes.growSlice",
+                  "sampled_flat_bytes": 11572725
+                },
+                {
+                  "site": "crypto/internal/fips140/sha256.New (inline)",
+                  "sampled_flat_bytes": 9962688
+                },
+                {
+                  "site": "bufio.NewWriterSize (inline)",
+                  "sampled_flat_bytes": 7354374
+                },
+                {
+                  "site": "github.com/refraction-networking/utls.recordClone (inline)",
+                  "sampled_flat_bytes": 5794608
+                },
+                {
+                  "site": "math/rand.newSource (inline)",
+                  "sampled_flat_bytes": 5269805
+                },
+                {
+                  "site": "crypto/internal/fips140/mlkem.NewDecapsulationKey768 (inline)",
+                  "sampled_flat_bytes": 3698762
+                },
+                {
+                  "site": "crypto/internal/fips140/hmac.New[go.shape.interface { BlockSize int; Reset; Size int; Sum []uint8; Write  }]",
+                  "sampled_flat_bytes": 3670288
+                },
+                {
+                  "site": "github.com/refraction-networking/utls.UClient",
+                  "sampled_flat_bytes": 2623328
+                }
+              ]
+            }
+          },
+          "stream_end_to_natural_end": {
+            "native_delta": {
+              "footprint_bytes": 655360,
+              "rss_bytes": 20480,
+              "malloc_in_use_bytes": 1488,
+              "malloc_allocated_bytes": -16384,
+              "hev_live": 0,
+              "hev_ring_bytes": 0,
+              "bridge_queued_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": 318744,
+              "runtime_memory_bytes": 638976,
+              "heap_allocated_total_bytes": 1898808,
+              "gc_cycles": 1,
+              "gc_cpu_seconds": 0.001986854999999954,
+              "goroutines": 0
+            },
+            "go_runtime_class_delta": {
+              "/memory/classes/heap/objects:bytes": 562152,
+              "/memory/classes/heap/free:bytes": 303104,
+              "/memory/classes/heap/unused:bytes": -127976,
+              "/memory/classes/heap/released:bytes": -638976,
+              "/memory/classes/heap/stacks:bytes": -98304,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 1344720,
+              "/gc/heap/objects:objects": -3966
+            },
+            "darwin_task_delta": {
+              "phys_footprint": 655360,
+              "resident_size": 20480,
+              "internal": 655360,
+              "external": 4096,
+              "reusable": -638976,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "dominant_dirty_region_deltas": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 737280
+              }
+            ],
+            "inuse_profile_difference": {
+              "header": "Showing nodes accounting for 0, 0% of 0 total",
+              "flat_sites": []
+            },
+            "alloc_profile_difference": {
+              "header": "Showing nodes accounting for 0, 0% of 0 total",
+              "flat_sites": []
+            }
+          },
+          "pre1_to_natural_end": {
+            "native_delta": {
+              "footprint_bytes": 2330624,
+              "rss_bytes": 2912256,
+              "malloc_in_use_bytes": -63776,
+              "malloc_allocated_bytes": -86016,
+              "hev_live": -1,
+              "hev_ring_bytes": -65568,
+              "bridge_queued_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": 597440,
+              "runtime_memory_bytes": 1441792,
+              "heap_allocated_total_bytes": 97281784,
+              "gc_cycles": 67,
+              "gc_cpu_seconds": 0.25849330099999995,
+              "goroutines": -3
+            },
+            "go_runtime_class_delta": {
+              "/memory/classes/heap/objects:bytes": 345280,
+              "/memory/classes/heap/free:bytes": 131072,
+              "/memory/classes/heap/unused:bytes": 539456,
+              "/memory/classes/heap/released:bytes": -1441792,
+              "/memory/classes/heap/stacks:bytes": 425984,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 96944568,
+              "/gc/heap/objects:objects": -31878
+            },
+            "darwin_task_delta": {
+              "phys_footprint": 2330624,
+              "resident_size": 2912256,
+              "internal": 2330624,
+              "external": 761856,
+              "reusable": -180224,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "dominant_dirty_region_deltas": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 2207744
+              },
+              {
+                "tag": "MALLOC_LARGE",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 86016
+              },
+              {
+                "tag": "STACK",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 8192
+              }
+            ],
+            "inuse_profile_difference": {
+              "header": "Showing nodes accounting for 528394B, 100% of 528394B total",
+              "flat_sites": [
+                {
+                  "site": "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1",
+                  "sampled_flat_bytes": 528394
+                }
+              ]
+            },
+            "alloc_profile_difference": {
+              "header": "Showing nodes accounting for 82533866B, 95.16% of 86728334B total",
+              "flat_sites": [
+                {
+                  "site": "bytes.growSlice",
+                  "sampled_flat_bytes": 11572725
+                },
+                {
+                  "site": "crypto/internal/fips140/sha256.New (inline)",
+                  "sampled_flat_bytes": 9962688
+                },
+                {
+                  "site": "bufio.NewWriterSize (inline)",
+                  "sampled_flat_bytes": 7354374
+                },
+                {
+                  "site": "github.com/refraction-networking/utls.recordClone (inline)",
+                  "sampled_flat_bytes": 5794608
+                },
+                {
+                  "site": "math/rand.newSource (inline)",
+                  "sampled_flat_bytes": 5269805
+                },
+                {
+                  "site": "crypto/internal/fips140/mlkem.NewDecapsulationKey768 (inline)",
+                  "sampled_flat_bytes": 3698762
+                },
+                {
+                  "site": "crypto/internal/fips140/hmac.New[go.shape.interface { BlockSize int; Reset; Size int; Sum []uint8; Write  }]",
+                  "sampled_flat_bytes": 3670288
+                },
+                {
+                  "site": "github.com/refraction-networking/utls.UClient",
+                  "sampled_flat_bytes": 2623328
+                }
+              ]
+            }
+          },
+          "natural_end_to_after_gc": {
+            "native_delta": {
+              "footprint_bytes": -2383872,
+              "rss_bytes": 40960,
+              "malloc_in_use_bytes": 0,
+              "malloc_allocated_bytes": 0,
+              "hev_live": 0,
+              "hev_ring_bytes": 0,
+              "bridge_queued_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": -701136,
+              "runtime_memory_bytes": -2424832,
+              "heap_allocated_total_bytes": 1696032,
+              "gc_cycles": 2,
+              "gc_cpu_seconds": 0.002769562000000003,
+              "goroutines": 0
+            },
+            "go_runtime_class_delta": {
+              "/memory/classes/heap/objects:bytes": -1488320,
+              "/memory/classes/heap/free:bytes": -163840,
+              "/memory/classes/heap/unused:bytes": -772672,
+              "/memory/classes/heap/released:bytes": 2424832,
+              "/memory/classes/heap/stacks:bytes": 0,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 3176288,
+              "/gc/heap/objects:objects": -2495
+            },
+            "darwin_task_delta": {
+              "phys_footprint": -2383872,
+              "resident_size": 40960,
+              "internal": -2383872,
+              "external": 0,
+              "reusable": 2424832,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "dominant_dirty_region_deltas": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -2342912
+              }
+            ],
+            "inuse_profile_difference": {
+              "header": "Showing nodes accounting for -528394B, 100% of 528394B total",
+              "flat_sites": [
+                {
+                  "site": "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1",
+                  "sampled_flat_bytes": -528394
+                }
+              ]
+            },
+            "alloc_profile_difference": {
+              "header": "Showing nodes accounting for 5754624B, 100% of 5754624B total",
+              "flat_sites": [
+                {
+                  "site": "compress/flate.NewWriter (inline)",
+                  "sampled_flat_bytes": 1342041
+                },
+                {
+                  "site": "runtime/pprof.(*profileBuilder).stringIndex (inline)",
+                  "sampled_flat_bytes": 1056596
+                },
+                {
+                  "site": "compress/flate.(*fastGen).addBlock",
+                  "sampled_flat_bytes": 705084
+                },
+                {
+                  "site": "runtime/pprof.(*profileBuilder).emitLocation",
+                  "sampled_flat_bytes": 545034
+                },
+                {
+                  "site": "crypto/internal/fips140/mlkem.NewDecapsulationKey768 (inline)",
+                  "sampled_flat_bytes": 528395
+                },
+                {
+                  "site": "github.com/xtls/xray-core/common/bytespool.createAllocFunc.func1",
+                  "sampled_flat_bytes": 528394
+                },
+                {
+                  "site": "github.com/EbrahimTahernejad/xray-mobile.GetDesktopVPNRuntimeMetrics",
+                  "sampled_flat_bytes": 524672
+                },
+                {
+                  "site": "runtime/pprof.allFrames",
+                  "sampled_flat_bytes": 524408
+                }
+              ]
+            }
+          },
+          "after_gc_to_after_return_pages": {
+            "native_delta": {
+              "footprint_bytes": -1073152,
+              "rss_bytes": 8192,
+              "malloc_in_use_bytes": 64,
+              "malloc_allocated_bytes": 0,
+              "hev_live": 0,
+              "hev_ring_bytes": 0,
+              "bridge_queued_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": 0,
+              "runtime_memory_bytes": -1081344,
+              "heap_allocated_total_bytes": 1410960,
+              "gc_cycles": 2,
+              "gc_cpu_seconds": 0.0034737750000000123,
+              "goroutines": 0
+            },
+            "go_runtime_class_delta": {
+              "/memory/classes/heap/objects:bytes": 0,
+              "/memory/classes/heap/free:bytes": -1081344,
+              "/memory/classes/heap/unused:bytes": 0,
+              "/memory/classes/heap/released:bytes": 1081344,
+              "/memory/classes/heap/stacks:bytes": 0,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 1410960,
+              "/gc/heap/objects:objects": 0
+            },
+            "darwin_task_delta": {
+              "phys_footprint": -1073152,
+              "resident_size": 8192,
+              "internal": -1073152,
+              "external": 0,
+              "reusable": 1081344,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "dominant_dirty_region_deltas": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -1073152
+              }
+            ],
+            "inuse_profile_difference": {
+              "header": "Showing nodes accounting for 0, 0% of 0 total",
+              "flat_sites": []
+            },
+            "alloc_profile_difference": {
+              "header": "Showing nodes accounting for 1900425B, 100% of 1900425B total",
+              "flat_sites": [
+                {
+                  "site": "compress/flate.(*fastGen).addBlock",
+                  "sampled_flat_bytes": 705085
+                },
+                {
+                  "site": "compress/flate.NewWriter (inline)",
+                  "sampled_flat_bytes": 671020
+                },
+                {
+                  "site": "runtime/pprof.writeHeapProto",
+                  "sampled_flat_bytes": 524320
+                }
+              ]
+            }
+          },
+          "pre1_to_after_return_pages": {
+            "native_delta": {
+              "footprint_bytes": -1126400,
+              "rss_bytes": 2961408,
+              "malloc_in_use_bytes": -63712,
+              "malloc_allocated_bytes": -86016,
+              "hev_live": -1,
+              "hev_ring_bytes": -65568,
+              "bridge_queued_bytes": 0
+            },
+            "go_delta": {
+              "heap_live_bytes": -103696,
+              "runtime_memory_bytes": -2064384,
+              "heap_allocated_total_bytes": 100388776,
+              "gc_cycles": 71,
+              "gc_cpu_seconds": 0.26473663799999997,
+              "goroutines": -3
+            },
+            "go_runtime_class_delta": {
+              "/memory/classes/heap/objects:bytes": -1143040,
+              "/memory/classes/heap/free:bytes": -1114112,
+              "/memory/classes/heap/unused:bytes": -233216,
+              "/memory/classes/heap/released:bytes": 2064384,
+              "/memory/classes/heap/stacks:bytes": 425984,
+              "/memory/classes/total:bytes": 0,
+              "/gc/heap/frees:bytes": 101531816,
+              "/gc/heap/objects:objects": -34373
+            },
+            "darwin_task_delta": {
+              "phys_footprint": -1126400,
+              "resident_size": 2961408,
+              "internal": -1126400,
+              "external": 761856,
+              "reusable": 3325952,
+              "compressed": 0,
+              "device": 0,
+              "purgeable_volatile_pmap": 0,
+              "ledger_purgeable_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile": 0,
+              "ledger_tag_network_nonvolatile_compressed": 0
+            },
+            "dominant_dirty_region_deltas": [
+              {
+                "tag": "untagged",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": -1208320
+              },
+              {
+                "tag": "MALLOC_LARGE",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 86016
+              },
+              {
+                "tag": "STACK",
+                "external": 0,
+                "writable": 1,
+                "executable": 0,
+                "delta_dirty_bytes": 8192
+              }
+            ],
+            "inuse_profile_difference": {
+              "header": "Showing nodes accounting for 0, 0% of 0 total",
+              "flat_sites": []
+            },
+            "alloc_profile_difference": {
+              "header": "Showing nodes accounting for 88615955B, 93.89% of 94383383B total",
+              "flat_sites": [
+                {
+                  "site": "bytes.growSlice",
+                  "sampled_flat_bytes": 11572725
+                },
+                {
+                  "site": "crypto/internal/fips140/sha256.New (inline)",
+                  "sampled_flat_bytes": 9962688
+                },
+                {
+                  "site": "bufio.NewWriterSize (inline)",
+                  "sampled_flat_bytes": 7354374
+                },
+                {
+                  "site": "github.com/refraction-networking/utls.recordClone (inline)",
+                  "sampled_flat_bytes": 5794608
+                },
+                {
+                  "site": "math/rand.newSource (inline)",
+                  "sampled_flat_bytes": 5269805
+                },
+                {
+                  "site": "crypto/internal/fips140/mlkem.NewDecapsulationKey768 (inline)",
+                  "sampled_flat_bytes": 4227157
+                },
+                {
+                  "site": "crypto/internal/fips140/hmac.New[go.shape.interface { BlockSize int; Reset; Size int; Sum []uint8; Write  }]",
+                  "sampled_flat_bytes": 3670288
+                },
+                {
+                  "site": "compress/flate.(*fastGen).addBlock",
+                  "sampled_flat_bytes": 2820339
+                }
+              ]
+            }
+          }
+        },
+        "limits": "Physical footprint, dirty VM regions, malloc and Go counters overlap. One sampled allocation stack near half a MiB is not an exact retained size. Native ownership of untagged regions and the field event is unresolved. Post-GC/post-page-return readings are interventions."
+      }
+    }
+  }
+}

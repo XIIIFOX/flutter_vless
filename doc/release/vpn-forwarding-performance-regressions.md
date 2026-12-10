@@ -84,6 +84,86 @@ page return run only after the final natural checkpoint. The two hosted
 processes use the same r2 diagnostic SDK and the production packet bridge
 with a kernel utun and instrumented HEV.
 
+To repeat from the performance branch, dispatch the CI workflow with
+`validation=macos-video-churn`. That path builds a fresh universal diagnostic
+SDK from pinned r2 source and tests both architectures. The archived results
+below used the previously built universal SDK verified by SHA-256.
+
+#### Measured results on 10–11 December 2026
+
+Each row sustained the video stream for an hour. Each runner verified
+5,918,985,642 downstream and 196,709,143 upstream video bytes end to end,
+plus 600 short exchanges. All 601 HEV sessions were destroyed, live rings
+and the bridge queue drained to zero, and the original routes were restored.
+The last three waves and the 60-second natural cooldown were sampled with a
+maximum interval of 1.25 seconds on all three runs. No 4 MiB rolling threshold
+was crossed after warmup. Each runner kept 18 paired Go/Darwin profiles.
+
+| Runner and outcome | Field-aligned 50 s Δ footprint (MiB) | Largest observed warmed 50 s Δ (MiB) | Peak video RSS (MiB) | Mean CPU (% of one core) | p95 / max CPU over ~1 s (%) | Max CPU over ~5 s (%) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, passed | +0.92 | +1.38 | 39.47 | 5.62 | 20.05 / 38.59 | 33.22 |
+| Intel, first, timing failed | +1.21 | +2.10 | 30.41 | 15.13 | 54.26 / 108.69 | 82.60 |
+| Intel, repeat, timing failed | +1.03 | +2.10 | 30.66 | 9.44 | 33.39 / 79.18 | 57.67 |
+
+The fixed window runs from approximately 59:15 to 60:05. The signed M5
+rose from 42.64 to 59.70 MiB over the equivalent 50.004 seconds. CPU uses
+actual wall-clock intervals, 0.75–1.25 s and 4.5–5.5 s respectively. The
+stated Intel maxima occurred outside the profiles and the following five
+seconds. The Apple Silicon one-second maximum included the warm snapshot.
+Its highest one-second CPU outside those intervals was 36.34%.
+
+| Runner | Footprint before first wave → after 60 s of drain → after forced GC → after page return (MiB) | Go last-GC live heap before first wave → after drain (MiB) | Natural GC cycles / CPU-s during video | Mean CPU over waves 1 / 2 / 3 (%) |
+| --- | --- | --- | --- | --- |
+| Apple Silicon | 16.05 → 18.10 → 17.44 → 17.17 | 1.70 → 2.26 | 110 / 0.85 | 10.60 / 10.70 / 8.17 |
+| Intel, first | 15.05 → 17.49 → 15.89 → 14.15 | 1.76 → 2.44 | 112 / 1.33 | 27.20 / 31.37 / 18.08 |
+| Intel, repeat | 15.34 → 17.57 → 15.29 → 14.27 | 1.77 → 2.34 | 116 / 0.71 | 13.44 / 19.09 / 12.59 |
+
+Across all three runs most of the roughly 2 MiB growth from before wave one
+through the natural cooldown was in dirty, writable anonymous mappings. Go
+runtime memory rose, and post-run GC/page return reduced physical footprint.
+On ARM the two sampled Go stacks with positive retained estimates included
+certificate parsing and the Xray timeout reader. The second Intel run showed
+a 0.50 MiB sampled estimate at the Xray byte pool. It disappeared after
+forced GC. Both Intel processes finished the page-return diagnostic below
+their respective pre-wave footprints. Mach tag 0 cannot assign each page to an allocator, and
+pprof provides sampled estimates. There was no accumulation of live HEV
+sessions at the end. The cause of the 17.06 MiB jump in the signed extension
+remains open. The hosted runner uses one continuous owned peer; the field
+session changed peer and process mid-hour.
+
+[Field and hosted footprint graph](evidence/macos-video-churn-2026-12-10.png)
+· [Per-run CPU, Go, session, timing and memory tables](evidence/macos-video-churn-2026-12-10.json)
+· [All three original Actions archives with profile hashes and raw observations](evidence/macos-video-churn-raw-2026-12-10.zip)
+· [GitHub Actions](https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064)
+
+#### First Intel attempt and repeat criteria
+
+The [first Intel job](https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064/job/149417226324)
+completed the hour. Both endpoints validated every byte and agreed on EOF,
+and all 601 sessions closed. Three five-second video windows exceeded the
+two-second delivery allowance. The worst downstream window finished 6.84 s
+late. A 5.27 s sampling gap at about 16:09 coincided with the largest traffic
+delay. There was no profiler capture or GC cycle in that sampling gap.
+
+A separate 7.07 s gap at the 20-minute warmup snapshot included 6.93 s in
+the Mach region walk and 0.14 s writing the Go profile. The measured process
+used 12.79 CPU seconds in that interval, including 0.012 CPU seconds of Go GC.
+That CPU reading includes ongoing forwarding and diagnostics. Outside the
+captures and the next five seconds, there were also peaks of 108.69% over
+0.90 s and 82.60% over 5.00 s. CPU is expressed relative to one logical core.
+The original job and its profiles are preserved with their failed timing
+outcome. The repeat uses the same commit, SDK, traffic trace and tolerances.
+
+In the [Intel repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/48620508064/job/149467610407),
+all 720 windows in both directions met the delivery deadline. The sender
+missed its schedule by up to 1.741 s against a 1.0 s limit. The warm VM
+snapshot again caused a gap in resource sampling, 7.327 s against a 4.0 s
+limit. There were no other gaps above 4 s. The jobs retained their original
+outcomes. Both Intel jobs completed the late waves and produced profile
+pairs before and during each wave, with further profiles at stream end and
+after natural drain. The two timing failures prevent a
+claim that Intel met all performance criteria.
+
 ### macOS published Xray and instrumented HEV
 
 Each cell with three values follows the same process through successive

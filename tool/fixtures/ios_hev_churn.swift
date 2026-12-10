@@ -19,6 +19,37 @@ private final class ChurnLedger {
     }
 }
 
+private struct ChurnLifetime {
+    let syn, established, eof: Double
+}
+
+private final class ChurnArrivals {
+    private let lock = NSLock()
+    private var entries: [(scheduled: Double, observed: ChurnLifetime)] = []
+    func add(scheduled: Double, observed: ChurnLifetime) {
+        lock.lock(); defer { lock.unlock() }
+        entries.append((scheduled, observed))
+    }
+
+    // Called after this series' DispatchGroup has drained.
+    func check(_ series: Int, expected: Int) throws {
+        lock.lock(); defer { lock.unlock() }
+        guard entries.count == expected else { throw ChurnFailure(message:"missing TCP timing") }
+        let opens = entries.map(\.observed.syn).sorted()
+        let lifetimes = entries.map{ $0.observed.eof - $0.observed.established }.sorted()
+        let maxLag = entries.map{ $0.observed.syn - $0.scheduled }.max()!
+        let span = opens.last! - opens.first!
+        guard maxLag < 0.5 && span > 19.4 && span < 20.5 else {
+            throw ChurnFailure(message:"TCP timing outside burst schedule: span=\(span), max_lag=\(maxLag)")
+        }
+        let row: [String:Any] = ["series":series,"verified":expected,"first_to_last_syn_s":span,
+            "max_syn_schedule_lag_s":maxLag,"established_to_eof_median_s":lifetimes[expected / 2],
+            "established_to_eof_p95_s":lifetimes[(expected * 95 + 99) / 100 - 1]]
+        print("IOS_CHURN_SERIES="+String(decoding:try JSONSerialization.data(withJSONObject:row,options:.sortedKeys),as:UTF8.self))
+        fflush(stdout)
+    }
+}
+
 private struct ChurnFailure: Error, CustomStringConvertible {
     let message: String
     var description: String { message }
@@ -76,7 +107,7 @@ extension PacketBridgeProbe {
         ledger.complete(id)
     }
 
-    private static func churnClient(_ flow: ProbeFlow, _ id: Int) throws {
+    private static func churnClient(_ flow: ProbeFlow, _ id: Int) throws -> ChurnLifetime {
         let port = UInt16(51000 + id)
         let remotePort = Data([UInt8(port >> 8), UInt8(truncatingIfNeeded: port)])
         let clientSeq: UInt32 = 1001
@@ -84,9 +115,11 @@ extension PacketBridgeProbe {
         func next() throws -> Data {
             try flow.receive { p in p.count >= 40 && p[9] == 6 && p[22..<24] == remotePort }
         }
+        let started = ProcessInfo.processInfo.systemUptime
         try flow.send(tcp(sequence: clientSeq - 1, ack: 0, flags: 2, sourcePort: port))
         let syn = try next()
         guard syn[33] & 0x16 == 0x12 else { throw ChurnFailure(message: "missing SYN-ACK for \(id)") }
+        let established = ProcessInfo.processInfo.systemUptime
         let remoteSeq = syn[24..<28].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) } &+ 1
         try flow.send(tcp(sequence: clientSeq, ack: remoteSeq, flags: 16, sourcePort: port))
         // The adapter provides IP packets, not a byte-stream socket. Keep each
@@ -125,7 +158,9 @@ extension PacketBridgeProbe {
                 let seq = finSent ? finSeq + 1 : finSeq
                 try flow.send(tcp(sequence: seq, ack: ack, flags: 16, sourcePort: port))
             }
-            if remoteFin { return }
+            if remoteFin {
+                return ChurnLifetime(syn:started, established:established, eof:ProcessInfo.processInfo.systemUptime)
+            }
         }
         throw POSIXError(.ETIMEDOUT)
     }
@@ -215,16 +250,21 @@ extension PacketBridgeProbe {
         Thread.sleep(forTimeInterval:3)
         for series in 1...3 {
             let epoch = ProcessInfo.processInfo.systemUptime
-            let active=DispatchGroup()
+            let active=DispatchGroup(), arrivals=ChurnArrivals()
             for ordinal in 0..<perSeries {
-                let delay = epoch + Double(ordinal)/10 - ProcessInfo.processInfo.systemUptime
+                let scheduled = epoch + Double(ordinal)/10
+                let delay = scheduled - ProcessInfo.processInfo.systemUptime
                 if delay > 0 { Thread.sleep(forTimeInterval:delay) }
                 guard delay > -0.5 else { throw ChurnFailure(message:"missed launch schedule") }
                 let id=(series-1)*perSeries+ordinal
                 active.enter()
                 DispatchQueue.global().async {
                     defer { active.leave() }
-                    do { try churnClient(flow,id);clients.complete(id) }
+                    do {
+                        let observed = try churnClient(flow,id)
+                        arrivals.add(scheduled:scheduled, observed:observed)
+                        clients.complete(id)
+                    }
                     catch { clients.fail("client \(id): \(error)") }
                 }
                 if ordinal % 10 == 0 {
@@ -237,6 +277,7 @@ extension PacketBridgeProbe {
             guard active.wait(timeout:.now()+10) == .success, try clients.count() == series*perSeries else {
                 throw ChurnFailure(message:"incomplete series")
             }
+            try arrivals.check(series,expected:perSeries)
             let idle=ProcessInfo.processInfo.systemUptime
             for seconds in [0,5,30,60] {
                 let delay=idle+Double(seconds)-ProcessInfo.processInfo.systemUptime

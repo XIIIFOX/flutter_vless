@@ -45,3 +45,34 @@ python3 tool/fixtures/ios-background-download/probe.py \
   --runtime com.apple.CoreSimulator.SimRuntime.iOS-26-5 \
   --output /tmp/ios-background-transfer-result.json
 ```
+
+## Second physical run on 10 December
+
+The signed test host waited for the active foreground state and recorded lifecycle events with its idle timer disabled. The same packet-tunnel executable ran in both attempts. Its 35,658,496 bytes before the signature matched at SHA-256 `8148f532ae50604f7ea228373a4719825bd1c12eb1020b500f7c988ebe90ad6e`. The extension used the device library from the pinned HEV archive and public Xray r2. [Test fixture history](https://github.com/XIIIFOX/flutter_vless/tree/49f1cbec04ccc8f226e714177eacfdadbfd3b1f6/tool/fixtures) and [foreground instrumentation added for this run](../../tool/fixtures/ios-owned-profile-152-lifecycle-delta.patch).
+
+| iPhone 13 Pro Max phase | OS connected (ms) | First body (ms) | Verified bytes | Receiver incl. EOF (Mbit/s) | Mean / sampled peak CPU | Peak footprint |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First Vision/TLS connection | 306.9 | 390.8 | 52,428,800 | 34.733 | 16.11 / 20.04% | 12.60 MiB |
+| Repeat Vision/TLS connection | 206.2 | 217.6 | 52,428,800 | 34.939 | 11.07 / 13.96% | 12.42 MiB |
+| WebSocket/TLS | 208.1 | 219.2 | 52,428,800 | 38.111 | 18.67 / 23.33% | 12.85 MiB |
+| XHTTP/h2/TLS | 208.2 | 227.9 | 52,428,800 | 34.921 | 9.30 / 10.23% | 13.49 MiB |
+| Round robin, authenticated A and B | 213.0 | 12227.0 | 104,857,600 | 34.952 | 6.38 / 7.61% | 12.95 MiB |
+| HEV replacement, before and after | 205.1 | 15704.9 | 104,857,600 | 34.908 | 11.69 / 21.67% | 12.88 MiB |
+| Sustained Vision/TLS | 204.0 | 213.2 | 14,155,776,000 | 41.912 | 21.60 / 23.02% | 14.77 MiB |
+
+In the two-stream cases, first body and receiver speed refer to the second stream. The total byte count includes both streams. The replacement reached ready in 3.476 s and delivered its first verified body in 3.498 s after the replacement request. Short runs used 50 MiB per stream over 10 seconds of pacing. Their receiver times include the final socket close. CPU is a percentage of one core measured within the extension. Most short cases contain two valid sampling intervals.
+
+The sustained transfer delivered all 14,155,776,000 source bytes through EOF in 2702.00 s. The source produced 41.94319 Mbit/s at the 41.94304 Mbit/s target. The largest gap between delivered chunks was 47.90 ms. The test host recorded no background or lock event during the transfer.
+
+The extension produced 540 valid CPU intervals covering 2700.48 s. The observations included 1 provider process and 1 HEV generation. There were 0 intervals without download bytes and 0 intervals above 50% of one core. Final physical footprint was 14.22 MiB. This sampler cannot measure subinterval peaks, Go GC allocation, TCP retransmissions, or traffic from an independent client suspended in the background.
+
+| Sustained session window | Mean / sampled peak CPU | Peak footprint |
+| --- | ---: | ---: |
+| 0–15 min (890 s sampled) | 21.22 / 23.02% | 14.52 MiB |
+| 15–30 min (895 s sampled) | 21.82 / 22.66% | 14.77 MiB |
+| 30–45 min (895 s sampled) | 21.76 / 22.32% | 14.70 MiB |
+| 42–44 min (115 s sampled) | 21.61 / 22.24% | 14.70 MiB |
+
+The historical iPhone build 147 delivered the same 14,155,776,000 application bytes over 45 minutes at 41.912 Mbit/s, with provider CPU mean / sampled peak of 21.61 / 22.46% and peak footprint 14.88 MiB. It used the earlier Xray build and enabled a Go GC sampler. The two runs provide observed device comparisons across those configurations. [Build 147 measurements](https://github.com/XIIIFOX/flutter_vless/blob/49f1cbec04ccc8f226e714177eacfdadbfd3b1f6/doc/release/evidence/iphone-147-2026-12-05.json).
+
+After the test, the original Example build 139 launched and its stored preferences were present. The test provider had exited. [Device receipts, per-phase totals and lifecycle](evidence/iphone-152-candidate-repeat-2026-12-10.json) and [five-second CPU, memory and traffic measurements](evidence/iphone-152-candidate-repeat-2026-12-10.csv).

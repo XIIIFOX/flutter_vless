@@ -34,6 +34,10 @@ int main(int argc, char **argv) {
     int fd = socket(AF_PACKET, SOCK_DGRAM, 0);
     if (fd < 0) { perror("packet socket"); return 4; }
     struct sock_filter ins[] = {
+        /* ETH_P_ALL is required for dev_queue_xmit_nit to deliver outgoing SYNs.
+         * Select ETH_P_IP in the kernel filter, before copying any header. */
+        BPF_STMT(BPF_LD|BPF_W|BPF_ABS, SKF_AD_OFF + SKF_AD_PROTOCOL),
+        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, ETH_P_IP, 0, 15),
         BPF_STMT(BPF_LD|BPF_B|BPF_ABS, 0),             /* 0 IPv4 without options */
         BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, 0x45, 0, 13),
         BPF_STMT(BPF_LD|BPF_B|BPF_ABS, 9),             /* 2 TCP */
@@ -52,10 +56,10 @@ int main(int argc, char **argv) {
         BPF_STMT(BPF_RET|BPF_K, 0),
     };
     struct sock_fprog filter = {.len=sizeof(ins)/sizeof(ins[0]), .filter=ins};
-    struct sockaddr_ll addr = {.sll_family=AF_PACKET, .sll_protocol=htons(ETH_P_IP), .sll_ifindex=(int)index};
+    struct sockaddr_ll addr = {.sll_family=AF_PACKET, .sll_protocol=htons(ETH_P_ALL), .sll_ifindex=(int)index};
     if (setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &filter, sizeof(filter)) ||
         bind(fd, (struct sockaddr *)&addr, sizeof(addr))) { perror("filter/bind"); return 5; }
-    printf("ready %lld\n", (long long)millis());
+    printf("ready %lld %u\n", (long long)millis(), index);
     fflush(stdout);
     struct pollfd poller={.fd=fd,.events=POLLIN};
     while (millis() < deadline && access(argv[1], F_OK) != 0) {

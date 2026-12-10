@@ -152,7 +152,7 @@ jobs:
           disable-linux-hw-accel: false
           script: ANDROID_SERIAL=emulator-5554 bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"
       - name: Verify the Android TCP churn memory and integrity receipts
-        if: inputs.validation == 'android-tcp-session-churn'
+        if: always() && inputs.validation == 'android-tcp-session-churn' && hashFiles('build/android-security-emulator.*/tcp-churn.json') != ''
         run: python3 tool/android_churn_report.py build/android-security-emulator.*
       - name: Require attributed TUN samples for the diagnostic replay
         if: inputs.android_vless_tun_diagnostics && inputs.validation != 'android-tcp-session-churn'

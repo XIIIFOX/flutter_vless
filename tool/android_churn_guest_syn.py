@@ -4,20 +4,25 @@ from pathlib import Path
 import sys
 
 
-def summarize(lines, waves):
+def summarize(lines, waves, observed_tun_indices):
     flows = {}
-    ready = dropped = received = capture_end = None
+    ready = dropped = received = capture_end = ifindex = None
+    malformed = 0
     for line in lines:
         fields = line.strip().split()
         if not fields:
             continue
-        if fields[0] == 'ready':
-            ready = int(fields[1])
+        try:
+            if fields[0] == 'ready':
+                ready, ifindex = map(int, fields[1:])
+                continue
+            if fields[0] == 'capture':
+                received, dropped, capture_end = map(int, fields[1:])
+                continue
+            at, outgoing, port, flags, sequence = map(int, fields)
+        except ValueError:
+            malformed += 1
             continue
-        if fields[0] == 'capture':
-            received, dropped, capture_end = map(int, fields[1:])
-            continue
-        at, outgoing, port, flags, sequence = map(int, fields)
         if outgoing and flags & 0x12 == 2:
             flow = flows.setdefault((port, sequence), {'first': at, 'syn': 0, 'ack': 0, 'refused': False})
             flow['syn'] += 1
@@ -29,9 +34,17 @@ def summarize(lines, waves):
             flow = flows.get((port, (sequence - 1) & 0xffffffff))
             if flow is not None and not flow['ack']:
                 flow['refused'] = True
-    if (ready is None or dropped != 0 or received is None or not flows or ready > waves[1]['start_ms']
-            or capture_end < waves[-1]['end_ms']):
-        raise ValueError(f'Guest capture coverage incomplete (ready={ready}, dropped={dropped})')
+    errors = []
+    if not waves[1:]:
+        errors.append('no VPN wave receipt')
+    if not flows:
+        errors.append('no outbound fixture SYN')
+    if ready is None or ifindex is None or sorted(observed_tun_indices) != [ifindex]:
+        errors.append('observer and measured TUN ifindex do not match')
+    if waves[1:] and (ready is None or ready > waves[1]['start_ms'] or capture_end is None or capture_end < waves[-1]['end_ms']):
+        errors.append('capture does not span all measured VPN waves')
+    if received is None or dropped != 0 or malformed:
+        errors.append('missing packet statistics, kernel drops or invalid observer records')
     series = []
     for wave in waves[1:]:
         seen = [flow for flow in flows.values() if wave['start_ms'] <= flow['first'] <= wave['end_ms']]
@@ -47,6 +60,9 @@ def summarize(lines, waves):
                 f = candidates[0]
                 associations.append({'id':e['id'],'first_syn_offset_ms':f['first']-e['start_ms'],
                                      'syn_packets':f['syn'],'syn_ack_packets':f['ack']})
+        verified = sum('eof_ms' in r and 'error_stage' not in r for r in wave['connections'])
+        if len(seen)-len(unanswered) < verified:
+            errors.append(f"wave {wave['series']}: fewer guest handshakes than verified app streams")
         series.append({'series':wave['series'],'app_attempts':len(wave['connections']),
                        'app_connect_timeouts':len(failures),'distinct_guest_syn':len(seen),
                        'guest_syn_ack_received':len(seen)-len(unanswered),
@@ -55,11 +71,22 @@ def summarize(lines, waves):
                        'unanswered_syn_retransmits':sum(f['syn']-1 for f in unanswered),
                        'uniquely_matched_failures_within_30ms':associations})
     return {'capture':'fixed 34-byte IPv4/TCP prefix on tun0, 10.0.2.2:18083 only; no payload stored',
-            'ready_at_guest_ms':ready,'end_at_guest_ms':capture_end,'socket_packets':received,'socket_drops':dropped,'series':series}
+            'coverage_errors':errors,'observer_tun_ifindex':ifindex,'sampled_tun_indices':sorted(observed_tun_indices),
+            'ready_at_guest_ms':ready,'end_at_guest_ms':capture_end,'socket_packets':received,'socket_drops':dropped,
+            'malformed_records':malformed,'series':series}
 
 
 if __name__ == '__main__':
     raw = Path(sys.argv[1])
     folder = Path(sys.argv[2])
-    report = summarize(raw.read_text().splitlines(), json.loads((folder/'tcp-churn.json').read_text())['waves'])
+    def rows(name):
+        path = folder / name
+        return path.read_text().splitlines() if path.is_file() else []
+    device = folder / 'tcp-churn.json'
+    waves = json.loads(device.read_text())['waves'] if device.is_file() else []
+    samples = (json.loads(line) for line in rows('vless-resources.jsonl') if line.strip())
+    indices = {r['tun']['ifindex'] for r in samples if r.get('tun')}
+    report = summarize(raw.read_text(errors='replace').splitlines() if raw.is_file() else [], waves, indices)
     (folder/'churn-guest-syn.json').write_text(json.dumps(report,indent=2)+'\n')
+    if report['coverage_errors']:
+        raise SystemExit('; '.join(report['coverage_errors']))

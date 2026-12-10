@@ -35,6 +35,7 @@ if [[ "$MODE" == --compile-native-tcp-utun || "$MODE" == --compile-native-tcp-ch
     UTUN_FLAGS+=(-D MACOS_TCP_CHURN)
     if grep -q XRayGetChurnRuntimeMetrics "$XRAY_SLICE/Headers/XRay.objc.h"; then
       UTUN_FLAGS+=(-D MACOS_CHURN_GO_DIAGNOSTICS -Xcc -DMACOS_CHURN_GO_DIAGNOSTICS)
+      SOURCES+=("$ROOT/tool/fixtures/macos_video_churn.swift")
     fi
   fi
 fi

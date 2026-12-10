@@ -57,6 +57,33 @@ runtime workflow. The macOS regression also checks for a single late
 field-sized peak, persistent growth after one burst, and cumulative growth
 from the first cooled burst. The threshold is 17.06 MiB.
 
+### One hour at the field video rate, with short TCP connections after warmup
+
+The [replay profile](../../tool/fixtures/macos_video_field_profile.json)
+contains 720 five-second budgets derived from the first hour of the signed
+Example 151 capture. They sum to 5,918,985,642 bytes down and 196,709,143
+bytes up. Each direction is paced and verified independently. The profile
+marks 9.964 seconds of missing counter deltas around the manual server switch.
+Only measured bytes are offered in the affected windows. One synthetic TCP
+stream stays open through the switch interval. This reproduces the traffic
+shape while keeping the diagnostic process and peer constant.
+
+The fixture adds 200 short TCP exchanges at each of 55:00, 57:00 and 59:11
+with video still running. It samples physical footprint, RSS, malloc, Go and
+HEV every second. A minute of natural drain follows the hour. The reference
+is a **17.06 MiB physical-footprint increase in 50 seconds** in the M5
+extension. Baseline-to-peak changes, cumulative growth from before the first
+wave and the largest warmed 50-second change are reported separately.
+
+Each capture pairs Mach VM region counters with a sampled Go heap profile.
+Fixed snapshots cover the cold process, the 20-minute warmup, five-minute
+checkpoints and the moments just before and midway through each late wave.
+Additional snapshots trigger at 4, 8, 13 and 17.06 MiB of growth. The capture
+records its own elapsed time and immediate footprint change. Forced GC and
+page return run only after the final natural checkpoint. The two hosted
+processes use the same r2 diagnostic SDK and the production packet bridge
+with a kernel utun and instrumented HEV.
+
 ### macOS published Xray and instrumented HEV
 
 Each cell with three values follows the same process through successive

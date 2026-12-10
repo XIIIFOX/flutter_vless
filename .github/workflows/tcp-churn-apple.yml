@@ -6,6 +6,12 @@ on:
       diagnostic:
         type: boolean
         required: true
+      video_hour:
+        type: boolean
+        default: false
+      runners:
+        type: string
+        default: '["macos-26","macos-26-intel"]'
       sdk_artifact_id:
         type: string
         default: ''
@@ -62,10 +68,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON(inputs.sdk_artifact_id != '' && '["macos-26","macos-15"]' || '["macos-26","macos-26-intel"]') }}
-    name: ${{ matrix.runner }} · ${{ inputs.diagnostic && 'allocator diagnostics' || 'published Xray' }}
+        runner: ${{ fromJSON(inputs.runners) }}
+    name: ${{ matrix.runner }} · ${{ inputs.video_hour && 'hourly 4K trace + TCP waves' || inputs.diagnostic && 'allocator diagnostics' || 'published Xray' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.video_hour && 90 || 30 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,15 +81,21 @@ jobs:
         with:
           go-version: '1.27.3'
           cache: false
-      - name: Recover the previously built diagnostic SDK on an arm64 runner
+      - name: Verify and extract the pinned diagnostic SDK
         if: inputs.sdk_artifact_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ inputs.sdk_artifact_id }}
           SDK_DIGEST: ${{ inputs.sdk_artifact_digest }}
+          VIDEO_HOUR: ${{ inputs.video_hour }}
         run: |
           set -euo pipefail
-          [[ "$RUNNER_ARCH:$(uname -m)" == ARM64:arm64 && "$ARTIFACT_ID" =~ ^[0-9]+$ && "$SDK_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          case "$RUNNER_ARCH:$(uname -m)" in
+            ARM64:arm64) ;;
+            X64:x86_64) [[ "$VIDEO_HOUR" == true ]] ;;
+            *) exit 2 ;;
+          esac
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$SDK_DIGEST" =~ ^[0-9a-f]{64}$ ]]
           mkdir -p build
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > build/previous-sdk.zip
           echo "$SDK_DIGEST  build/previous-sdk.zip" | shasum -a 256 -c
@@ -116,20 +128,31 @@ jobs:
           echo "$sha  build/churn/inputs/peer.zip" | shasum -a 256 -c
           unzip -p build/churn/inputs/peer.zip xray > build/churn/peer
           chmod 755 build/churn/peer
-      - name: Build HEV r2 session counters and run owned TCP bursts
+      - name: Measure the owned native tunnel and collect memory profiles
+        env:
+          VIDEO_HOUR: ${{ inputs.video_hour }}
         run: |
           set -euo pipefail
           out="$PWD/build/churn"
           bash tool/build_hev_churn_probe.sh "$out/hev"
           bash tool/test_macos_packet_bridge.sh "$out/hev/slice" --compile-native-tcp-churn "$out/xray" "$out/probe-dir"
+          uname -smr > "$out/runner.txt"
+          mode=--churn
+          if [[ "$VIDEO_HOUR" == true ]]; then
+            mode=--video-churn
+            xcrun swiftc -O -parse-as-library tool/fixtures/macos_video_churn{,_schedule_test}.swift -o "$out/schedule-test"
+            "$out/schedule-test"
+            python3 -m unittest discover -s tool -p 'test_*video_churn*.py'
+          fi
           shasum -a 256 "$out/xray/libXRay.a" "$out/hev/slice/libhev-socks5-tunnel.a" "$out/probe-dir/probe" > "$out/inputs.sha256"
-          python3 tool/run_macos_native_vision.py --core "$out/peer" --probe "$out/probe-dir/probe" --profile normal --churn --output "$out/results"
+          python3 tool/run_macos_native_vision.py --core "$out/peer" --probe "$out/probe-dir/probe" --profile normal "$mode" --output "$out/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tcp-churn-${{ matrix.runner }}-${{ inputs.diagnostic && 'diagnostic' || 'published' }}-${{ github.run_attempt }}
+          name: ${{ inputs.video_hour && 'video-hour' || 'tcp-churn' }}-${{ matrix.runner }}-${{ inputs.diagnostic && 'diagnostic' || 'published' }}-${{ github.run_attempt }}
           path: |
             build/churn/results/
+            build/churn/runner.txt
             build/churn/inputs.sha256
             build/churn/hev/build-info.txt
           retention-days: 14

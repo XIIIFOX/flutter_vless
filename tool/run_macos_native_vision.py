@@ -154,9 +154,12 @@ def main():
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
     parser.add_argument('--long-prepared-normal', action='store_true', help='Run one hour of the prepared normal profile')
     parser.add_argument('--calibrate-host', action='store_true', help='Measure independent host work during a one-hour replay')
-    parser.add_argument('--churn', action='store_true', help='Three 20-second waves of ten short TCP connections/s')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--video-churn', action='store_true', help='Replay the hourly field trace with three late short TCP waves')
+    modes.add_argument('--churn', action='store_true', help='Three 20-second waves of ten short TCP connections/s')
     args = parser.parse_args()
-    if args.churn and (args.profile != 'normal' or args.endpoint or args.lldb or args.shipped_runtime or
+    any_churn = args.churn or args.video_churn
+    if any_churn and (args.profile != 'normal' or args.endpoint or args.lldb or args.shipped_runtime or
                        args.long_shipped_normal or args.long_prepared_normal or args.calibrate_host):
         parser.error('TCP churn requires the normal, instrumented Vision fixture')
     if args.lldb and (args.endpoint!='default' or os.environ.get('RUNNER_ARCH')!='X64'):
@@ -169,14 +172,16 @@ def main():
         parser.error('The long prepared replay requires the normal prepared profile and host calibration')
     if args.calibrate_host and not (args.long_shipped_normal or args.long_prepared_normal):
         parser.error('Host calibration requires a one-hour replay')
-    verify_runner(churn=args.churn)
+    verify_runner(churn=any_churn)
     core, probe, output = (path.resolve() for path in (args.core, args.probe, args.output))
     if f'Xray {fixture.VERSION} ' not in fixture.command(core, 'version'):
         raise SystemExit('The owned peer requires the pinned Xray')
     output.mkdir(mode=0o700)
     pressure = args.profile == 'pressure'
     long_normal = (args.long_shipped_normal or args.long_prepared_normal) and not pressure
-    if args.churn:
+    if args.video_churn:
+        duration, reconnect, deadline = 3600, 0, 3900
+    elif args.churn:
         duration, reconnect, deadline = 0, 0, 330
     elif args.endpoint:
         duration, reconnect, deadline = (180, 10, 225) if args.endpoint == 'steady' else (10, 10, 45)
@@ -189,8 +194,8 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='macos-native-vision-') as scratch, ExitStack() as stack:
         private = Path(scratch)
-        (origin, socks), client, server, decoy = configurations(core, pressure, '3h' if long_normal else '1h')
-        if args.churn:
+        (origin, socks), client, server, decoy = configurations(core, pressure, '3h' if long_normal or args.video_churn else '1h')
+        if any_churn:
             # The normal remote freedom outbound keeps the upload side for one
             # second after the verified response finishes. The observed field
             # peer closed short streams immediately. Change only this owned
@@ -205,7 +210,9 @@ def main():
         command = ['sudo', '-n', '--preserve-env=' + ','.join(PRESERVE), '/usr/bin/python3',
                    str(ROOT / 'tool/run_apple_runtime_probe.py'), '--timeout', str(deadline), '--',
                    str(probe), '--owned-vision', str(client_path), str(origin), str(socks), args.profile]
-        if args.churn:
+        if args.video_churn:
+            command.append('--video-churn')
+        elif args.churn:
             command.append('--churn')
         elif long_normal:
             command.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
@@ -221,9 +228,18 @@ def main():
                 stderr=subprocess.STDOUT) as child, ExitStack() as capture:
             if args.calibrate_host:
                 capture.enter_context(host_calibration(output / 'host-calibration.jsonl'))
+            next_heartbeat = time.monotonic()
             for line in child.stdout:
                 log.write(line)
                 log.flush()
+                if args.video_churn:
+                    if line.startswith(b'MACOS_TCP_CHURN_VM='):
+                        continue
+                    if line.startswith(b'MACOS_VIDEO_CHURN_SAMPLE='):
+                        now = time.monotonic()
+                        if now < next_heartbeat:
+                            continue
+                        next_heartbeat = now + 60
                 sys.stdout.buffer.write(line)
                 sys.stdout.buffer.flush()
             probe_status = child.wait()
@@ -252,16 +268,26 @@ def main():
                 path = private / f'churn-{label}.pprof'
                 if path.is_file() and not path.is_symlink():
                     shutil.copyfile(path, output / path.name)
+        if args.video_churn:
+            for path in private.iterdir():
+                if (path.name in ('video-driver.log', 'video-traffic.json', 'video-windows.jsonl') or
+                        re.fullmatch(r'video-[a-zA-Z0-9_-]+\.pprof', path.name)):
+                    if path.is_file() and not path.is_symlink():
+                        shutil.copyfile(path, output / path.name)
         peer_log = (private / 'peer.log').read_text(errors='replace')
         acceptances = len(re.findall(r'\baccepted tcp:192\.0\.2\.1:80(?=\s|$)', peer_log))
         peer_receipt = {'transport': 'vless-raw-reality-vision', 'inner_tls': False, 'profile': args.profile,
                         'synthetic_heap_domains': HEAP_DOMAINS if pressure else 0,
                         'owned_peer_verified_acceptances': acceptances, 'peer_alive_at_probe_exit': peer.poll() is None}
-        if args.churn:
+        if any_churn:
             peer_receipt['peer_post_response_uplink_grace_s'] = server['policy']['levels']['0']['uplinkOnly']
             peer_receipt['probe_exit_status'] = probe_status
-            peer_receipt['darwin_vm_regions_expected'] = (output/'churn-baseline.pprof').is_file()
+            peer_receipt['darwin_vm_regions_expected'] = (args.video_churn or (output/'churn-baseline.pprof').is_file())
         (output / 'vision-peer.json').write_text(json.dumps(peer_receipt, indent=2) + '\n')
+    if args.video_churn:
+        from summarize_macos_video_churn import write_report
+        write_report(output, probe_status, peer_receipt)
+        return
     if args.churn:
         from summarize_macos_tcp_churn import write_report
         write_report(output, probe_status, peer_receipt)

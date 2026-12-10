@@ -446,6 +446,7 @@ private struct OwnedVisionFixture {
     let longNormal: Bool
     let churn: Bool
     let idleChurnControl: Bool
+    let videoChurn: Bool
     let endpointMode: String?
 
     init(_ arguments: [String]) throws {
@@ -455,12 +456,14 @@ private struct OwnedVisionFixture {
         let endpoint = !shippedRuntime && arguments.count == 6 && arguments[4] == "normal" &&
             ["--endpoint-default", "--endpoint-nodelay", "--endpoint-steady"].contains(arguments[5])
         #if MACOS_CHURN_GO_DIAGNOSTICS
+        videoChurn = arguments.count == 6 && arguments[5] == "--video-churn" && arguments[4] == "normal"
         idleChurnControl = arguments.count == 6 && arguments[5] == "--churn-idle-control" && arguments[4] == "normal"
         #else
+        videoChurn = false
         idleChurnControl = false
         #endif
         #if MACOS_TCP_CHURN
-        churn = idleChurnControl || (arguments.count == 6 && arguments[5] == "--churn" && arguments[4] == "normal")
+        churn = videoChurn || idleChurnControl || (arguments.count == 6 && arguments[5] == "--churn" && arguments[4] == "normal")
         #else
         churn = false
         #endif
@@ -535,7 +538,7 @@ private enum NativeFixture {
         #endif
         #if MACOS_TCP_CHURN
         let isChurnPush = arguments.first == "--owned-vision"
-            && ["--churn", "--churn-idle-control"].contains(arguments.last ?? "")
+            && ["--churn", "--churn-idle-control", "--video-churn"].contains(arguments.last ?? "")
             && env["GITHUB_JOB"] == "macos-tcp-churn"
             && env["GITHUB_WORKFLOW"] == "macOS short TCP regression" && env["GITHUB_EVENT_NAME"] == "push"
         #else
@@ -648,6 +651,41 @@ private enum NativeFixture {
     }
 
     #if MACOS_TCP_CHURN
+    private static func churnResourceSample(stage: String, round: Int, elapsed: Double,
+                                            bridge: TunnelPacketBridge, allowPolicyGrowth: Bool = false) throws -> [String: Any] {
+        var rss: UInt64 = 0, footprint: UInt64 = 0, mallocUsed: UInt64 = 0, mallocReserved: UInt64 = 0
+        var created: UInt64 = 0, destroyed: UInt64 = 0, live: UInt64 = 0, peak: UInt64 = 0
+        var rings: UInt64 = 0, ringPeak: UInt64 = 0
+        fv_hev_tcp_session_stats(&created, &destroyed, &live, &peak, &rings, &ringPeak)
+        guard fixture_churn_memory(&rss, &footprint, &mallocUsed, &mallocReserved) == 0,
+              let runtime = runtimeMetrics(elapsed: elapsed, pressure: allowPolicyGrowth) else {
+            throw FixtureFailure("Missing process or Go memory counters during TCP churn")
+        }
+        var cpu = rusage()
+        guard getrusage(RUSAGE_SELF, &cpu) == 0 else { throw POSIXError(.EIO) }
+        let cpuSeconds = Double(cpu.ru_utime.tv_sec + cpu.ru_stime.tv_sec) +
+            Double(cpu.ru_utime.tv_usec + cpu.ru_stime.tv_usec) / 1e6
+        let counters = bridge.statistics()
+        var row: [String: Any] = [
+            "stage": stage, "round": round, "elapsed_s": elapsed, "pid": getpid(),
+            "rss_bytes": rss, "footprint_bytes": footprint, "process_cpu_s": cpuSeconds,
+            "malloc_in_use_bytes": mallocUsed, "malloc_allocated_bytes": mallocReserved,
+            "go": runtime, "hev_created": created, "hev_destroyed": destroyed, "hev_live": live,
+            "hev_peak": peak, "hev_ring_bytes": rings, "hev_ring_peak_bytes": ringPeak,
+            "bridge_queued_bytes": counters.queuedBytes, "bridge_peak_queued_bytes": counters.peakQueuedBytes,
+            "bridge_up_packets": counters.upPackets, "bridge_down_packets": counters.downPackets,
+            "bridge_backpressure_waits": counters.backpressureWaits,
+        ]
+        #if MACOS_CHURN_GO_DIAGNOSTICS
+        let encoded = Data(XRayGetChurnRuntimeMetrics().utf8)
+        guard let classes = try JSONSerialization.jsonObject(with: encoded) as? [String: NSNumber] else {
+            throw FixtureFailure("Missing diagnostic Go memory classes")
+        }
+        row["go_classes"] = classes
+        #endif
+        return row
+    }
+
     private static func churnSeries(originFD: Int32, ifindex: UInt32, profileDirectory: URL, idleControl: Bool,
                                     flow: OwnedUtunFlow, bridge: TunnelPacketBridge) throws {
         let start = ProcessInfo.processInfo.systemUptime
@@ -655,37 +693,8 @@ private enum NativeFixture {
             // The measuring process also contains the tunnel: drain temporary
             // Foundation JSON objects on every tick, including the idle controls.
             try autoreleasepool {
-                var rss: UInt64 = 0, footprint: UInt64 = 0, mallocUsed: UInt64 = 0, mallocReserved: UInt64 = 0
-                var created: UInt64 = 0, destroyed: UInt64 = 0, live: UInt64 = 0, peak: UInt64 = 0
-                var rings: UInt64 = 0, ringPeak: UInt64 = 0
-                fv_hev_tcp_session_stats(&created, &destroyed, &live, &peak, &rings, &ringPeak)
-                let elapsed = ProcessInfo.processInfo.systemUptime - start
-                guard fixture_churn_memory(&rss, &footprint, &mallocUsed, &mallocReserved) == 0,
-                      let runtime = runtimeMetrics(elapsed: elapsed, pressure: false) else {
-                    throw FixtureFailure("Missing process or Go memory counters during TCP churn")
-                }
-                var cpu = rusage()
-                guard getrusage(RUSAGE_SELF, &cpu) == 0 else { throw POSIXError(.EIO) }
-                let cpuSeconds = Double(cpu.ru_utime.tv_sec + cpu.ru_stime.tv_sec) +
-                    Double(cpu.ru_utime.tv_usec + cpu.ru_stime.tv_usec) / 1e6
-                let counters = bridge.statistics()
-                var row: [String: Any] = [
-                    "stage": stage, "round": round, "elapsed_s": elapsed, "pid": getpid(),
-                    "rss_bytes": rss, "footprint_bytes": footprint, "process_cpu_s": cpuSeconds,
-                    "malloc_in_use_bytes": mallocUsed, "malloc_allocated_bytes": mallocReserved,
-                    "go": runtime, "hev_created": created, "hev_destroyed": destroyed, "hev_live": live,
-                    "hev_peak": peak, "hev_ring_bytes": rings, "hev_ring_peak_bytes": ringPeak,
-                    "bridge_queued_bytes": counters.queuedBytes, "bridge_peak_queued_bytes": counters.peakQueuedBytes,
-                    "bridge_up_packets": counters.upPackets, "bridge_down_packets": counters.downPackets,
-                    "bridge_backpressure_waits": counters.backpressureWaits,
-                ]
-                #if MACOS_CHURN_GO_DIAGNOSTICS
-                let encoded = Data(XRayGetChurnRuntimeMetrics().utf8)
-                guard let classes = try JSONSerialization.jsonObject(with: encoded) as? [String: NSNumber] else {
-                    throw FixtureFailure("Missing diagnostic Go memory classes")
-                }
-                row["go_classes"] = classes
-                #endif
+                let row = try churnResourceSample(stage: stage, round: round, elapsed: ProcessInfo.processInfo.systemUptime - start,
+                                                  bridge: bridge)
                 emitReceipt("MACOS_TCP_CHURN_SAMPLE", row)
                 #if MACOS_CHURN_GO_DIAGNOSTICS
                 if stage == "baseline_start" || (stage == "before_burst" && round == 1) ||
@@ -906,9 +915,27 @@ private enum NativeFixture {
         defer { _ = stopWorker() }
         #if MACOS_TCP_CHURN
         if let vision, vision.churn {
+            #if MACOS_CHURN_GO_DIAGNOSTICS
+            if vision.videoChurn {
+                try VideoChurn.run(originFD: origin.fd, ifindex: ifindex, config: vision.configuration,
+                                   sample: { stage, round, elapsed in
+                    guard flow.statistics()["failed"] as? Bool == false else {
+                        throw FixtureFailure("Bridge failed during video replay")
+                    }
+                    // Continue observing if the shipping Go limit scales in response to a real peak.
+                    return try churnResourceSample(stage: stage, round: round, elapsed: elapsed,
+                                                   bridge: bridge, allowPolicyGrowth: true)
+                }, emit: emitReceipt)
+            } else {
+                try churnSeries(originFD: origin.fd, ifindex: ifindex,
+                                profileDirectory: vision.configuration.deletingLastPathComponent(),
+                                idleControl: vision.idleChurnControl, flow: flow, bridge: bridge)
+            }
+            #else
             try churnSeries(originFD: origin.fd, ifindex: ifindex,
                             profileDirectory: vision.configuration.deletingLastPathComponent(),
-                            idleControl: vision.idleChurnControl, flow: flow, bridge: bridge)
+                            idleControl: false, flow: flow, bridge: bridge)
+            #endif
             guard stopWorker(), flow.statistics()["failed"] as? Bool == false else {
                 throw FixtureFailure("HEV or the bridge failed during TCP churn")
             }

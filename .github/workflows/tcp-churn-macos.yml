@@ -18,26 +18,32 @@ on:
       - 'tool/fixtures/tcp_session_churn.py'
       - 'tool/fixtures/macos_native_tcp_utun_probe.swift'
       - 'tool/summarize_macos_tcp_churn.py'
+      - 'tool/fixtures/tcp_video_churn.py'
+      - 'tool/fixtures/macos_video_churn*.swift'
+      - 'tool/fixtures/macos_video_field_profile.json'
+      - 'tool/summarize_macos_video_churn.py'
+      - 'tool/test_*video_churn*.py'
 permissions:
   contents: read
   actions: read
 jobs:
   public-xray:
-    if: "!startsWith(github.event.head_commit.message, '[arm-profile-retry]')"
+    if: "!startsWith(github.event.head_commit.message, '[arm-profile-retry]') && !startsWith(github.event.head_commit.message, '[video-hour]')"
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: false
   heap-profiles:
-    if: "!startsWith(github.event.head_commit.message, '[arm-profile-retry]')"
+    if: "!startsWith(github.event.head_commit.message, '[arm-profile-retry]') && !startsWith(github.event.head_commit.message, '[video-hour]')"
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: true
   previous-sdk:
-    if: startsWith(github.event.head_commit.message, '[arm-profile-retry]')
+    if: startsWith(github.event.head_commit.message, '[arm-profile-retry]') || startsWith(github.event.head_commit.message, '[video-hour]')
     runs-on: ubuntu-latest
     outputs:
       id: ${{ steps.verify.outputs.id }}
       digest: ${{ steps.verify.outputs.digest }}
+      runners: ${{ steps.verify.outputs.runners }}
     steps:
       - id: verify
         env:
@@ -45,18 +51,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          read -r mode id digest description <<< "$MESSAGE"
-          [[ "$mode" == '[arm-profile-retry]' && "$id" =~ ^[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          read -r mode id digest scope description <<< "$MESSAGE"
+          runners='["macos-26","macos-15"]'
+          if [[ "$mode" == '[video-hour]' ]]; then
+            case "$scope" in
+              both) runners='["macos-26-intel","macos-26"]' ;;
+              intel) runners='["macos-26-intel"]' ;;
+              arm) runners='["macos-26"]' ;;
+              arm15) runners='["macos-15"]' ;;
+              *) exit 2 ;;
+            esac
+          else
+            [[ "$mode" == '[arm-profile-retry]' ]]
+          fi
+          [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" |
             jq -e --arg digest "sha256:$digest" --arg branch "$GITHUB_REF_NAME" '
               .expired == false and .digest == $digest and .workflow_run.head_branch == $branch
               and (.name | startswith("xray-churn-sdk-"))'
+          echo "runners=$runners" >> "$GITHUB_OUTPUT"
           echo "id=$id" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-  arm-retry:
+  replay:
     needs: previous-sdk
     uses: ./.github/workflows/tcp-churn-apple.yml
     with:
       diagnostic: true
       sdk_artifact_id: ${{ needs.previous-sdk.outputs.id }}
       sdk_artifact_digest: ${{ needs.previous-sdk.outputs.digest }}
+      video_hour: ${{ startsWith(github.event.head_commit.message, '[video-hour]') }}
+      runners: ${{ needs.previous-sdk.outputs.runners }}

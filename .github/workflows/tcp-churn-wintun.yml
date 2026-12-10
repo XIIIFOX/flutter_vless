@@ -1,0 +1,19 @@
+name: Wintun short TCP regression
+on:
+  push:
+    branches: [fr/macos-connected-progress-cpu]
+    paths:
+      - '.github/workflows/tcp-churn-wintun.yml'
+      - 'tool/windows/runtime_tcp_churn.py'
+      - 'tool/windows/test_runtime_tcp_churn.py'
+      - 'tool/xray_churn_stats.py'
+permissions:
+  contents: read
+jobs:
+  wintun:
+    uses: ./.github/workflows/windows-runtime.yml
+    with:
+      validation: wintun-transports
+      tcp_churn: true
+      runtime_source: published
+      runner: windows-2022

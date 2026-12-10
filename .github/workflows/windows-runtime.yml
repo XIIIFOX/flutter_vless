@@ -1,6 +1,13 @@
 name: Windows runtime validation
 
 on:
+  workflow_call:
+    inputs:
+      validation: {type: string, required: true}
+      runtime_source: {type: string, required: true}
+      runner: {type: string, required: true}
+      tcp_churn: {type: boolean, default: false}
+      soak_minutes: {type: string, default: '3'}
   workflow_dispatch:
     inputs:
       validation:
@@ -127,7 +134,7 @@ jobs:
   build-and-proxy:
     if: >-
       ${{ inputs.validation != 'vision-gc' && inputs.validation != 'example-ui' && (inputs.validation != 'wintun-transports' ||
-          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' &&
+          ((github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && inputs.tcp_churn)) && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' &&
            (inputs.runtime_source == 'build' || inputs.runtime_source == 'published'))) }}
     strategy:
       fail-fast: false
@@ -547,10 +554,11 @@ jobs:
     timeout-minutes: 2
     env:
       VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
+      CHURN_PUSH: ${{ github.event_name == 'push' && inputs.tcp_churn }}
     steps:
       - run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$GITHUB_REF" != refs/heads/fr/macos-connected-progress-cpu || ! "$VLESS_FIXTURE_RUNTIME_SOURCE" =~ ^(build|published)$ ]]; then
+          if [[ ( "$GITHUB_EVENT_NAME" != workflow_dispatch && "$CHURN_PUSH" != true ) || "$GITHUB_REF" != refs/heads/fr/macos-connected-progress-cpu || ! "$VLESS_FIXTURE_RUNTIME_SOURCE" =~ ^(build|published)$ ]]; then
             echo 'Dispatch the transport fixtures from fr/macos-connected-progress-cpu with build or published.' >&2
             exit 1
           fi
@@ -558,7 +566,7 @@ jobs:
   wintun-transports:
     needs: [build-and-proxy, wintun-transport-admission]
     if: >-
-      ${{ inputs.validation == 'wintun-transports' && github.event_name == 'workflow_dispatch' &&
+      ${{ inputs.validation == 'wintun-transports' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && inputs.tcp_churn)) &&
           github.ref == 'refs/heads/fr/macos-connected-progress-cpu' }}
     strategy:
       fail-fast: false

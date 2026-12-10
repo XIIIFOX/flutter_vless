@@ -77,6 +77,13 @@ xcrun libtool -static -o "$slice/$library" "$src/bin/$library" "$src/third-part/
 [[ "$(xcrun lipo -archs "$slice/$library")" == "$arch" ]]
 xcrun nm -gjU "$slice/$library" > "$out/exports.txt"
 grep -Fxq _fv_hev_tcp_session_stats "$out/exports.txt"
+if [[ "$sdk" == macosx ]]; then
+    xcrun --sdk macosx clang -Wall -Wextra -Werror -I"$src/src" -I"$src/src/misc" -I"$src/src/core/include" \
+        -I"$src/third-part/lwip/src/include" -I"$src/third-part/lwip/src/ports/include" \
+        -I"$src/third-part/hev-task-system/include" "$root/tool/fixtures/hev_tcp_churn_counter_smoke.c" \
+        "$slice/$library" -lresolv -o "$out/counter-smoke"
+    "$out/counter-smoke"
+fi
 cp "$src/src/hev-main.h" "$slice/Headers/hev-socks5-tunnel.h"
 cp "$inputs/module.modulemap" "$slice/Headers/"
 {

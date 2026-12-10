@@ -1,6 +1,13 @@
 name: iOS simulator HEV and Xray connection churn
 on:
   workflow_call:
+  push:
+    branches: [fr/macos-connected-progress-cpu]
+    paths:
+      - '.github/workflows/tcp-churn-ios.yml'
+      - 'tool/fixtures/ios_hev_churn.swift'
+      - 'tool/test_ios_hev_churn.sh'
+      - 'tool/run_ios_tcp_churn.py'
 permissions:
   contents: read
 jobs:

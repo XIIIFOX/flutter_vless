@@ -663,5 +663,6 @@ jobs:
           name: windows-wintun-${{ matrix.transport }}
           path: |
             build/windows-transport/*.log
+            build/windows-transport/*.pprof
             build/windows-transport/*results.json
           retention-days: 7

@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from collections import Counter
 import hashlib
 import http.client
+import json
 import socket
 import statistics
 import subprocess
@@ -112,13 +113,50 @@ def owned_stats_port(worker, core):
     raise AssertionError("The serving Xray worker has no responsive loopback StatsService")
 
 
-def measure(report, workers, core, port, target, tls, origin):
+def capture_xray_heap(directory, worker, port, stage):
+    listeners = {(c.laddr.ip, c.laddr.port) for c in worker.net_connections(kind="tcp")
+                 if c.status == "LISTEN"}
+    if ("127.0.0.1", port) not in listeners:
+        raise AssertionError("Heap endpoint is outside the serving Xray worker")
+
+    def get(path):
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=8)
+        try:
+            connection.request("GET", path)
+            response = connection.getresponse()
+            if response.status != 200:
+                raise RuntimeError(f"Heap endpoint returned HTTP {response.status}")
+            return response.read()
+        finally:
+            connection.close()
+
+    profile = directory / f"xray-{stage}.pprof"
+    collecting = stage.startswith("after_gc_")
+    raw = get("/debug/pprof/heap?gc=1" if collecting else "/debug/pprof/heap")
+    if not raw.startswith(b"\x1f\x8b"):
+        raise ValueError("Missing gzip-compressed Go heap profile")
+    profile.write_bytes(raw)
+    mem = json.loads(get("/debug/vars"))["memstats"]
+    fields = ("HeapAlloc", "HeapInuse", "HeapIdle", "HeapReleased", "HeapObjects", "StackInuse", "NumGC")
+    observation = {field: int(mem[field]) for field in fields}
+    if stage != "baseline":
+        with (directory / f"xray-{stage}-inuse.log").open("w") as out:
+            subprocess.run(["go", "tool", "pprof", "-top", "-nodecount=40", "-sample_index=inuse_space",
+                            "-unit=bytes", "-base", str(directory / "xray-baseline.pprof"), str(profile)],
+                           stdout=out, check=True, timeout=30)
+    return observation
+
+
+def measure(report, workers, core, port, target, tls, origin, heap_port=None):
     started=time.monotonic()
     def snapshot(phase):
         row=sample(workers,started,report["payload_bytes"])
         row.update(phase=phase, xray_go=go_stats(core,port))
         report["churn_samples"].append(row)
     report.update(churn_samples=[],churn_series=[],heap_scope="Xray ReadMemStats via its loopback StatsService; tun2socks is a distinct Go process measured by OS counters. No HEV in Windows.")
+    if heap_port:
+        report["xray_heap_profiles"] = {
+            "baseline": capture_xray_heap(core.parent, workers["xray"], heap_port, "baseline")}
     snapshot("baseline")
     with ThreadPoolExecutor(max_workers=1) as scheduler:
         for i in range(1,SERIES+1):
@@ -138,3 +176,8 @@ def measure(report, workers, core, port, target, tls, origin):
     for before,after in zip(counters,counters[1:]):
         assert after["numgc"]>=before["numgc"] and after["totalalloc"]>=before["totalalloc"]
     assert counters[-1]["totalalloc"]>counters[0]["totalalloc"]
+    if heap_port:
+        observations = report["xray_heap_profiles"]
+        for stage in ("natural_end", "after_gc_1", "after_gc_2"):
+            observations[stage] = capture_xray_heap(core.parent, workers["xray"], heap_port, stage)
+        assert observations["after_gc_2"]["NumGC"] >= observations["natural_end"]["NumGC"] + 2

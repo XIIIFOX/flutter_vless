@@ -352,6 +352,10 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
         smoke.start_profile_server(servers, dns)
         origin_port, dns_port = origin.server_address[1], dns.server_address[1]
         config = load_profile(address, origin_port, dns_port, transport_outbound)
+        heap_port = None
+        if tcp_churn and transport == "vless-xhttp-h2-tls":
+            heap_port = protocols.port_on("127.0.0.1")
+            config["metrics"] = {"tag": "churn-heap", "listen": f"127.0.0.1:{heap_port}"}
         profile.write_text(json.dumps(config), encoding="utf-8")
         load_seconds = 300 if tcp_churn else load_minutes * 60
         worker_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 45)
@@ -388,7 +392,7 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 if tcp_churn:
                     core = probe.with_name("xray.exe")
                     api_port = churn.owned_stats_port(workers["xray"], core)
-                    churn.measure(report, workers, core, api_port, target, origin_tls, origin)
+                    churn.measure(report, workers, core, api_port, target, origin_tls, origin, heap_port)
                 else:
                     for label in ("early_load", "middle_load", "late_load"):
                         run_phase(report, label, load_seconds // 3, workers, start, transfer, **traffic_options)

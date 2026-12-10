@@ -230,6 +230,22 @@ jobs:
           dir=build/default-runtime
           python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
             --profile pressure --output "$dir/vision-pressure"
+      - name: Verify sampled tunnel CPU stays below 50 percent across load and reconnects
+        if: contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-reconnects"]'), inputs.validation)
+        env:
+          VALIDATION: ${{ inputs.validation }}
+        run: |
+          set -euo pipefail
+          python3 tool/test_macos_release_cpu_peaks.py
+          dir=build/default-runtime
+          case "$VALIDATION" in
+            macos-released-default) reports=("$dir/vision-normal/native-tcp-utun.json") ;;
+            macos-released-pressure) reports=("$dir/vision-pressure/native-tcp-utun.json") ;;
+            macos-released-reconnects)
+              reports=("$dir"/heap-trial-*-published/native-tcp-utun.json)
+              test "${#reports[@]}" -eq 12 ;;
+          esac
+          python3 tool/check_macos_release_cpu_peaks.py "${reports[@]}"
       - name: Build a test-only HEV with Nagle disabled on the accepted lwIP session
         if: inputs.validation == 'macos-hev-nagle-compare'
         run: bash tool/build_hev_nagle_comparison.sh

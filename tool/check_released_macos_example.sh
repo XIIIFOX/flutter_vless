@@ -67,7 +67,8 @@ bash tool/test_macos_packet_bridge.sh "$hev" --compile-embedded-udp "$xray" "$ou
 for mode in ipv4 ipv6 fakedns fakedns6; do
   size=3972
   if [[ "$mode" == ipv6 || "$mode" == fakedns6 ]]; then size=3952; fi
-  python3 tool/run_apple_runtime_probe.py --timeout 30 -- "$output/udp/probe" "$mode" "$size" "$size" | tee "$output/udp-$mode.log"
+  FV_UDP_DESKTOP=1 python3 tool/run_apple_runtime_probe.py --timeout 30 -- "$output/udp/probe" "$mode" "$size" "$size" | tee "$output/udp-$mode.log"
+  grep -F "UDP_POLICY=gogc=100 gomemlimit_bytes=201326592" "$output/udp-$mode.log"
   grep -F "PASS embedded UDP mode=$mode exact request=$size exact reply=$size" "$output/udp-$mode.log"
 done
 bash tool/test_macos_packet_bridge.sh "$hev" --compile-native-tcp-utun "$xray" "$output/tcp" "$bridge"

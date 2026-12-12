@@ -71,17 +71,24 @@ private func parseUDP(_ data: Data, from source: UDPEndpoint, to destination: UD
 // Report only synthetic header facts, never log any payload.
 private func describeUnmatched(_ data: Data, from sender: UDPEndpoint, to receiver: UDPEndpoint) {
     let p = [UInt8](data)
-    let ipSize = sender.v6 ? 40 : 20
-    guard p.count >= ipSize + 8 else { print("UDP_REJECT short=\(p.count)"); return }
+    guard let first = p.first, [4, 6].contains(first >> 4) else {
+        print("UDP_REJECT invalid IP version")
+        return
+    }
+    // The packet may be an IPv6 control message even in an IPv4 test.
+    let v6 = first >> 4 == 6
+    let ipSize = v6 ? 40 : Int(first & 15) * 4
+    guard ipSize >= 20, p.count >= ipSize + 8 else { print("UDP_REJECT short=\(p.count)"); return }
     func word(_ i: Int) -> Int { Int(p[i]) << 8 | Int(p[i+1]) }
-    let proto = p[sender.v6 ? 6 : 9]
-    let addresses = (sender.v6 ? p[8..<40] : p[12..<20]).elementsEqual(sender.address + receiver.address)
-    let fragment = sender.v6 ? 0 : word(6) & 0x3fff
-    let ipBytes = sender.v6 ? word(4) + 40 : word(2)
-    let validIP = sender.v6 || checksum(Array(p.prefix(ipSize))) == 0
-    print("UDP_REJECT bytes=\(p.count) version=\(p[0] >> 4) protocol=\(proto) declared=\(ipBytes) " +
+    let proto = p[v6 ? 6 : 9]
+    let addresses = (v6 ? p[8..<40] : p[12..<20]).elementsEqual(sender.address + receiver.address)
+    let fragment = v6 ? 0 : word(6) & 0x3fff
+    let ipBytes = v6 ? word(4) + 40 : word(2)
+    let validIP = v6 || checksum(Array(p.prefix(ipSize))) == 0
+    print("UDP_REJECT bytes=\(p.count) version=\(first >> 4) protocol=\(proto) declared=\(ipBytes) " +
           "fragment=\(fragment) addresses=\(addresses) header_checksum=\(validIP)")
-    guard proto == 17, fragment == 0 else { return }
+    if v6 && proto == 58 { print("UDP_REJECT icmpv6_type=\(p[ipSize])") }
+    guard proto == 17, fragment == 0, v6 == sender.v6 else { return }
     let udp = Array(p.dropFirst(ipSize))
     let validUDP = checksum(pseudoHeader(from: sender, to: receiver, udpBytes: udp.count) + udp) == 0
     let ports = word(ipSize) == sender.port && word(ipSize+2) == receiver.port

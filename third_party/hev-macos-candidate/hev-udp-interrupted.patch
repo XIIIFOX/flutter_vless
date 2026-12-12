@@ -92,7 +92,7 @@ diff --git a/src/hev-tunnel-macos.h b/src/hev-tunnel-macos.h
  #include <sys/socket.h>
 
  static inline struct pbuf *
-@@ -66,7 +67,12 @@
+@@ -66,8 +67,13 @@
          }
      }
 
@@ -106,3 +106,4 @@ diff --git a/src/hev-tunnel-macos.h b/src/hev-tunnel-macos.h
      if (res <= (ssize_t)sizeof (type))
          return -1;
 
+     return res;

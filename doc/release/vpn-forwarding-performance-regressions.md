@@ -89,6 +89,160 @@ To repeat from the performance branch, dispatch the CI workflow with
 SDK from pinned r2 source and tests both architectures. The archived results
 below used the previously built universal SDK verified by SHA-256.
 
+#### Follow-up on 12 December 2026
+
+**Hold the Flutter release.** [PR 32](https://github.com/XIIIFOX/flutter_vless/pull/32)
+passed its [11 scheduled checks](https://github.com/XIIIFOX/flutter_vless/actions/runs/49004079029).
+The independent measurements below include timing and UDP failures. The
+consumer candidate is `f5ed9874`, Example 151. The Xray and HEV checksums
+and the Swift bridge hash agree on both architectures. The Release build is
+unsigned. The traffic tests run with the resolved libraries in a dedicated
+process. Its utun adapter and diagnostics contribute to process CPU.
+
+The [variable-rate replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/49003891949)
+on `c78276c5` used the same 720 budgets, universal r2 diagnostic SDK and
+three TCP waves as the original hour. The sampler now reads task footprint
+and writes the Go profile at the checkpoint. A separate serial worker walks
+the VM map. Its thread CPU and start/end times are recorded. No timing
+tolerance was relaxed. The [CPU report](../../tool/report_macos_video_cpu.py)
+keeps the original pass or fail result even when inspecting failed runs.
+
+| Runner | Mean CPU | Peak 1 s / 5 s | Peak 1 s / 5 s outside profiles + 5 s | Max RSS MiB | Largest warmed 50 s footprint increase MiB | Max sender delay s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon, pass | 5.66% | 39.32% / 31.74% | 36.97% / 31.74% | 40.14 | +1.55 | 0.425 |
+| Intel, timing failed | 14.35% | 191.21% / 169.40% | 123.90% / 88.91% | 33.45 | +5.46 | 3.447 |
+
+Both runs verified 5,918,985,642 video bytes down and 196,709,143 up with matching hashes, plus 600 short exchanges and EOF at both endpoints. All 601 HEV sessions closed. No reset preceded the first FIN. This tests application integrity on the hosted path. Neither test measures packet loss on a public network.
+
+| Runner | CPU first / last 20 min | CPU during 3 waves | Completed Go cycles | Peak HEV sessions | Footprint change at field time (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | 7.12% / 4.06% | 12.19% / 11.37% / 7.76% | 108 | 5 | +0.06 |
+| Intel | 18.18% / 10.23% | 42.81% / 27.61% / 20.81% | 105 | 45 | +0.95 |
+
+CPU is percent of one logical core. Five-second windows slide every second.
+The unfiltered peaks include the memory profiler. The second pair omits
+windows overlapping the profiler or the next five seconds. Intervals outside
+0.75–1.25 s or 4.5–5.5 s are counted separately. The full-hour mean includes
+all CPU time. Thread time overlaps user and system time.
+
+On Intel, the largest sample gap fell to 1.78 s. At 20:00 the background VM
+walk still consumed 11.24 CPU seconds over 11.26 s of wall time. The 169.40%
+five-second process peak overlaps that walk. The peak outside diagnostics
+was 88.91% at 05:09, including 66.07% system time. HEV used 23.62% over
+the same interval. The 05:10 and 15:15 windows measured 81.10% and 62.80%.
+Of 105 overlapping five-second windows above 50% outside diagnostics, 84
+were in the first 20 minutes, one in the last 20 and none in the last five.
+Packet rate and process CPU rise together. The data do not demonstrate a
+late GC runaway or a universal 50% ceiling.
+
+At 55:01.3 both video senders ran late by 3.43–3.45 s, following waits
+of 1.84 s in their respective async drains. The first wave missed the launch
+schedule by up to 3.32 s. The prior VM walk ended at 54:59.625 and the next
+profile started after 55:06. The driver catches up on missed absolute launch
+deadlines. HEV's high-water counter reached 45 simultaneous sessions. The
+highest one-second observation was only 26. This is a timing failure and a
+useful overload sample. It cannot be counted as a steady 10 connections/s.
+
+| Intel observation | Footprint MiB | Go runtime MiB | Last-GC live heap MiB | HEV live |
+| --- | ---: | ---: | ---: | ---: |
+| 54:59 pre-wave | 15.54 | 12.14 | 1.77 | 1 |
+| 55:05 catch-up | 17.94 | 14.55 | 2.46 | 26 |
+| 55:06 profile | 20.49 | 16.93 | 3.73 | 19 |
+| 55:08 peak | 20.83 | 17.69 | 3.64 | 5 |
+| 55:10 mid-wave | 17.17 | 13.12 | 2.07 | 4 |
+| After natural drain | 17.74 | 13.50 | 2.64 | 0 |
+| After forced GC | 15.76 | 11.51 | 1.71 | 0 |
+| After page return | 14.54 | 10.28 | 1.71 | 0 |
+
+From 54:59 to 55:08, Go runtime memory rose by 5.55 MiB. At 55:08 HEV
+rings occupied only 0.31 MiB. The sampled Go heap difference from the
+pre-wave capture to the 4 MiB trigger included approximately 0.50 MiB
+each in cancellation contexts and uTLS traffic key setup. These samples
+are estimates and do not identify every resident page. Physical footprint
+fell by 3.66 MiB in the next two seconds during normal forwarding, long
+before diagnostic GC. The rise is consistent with transient connection
+pressure. Its size and lifetime differ from the signed M5 observation.
+The cause of the original 17.06 MiB rise remains unresolved.
+
+##### Release Example connections
+
+The [reconnect series](https://github.com/XIIIFOX/flutter_vless/actions/runs/49004556741)
+used twelve pairs of ten-second transfers per completed run. Each phase
+verified 52,428,800 bytes. CPU is duration-weighted mean / five-second max.
+Trial 7 in Intel attempt 3 had one 6.254 s interval. Its reported peak
+in the reconnect row comes from a different, normal-duration interval.
+Residual CPU removes only synthetic client and generator thread time. It
+includes the utun adapter. The aggregate rate uses all twelve durations.
+
+| Run | Phase | Mbit/s | Residual mean / peak | Whole mean / peak | Peak RSS MiB | Longest gap ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | first connection | 41.842 | 9.24% / 11.87% | 11.70% / 14.91% | 35.62 | 730.2 |
+| Apple Silicon | reconnected | 41.828 | 9.11% / 11.00% | 11.52% / 13.53% | 36.55 | 237.4 |
+| Intel 1 | first connection | 41.796 | 30.71% / 51.11% | 37.32% / 65.71% | 23.76 | 173.3 |
+| Intel 1 | reconnected | 41.826 | 28.84% / 31.18% | 34.77% / 37.63% | 24.63 | 128.8 |
+| Intel 3 | first connection | 41.869 | 35.41% / 76.90% | 44.51% / 98.63% | 23.81 | 189.2 |
+| Intel 3 | reconnected | 41.405 | 30.19% / 41.62% | 36.95% / 51.81% | 24.39 | 1941.2 |
+
+In the first Intel run, pair 2 delivered the first transfer at 41.324 Mbit/s,
+outside the 1% tolerance around 41.94304. Both five-second windows exceeded
+the residual CPU limit at 51.11% and 50.32%. No completed GC cycle, bridge
+backpressure wait, TCP retransmit or out-of-order byte was recorded during
+that transfer. System CPU averaged approximately 47.5% across these windows,
+versus 26.8% for the other first connections. The synthetic client and
+origin also used more CPU. These counters do not isolate a product cause.
+The CPU check now reports all offending windows even if throughput also
+fails. Its regression test contains the two original CPU readings.
+
+Intel attempt 2 built the expected binaries, then timed out in the IPv4
+UDP check before TCP testing. The origin verified and submitted all 3972
+bytes of its reply. The reverse UDP packet did not pass the receiver's
+checks within five seconds. This attempt has no TCP result.
+
+On [Intel attempt 3](https://github.com/XIIIFOX/flutter_vless/actions/runs/49004556741/attempts/3)
+the CPU peaks in the first three first-connect phases were 58.02%, 76.90%
+and 60.78%. No Go GC cycle completed in any of those phases. The 76.90%
+sample lasted 4.93 s. The whole process used 98.63% including 86.3% in
+system time and the HEV thread used 17.27%. These figures overlap.
+On reconnect 7 the client paused within block 623 for 1.941 s, reducing
+that transfer to 37.19 Mbit/s. The utun adapter also recorded 1.936 s
+between completed writes. No send retry, completed GC cycle or client
+TCP retransmit was observed. This narrows the gap to forwarding or
+scheduling before completion of the next utun write. It does not identify
+the responsible component. There was no crash, all bytes arrived and
+the worker stopped cleanly. Rechecking all windows catches trials 1
+and 3 even when their ten-second averages pass.
+
+##### Maximum-size UDP replies
+
+Each test used a fresh Xray and HEV process, a single application datagram and a five-second reply deadline. FakeDNS cases resolved the address first. IPv4 replies carried 3972 bytes and IPv6 replies 3952. The first run used full-size requests. Every fourth request in the second run was 32 bytes. Each cell shows successful exchanges / attempts.
+
+| Run | Runner | Go policy | IPv4 | IPv6 | FakeDNS A | FakeDNS AAAA | Total |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [49009630486](https://github.com/XIIIFOX/flutter_vless/actions/runs/49009630486) | Apple Silicon | 30 MiB / 10 | 30/30 | 30/30 | 30/30 | 30/30 | 120/120 |
+| [49009630486](https://github.com/XIIIFOX/flutter_vless/actions/runs/49009630486) | Apple Silicon | 192 MiB / 100 | 30/30 | 30/30 | 29/30 | 30/30 | 119/120 |
+| [49009630486](https://github.com/XIIIFOX/flutter_vless/actions/runs/49009630486) | Intel | 30 MiB / 10 | 30/30 | 30/30 | 30/30 | 30/30 | 120/120 |
+| [49009630486](https://github.com/XIIIFOX/flutter_vless/actions/runs/49009630486) | Intel | 192 MiB / 100 | 30/30 | 30/30 | 30/30 | 30/30 | 120/120 |
+| [49010908312](https://github.com/XIIIFOX/flutter_vless/actions/runs/49010908312) | Apple Silicon | 30 MiB / 10 | 80/80 | 80/80 | 80/80 | 80/80 | 320/320 |
+| [49010908312](https://github.com/XIIIFOX/flutter_vless/actions/runs/49010908312) | Apple Silicon | 192 MiB / 100 | 80/80 | 80/80 | 80/80 | 80/80 | 320/320 |
+| [49010908312](https://github.com/XIIIFOX/flutter_vless/actions/runs/49010908312) | Intel | 30 MiB / 10 | 80/80 | 80/80 | 80/80 | 80/80 | 320/320 |
+| [49010908312](https://github.com/XIIIFOX/flutter_vless/actions/runs/49010908312) | Intel | 192 MiB / 100 | 80/80 | 80/80 | 80/80 | 80/80 | 320/320 |
+
+The fixture originally used the mobile Go policy (30 MiB, GOGC 10).
+The release workflow now requires the desktop policy (192 MiB, GOGC 100)
+for its UDP probe. Both policies remain in the separate repeat matrix.
+In the first series, Apple Silicon trial 28 with FakeDNS A on the desktop
+policy timed out despite an exact origin request and a successful send
+of 3972 bytes. HEV and the bridge each reported two downlink packets,
+the bridge queue was empty and a 64-byte unmatched packet was pending.
+The original receipt lacks header information. Its length alone cannot
+establish whether it was related control traffic or an invalid reply.
+A follow-up diagnostic identifies IP versions and ICMPv6 types even in
+IPv4 tests. The later 1280 successful exchanges leave the cause of the earlier
+timeouts unresolved. Both policies saw a timeout across the two fixtures. UDP failures in
+the Release setup are counted separately from these controlled series.
+
+[Detailed measurements and archive hashes](evidence/macos-release-candidate-2026-12-12.json)
+
 #### Measured results on 10–11 December 2026
 
 Each row sustained the video stream for an hour. Each runner verified

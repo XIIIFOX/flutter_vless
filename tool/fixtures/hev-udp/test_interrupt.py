@@ -72,7 +72,10 @@ def instrument(src):
             if old.count(point) != 1:
                 raise ValueError('missing HEV control exit')
             old = old.replace(point, r'''        if (task_io_yielder (type, self)) {
-            if (!HEV_SOCKS5 (self)->timeout && getenv ("FV_UDP_EINTR") &&
+            /* Only the yielding call on the first send can retire this
+             * association prematurely. Normal stop after PASS also sets
+             * timeout to zero, but has no forward progress in that turn. */
+            if (res_f == 1 && !HEV_SOCKS5 (self)->timeout && getenv ("FV_UDP_EINTR") &&
                 !strcmp (getenv ("FV_UDP_EINTR"), "recv"))
                 fprintf (stderr, "FV_UDP_CONTROL=retired timeout=0 forwarded=%d\n", res_f);
             break;

@@ -1,0 +1,119 @@
+diff --git a/TunnelPacketBridge.swift b/TunnelPacketBridge.swift
+--- a/TunnelPacketBridge.swift
++++ b/TunnelPacketBridge.swift
+@@ -1,6 +1,7 @@
+ import Foundation
+ import NetworkExtension
+ import Darwin
++import HevSocks5Tunnel
+ 
+ protocol TunnelPacketFlow: AnyObject {
+     func readPackets(completionHandler: @escaping @Sendable ([Data], [NSNumber]) -> Void)
+@@ -72,6 +73,10 @@
+     private var pendingIndex = 0
+     private var pendingBytes = 0
+     private var retry: DispatchWorkItem?
++    // One extra byte detects truncation. The bridge's serial queue owns it.
++    private static let groupMagic = UInt32(0x46564231).bigEndian // "FVB1"
++    private static let maxGroupBytes = 4 + 8 * (2 + 4000)
++    private var receiveStorage = [UInt8](repeating: 0, count: maxGroupBytes + 1)
+     private var forwardedToWorker: UInt64 = 0
+     private var forwardedToFlow: UInt64 = 0
+     private var backpressureWaits: UInt64 = 0
+@@ -130,7 +135,10 @@
+         // The native worker retains the bridge until HEV exits. Shutdown must
+         // never close a descriptor still being used by that worker.
+         source?.cancel()
+-        if !closed { Darwin.close(workerDescriptor) }
++        if !closed {
++            fv_disarm_tcp_batch_fd(workerDescriptor)
++            Darwin.close(workerDescriptor)
++        }
+     }
+ 
+     /// Call only after the previous HEV worker has exited.
+@@ -140,6 +148,7 @@
+             clearPendingFrames()
+             drain(bridgeDescriptor)
+             drain(workerDescriptor)
++            fv_arm_tcp_batch_fd(workerDescriptor)
+             generation += 1
+             active = true
+             readFromFlow()
+@@ -148,6 +157,8 @@
+ 
+     func pause() {
+         queue.sync {
++            guard !closed else { return }
++            fv_disarm_tcp_batch_fd(workerDescriptor)
+             active = false
+             generation += 1
+             clearPendingFrames()
+@@ -160,6 +171,7 @@
+             guard !closed else { return }
+             active = false
+             closed = true
++            fv_disarm_tcp_batch_fd(workerDescriptor)
+             generation += 1
+             clearPendingFrames()
+             source?.cancel()
+@@ -265,15 +277,22 @@
+         guard !closed else { return }
+         var packets: [Data] = []
+         var protocols: [NSNumber] = []
+-        withUnsafeTemporaryAllocation(byteCount: mtu + 5, alignment: MemoryLayout<UInt32>.alignment) { buffer in
++        receiveStorage.withUnsafeMutableBytes { buffer in
+             for _ in 0..<256 {
++                if packets.count > 256 - 8 { break }
+                 let count = recv(bridgeDescriptor, buffer.baseAddress, buffer.count, 0)
+                 if count < 0 {
+                     if errno != EAGAIN && errno != EINTR { fail() }
+                     break
+                 }
+                 let frame = UnsafeRawBufferPointer(start: buffer.baseAddress, count: count)
+-                guard active, let packet = Self.decode(frame, mtu: mtu) else { continue }
++                guard active else { continue }
++                if count >= 4, frame.loadUnaligned(as: UInt32.self) == Self.groupMagic {
++                    guard Self.decodeGroup(frame, mtu: mtu, packets: &packets, protocols: &protocols)
++                    else { fail(); return }
++                    continue
++                }
++                guard let packet = Self.decode(frame, mtu: mtu) else { continue }
+                 packets.append(packet.data)
+                 protocols.append(NSNumber(value: packet.family))
+             }
+@@ -283,6 +302,34 @@
+                 forwardedToFlow += UInt64(packets.count)
+             } else { fail() }
+         }
++    }
++
++    // Decode all members before yielding this datagram to packetFlow. A bad
++    // length or truncated tail cannot deliver a valid prefix to the network.
++    static func decodeGroup(_ frame: UnsafeRawBufferPointer, mtu: Int,
++                            packets: inout [Data], protocols: inout [NSNumber]) -> Bool {
++        guard frame.count >= 4, frame.count <= maxGroupBytes,
++              frame.loadUnaligned(as: UInt32.self) == groupMagic else { return false }
++        let start = packets.count
++        var cursor = 4
++        while cursor + 2 < frame.count && packets.count - start < 8 {
++            let length = Int(frame[cursor]) * 256 + Int(frame[cursor + 1])
++            cursor += 2
++            let family = frame[cursor] >> 4 == 4 ? AF_INET : AF_INET6
++            guard length <= frame.count - cursor,
++                  valid(header: frame[cursor], length: length, family: family, mtu: min(4000, mtu)) else {
++                cursor -= 2
++                break
++            }
++            packets.append(Data(bytes: frame.baseAddress!.advanced(by: cursor), count: length))
++            protocols.append(NSNumber(value: family))
++            cursor += length
++        }
++        let added = packets.count - start
++        if cursor == frame.count && added >= 2 { return true }
++        packets.removeLast(added)
++        protocols.removeLast(added)
++        return false
+     }
+ 
+     private func fail() {

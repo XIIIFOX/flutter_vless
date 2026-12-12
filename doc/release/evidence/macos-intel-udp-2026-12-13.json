@@ -1,0 +1,2101 @@
+{
+  "scope": "Hosted macOS r2, Xray 26.11.9. UDP packet bridge, TCP Vision utun. No signed extension.",
+  "target_mbit_s": 41.94304,
+  "cpu": "one logical core, residual = process excluding synthetic client and origin. Five-second windows.",
+  "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+  "runs": {
+    "49021522230": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49021522230",
+      "arm64": {
+        "sha256": "4e370ca1ba514d7be2b03bd14576ce7ed2fe8e2408f8e2e8d5f889347dfc7c95",
+        "delivered": 2048,
+        "total": 2048,
+        "reply_bytes": 8114176,
+        "timeouts": [],
+        "native_passes": 15
+      },
+      "intel": {
+        "sha256": "5d9550e73615564d0c890807dcaf6d60d85051dbe178974345cecbc5ccda30e4",
+        "delivered": 2048,
+        "total": 2048,
+        "reply_bytes": 8114176,
+        "timeouts": [],
+        "native_passes": 15
+      },
+      "experiment": "Published port control, rejected fault hooks"
+    },
+    "49023123282": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49023123282",
+      "arm64": {
+        "sha256": "b96dc7fcce1b284833dcdd00aad4a370bb1978fc5adb4cde42fed0eabfa4bde3",
+        "delivered": 2048,
+        "total": 2048,
+        "reply_bytes": 8114176,
+        "timeouts": [],
+        "native_passes": 16,
+        "controls": {
+          "collision-loopback-fakedns": [
+            "UDP_BIND_MODE=loopback",
+            "UDP_COLLISION bind=blocked errno=48",
+            "PASS embedded UDP mode=fakedns exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "collision-loopback-fakedns6": [
+            "UDP_BIND_MODE=loopback",
+            "UDP_COLLISION bind=blocked errno=48",
+            "PASS embedded UDP mode=fakedns6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "collision-loopback-ipv4": [
+            "UDP_BIND_MODE=loopback",
+            "UDP_COLLISION bind=blocked errno=48",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "collision-loopback-ipv6": [
+            "UDP_BIND_MODE=loopback",
+            "UDP_COLLISION bind=blocked errno=48",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "collision-wildcard-fakedns": [
+            "UDP_BIND_MODE=wildcard",
+            "UDP_COLLISION bind=accepted",
+            "UDP_COLLISION captured=exact bytes=3972",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>0",
+            "UDP_LATE original=false marker=true",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "collision-wildcard-fakedns6": [
+            "UDP_BIND_MODE=wildcard",
+            "UDP_COLLISION bind=accepted",
+            "UDP_COLLISION captured=exact bytes=3952",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>0",
+            "UDP_LATE original=false marker=true",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "collision-wildcard-ipv4": [
+            "UDP_BIND_MODE=wildcard",
+            "UDP_COLLISION bind=accepted",
+            "UDP_COLLISION captured=exact bytes=3972",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>0",
+            "UDP_LATE original=false marker=true",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "collision-wildcard-ipv6": [
+            "UDP_BIND_MODE=wildcard",
+            "UDP_COLLISION bind=accepted",
+            "UDP_COLLISION captured=exact bytes=3952",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>0",
+            "UDP_LATE original=false marker=true",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-baseline-ipv4-clean": [
+            "UDP_BIND_MODE=loopback",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-baseline-ipv4-recv": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recv action=interrupt fd=15",
+            "FV_UDP_CONTROL=retired timeout=0 forwarded=1",
+            "FAIL origin receive errno=35",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-baseline-ipv4-recvmsg": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recvmsg action=interrupt fd=18",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>3972",
+            "UDP_LATE original=false marker=false",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-baseline-ipv6-clean": [
+            "UDP_BIND_MODE=loopback",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-baseline-ipv6-recv": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recv action=interrupt fd=15",
+            "FV_UDP_CONTROL=retired timeout=0 forwarded=1",
+            "FAIL origin receive errno=35",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-baseline-ipv6-recvmsg": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recvmsg action=interrupt fd=18",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>3952",
+            "UDP_LATE original=false marker=false",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-patched-ipv4-clean": [
+            "UDP_BIND_MODE=loopback",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv4-recv": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recv action=interrupt fd=15",
+            "FV_UDP_EINTR=recv action=retry fd=15 same=1",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv4-recvmsg": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recvmsg action=interrupt fd=18",
+            "FV_UDP_EINTR=recvmsg action=retry fd=18 same=1",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv6-clean": [
+            "UDP_BIND_MODE=loopback",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv6-recv": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recv action=interrupt fd=15",
+            "FV_UDP_EINTR=recv action=retry fd=15 same=1",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv6-recvmsg": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recvmsg action=interrupt fd=18",
+            "FV_UDP_EINTR=recvmsg action=retry fd=18 same=1",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ]
+        },
+        "native_negative_failures": 12
+      },
+      "intel": {
+        "sha256": "630cca35a016dbc8110c868b0375708788ffad07316d3dec86ef3702e417bc45",
+        "delivered": 2048,
+        "total": 2048,
+        "reply_bytes": 8114176,
+        "timeouts": [],
+        "native_passes": 16,
+        "controls": {
+          "collision-loopback-fakedns": [
+            "UDP_BIND_MODE=loopback",
+            "UDP_COLLISION bind=blocked errno=48",
+            "PASS embedded UDP mode=fakedns exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "collision-loopback-fakedns6": [
+            "UDP_BIND_MODE=loopback",
+            "UDP_COLLISION bind=blocked errno=48",
+            "PASS embedded UDP mode=fakedns6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "collision-loopback-ipv4": [
+            "UDP_BIND_MODE=loopback",
+            "UDP_COLLISION bind=blocked errno=48",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "collision-loopback-ipv6": [
+            "UDP_BIND_MODE=loopback",
+            "UDP_COLLISION bind=blocked errno=48",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "collision-wildcard-fakedns": [
+            "UDP_BIND_MODE=wildcard",
+            "UDP_COLLISION bind=accepted",
+            "UDP_COLLISION captured=exact bytes=3972",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>0",
+            "UDP_LATE original=false marker=true",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "collision-wildcard-fakedns6": [
+            "UDP_BIND_MODE=wildcard",
+            "UDP_COLLISION bind=accepted",
+            "UDP_COLLISION captured=exact bytes=3952",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>0",
+            "UDP_LATE original=false marker=true",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "collision-wildcard-ipv4": [
+            "UDP_BIND_MODE=wildcard",
+            "UDP_COLLISION bind=accepted",
+            "UDP_COLLISION captured=exact bytes=3972",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>0",
+            "UDP_LATE original=false marker=true",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "collision-wildcard-ipv6": [
+            "UDP_BIND_MODE=wildcard",
+            "UDP_COLLISION bind=accepted",
+            "UDP_COLLISION captured=exact bytes=3952",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>0",
+            "UDP_LATE original=false marker=true",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-baseline-ipv4-clean": [
+            "UDP_BIND_MODE=loopback",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-baseline-ipv4-recv": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recv action=interrupt fd=15",
+            "FV_UDP_CONTROL=retired timeout=0 forwarded=1",
+            "FAIL origin receive errno=35",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-baseline-ipv4-recvmsg": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recvmsg action=interrupt fd=18",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>3972",
+            "UDP_LATE original=false marker=false",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-baseline-ipv6-clean": [
+            "UDP_BIND_MODE=loopback",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-baseline-ipv6-recv": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recv action=interrupt fd=15",
+            "FV_UDP_CONTROL=retired timeout=0 forwarded=1",
+            "FAIL origin receive errno=35",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-baseline-ipv6-recvmsg": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recvmsg action=interrupt fd=18",
+            "XRAY_COUNT stage=timeout outbound>>>loopback>>>traffic>>>downlink>>>3952",
+            "UDP_LATE original=false marker=false",
+            "FAIL Error Domain=NSPOSIXErrorDomain Code=60 \"Operation timed out\"",
+            "PROBE_PROCESS_EXIT=status-1"
+          ],
+          "eintr-patched-ipv4-clean": [
+            "UDP_BIND_MODE=loopback",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv4-recv": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recv action=interrupt fd=15",
+            "FV_UDP_EINTR=recv action=retry fd=15 same=1",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv4-recvmsg": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recvmsg action=interrupt fd=18",
+            "FV_UDP_EINTR=recvmsg action=retry fd=18 same=1",
+            "PASS embedded UDP mode=ipv4 exact request=3972 exact reply=3972 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv6-clean": [
+            "UDP_BIND_MODE=loopback",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv6-recv": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recv action=interrupt fd=15",
+            "FV_UDP_EINTR=recv action=retry fd=15 same=1",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ],
+          "eintr-patched-ipv6-recvmsg": [
+            "UDP_BIND_MODE=loopback",
+            "FV_UDP_EINTR=recvmsg action=interrupt fd=18",
+            "FV_UDP_EINTR=recvmsg action=retry fd=18 same=1",
+            "PASS embedded UDP mode=ipv6 exact request=3952 exact reply=3952 transport checksums and reverse tuple",
+            "PROBE_PROCESS_EXIT=status-0"
+          ]
+        },
+        "native_negative_failures": 12
+      },
+      "experiment": "UDP clean candidate and final controls"
+    },
+    "49021898855": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49021898855",
+      "arm64": {
+        "sha256": "ad3737788de1f77edf85367d1c9ce6ee4410504ff33fdcee1bf0e69041fd22b1",
+        "delivered": 2048,
+        "total": 2048,
+        "reply_bytes": 8114176,
+        "timeouts": [],
+        "native_passes": 16
+      },
+      "experiment": "UDP first clean control receipts"
+    },
+    "49022378908": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49022378908",
+      "arm64": {
+        "sha256": "b190532266396edd5ac968956fe192c6dddddf64fbd2ba104202894c9bde1186",
+        "delivered": 2048,
+        "total": 2048,
+        "reply_bytes": 8114176,
+        "timeouts": [],
+        "native_passes": 16
+      },
+      "intel": {
+        "sha256": "f66a105eaec7000bc0e982d44d305d71d3ea749560dfd68717f65f7d21304bb7",
+        "delivered": 2048,
+        "total": 2048,
+        "reply_bytes": 8114176,
+        "timeouts": [],
+        "native_passes": 16
+      },
+      "experiment": "UDP early retirement control, rejected normal stop detection"
+    },
+    "49020796721": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49020796721",
+      "arm64": {
+        "sha256": "505df56a9213bf499aa5d2049cdcf055b682c726b7408aa1a9c04bdafafdccea",
+        "delivered": 2047,
+        "total": 2048,
+        "reply_bytes": 8110204,
+        "timeouts": [
+          1942
+        ]
+      },
+      "intel": {
+        "sha256": "6496b4d7227bf1d623cd066f004cdc6bea7533842de255f26f0d3bbd77daab98",
+        "delivered": 2048,
+        "total": 2048,
+        "reply_bytes": 8114176,
+        "timeouts": []
+      },
+      "experiment": "Published, wildcard UDP trace"
+    },
+    "49022930800": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49022930800",
+      "arm64": {
+        "sha256": "fcda39307039653d01122cc1da5bbdfa3fb8965fccaf8739e0dbf7f2998ee7ee",
+        "counts": {
+          "loopback fakedns exact": 320,
+          "loopback ipv4 exact": 320,
+          "wildcard fakedns collision": 2,
+          "wildcard fakedns exact": 317,
+          "wildcard fakedns unexpected": 1,
+          "wildcard ipv4 collision": 1,
+          "wildcard ipv4 exact": 312,
+          "wildcard ipv4 unexpected": 7
+        }
+      },
+      "intel": {
+        "sha256": "4c9b45051b23e533ff916cda6eb451a000c1bcf6e7f862ea43f855b34ccf7a0e",
+        "counts": {
+          "loopback fakedns exact": 320,
+          "loopback ipv4 exact": 320,
+          "wildcard fakedns collision": 6,
+          "wildcard fakedns exact": 313,
+          "wildcard fakedns unexpected": 1,
+          "wildcard ipv4 collision": 3,
+          "wildcard ipv4 exact": 315,
+          "wildcard ipv4 unexpected": 2
+        }
+      },
+      "experiment": "Concurrent allocator, incomplete attribution"
+    },
+    "49023349372": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49023349372",
+      "arm64": {
+        "sha256": "970f98a3214b3bf34c66fd0e99b16d7f863d9db0552127575e9d74468e722cce",
+        "counts": {
+          "loopback fakedns exact": 320,
+          "loopback ipv4 exact": 320,
+          "wildcard fakedns collision": 2,
+          "wildcard fakedns exact": 318,
+          "wildcard ipv4 collision": 2,
+          "wildcard ipv4 exact": 318
+        }
+      },
+      "intel": {
+        "sha256": "2a933ff3537f50f7b667ff4ff56c077684faf70a2c62e001c07e172244b33aad",
+        "counts": {
+          "loopback fakedns exact": 320,
+          "loopback ipv4 exact": 320,
+          "wildcard fakedns collision": 1,
+          "wildcard fakedns exact": 319,
+          "wildcard ipv4 collision": 3,
+          "wildcard ipv4 exact": 317
+        }
+      },
+      "experiment": "Serialized allocator"
+    },
+    "49021421284": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49021421284",
+      "intel": {
+        "sha256": "9a0a7d65c4c7414a903e180a3ca84c9f6eea6f48600d1490f6e06ac0b998a48c",
+        "core": [
+          [
+            "phase",
+            "mbit_s",
+            "cpu",
+            "peak",
+            "rss_mib",
+            "gap_ms",
+            "digest_matches"
+          ],
+          [
+            "first_connection",
+            41.97,
+            4.461,
+            4.868,
+            19.906,
+            107.338,
+            true
+          ],
+          [
+            "reconnected",
+            41.8779,
+            3.659,
+            3.709,
+            20.445,
+            107.705,
+            true
+          ]
+        ]
+      },
+      "experiment": "Xray only, full transfer report missing"
+    },
+    "49021961284": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49021961284",
+      "intel": {
+        "sha256": "a3c0c3f2b379c11e0d4da881c3cdeac7b275e71d7b20716e69dfcb1e915ba679",
+        "core": [
+          [
+            "phase",
+            "mbit_s",
+            "cpu",
+            "peak",
+            "rss_mib",
+            "gap_ms",
+            "digest_matches"
+          ],
+          [
+            "first_connection",
+            41.95,
+            3.319,
+            3.475,
+            20.047,
+            106.782,
+            true
+          ],
+          [
+            "reconnected",
+            41.866,
+            2.941,
+            3.011,
+            20.684,
+            109.133,
+            true
+          ]
+        ],
+        "failures": {},
+        "host_work": {
+          "below_50": {
+            "windows": 124,
+            "residual_median": 18.9776,
+            "socket_us": 1115.3215,
+            "sha_us": 1230.525,
+            "down_pps": 1409.8829,
+            "up_pps": 743.7212
+          },
+          "lowest_decile": {
+            "windows": 13,
+            "residual_median": 15.8749,
+            "socket_us": 901.485,
+            "sha_us": 1068.566,
+            "down_pps": 1408.2024,
+            "up_pps": 739.7095
+          },
+          "highest_decile": {
+            "windows": 13,
+            "residual_median": 27.9428,
+            "socket_us": 1191.646,
+            "sha_us": 1360.057,
+            "down_pps": 1408.2725,
+            "up_pps": 743.666
+          },
+          "pearson_with_residual": {
+            "socket": 0.2988,
+            "sha": 0.4098,
+            "down_pps": -0.0472,
+            "up_pps": 0.0513,
+            "whole_system": 0.9884
+          }
+        },
+        "phases": [
+          [
+            "label",
+            "phases",
+            "windows",
+            "seconds",
+            "bytes",
+            "rate_mbit_s",
+            "slow_phases",
+            "min_mbit_s",
+            "max_gap_ms",
+            "rss_peak_mib",
+            "gc_cycles",
+            "gc_cpu_pct",
+            "residual_mean",
+            "residual_p95",
+            "residual_peak",
+            "residual_ge_50",
+            "whole_mean",
+            "whole_peak",
+            "hev_mean",
+            "system_mean",
+            "whole_system_at_residual_peak",
+            "hev_at_residual_peak",
+            "bridge_waits",
+            "retransmitted_client_bytes"
+          ],
+          [
+            "control/short/first_connection",
+            6,
+            12,
+            60.1277,
+            314572800,
+            41.8539,
+            0,
+            41.6415,
+            662.4581,
+            23.8203,
+            0,
+            0.0,
+            23.8231,
+            43.1331,
+            43.1331,
+            0,
+            30.6872,
+            60.8991,
+            6.1499,
+            23.4991,
+            46.1335,
+            10.7692,
+            0,
+            0
+          ],
+          [
+            "control/short/reconnected",
+            6,
+            12,
+            60.1103,
+            314572800,
+            41.8661,
+            0,
+            41.6239,
+            144.3791,
+            24.5312,
+            0,
+            0.0,
+            21.6634,
+            38.8961,
+            38.8961,
+            0,
+            26.5392,
+            50.8652,
+            5.8191,
+            20.2683,
+            37.2644,
+            9.6898,
+            0,
+            0
+          ],
+          [
+            "batch/short/first_connection",
+            6,
+            12,
+            60.0699,
+            314572800,
+            41.8943,
+            0,
+            41.7699,
+            123.2057,
+            23.7852,
+            0,
+            0.0,
+            23.0756,
+            27.9428,
+            27.9428,
+            0,
+            28.4802,
+            35.1481,
+            6.1099,
+            21.8269,
+            25.8483,
+            7.2178,
+            0,
+            0
+          ],
+          [
+            "batch/short/reconnected",
+            6,
+            12,
+            60.1468,
+            314572800,
+            41.8407,
+            0,
+            41.6791,
+            114.4487,
+            24.7539,
+            0,
+            0.0,
+            20.6893,
+            23.6012,
+            23.6012,
+            0,
+            25.0258,
+            28.4565,
+            5.5496,
+            19.2314,
+            21.7031,
+            6.1325,
+            0,
+            0
+          ],
+          [
+            "batch/sustained/first_connection",
+            1,
+            36,
+            179.9899,
+            943718400,
+            41.9454,
+            0,
+            41.9454,
+            144.9044,
+            26.0781,
+            4,
+            0.0098,
+            19.4443,
+            28.4459,
+            28.554,
+            0,
+            23.69,
+            36.6331,
+            5.2574,
+            18.127,
+            27.2541,
+            7.45,
+            0,
+            0
+          ],
+          [
+            "batch/sustained/reconnected",
+            1,
+            2,
+            10.0229,
+            52428800,
+            41.8472,
+            0,
+            41.8472,
+            108.0559,
+            26.3906,
+            0,
+            0.0,
+            16.9769,
+            17.8349,
+            17.8349,
+            0,
+            20.4836,
+            21.5955,
+            4.6987,
+            15.7724,
+            16.5036,
+            4.8216,
+            0,
+            0
+          ],
+          [
+            "control/sustained/first_connection",
+            1,
+            36,
+            179.9906,
+            943718400,
+            41.9452,
+            0,
+            41.9452,
+            156.8317,
+            26.5352,
+            4,
+            0.0138,
+            18.1834,
+            22.9631,
+            23.9409,
+            0,
+            22.1659,
+            28.8278,
+            4.9972,
+            17.0825,
+            21.9689,
+            6.3022,
+            0,
+            0
+          ],
+          [
+            "control/sustained/reconnected",
+            1,
+            2,
+            10.0023,
+            52428800,
+            41.9335,
+            0,
+            41.9335,
+            106.2195,
+            26.75,
+            0,
+            0.0,
+            17.6677,
+            17.929,
+            17.929,
+            0,
+            21.4943,
+            21.7547,
+            4.8935,
+            16.6034,
+            16.8145,
+            4.9491,
+            0,
+            0
+          ]
+        ],
+        "batch_totals": {
+          "packets": 437250,
+          "bytes": 1643636099,
+          "datagrams": 96559,
+          "groups": 86483,
+          "fallbacks": 0,
+          "aborts": 0
+        }
+      },
+      "experiment": "A"
+    },
+    "49023783602": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49023783602",
+      "intel": {
+        "sha256": "a4b316316b067abee45239af1dc8f6023308b26c535d7bb08a168f1739b8303c",
+        "core": [
+          [
+            "phase",
+            "mbit_s",
+            "cpu",
+            "peak",
+            "rss_mib",
+            "gap_ms",
+            "digest_matches"
+          ],
+          [
+            "first_connection",
+            41.9592,
+            3.604,
+            3.923,
+            20.164,
+            108.202,
+            true
+          ],
+          [
+            "reconnected",
+            41.737,
+            7.048,
+            10.16,
+            20.805,
+            360.979,
+            true
+          ]
+        ],
+        "failures": {
+          "transfer-13-control": "first_connection reached 52.36% at 180.01 s"
+        },
+        "host_work": {
+          "below_50": {
+            "windows": 123,
+            "residual_median": 27.6534,
+            "socket_us": 1683.415,
+            "sha_us": 1906.901,
+            "down_pps": 1413.1386,
+            "up_pps": 746.6604
+          },
+          "at_least_50": {
+            "windows": 1,
+            "residual_median": 52.3555,
+            "socket_us": 6335.862,
+            "sha_us": 2273.558,
+            "down_pps": 1434.0014,
+            "up_pps": 753.8924
+          },
+          "lowest_decile": {
+            "windows": 13,
+            "residual_median": 25.6272,
+            "socket_us": 1244.496,
+            "sha_us": 1616.621,
+            "down_pps": 1411.7063,
+            "up_pps": 749.2406
+          },
+          "highest_decile": {
+            "windows": 13,
+            "residual_median": 40.5275,
+            "socket_us": 1758.396,
+            "sha_us": 2255.46,
+            "down_pps": 1400.1403,
+            "up_pps": 738.1121
+          },
+          "pearson_with_residual": {
+            "socket": 0.5218,
+            "sha": 0.5011,
+            "down_pps": -0.0141,
+            "up_pps": -0.0307,
+            "whole_system": 0.991
+          }
+        },
+        "phases": [
+          [
+            "label",
+            "phases",
+            "windows",
+            "seconds",
+            "bytes",
+            "rate_mbit_s",
+            "slow_phases",
+            "min_mbit_s",
+            "max_gap_ms",
+            "rss_peak_mib",
+            "gc_cycles",
+            "gc_cpu_pct",
+            "residual_mean",
+            "residual_p95",
+            "residual_peak",
+            "residual_ge_50",
+            "whole_mean",
+            "whole_peak",
+            "hev_mean",
+            "system_mean",
+            "whole_system_at_residual_peak",
+            "hev_at_residual_peak",
+            "bridge_waits",
+            "retransmitted_client_bytes"
+          ],
+          [
+            "batch/short/first_connection",
+            6,
+            12,
+            60.1936,
+            314572800,
+            41.8081,
+            0,
+            41.7213,
+            152.446,
+            23.7344,
+            0,
+            0.0,
+            30.2358,
+            45.8865,
+            45.8865,
+            0,
+            37.0067,
+            59.1754,
+            7.858,
+            28.1405,
+            44.4818,
+            11.3526,
+            0,
+            0
+          ],
+          [
+            "batch/short/reconnected",
+            6,
+            12,
+            60.1345,
+            314572800,
+            41.8493,
+            0,
+            41.6335,
+            172.073,
+            24.4414,
+            0,
+            0.0,
+            28.8777,
+            41.2033,
+            41.2033,
+            0,
+            35.2761,
+            51.6449,
+            7.4979,
+            27.0114,
+            38.5414,
+            9.639,
+            0,
+            0
+          ],
+          [
+            "control/short/first_connection",
+            6,
+            12,
+            60.0085,
+            314572800,
+            41.9371,
+            0,
+            41.8774,
+            139.8268,
+            23.7617,
+            0,
+            0.0,
+            29.2397,
+            34.689,
+            34.689,
+            0,
+            35.5611,
+            43.0022,
+            7.686,
+            27.0923,
+            31.4303,
+            8.7676,
+            0,
+            0
+          ],
+          [
+            "control/short/reconnected",
+            6,
+            12,
+            60.0279,
+            314572800,
+            41.9235,
+            0,
+            41.8291,
+            130.622,
+            24.293,
+            0,
+            0.0,
+            31.3874,
+            45.4999,
+            45.4999,
+            0,
+            38.1724,
+            56.689,
+            8.3759,
+            28.8029,
+            41.2163,
+            11.8539,
+            0,
+            0
+          ],
+          [
+            "control/sustained/first_connection",
+            1,
+            36,
+            180.0072,
+            943718400,
+            41.9414,
+            0,
+            41.9414,
+            143.5707,
+            26.5977,
+            4,
+            0.0476,
+            29.4639,
+            36.0541,
+            52.3555,
+            1,
+            35.7992,
+            65.7747,
+            7.8178,
+            27.2863,
+            48.531,
+            12.8217,
+            0,
+            0
+          ],
+          [
+            "control/sustained/reconnected",
+            1,
+            2,
+            10.0054,
+            52428800,
+            41.9204,
+            0,
+            41.9204,
+            109.277,
+            26.8398,
+            0,
+            0.0,
+            31.2853,
+            32.3455,
+            32.3455,
+            0,
+            37.6403,
+            38.7717,
+            8.3184,
+            28.6253,
+            29.5057,
+            8.5836,
+            0,
+            0
+          ],
+          [
+            "batch/sustained/first_connection",
+            1,
+            36,
+            180.0058,
+            943718400,
+            41.9417,
+            0,
+            41.9417,
+            660.3294,
+            26.4844,
+            4,
+            0.0121,
+            27.9027,
+            31.8163,
+            33.5184,
+            0,
+            33.8596,
+            40.78,
+            7.2986,
+            25.9944,
+            30.6389,
+            8.6247,
+            0,
+            0
+          ],
+          [
+            "batch/sustained/reconnected",
+            1,
+            2,
+            9.9914,
+            52428800,
+            41.9793,
+            0,
+            41.9793,
+            162.3605,
+            26.7031,
+            0,
+            0.0,
+            28.4271,
+            31.1587,
+            31.1587,
+            0,
+            36.2721,
+            41.5783,
+            7.458,
+            28.4405,
+            32.8469,
+            8.1137,
+            0,
+            0
+          ]
+        ],
+        "batch_totals": {
+          "packets": 437353,
+          "bytes": 1642787314,
+          "datagrams": 96251,
+          "groups": 85294,
+          "fallbacks": 0,
+          "aborts": 0,
+          "waits": 0,
+          "recoveries": 0,
+          "cancelled": 0
+        }
+      },
+      "experiment": "B"
+    },
+    "49022210364": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49022210364",
+      "intel": {
+        "sha256": "c6e3bc8231c1e3e99ac8eac11da2ebe7a02a1560d7cd749a3c04b6d0679875ae",
+        "failures": {
+          "vision-normal": "The transfer must pass the existing continuity and integrity checks"
+        },
+        "long_gaps": {
+          "vision-normal/first_connection": [
+            {
+              "block": 25453,
+              "gap_ms": 1455.5748,
+              "origin_lateness_ms": 1186.4335,
+              "before_generation_ms": 1196.9783,
+              "during_send_ms": 0.1788,
+              "after_send_ms": 258.4177,
+              "first_receive_to_verified_ms": 16.5342
+            }
+          ]
+        },
+        "phases": [
+          [
+            "label",
+            "phases",
+            "windows",
+            "seconds",
+            "bytes",
+            "rate_mbit_s",
+            "slow_phases",
+            "min_mbit_s",
+            "max_gap_ms",
+            "rss_peak_mib",
+            "gc_cycles",
+            "gc_cpu_pct",
+            "residual_mean",
+            "residual_p95",
+            "residual_peak",
+            "residual_ge_50",
+            "whole_mean",
+            "whole_peak",
+            "hev_mean",
+            "system_mean",
+            "whole_system_at_residual_peak",
+            "hev_at_residual_peak",
+            "bridge_waits",
+            "retransmitted_client_bytes"
+          ],
+          [
+            "normal/sustained/first_connection",
+            1,
+            720,
+            3600.0678,
+            18874368000,
+            41.9422,
+            0,
+            41.9422,
+            1455.5748,
+            29.8086,
+            84,
+            0.0075,
+            18.7835,
+            22.9861,
+            33.2808,
+            0,
+            22.7336,
+            46.265,
+            5.1906,
+            17.4931,
+            31.3156,
+            8.6832,
+            0,
+            0
+          ],
+          [
+            "normal/sustained/reconnected",
+            1,
+            2,
+            10.0059,
+            52428800,
+            41.9181,
+            0,
+            41.9181,
+            129.7086,
+            30.2539,
+            0,
+            0.0,
+            19.8984,
+            19.9894,
+            19.9894,
+            0,
+            23.9813,
+            24.1532,
+            5.4114,
+            18.4133,
+            18.6169,
+            5.471,
+            0,
+            0
+          ]
+        ],
+        "minutes": [
+          [
+            "start_min",
+            "mean_cpu",
+            "max_cpu",
+            "max_rss_mib"
+          ],
+          [
+            0,
+            17.5877,
+            23.5885,
+            25.129
+          ],
+          [
+            1,
+            16.4342,
+            18.7138,
+            25.836
+          ],
+          [
+            2,
+            16.7008,
+            18.8172,
+            26.0
+          ],
+          [
+            3,
+            17.8437,
+            26.361,
+            26.121
+          ],
+          [
+            4,
+            15.7105,
+            16.5876,
+            26.25
+          ],
+          [
+            5,
+            15.5181,
+            16.4384,
+            26.754
+          ],
+          [
+            6,
+            15.4566,
+            15.8483,
+            26.762
+          ],
+          [
+            7,
+            15.6121,
+            16.133,
+            26.824
+          ],
+          [
+            8,
+            15.475,
+            16.3073,
+            26.879
+          ],
+          [
+            9,
+            15.5019,
+            15.8775,
+            26.934
+          ],
+          [
+            10,
+            15.4522,
+            15.7892,
+            26.996
+          ],
+          [
+            11,
+            20.0314,
+            22.6596,
+            27.059
+          ],
+          [
+            12,
+            22.0913,
+            22.6484,
+            27.133
+          ],
+          [
+            13,
+            21.9563,
+            27.2644,
+            27.191
+          ],
+          [
+            14,
+            21.6411,
+            23.4988,
+            27.234
+          ],
+          [
+            15,
+            21.8594,
+            27.2851,
+            27.289
+          ],
+          [
+            16,
+            23.359,
+            33.2808,
+            27.359
+          ],
+          [
+            17,
+            20.5563,
+            26.0325,
+            27.414
+          ],
+          [
+            18,
+            20.863,
+            23.7029,
+            27.449
+          ],
+          [
+            19,
+            21.7867,
+            22.8309,
+            27.512
+          ],
+          [
+            20,
+            19.597,
+            22.5653,
+            27.57
+          ],
+          [
+            21,
+            21.7256,
+            26.6828,
+            27.617
+          ],
+          [
+            22,
+            19.1209,
+            25.9992,
+            27.668
+          ],
+          [
+            23,
+            22.3687,
+            23.2586,
+            27.73
+          ],
+          [
+            24,
+            20.591,
+            22.0571,
+            27.797
+          ],
+          [
+            25,
+            20.9151,
+            22.6747,
+            27.871
+          ],
+          [
+            26,
+            18.8636,
+            31.9882,
+            27.914
+          ],
+          [
+            27,
+            18.2182,
+            22.1605,
+            27.961
+          ],
+          [
+            28,
+            20.2074,
+            23.5938,
+            28.035
+          ],
+          [
+            29,
+            22.5232,
+            22.9912,
+            28.082
+          ],
+          [
+            30,
+            20.8911,
+            22.5099,
+            28.152
+          ],
+          [
+            31,
+            20.6819,
+            23.1639,
+            28.215
+          ],
+          [
+            32,
+            16.1439,
+            16.8449,
+            28.27
+          ],
+          [
+            33,
+            16.938,
+            20.3251,
+            28.324
+          ],
+          [
+            34,
+            17.4482,
+            22.4141,
+            28.387
+          ],
+          [
+            35,
+            16.4912,
+            22.3514,
+            28.434
+          ],
+          [
+            36,
+            16.2903,
+            17.2563,
+            28.5
+          ],
+          [
+            37,
+            16.3029,
+            17.0511,
+            28.551
+          ],
+          [
+            38,
+            15.6169,
+            16.2355,
+            28.605
+          ],
+          [
+            39,
+            17.8012,
+            31.2604,
+            28.691
+          ],
+          [
+            40,
+            20.1942,
+            22.4914,
+            28.742
+          ],
+          [
+            41,
+            22.2636,
+            23.0252,
+            28.801
+          ],
+          [
+            42,
+            20.5761,
+            22.3172,
+            28.848
+          ],
+          [
+            43,
+            21.3409,
+            23.2951,
+            28.91
+          ],
+          [
+            44,
+            17.8687,
+            22.434,
+            28.973
+          ],
+          [
+            45,
+            17.8531,
+            23.967,
+            29.039
+          ],
+          [
+            46,
+            17.7629,
+            23.712,
+            29.086
+          ],
+          [
+            47,
+            16.2616,
+            18.6388,
+            29.125
+          ],
+          [
+            48,
+            16.057,
+            18.3792,
+            29.191
+          ],
+          [
+            49,
+            18.2861,
+            25.3075,
+            29.25
+          ],
+          [
+            50,
+            22.3263,
+            24.5142,
+            29.297
+          ],
+          [
+            51,
+            19.2273,
+            23.3967,
+            29.363
+          ],
+          [
+            52,
+            16.0248,
+            16.8281,
+            29.414
+          ],
+          [
+            53,
+            17.1739,
+            21.6551,
+            29.469
+          ],
+          [
+            54,
+            16.5428,
+            18.8429,
+            29.516
+          ],
+          [
+            55,
+            20.1976,
+            22.7628,
+            29.562
+          ],
+          [
+            56,
+            17.9236,
+            22.4946,
+            29.617
+          ],
+          [
+            57,
+            16.7516,
+            21.2555,
+            29.676
+          ],
+          [
+            58,
+            20.0221,
+            23.511,
+            29.73
+          ],
+          [
+            59,
+            22.1782,
+            23.2257,
+            29.809
+          ]
+        ],
+        "sixths": [
+          16.1841,
+          20.9593,
+          20.4131,
+          17.4608,
+          18.8468,
+          18.8366
+        ],
+        "last_minute_cpu": 22.17711,
+        "whole_process_windows_ge_50": 0
+      },
+      "experiment": "Hour control"
+    },
+    "49025695315": {
+      "url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49025695315",
+      "intel": {
+        "sha256": "e976d4a475b572e1e28b684f69319301b74b937986ab4fce279e22dacd595fd4",
+        "failures": {
+          "vision-normal": "The transfer must pass the existing continuity and integrity checks"
+        },
+        "long_gaps": {
+          "vision-normal/first_connection": [
+            {
+              "block": 110603,
+              "gap_ms": 1133.307,
+              "origin_lateness_ms": 342.2232,
+              "before_generation_ms": 345.3206,
+              "during_send_ms": 0.3396,
+              "after_send_ms": 787.6469,
+              "first_receive_to_verified_ms": 21.432
+            }
+          ]
+        },
+        "phases": [
+          [
+            "label",
+            "phases",
+            "windows",
+            "seconds",
+            "bytes",
+            "rate_mbit_s",
+            "slow_phases",
+            "min_mbit_s",
+            "max_gap_ms",
+            "rss_peak_mib",
+            "gc_cycles",
+            "gc_cpu_pct",
+            "residual_mean",
+            "residual_p95",
+            "residual_peak",
+            "residual_ge_50",
+            "whole_mean",
+            "whole_peak",
+            "hev_mean",
+            "system_mean",
+            "whole_system_at_residual_peak",
+            "hev_at_residual_peak",
+            "bridge_waits",
+            "retransmitted_client_bytes"
+          ],
+          [
+            "normal/sustained/first_connection",
+            1,
+            720,
+            3600.0395,
+            18874368000,
+            41.9426,
+            0,
+            41.9426,
+            1133.307,
+            29.957,
+            84,
+            0.013,
+            17.452,
+            21.7226,
+            44.722,
+            0,
+            21.3003,
+            62.4025,
+            4.7579,
+            16.4206,
+            44.9417,
+            10.2655,
+            0,
+            0
+          ],
+          [
+            "normal/sustained/reconnected",
+            1,
+            2,
+            10.0474,
+            52428800,
+            41.7454,
+            0,
+            41.7454,
+            200.7857,
+            30.4727,
+            0,
+            0.0,
+            20.7004,
+            21.0314,
+            21.0314,
+            0,
+            25.065,
+            25.4239,
+            5.5731,
+            19.1974,
+            19.5213,
+            5.6765,
+            0,
+            0
+          ]
+        ],
+        "groups": [
+          {
+            "packets": 5087464,
+            "bytes": 19093915473,
+            "datagrams": 1130719,
+            "groups": 1012548,
+            "fallbacks": 0,
+            "aborts": 0,
+            "waits": 0,
+            "recoveries": 0,
+            "cancelled": 0
+          },
+          {
+            "packets": 14092,
+            "bytes": 53022623,
+            "datagrams": 3201,
+            "groups": 2926,
+            "fallbacks": 0,
+            "aborts": 0,
+            "waits": 0,
+            "recoveries": 0,
+            "cancelled": 0
+          }
+        ],
+        "minutes": [
+          [
+            "start_min",
+            "mean_cpu",
+            "max_cpu",
+            "max_rss_mib"
+          ],
+          [
+            0,
+            18.2539,
+            22.1609,
+            25.238
+          ],
+          [
+            1,
+            27.7233,
+            44.722,
+            26.125
+          ],
+          [
+            2,
+            17.374,
+            22.5511,
+            26.613
+          ],
+          [
+            3,
+            17.6552,
+            21.7924,
+            26.68
+          ],
+          [
+            4,
+            17.766,
+            21.2519,
+            26.746
+          ],
+          [
+            5,
+            21.8011,
+            26.2169,
+            26.82
+          ],
+          [
+            6,
+            23.0336,
+            41.0427,
+            26.934
+          ],
+          [
+            7,
+            21.3074,
+            26.8593,
+            27.008
+          ],
+          [
+            8,
+            18.7948,
+            20.8481,
+            27.074
+          ],
+          [
+            9,
+            16.2893,
+            18.8547,
+            27.102
+          ],
+          [
+            10,
+            16.7976,
+            23.2167,
+            27.168
+          ],
+          [
+            11,
+            16.6507,
+            18.3817,
+            27.219
+          ],
+          [
+            12,
+            16.7305,
+            21.8384,
+            27.297
+          ],
+          [
+            13,
+            16.0731,
+            20.441,
+            27.336
+          ],
+          [
+            14,
+            15.922,
+            18.0935,
+            27.398
+          ],
+          [
+            15,
+            16.0842,
+            18.0883,
+            27.461
+          ],
+          [
+            16,
+            16.4011,
+            19.5394,
+            27.512
+          ],
+          [
+            17,
+            17.417,
+            21.2106,
+            27.582
+          ],
+          [
+            18,
+            16.1619,
+            17.9348,
+            27.637
+          ],
+          [
+            19,
+            20.8099,
+            21.2139,
+            27.699
+          ],
+          [
+            20,
+            19.6154,
+            21.5847,
+            27.75
+          ],
+          [
+            21,
+            20.5682,
+            26.0784,
+            27.805
+          ],
+          [
+            22,
+            16.9153,
+            18.2386,
+            27.863
+          ],
+          [
+            23,
+            16.9331,
+            19.7406,
+            27.93
+          ],
+          [
+            24,
+            16.66,
+            19.6802,
+            27.996
+          ],
+          [
+            25,
+            16.1589,
+            20.1773,
+            28.039
+          ],
+          [
+            26,
+            16.684,
+            21.9691,
+            28.098
+          ],
+          [
+            27,
+            15.7566,
+            16.6034,
+            28.152
+          ],
+          [
+            28,
+            15.4258,
+            15.8322,
+            28.199
+          ],
+          [
+            29,
+            15.8569,
+            17.687,
+            28.254
+          ],
+          [
+            30,
+            15.7795,
+            16.3845,
+            28.312
+          ],
+          [
+            31,
+            15.8095,
+            17.9365,
+            28.371
+          ],
+          [
+            32,
+            17.8333,
+            23.3188,
+            28.438
+          ],
+          [
+            33,
+            15.4371,
+            15.937,
+            28.477
+          ],
+          [
+            34,
+            15.4271,
+            15.7494,
+            28.539
+          ],
+          [
+            35,
+            15.8104,
+            19.7988,
+            28.598
+          ],
+          [
+            36,
+            15.3809,
+            15.8874,
+            28.652
+          ],
+          [
+            37,
+            15.6137,
+            16.7684,
+            28.703
+          ],
+          [
+            38,
+            15.4502,
+            16.026,
+            28.754
+          ],
+          [
+            39,
+            15.4617,
+            15.9459,
+            28.816
+          ],
+          [
+            40,
+            15.6182,
+            17.1608,
+            28.867
+          ],
+          [
+            41,
+            15.7545,
+            17.6939,
+            28.977
+          ],
+          [
+            42,
+            16.5142,
+            21.0493,
+            28.977
+          ],
+          [
+            43,
+            16.5478,
+            22.6498,
+            29.027
+          ],
+          [
+            44,
+            15.306,
+            15.8954,
+            29.109
+          ],
+          [
+            45,
+            16.0976,
+            18.1369,
+            29.156
+          ],
+          [
+            46,
+            18.3685,
+            20.863,
+            29.219
+          ],
+          [
+            47,
+            16.9807,
+            19.3058,
+            29.266
+          ],
+          [
+            48,
+            19.059,
+            21.6075,
+            29.324
+          ],
+          [
+            49,
+            20.5987,
+            21.8823,
+            29.383
+          ],
+          [
+            50,
+            19.721,
+            21.5657,
+            29.445
+          ],
+          [
+            51,
+            17.1793,
+            20.794,
+            29.512
+          ],
+          [
+            52,
+            16.2791,
+            19.1111,
+            29.555
+          ],
+          [
+            53,
+            16.6699,
+            19.2884,
+            29.617
+          ],
+          [
+            54,
+            16.0305,
+            17.7519,
+            29.664
+          ],
+          [
+            55,
+            18.733,
+            28.9274,
+            29.73
+          ],
+          [
+            56,
+            16.69,
+            20.7273,
+            29.797
+          ],
+          [
+            57,
+            19.8622,
+            23.3498,
+            29.84
+          ],
+          [
+            58,
+            16.8746,
+            20.3367,
+            29.898
+          ],
+          [
+            59,
+            20.61,
+            21.5497,
+            29.957
+          ]
+        ],
+        "sixths": [
+          20.0,
+          16.9048,
+          17.0575,
+          15.8003,
+          17.0848,
+          17.8648
+        ],
+        "last_minute_cpu": 20.6127,
+        "whole_process_windows_ge_50": 4
+      },
+      "experiment": "Hour grouped"
+    }
+  }
+}

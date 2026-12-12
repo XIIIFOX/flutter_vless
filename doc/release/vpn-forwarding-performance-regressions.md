@@ -89,6 +89,16 @@ To repeat from the performance branch, dispatch the CI workflow with
 SDK from pinned r2 source and tests both architectures. The archived results
 below used the previously built universal SDK verified by SHA-256.
 
+#### Intel and UDP follow-up on 13 December 2026
+
+The [diagnostic report](macos-intel-udp-diagnostics.md) separates the
+loopback port conflict from interrupted HEV reads. Both architectures passed
+the final UDP matrix. The two Intel hours delivered all bytes at 41.94 Mbit/s
+and kept every five-second residual CPU measurement below 50%. Each had
+one gap above one second. A separate three-minute control reached 52.36%.
+The HEV changes are candidates on the performance branch. The release is
+still on hold.
+
 #### Follow-up on 12 December 2026
 
 **Hold the Flutter release.** [PR 32](https://github.com/XIIIFOX/flutter_vless/pull/32)

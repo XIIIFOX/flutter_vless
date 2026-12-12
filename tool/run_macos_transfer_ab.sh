@@ -10,6 +10,14 @@ curl --retry 3 -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.11.
 printf '%s  %s\n' 488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0 "$out/peer.zip" | shasum -a 256 --check
 unzip -p "$out/peer.zip" xray > "$out/peer"
 chmod 755 "$out/peer"
+if [[ "${1:-}" == --prepare-hour ]]; then
+  build_r2
+  bash tool/apply_macos_hev_udp.sh "$out/base"
+  cp "$out/base/udp-build-info.txt" "$out/udp-build-info.txt"
+  bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/tcp" "$bridge"
+  shasum -a 256 "$out/tcp/probe" >> "$out/inputs.txt"
+  exit 0
+fi
 core_result=0
 python3 tool/run_macos_xray_only.py "$out" || core_result=$?
 build_r2

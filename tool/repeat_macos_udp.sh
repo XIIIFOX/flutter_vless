@@ -23,7 +23,7 @@ fetch xray-macos-v26.11.9-r2 XRay.xcframework 697de12072a0d7e623eec836fca5dace99
 bash tool/test_macos_packet_bridge.sh "$out/HevSocks5Tunnel.xcframework/macos-arm64_x86_64" \
   --compile-embedded-udp "$out/XRay.xcframework/macos-arm64_x86_64" "$out/udp" "$bridge"
 failed=0
-for ((i=1; i<=30; i++)); do
+for ((i=1; i<=80; i++)); do
   for policy in 0 1; do
     export FV_UDP_DESKTOP="$policy"
     expected="gogc=10 gomemlimit_bytes=31457280"
@@ -31,19 +31,21 @@ for ((i=1; i<=30; i++)); do
     for mode in ipv4 ipv6 fakedns fakedns6; do
       size=3972
       if [[ "$mode" == ipv6 || "$mode" == fakedns6 ]]; then size=3952; fi
+      request=$size
+      if (( i % 4 == 0 )); then request=32; fi
       log="$out/$policy-$mode-$i.log"
-      if python3 tool/run_apple_runtime_probe.py --timeout 30 -- "$out/udp/probe" "$mode" "$size" "$size" > "$log" 2>&1 &&
+      if python3 tool/run_apple_runtime_probe.py --timeout 30 -- "$out/udp/probe" "$mode" "$request" "$size" > "$log" 2>&1 &&
          grep -Fq "UDP_POLICY=$expected" "$log" &&
-         grep -Fq "PASS embedded UDP mode=$mode exact request=$size exact reply=$size" "$log"; then
+         grep -Fq "PASS embedded UDP mode=$mode exact request=$request exact reply=$size" "$log"; then
         result=PASS
       else
         result=FAIL
         failed=$((failed + 1))
         cat "$log"
       fi
-      echo "$i $policy $mode $size $result" | tee -a "$out/exchanges.txt"
+      echo "$i $policy $mode $request $size $result" | tee -a "$out/exchanges.txt"
     done
   done
 done
-echo "$failed failures in 240 independent exchanges"
+echo "$failed failures in 640 independent exchanges"
 test "$failed" -eq 0

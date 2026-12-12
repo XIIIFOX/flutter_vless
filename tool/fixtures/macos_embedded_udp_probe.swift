@@ -68,6 +68,26 @@ private func parseUDP(_ data: Data, from source: UDPEndpoint, to destination: UD
     return Array(udp.dropFirst(8))
 }
 
+// Report only synthetic header facts, never log any payload.
+private func describeUnmatched(_ data: Data, from sender: UDPEndpoint, to receiver: UDPEndpoint) {
+    let p = [UInt8](data)
+    let ipSize = sender.v6 ? 40 : 20
+    guard p.count >= ipSize + 8 else { print("UDP_REJECT short=\(p.count)"); return }
+    func word(_ i: Int) -> Int { Int(p[i]) << 8 | Int(p[i+1]) }
+    let proto = p[sender.v6 ? 6 : 9]
+    let addresses = (sender.v6 ? p[8..<40] : p[12..<20]).elementsEqual(sender.address + receiver.address)
+    let fragment = sender.v6 ? 0 : word(6) & 0x3fff
+    let ipBytes = sender.v6 ? word(4) + 40 : word(2)
+    let validIP = sender.v6 || checksum(Array(p.prefix(ipSize))) == 0
+    print("UDP_REJECT bytes=\(p.count) version=\(p[0] >> 4) protocol=\(proto) declared=\(ipBytes) " +
+          "fragment=\(fragment) addresses=\(addresses) header_checksum=\(validIP)")
+    guard proto == 17, fragment == 0 else { return }
+    let udp = Array(p.dropFirst(ipSize))
+    let validUDP = checksum(pseudoHeader(from: sender, to: receiver, udpBytes: udp.count) + udp) == 0
+    let ports = word(ipSize) == sender.port && word(ipSize+2) == receiver.port
+    print("UDP_REJECT udp_bytes=\(udp.count) declared=\(word(ipSize+4)) ports=\(ports) udp_checksum=\(validUDP)")
+}
+
 private func checkedSocketAddress<T>(_ address: inout T, _ use: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
     let size = socklen_t(MemoryLayout<T>.size)
     return withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { use($0, size) } }
@@ -234,8 +254,10 @@ private struct EmbeddedUDPProbe {
                 hev_socks5_tunnel_stats(&up, &tx, &down, &rx)
                 print("HEV_TIMEOUT tx_packets=\(up) tx_bytes=\(tx) rx_packets=\(down) rx_bytes=\(rx)")
                 let counters = bridge.statistics()
+                let unmatched = flow.pendingPackets()
                 print("UDP_TIMEOUT stage=\(stage) up=\(counters.upPackets) down=\(counters.downPackets) " +
-                      "waits=\(counters.backpressureWaits) queued=\(counters.queuedBytes) unmatched=\(flow.pendingPacketSizes())")
+                      "waits=\(counters.backpressureWaits) queued=\(counters.queuedBytes) unmatched=\(unmatched.map { $0.count })")
+                for packet in unmatched.prefix(4) { describeUnmatched(packet, from: sender, to: receiver) }
                 throw error
             }
         }

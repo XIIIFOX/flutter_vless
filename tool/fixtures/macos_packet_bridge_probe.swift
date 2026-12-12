@@ -74,9 +74,9 @@ final class ProbeFlow: TunnelPacketFlow {
     }
 
     #if MACOS_HEV_EMBEDDED_UDP_PROBE
-    func pendingPacketSizes() -> [Int] {
+    func pendingPackets() -> [Data] {
         condition.lock(); defer { condition.unlock() }
-        return packets.map { $0.count }
+        return packets
     }
     #endif
 

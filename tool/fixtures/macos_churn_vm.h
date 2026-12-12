@@ -23,14 +23,22 @@ struct churn_vm_snapshot {
     struct churn_vm_group entries[256];
 };
 
-static inline kern_return_t churn_capture_vm(struct churn_vm_snapshot *snap) {
+/* Read the billed task ledger at the trigger, even when a complete page walk
+ * must run on a separate queue. Each snapshot is owned by a single capture. */
+static inline kern_return_t churn_begin_vm(struct churn_vm_snapshot *snap) {
     memset(snap, 0, sizeof(*snap));
-    uint64_t started = mach_absolute_time();
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
     kern_return_t kr = task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&snap->task, &count);
     if (kr != KERN_SUCCESS) return kr;
     if (count < TASK_VM_INFO_REV3_COUNT || snap->task.page_size <= 0) return KERN_INVALID_ARGUMENT;
     snap->page_size = (unsigned)snap->task.page_size;
+    return KERN_SUCCESS;
+}
+
+static inline kern_return_t churn_walk_vm(struct churn_vm_snapshot *snap) {
+    uint64_t started = mach_absolute_time();
+    mach_msg_type_number_t count;
+    kern_return_t kr;
     mach_vm_address_t cursor = 0;
     natural_t depth = 0;
     while (1) {
@@ -75,16 +83,17 @@ static inline kern_return_t churn_capture_vm(struct churn_vm_snapshot *snap) {
     return KERN_SUCCESS;
 }
 
-/* Static storage is warmed before the first baseline. Snapshots run serially.
- * Keep formatting outside the walk so the observer creates no per-region objects. */
-static inline kern_return_t fixture_emit_churn_vm(const char *stage, int round) {
-    static struct churn_vm_snapshot s;
-    kern_return_t result = churn_capture_vm(&s);
-    if (result != KERN_SUCCESS) return result;
-    task_vm_info_data_t *t = &s.task;
+static inline kern_return_t churn_capture_vm(struct churn_vm_snapshot *snap) {
+    kern_return_t result = churn_begin_vm(snap);
+    return result == KERN_SUCCESS ? churn_walk_vm(snap) : result;
+}
+
+/* Format on the owner of stdout, after the walk is complete. */
+static inline void churn_print_vm(const struct churn_vm_snapshot *s, const char *stage, int round) {
+    const task_vm_info_data_t *t = &s->task;
     printf("MACOS_TCP_CHURN_VM={\"stage\":\"%s\",\"round\":%d,\"pid\":%d,\"capture_ns\":%" PRIu64
            ",\"page_size\":%" PRIu64 ",\"leaf_count\":%" PRIu64 ",\"task\":{", stage, round, getpid(),
-           s.capture_ns, s.page_size, s.leaves);
+           s->capture_ns, s->page_size, s->leaves);
     #define CHURN_VM_TASK_FIELD(field) printf("\"" #field "\":%" PRIu64 ",", (uint64_t)t->field)
     CHURN_VM_TASK_FIELD(phys_footprint);
     CHURN_VM_TASK_FIELD(resident_size);
@@ -99,8 +108,8 @@ static inline kern_return_t fixture_emit_churn_vm(const char *stage, int round) 
     #undef CHURN_VM_TASK_FIELD
     printf("\"ledger_tag_network_nonvolatile_compressed\":%" PRId64 "},\"groups\":[",
            t->ledger_tag_network_nonvolatile_compressed);
-    for (size_t i = 0; i < s.groups; ++i) {
-        const struct churn_vm_group *g = &s.entries[i];
+    for (size_t i = 0; i < s->groups; ++i) {
+        const struct churn_vm_group *g = &s->entries[i];
         printf("%s{\"tag\":%u,\"external\":%u,\"share\":%u,\"writable\":%u,\"executable\":%u,"
                "\"regions\":%" PRIu64 ",\"virtual_bytes\":%" PRIu64 ",\"resident\":%" PRIu64
                ",\"dirty\":%" PRIu64 ",\"reusable\":%" PRIu64 ",\"swapped\":%" PRIu64
@@ -110,6 +119,12 @@ static inline kern_return_t fixture_emit_churn_vm(const char *stage, int round) 
     }
     puts("]}");
     fflush(stdout);
-    return KERN_SUCCESS;
+}
+
+static inline kern_return_t fixture_emit_churn_vm(const char *stage, int round) {
+    static struct churn_vm_snapshot s;
+    kern_return_t result = churn_capture_vm(&s);
+    if (result == KERN_SUCCESS) churn_print_vm(&s, stage, round);
+    return result;
 }
 #endif

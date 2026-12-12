@@ -60,7 +60,7 @@ def block(direction, window, index, size):
 async def video(listener, connect, windows, span, start, record, *, clock_slack=10):
     loop = asyncio.get_running_loop()
     seen = [None] * len(windows)
-    max_late = [0., 0.]
+    pacing = {"up": {}, "down": {}}
     payload_received = [asyncio.Event(), asyncio.Event()]
     ready_receipts = [dict() for _ in windows]
     await sleep_until(start)
@@ -72,15 +72,26 @@ async def video(listener, connect, windows, span, start, record, *, clock_slack=
     (cr,cw),(sr,sw) = await asyncio.wait_for(asyncio.gather(connect(),accept()),clock_slack)
     async def send(writer, direction):
         digest=hashlib.sha256()
+        peaks=pacing[('up','down')[direction]]
+        previous_drain=None
         for seq, row in enumerate(windows):
             for i,n,delay in chunks(row[direction],span):
                 due = start + seq*span + delay
                 await sleep_until(due)
-                max_late[direction] = max(max_late[direction],loop.time()-due)
+                actual=loop.time()
                 data=block(direction,seq,i,n)
                 digest.update(data)
                 writer.write(data)
+                drain_start=loop.time()
                 await asyncio.wait_for(writer.drain(),clock_slack)
+                drain=loop.time()-drain_start
+                # Bounded telemetry. A long drain can delay the next block,
+                # while late wakeups may also occur without any backpressure.
+                for metric,value in (('lateness_s',max(0.,actual-due)),('drain_s',drain)):
+                    if metric not in peaks or value>peaks[metric]['value']:
+                        peaks[metric]={'value':value,'window':seq,'block':i,'due_s':due-start,
+                                       'actual_s':actual-start,'previous_drain_s':previous_drain}
+                previous_drain=drain
         await sleep_until(start + len(windows)*span)
         # drain() acknowledges the local transport buffer only. A peer with
         # uplinkOnly=0 may terminate the remaining direction on origin FIN.
@@ -125,7 +136,8 @@ async def video(listener, connect, windows, span, start, record, *, clock_slack=
                 'upload_bytes':sum(r['verified_up'] for r in seen),'download_bytes':sum(r['verified_down'] for r in seen),
                 'upload_sha256':sent_up,'origin_upload_sha256':received_up,
                 'download_sha256':received_down,'origin_download_sha256':sent_down,
-                'max_send_lateness_s':max(max_late),'windows':seen}
+                'max_send_lateness_s':max((d['lateness_s']['value'] for d in pacing.values() if d),default=0.),
+                'pacing_peaks':pacing,'windows':seen}
     finally:
         for task in tasks: task.cancel()
         for writer in (cw,sw): writer.close()

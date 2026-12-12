@@ -86,10 +86,69 @@ struct VideoFootprintWatch {
     }
 }
 
+// Intel runners can spend several seconds inside a full Mach region walk.
+// Only the sampler writes receipts. A slow observer never holds the result
+// lock while collecting pages, and a failed capture still fails the run.
+final class VideoProfileQueue<Output> {
+    private let worker = DispatchQueue(label: "video.vm.census", qos: .utility)
+    private let lock = NSLock()
+    private var ready: [Result<Output, Error>] = []
+
+    func submit(_ operation: @escaping () throws -> Output) {
+        worker.async {
+            let result = Result { try autoreleasepool(invoking: operation) }
+            self.lock.withLock { self.ready.append(result) }
+        }
+    }
+
+    func takeCompleted(waitForAll: Bool = false) throws -> [Output] {
+        if waitForAll { worker.sync {} }
+        let results = lock.withLock {
+            let results = ready
+            ready.removeAll(keepingCapacity: true)
+            return results
+        }
+        return try results.map { try $0.get() }
+    }
+}
+
 #if MACOS_CHURN_GO_DIAGNOSTICS
 private struct VideoProbeError: Error, CustomStringConvertible {
     let description: String
     init(_ detail: String) { description = detail }
+}
+
+private final class VideoMemoryCapture {
+    let label: String
+    let round: Int
+    var vm = churn_vm_snapshot()
+    var receipt: [String: Any] = [:]
+
+    init(label: String, round: Int) {
+        self.label = label
+        self.round = round
+    }
+
+    func finish(zero: Double) throws -> VideoMemoryCapture {
+        let start = ProcessInfo.processInfo.systemUptime
+        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        guard churn_walk_vm(&vm) == 0 else {
+            throw VideoProbeError("Could not read Darwin VM regions for " + label)
+        }
+        let cpuEnd = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let end = ProcessInfo.processInfo.systemUptime
+        var rss: UInt64 = 0, after: UInt64 = 0, used: UInt64 = 0, reserved: UInt64 = 0
+        guard fixture_churn_memory(&rss, &after, &used, &reserved) == 0 else {
+            throw VideoProbeError("Could not measure the observer cost")
+        }
+        receipt["vm_start_video_s"] = start-zero
+        receipt["vm_end_video_s"] = end-zero
+        receipt["vm_thread_cpu_s"] = Double(cpuEnd-cpuStart)/1e9
+        receipt["vm_read_s"] = end-start
+        receipt["profile_end_video_s"] = end-zero
+        receipt["post_profile_footprint_bytes"] = after
+        return self
+    }
 }
 
 enum VideoChurn {
@@ -106,6 +165,14 @@ enum VideoChurn {
         var cold: VideoFootprintPoint?
         var lastProfile: (label: String, elapsed: Double)?
         var profileCount = 0
+        let profiles = VideoProfileQueue<VideoMemoryCapture>()
+        func publishCompleted(waitForAll: Bool = false) throws {
+            for capture in try profiles.takeCompleted(waitForAll: waitForAll) {
+                churn_print_vm(&capture.vm, capture.label, Int32(capture.round))
+                emit("MACOS_VIDEO_CHURN_PROFILE", capture.receipt)
+            }
+        }
+        defer { try? publishCompleted(waitForAll: true) }
         let driver = Process()
         let log = directory.appendingPathComponent("video-driver.log")
         guard !FileManager.default.fileExists(atPath: log.path),
@@ -139,18 +206,15 @@ enum VideoChurn {
             guard profileCount < 30 else { throw VideoProbeError("Video profile bound exceeded") }
             let begin = ProcessInfo.processInfo.systemUptime
             let file = directory.appendingPathComponent("video-" + label + ".pprof")
-            guard fixture_emit_churn_vm(label, Int32(round)) == 0 else {
-                throw VideoProbeError("Could not read Darwin VM categories for " + label)
+            let capture = VideoMemoryCapture(label: label, round: round)
+            guard churn_begin_vm(&capture.vm) == 0 else {
+                throw VideoProbeError("Could not read Darwin VM ledger for " + label)
             }
             let beforeHeapWrite = ProcessInfo.processInfo.systemUptime
             guard XRayWriteChurnHeapProfile(file.path) == "ok" else {
                 throw VideoProbeError("Could not save Go heap profile " + label)
             }
-            let end = ProcessInfo.processInfo.systemUptime
-            var rss: UInt64 = 0, after: UInt64 = 0, used: UInt64 = 0, reserved: UInt64 = 0
-            guard fixture_churn_memory(&rss, &after, &used, &reserved) == 0 else {
-                throw VideoProbeError("Could not measure the observer cost")
-            }
+            let heapEnd = ProcessInfo.processInfo.systemUptime
             let reference = watch.preburst ?? cold ?? point
             var receipt: [String: Any] = [
                 "label": label, "pid": getpid(), "seq": seq, "phase": phase, "round": round,
@@ -161,9 +225,9 @@ enum VideoChurn {
                 "threshold_events": events.map { ["label": $0.label, "scope": $0.scope, "threshold_bytes": $0.limit,
                                                     "source_elapsed_s": $0.source.time, "source_bytes": $0.source.bytes,
                                                     "delta_bytes": $0.delta] as [String: Any] },
-                "profile_start_video_s": begin-zero, "profile_end_video_s": end-zero,
-                "vm_read_s": beforeHeapWrite-begin, "heap_write_s": end-beforeHeapWrite,
-                "post_profile_footprint_bytes": after, "after_intervention": phase == "intervention"
+                "profile_start_video_s": begin-zero, "task_read_s": beforeHeapWrite-begin,
+                "heap_start_video_s": beforeHeapWrite-zero, "heap_end_video_s": heapEnd-zero,
+                "heap_write_s": heapEnd-beforeHeapWrite, "after_intervention": phase == "intervention"
             ]
             if let rolling = watch.rolling, phase != "intervention" {
                 receipt["rolling_source_elapsed_s"] = rolling.time
@@ -174,7 +238,8 @@ enum VideoChurn {
                 receipt["prior_profile_label"] = last.label
                 receipt["prior_profile_age_s"] = point.time-last.elapsed
             }
-            emit("MACOS_VIDEO_CHURN_PROFILE", receipt)
+            capture.receipt = receipt
+            profiles.submit { try capture.finish(zero: zero) }
             profileCount += 1
             lastProfile = (label, point.time)
         }
@@ -217,6 +282,7 @@ enum VideoChurn {
             let wait = zero + Double(second) - ProcessInfo.processInfo.systemUptime
             if wait > 0 { Thread.sleep(forTimeInterval: wait) }
             try tick(second)
+            try publishCompleted()
             if !driver.isRunning && (second < VideoChurnSchedule.videoSeconds - 1 || driver.terminationStatus != 0) {
                 throw VideoProbeError("Video traffic driver exited early or reported a failed exchange")
             }
@@ -224,10 +290,13 @@ enum VideoChurn {
         guard !driver.isRunning, driver.terminationStatus == 0 else {
             throw VideoProbeError("Video traffic driver did not exit after natural observations")
         }
+        // Do not let the forced collection change pages still being measured.
+        try publishCompleted(waitForAll: true)
         for (index, action) in ["gc", "return_pages"].enumerated() {
             guard XRayRunChurnMemoryDiagnostic(action) == action else { throw VideoProbeError("Diagnostic intervention failed") }
             Thread.sleep(forTimeInterval: 5)
             try tick(VideoChurnSchedule.observationEnd + (index+1)*5, intervention: "after_" + action)
+            try publishCompleted(waitForAll: true)
         }
     }
 }

@@ -2,7 +2,32 @@ import Foundation
 
 @main
 struct VideoChurnScheduleTest {
-    static func main() {
+    static func checkSlowObserver() throws {
+        let worker = VideoProfileQueue<Int>()
+        let started = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        worker.submit {
+            started.signal()
+            return release.wait(timeout: .now() + 5) == .success ? 1 : -1
+        }
+        precondition(started.wait(timeout: .now() + 5) == .success)
+        // Neither an ongoing walk nor a queued threshold may block a sample.
+        worker.submit { 2 }
+        let whileWalking = try worker.takeCompleted()
+        precondition(whileWalking.isEmpty)
+        release.signal()
+        let completed = try worker.takeCompleted(waitForAll: true)
+        precondition(completed == [1, 2])
+        enum ObservationFailure: Error { case unreadable }
+        worker.submit { throw ObservationFailure.unreadable }
+        do {
+            _ = try worker.takeCompleted(waitForAll: true)
+            preconditionFailure("A failed region walk must fail the run")
+        } catch ObservationFailure.unreadable {}
+    }
+
+    static func main() throws {
+        try checkSlowObserver()
         let start = VideoChurnSchedule.burstStarts
         precondition(start == [3300, 3420, 3551])
         precondition(VideoChurnSchedule.phase(at: 3551).0 == "video_burst")
@@ -33,6 +58,6 @@ struct VideoChurnScheduleTest {
         precondition(hits["rise17"] == 3530)
         precondition(hits.count == 12)
         precondition(watch.preburst?.bytes == 30 * mib)
-        print("PASS phased video profiles and independent rolling/cumulative growth triggers")
+        print("PASS nonblocking VM observer, phased profiles and independent growth triggers")
     }
 }

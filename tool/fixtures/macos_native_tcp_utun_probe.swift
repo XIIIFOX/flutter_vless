@@ -669,6 +669,8 @@ private enum NativeFixture {
         var row: [String: Any] = [
             "stage": stage, "round": round, "elapsed_s": elapsed, "pid": getpid(),
             "rss_bytes": rss, "footprint_bytes": footprint, "process_cpu_s": cpuSeconds,
+            "process_user_cpu_s": Double(cpu.ru_utime.tv_sec) + Double(cpu.ru_utime.tv_usec) / 1e6,
+            "process_system_cpu_s": Double(cpu.ru_stime.tv_sec) + Double(cpu.ru_stime.tv_usec) / 1e6,
             "malloc_in_use_bytes": mallocUsed, "malloc_allocated_bytes": mallocReserved,
             "go": runtime, "hev_created": created, "hev_destroyed": destroyed, "hev_live": live,
             "hev_peak": peak, "hev_ring_bytes": rings, "hev_ring_peak_bytes": ringPeak,
@@ -919,12 +921,20 @@ private enum NativeFixture {
             if vision.videoChurn {
                 try VideoChurn.run(originFD: origin.fd, ifindex: ifindex, config: vision.configuration,
                                    sample: { stage, round, elapsed in
-                    guard flow.statistics()["failed"] as? Bool == false else {
+                    let flowStats = flow.statistics()
+                    guard flowStats["failed"] as? Bool == false else {
                         throw FixtureFailure("Bridge failed during video replay")
                     }
                     // Continue observing if the shipping Go limit scales in response to a real peak.
-                    return try churnResourceSample(stage: stage, round: round, elapsed: elapsed,
-                                                   bridge: bridge, allowPolicyGrowth: true)
+                    var row = try churnResourceSample(stage: stage, round: round, elapsed: elapsed,
+                                                      bridge: bridge, allowPolicyGrowth: true)
+                    // Thread time overlaps both process user and system time.
+                    row["hev_thread_cpu_s"] = try hevCPU.seconds()
+                    for key in ["pure_ack_packets", "down_data_segments", "uplink_callbacks",
+                                "utun_downlink_tcp_payload_bytes_written", "send_retries_total"] {
+                        row[key] = flowStats[key]
+                    }
+                    return row
                 }, emit: emitReceipt)
             } else {
                 try churnSeries(originFD: origin.fd, ifindex: ifindex,

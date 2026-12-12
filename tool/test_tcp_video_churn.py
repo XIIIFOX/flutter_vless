@@ -44,6 +44,30 @@ class FieldProfileTest(unittest.TestCase):
 
 
 class VideoLoopback(unittest.IsolatedAsyncioTestCase):
+    async def test_delayed_drain_identifies_late_block_and_direction(self):
+        class SlowWriter:
+            first=True
+            def __init__(self,writer): self.writer=writer
+            def __getattr__(self,key): return getattr(self.writer,key)
+            async def drain(self):
+                if self.first:
+                    self.first=False
+                    await asyncio.sleep(.10)
+                await self.writer.drain()
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1',0));listener.listen(2);listener.setblocking(False)
+            async def connect():
+                reader,writer=await asyncio.open_connection(*listener.getsockname())
+                return reader,SlowWriter(writer)
+            result=await video(listener,connect,[[65537,0,0]],.04,asyncio.get_running_loop().time(),lambda _:None)
+        self.assertEqual(result['pacing_peaks']['down'],{})
+        up=result['pacing_peaks']['up']
+        self.assertEqual(up['drain_s']['block'],0)
+        late=up['lateness_s']
+        self.assertEqual((late['window'],late['block']),(0,1))
+        self.assertGreaterEqual(late['previous_drain_s'],.09)
+        self.assertAlmostEqual(late['actual_s']-late['due_s'],result['max_send_lateness_s'])
+
     async def test_corrupted_payload_fails_even_with_the_right_byte_count(self):
         class CorruptWriter:
             def __init__(self,writer): self.writer=writer

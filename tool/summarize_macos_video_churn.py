@@ -288,8 +288,9 @@ def verify_traffic(traffic, canonical):
               f'End-to-end {d} hash or total byte count mismatch')
     outer=video['outer_tcp']
     check(all(outer[k]==1 for k in ('syn','syn_ack','with_fin')) and outer['reset_before_fin']==0 and
-          3597<=outer['syn_ack_to_first_fin_s']<=3610 and 0<=video['max_send_lateness_s']<=1.0,
-          'Outer video TCP lifetime or application pacing invalid')
+          3597<=outer['syn_ack_to_first_fin_s']<=3610,'Outer video TCP lifetime invalid')
+    check(0<=video['max_send_lateness_s']<=1.0,
+          f"Video application pacing invalid (max lateness {video['max_send_lateness_s']:.3f}s)")
     rounds=traffic['rounds']
     check(len(rounds)==3,'Missing TCP rounds')
     for idx,(r,t) in enumerate(zip(rounds,WAVES),1):

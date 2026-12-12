@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from report_macos_transfer import report, TARGET
+from report_macos_transfer import report, TARGET, gap_timing
 
 
 class TransferReportTest(unittest.TestCase):
@@ -63,6 +63,26 @@ class TransferReportTest(unittest.TestCase):
         self.data['phases'].pop()
         with self.assertRaises(ValueError):
             self.read()
+
+    def test_late_origin_cannot_turn_a_stall_into_a_pass(self):
+        gap = dict(block_index=25453, gap_s=1.455575,
+                   client_previous_progress_uptime_s=1364.587041, client_first_recv_uptime_s=1366.026082,
+                   client_verified_uptime_s=1366.042616, origin_generated_uptime_s=1365.784020,
+                   origin_scheduled_uptime_s=1364.597586, origin_send_returned_uptime_s=1365.784198)
+        self.data['phases'][0].update(maximum_verified_progress_gap_s=gap['gap_s'], longest_progress_gaps=[gap])
+        result = self.read()
+        self.assertTrue(result['failures'])
+        timing, = result['long_gaps']['vision-normal/first_connection']
+        self.assertEqual(timing['origin_lateness_ms'], 1186.434)
+        self.assertEqual(timing['after_send_ms'], 258.418)
+
+    def test_previously_queued_block(self):
+        timing = gap_timing(dict(block_index=623, gap_s=1.941241,
+            client_previous_progress_uptime_s=3012.376506, client_first_recv_uptime_s=3012.377058,
+            client_verified_uptime_s=3014.317747, origin_generated_uptime_s=3012.353665,
+            origin_scheduled_uptime_s=3012.301507, origin_send_returned_uptime_s=3012.353751))
+        self.assertEqual(timing['before_generation_ms'], 0)
+        self.assertEqual(timing['after_send_ms'], 1941.241)
 
     def test_incomplete_pair(self):
         self.log.write_text(json.dumps(self.data))

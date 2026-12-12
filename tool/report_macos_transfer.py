@@ -20,6 +20,28 @@ def weighted(rows, field):
     return rounded(sum(w[field] * w['window_s'] for w in rows) / sum(w['window_s'] for w in rows))
 
 
+def gap_timing(gap):
+    """Where did this client gap fall relative to production of this exact block?"""
+    previous = gap['client_previous_progress_uptime_s']
+    created = gap['origin_generated_uptime_s']
+    sent = gap['origin_send_returned_uptime_s']
+    verified = gap['client_verified_uptime_s']
+    first = gap['client_first_recv_uptime_s']
+    if not (created <= sent and previous <= first <= verified and
+            math.isclose(verified-previous, gap['gap_s'], abs_tol=.0001)):
+        raise ValueError('inconsistent block times')
+    # An earlier send may have completed before the previous verification.
+    # The original full gap remains the only duration used by the gate.
+    begin = min(verified, max(created, previous))
+    end = min(verified, max(sent, previous))
+    return dict(block=gap['block_index'], gap_ms=rounded(1000*gap['gap_s']),
+                origin_lateness_ms=rounded(1000*(created-gap['origin_scheduled_uptime_s'])),
+                before_generation_ms=rounded(1000*(begin-previous)),
+                during_send_ms=rounded(1000*(end-begin)),
+                after_send_ms=rounded(1000*(verified-end)),
+                first_receive_to_verified_ms=rounded(1000*(verified-first)))
+
+
 def summary(records):
     windows = [w for phase, samples in records for w in samples]
     phases = [p for p, samples in records]
@@ -64,6 +86,7 @@ def report(folder):
             raise ValueError('incomplete A/B sequence')
     cases = defaultdict(list)
     failures = {}
+    gaps = {}
     host = folder/'host-observer.jsonl'
     observer = [json.loads(s) for s in host.read_text().splitlines()] if host.is_file() else []
     tracked = []
@@ -87,6 +110,11 @@ def report(folder):
                 raise ValueError('incomplete CPU or transfer coverage')
             if abs(phase['mbit_s']-TARGET) > TARGET*.01 or phase['maximum_verified_progress_gap_s'] >= 1:
                 failures.setdefault(name, 'rate or gap')
+            if phase['maximum_verified_progress_gap_s'] >= 1:
+                late = [gap_timing(g) for g in phase['longest_progress_gaps'] if g['gap_s'] >= 1]
+                if not late:
+                    raise ValueError('missing timing for stalled transfer')
+                gaps[name+'/'+label] = late
             mode = name.split('-')[-1]
             group = 'short' if name.startswith('transfer-') and int(name.split('-')[1]) <= 12 else 'sustained'
             cases[f'{mode}/{group}/{label}'].append((phase, samples))
@@ -104,7 +132,7 @@ def report(folder):
                                     (w['up_packets']-previous['up_packets'])/w['window_s'],
                                     w['system_cpu_one_core_percent']))
                 previous = w
-    result = dict(failures=failures, by_phase={k:summary(v) for k,v in cases.items()})
+    result = dict(failures=failures, long_gaps=gaps, by_phase={k:summary(v) for k,v in cases.items()})
     if tracked:
         # The fixed work runs outside the tunnel and never offsets a CPU reading.
         result['observer'] = {}

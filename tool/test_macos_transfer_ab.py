@@ -48,7 +48,8 @@ def trial(folder, i, mode, endpoint):
     stats = [json.loads(line.split('=', 1)[1]) for line in (output/'native-tcp-utun.log').read_text().splitlines()
              if line.startswith('FV_HEV_BATCH_STATS=')]
     if mode == 'batch':
-        if len(stats) != 2 or not all(s['groups'] and s['packets'] > s['datagrams'] and not s['aborts'] for s in stats):
+        if len(stats) != 2 or not all(s['groups'] and s['packets'] > s['datagrams'] and
+                                      not s['aborts'] and not s['cancelled'] for s in stats):
             raise RuntimeError(f'Invalid grouping receipts {stats}')
     elif stats:
         raise RuntimeError('Control enabled packet grouping')
@@ -72,7 +73,7 @@ def main(folder):
     observer.start()
     records = []
     try:
-        for i, mode in enumerate(['control','batch','batch','control'] * 3 + ['batch','control'], 1):
+        for i, mode in enumerate(['batch','control','control','batch'] * 3 + ['control','batch'], 1):
             row = trial(folder, i, mode, 'steady' if i > 12 else 'default')
             records.append(row)
             (folder/'transfer-summary.json').write_text(json.dumps(records, indent=2)+'\n')

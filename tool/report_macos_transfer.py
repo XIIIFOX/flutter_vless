@@ -57,7 +57,10 @@ def report(folder):
         sources = [folder/'vision-normal/native-tcp-utun.json']
     if len(sources) > 1 or sources[0].parent.name.startswith('transfer-'):
         expected = ['control', 'batch', 'batch', 'control']*3 + ['batch', 'control']
-        if [p.parent.name for p in sources] != [f'transfer-{i:02d}-{mode}' for i, mode in enumerate(expected, 1)]:
+        reverse = ['batch' if mode == 'control' else 'control' for mode in expected]
+        observed = [p.parent.name for p in sources]
+        if not any(observed == [f'transfer-{i:02d}-{mode}' for i, mode in enumerate(order, 1)]
+                   for order in (expected, reverse)):
             raise ValueError('incomplete A/B sequence')
     cases = defaultdict(list)
     failures = {}

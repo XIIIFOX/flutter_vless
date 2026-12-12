@@ -4,7 +4,7 @@ diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
 @@ -49,7 +49,9 @@
          ssize_t res;
          char buf;
- 
+
 -        res = recv (self->fd, &buf, sizeof (buf), 0);
 +        do {
 +            res = recv (self->fd, &buf, sizeof (buf), 0);
@@ -15,7 +15,7 @@ diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
 @@ -163,7 +165,21 @@
          err = udp_sendfrom (self->pcb, b, &saddr, port);
          hev_task_mutex_unlock (self->mutex);
- 
+
 +        /* A full bridge is transient. The PBUF_REF payload remains owned
 +         * by this task. Retry once outside the lock after a short yield. */
 +        if (err == ERR_WOULDBLOCK) {
@@ -37,7 +37,7 @@ diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
 @@ -299,6 +315,11 @@
          if (res_b >= 0)
              res_b = hev_socks5_session_udp_fwd_b (self, msgv, buf, num);
- 
+
 +        /* There is no useful UDP half-close. Retire a broken association
 +         * instead of waiting forever with one direction disabled. */
 +        if (HEV_SOCKS5 (self)->type == HEV_SOCKS5_TYPE_UDP_IN_UDP &&
@@ -52,7 +52,7 @@ diff --git a/src/core/src/hev-socks5-udp.c b/src/core/src/hev-socks5-udp.c
 @@ -34,7 +34,9 @@
          ssize_t res;
          char buf;
- 
+
 -        res = recv (self->fd, &buf, sizeof (buf), 0);
 +        do {
 +            res = recv (self->fd, &buf, sizeof (buf), 0);
@@ -87,15 +87,15 @@ diff --git a/src/hev-tunnel-macos.h b/src/hev-tunnel-macos.h
 @@ -10,6 +10,7 @@
  #ifndef __HEV_TUNNEL_MACOS_H__
  #define __HEV_TUNNEL_MACOS_H__
- 
+
 +#include <errno.h>
  #include <sys/socket.h>
- 
+
  static inline struct pbuf *
 @@ -66,7 +67,12 @@
          }
      }
- 
+
 -    res = writev (fd, iov, i);
 +    do {
 +        res = writev (fd, iov, i);
@@ -105,4 +105,4 @@ diff --git a/src/hev-tunnel-macos.h b/src/hev-tunnel-macos.h
 +        errno = EAGAIN;
      if (res <= (ssize_t)sizeof (type))
          return -1;
- 
+

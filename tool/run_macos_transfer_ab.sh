@@ -29,6 +29,7 @@ git -C "$src" apply "$batch/hev.patch"
 rebuild_hev
 cp "$bridge" "$out/TunnelPacketBridge.swift"
 patch -s "$out/TunnelPacketBridge.swift" < "$batch/swift.patch"
+bash "$batch/test-scheduler.sh" "$src" "$slice" "$out/smoke"
 bash "$batch/offline-smoke.sh" "$src" "$slice" "$out/TunnelPacketBridge.swift" "$out/smoke"
 # Same native code. Only the candidate Swift bridge enables grouping on its own fd.
 bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/control" "$bridge"

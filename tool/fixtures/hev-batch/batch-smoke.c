@@ -7,6 +7,8 @@
 static ssize_t fake_send (int, const void *, size_t, int);
 #define FV_BATCH_SEND fake_send
 #include "fv-tcp-batch.h"
+#include <lwip/init.h>
+#include <lwip/priv/tcp_priv.h>
 
 static struct fv_batch batch;
 static unsigned calls, saved;
@@ -72,10 +74,109 @@ two (void)
     assert (append (77, 40, 6) == 0);
 }
 
+/* Real lwIP control blocks, window and output routine. This netif is a
+ * pure in-process callback. Nothing is routed through the host networking. */
+static unsigned attempts, accepted;
+static err_t
+mock_output (struct netif *n, struct pbuf *p, const ip4_addr_t *dest)
+{
+    (void)n;
+    (void)dest;
+    assert (batch.active);
+    ++attempts;
+    int result = fv_append (&batch, 17, p);
+    assert (result >= 0);
+    if (result)
+        return ERR_WOULDBLOCK;
+    ++accepted;
+    return ERR_OK;
+}
+
+static err_t
+mock_init (struct netif *n)
+{
+    n->output = mock_output;
+    n->mtu = 1500;
+    return ERR_OK;
+}
+
+static void
+test_lwip_pressure (unsigned segments)
+{
+    reset ();
+    attempts = accepted = 0;
+    struct tcp_pcb *pcb = tcp_new_ip_type (IPADDR_TYPE_V4);
+    assert (pcb);
+    IP_ADDR4 (&pcb->local_ip, 192, 0, 2, 1);
+    IP_ADDR4 (&pcb->remote_ip, 192, 0, 2, 2);
+    pcb->local_port = 1234;
+    pcb->remote_port = 5678;
+    pcb->mss = 1000;
+    pcb->cwnd = pcb->snd_wnd = pcb->snd_wnd_max = 32000;
+    pcb->snd_lbb = pcb->lastack = pcb->snd_nxt = 100;
+    pcb->state = ESTABLISHED;
+    tcp_nagle_disable (pcb);
+    TCP_REG_ACTIVE (pcb);
+    uint8_t payload[9000];
+    for (unsigned i = 0; i < segments * 1000; ++i)
+        payload[i] = (uint8_t)(1 + i / 1000);
+    assert (tcp_write (pcb, payload, segments * 1000, 0) == ERR_OK);
+
+    replies[0] = EAGAIN;
+    replies[3] = ENOBUFS; // two singles accepted, then the socket fills
+    assert (fv_emit (&batch, 17, pcb) == ERR_WOULDBLOCK);
+    assert (saved == 2 && batch.count == 6 && batch.packets == 2);
+    assert (pcb->unacked && pcb->snd_nxt == 8100);
+    assert (!!pcb->unsent == (segments == 9));
+    assert (!!(pcb->flags & TF_NAGLEMEMERR) == (segments == 9));
+    assert (attempts == segments && accepted == 8);
+    for (unsigned i = 0; i < 1000; ++i) {
+        calls = 0;
+        replies[0] = EAGAIN;
+        replies[1] = ENOBUFS;
+        assert (fv_emit (&batch, 17, pcb) == ERR_WOULDBLOCK);
+        assert (calls == 2 && attempts == segments && accepted == 8);
+        assert (saved == 2 && batch.count == 6 && !batch.active);
+    }
+    calls = 0;
+    memset (replies, 0, sizeof (replies));
+    replies[0] = EMSGSIZE; // force the remaining six to single datagrams
+    assert (fv_emit (&batch, 17, pcb) == ERR_OK);
+    assert (!pcb->unsent && pcb->snd_nxt == 100 + segments * 1000);
+    assert (saved == segments && batch.count == 0 && batch.packets == segments);
+    assert (attempts == (segments == 9 ? 10u : 8u) && accepted == segments);
+    for (unsigned i = 0; i < segments; ++i) {
+        assert (lengths[i] == 1044 && frames[i][4] == 0x45);
+        assert (!memcmp (frames[i] + 44, payload + i * 1000, 1000));
+    }
+    tcp_abandon (pcb, 0);
+}
+
+static void
+test_lwip (void)
+{
+    struct netif n = { 0 };
+    lwip_init ();
+    assert (netif_add_noaddr (&n, NULL, mock_init, ip_input));
+    ip4_addr_t address, mask, gateway;
+    IP4_ADDR (&address, 192, 0, 2, 1);
+    IP4_ADDR (&mask, 255, 255, 255, 0);
+    IP4_ADDR (&gateway, 0, 0, 0, 0);
+    netif_set_addr (&n, &address, &mask, &gateway);
+    netif_set_up (&n);
+    netif_set_link_up (&n);
+    netif_set_default (&n);
+    test_lwip_pressure (8);
+    test_lwip_pressure (9);
+    netif_remove (&n);
+    puts ("PASS actual lwIP tcp_output: 1000 blocked retries, unacked/unsent boundary, no replay, all bytes in order");
+}
+
 int
 main (int argc, char **argv)
 {
     assert (argc == 2);
+    test_lwip ();
     int pair[2], type = 0;
     struct sockaddr_storage peer = {0};
     socklen_t length = sizeof (peer), size = sizeof (type);
@@ -120,19 +221,24 @@ main (int argc, char **argv)
     replies[0] = EAGAIN;
     replies[2] = ENOBUFS;
     two ();
-    assert (fv_flush (&batch, 17) < 0 && batch.failed && saved == 1 && calls == 3);
+    assert (fv_flush (&batch, 17) == 1 && !batch.failed && saved == 1 && calls == 3);
     check_single (0, 20, 42, AF_INET);
     assert (batch.packets == 1 && batch.bytes == 24 && batch.fallbacks == 1);
-    assert (fv_flush (&batch, 17) < 0 && calls == 3);
-    assert (append (3, 20, 4) < 0 && calls == 3);
+    assert (fv_flush (&batch, 17) == 0 && calls == 4 && saved == 2);
+    check_single (1, 40, 77, AF_INET6);
 
     for (int reply = -1; reply <= 1; ++reply) {
         reset ();
-        for (unsigned i = 0; i < 4; ++i)
+        for (unsigned i = 0; i < 8; ++i)
             replies[i] = reply < 0 ? -1 : (reply == 0 ? EPIPE : EINTR);
         two ();
-        assert (fv_flush (&batch, 17) < 0 && batch.failed && !saved && !batch.packets);
-        assert (calls == (reply == 1 ? 4u : 1u));
+        int status = fv_flush (&batch, 17);
+        assert (!saved && !batch.packets);
+        if (reply == 1) {
+            assert (calls == 8 && status == 1 && !batch.failed && batch.count == 2);
+            assert (fv_flush (&batch, 17) == 0 && saved == 1 && batch.packets == 2);
+        } else
+            assert (calls == 1 && status < 0 && batch.failed);
     }
     unsigned invalid[][2] = { {19,4}, {39,6}, {40,5}, {4001,4} };
     for (unsigned i = 0; i < 4; ++i) {

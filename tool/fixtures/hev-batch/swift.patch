@@ -6,7 +6,7 @@ diff --git a/TunnelPacketBridge.swift b/TunnelPacketBridge.swift
  import NetworkExtension
  import Darwin
 +import HevSocks5Tunnel
- 
+
  protocol TunnelPacketFlow: AnyObject {
      func readPackets(completionHandler: @escaping @Sendable ([Data], [NSNumber]) -> Void)
 @@ -72,6 +73,10 @@
@@ -30,7 +30,7 @@ diff --git a/TunnelPacketBridge.swift b/TunnelPacketBridge.swift
 +            Darwin.close(workerDescriptor)
 +        }
      }
- 
+
      /// Call only after the previous HEV worker has exited.
 @@ -140,6 +148,7 @@
              clearPendingFrames()
@@ -41,7 +41,7 @@ diff --git a/TunnelPacketBridge.swift b/TunnelPacketBridge.swift
              active = true
              readFromFlow()
 @@ -148,6 +157,8 @@
- 
+
      func pause() {
          queue.sync {
 +            guard !closed else { return }
@@ -115,5 +115,5 @@ diff --git a/TunnelPacketBridge.swift b/TunnelPacketBridge.swift
 +        protocols.removeLast(added)
 +        return false
      }
- 
+
      private func fail() {

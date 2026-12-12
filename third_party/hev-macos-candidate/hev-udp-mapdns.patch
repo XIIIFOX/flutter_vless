@@ -3,7 +3,7 @@ diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
 +++ b/src/hev-socks5-session-udp.c
 @@ -144,7 +144,7 @@
          }
- 
+
          if (self->addr && self->port) {
 -            ip_2_ip4 (&saddr)->addr = self->addr;
 +            ip_addr_set_ip4_u32_val (saddr, self->addr);

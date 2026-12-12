@@ -64,6 +64,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: ./.github/actions/ensure-windows-unzip
+        if: runner.os == 'Windows'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -945,6 +947,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/ensure-windows-unzip
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

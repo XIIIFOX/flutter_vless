@@ -218,6 +218,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/ensure-windows-unzip
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.44.9'

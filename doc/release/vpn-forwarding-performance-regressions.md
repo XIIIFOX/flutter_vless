@@ -241,6 +241,25 @@ IPv4 tests. The later 1280 successful exchanges leave the cause of the earlier
 timeouts unresolved. Both policies saw a timeout across the two fixtures. UDP failures in
 the Release setup are counted separately from these controlled series.
 
+##### Standalone TCP waves without video
+
+Each run completed three 20-second waves of 10 connections per second
+with the published r2 Xray and instrumented HEV. Each wave returned to
+zero live sessions and zero allocated ring bytes at the 60-second
+checkpoint. Values follow the three waves in chronological order.
+CPU covers the whole fixture during a wave. The iOS simulator measurement
+starts at the first burst sample and ends at the start of idle. It does
+not establish CPU or memory limits for an installed iPhone extension.
+
+| Run | Runner | Mean CPU per wave (%) | Peak footprint per wave (MiB) | Footprint after each 60 s drain (MiB) |
+| --- | --- | ---: | ---: | ---: |
+| [49009630123](https://github.com/XIIIFOX/flutter_vless/actions/runs/49009630123) | Intel | 10.16 / 9.04 / 10.64 | 15.57 / 15.70 / 15.92 | 15.21 / 15.29 / 15.39 |
+| [49009630123](https://github.com/XIIIFOX/flutter_vless/actions/runs/49009630123) | Apple Silicon | 3.27 / 4.17 / 4.94 | 16.28 / 16.56 / 16.70 | 16.28 / 16.53 / 16.49 |
+| [49010908091](https://github.com/XIIIFOX/flutter_vless/actions/runs/49010908091) | Intel | 9.92 / 9.17 / 10.43 | 15.40 / 15.95 / 15.84 | 15.25 / 15.84 / 15.69 |
+| [49010908091](https://github.com/XIIIFOX/flutter_vless/actions/runs/49010908091) | Apple Silicon | 5.24 / 5.73 / 6.21 | 15.99 / 16.83 / 17.08 | 16.00 / 16.78 / 17.03 |
+| [49009630087](https://github.com/XIIIFOX/flutter_vless/actions/runs/49009630087) | iOS simulator | 5.83 / 8.57 / 9.45 | 24.27 / 25.02 / 25.21 | 24.30 / 24.49 / 24.91 |
+| [49010908077](https://github.com/XIIIFOX/flutter_vless/actions/runs/49010908077) | iOS simulator | 8.71 / 11.47 / 12.02 | 24.52 / 24.83 / 25.49 | 24.52 / 25.01 / 25.07 |
+
 [Detailed measurements and archive hashes](evidence/macos-release-candidate-2026-12-12.json)
 
 #### Measured results on 10–11 December 2026

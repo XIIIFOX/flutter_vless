@@ -8150,5 +8150,157 @@
       },
       "failures": []
     }
-  }
+  },
+  "standalone_short_tcp": [
+    {
+      "run": "49009630123",
+      "artifact": "tcp-churn-macos-26-intel-published-1",
+      "sha256": "b4fc5268d837ba4d54837ef038d9f8368641badec2d86258ca83383220c62b20",
+      "series": [
+        {
+          "load_cpu_pct": 10.15986141285724,
+          "peak_footprint": 16322560,
+          "cooled_footprint": 15949824,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 9.036926778485944,
+          "peak_footprint": 16465920,
+          "cooled_footprint": 16027648,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 10.644790613046476,
+          "peak_footprint": 16695296,
+          "cooled_footprint": 16134144,
+          "hev_after": 0
+        }
+      ]
+    },
+    {
+      "run": "49009630123",
+      "artifact": "tcp-churn-macos-26-published-1",
+      "sha256": "10e92d5e9456764f4b9cc01b6b92a6d6974072c8e7eea07ae67d58a617dadd7e",
+      "series": [
+        {
+          "load_cpu_pct": 3.2685107922115533,
+          "peak_footprint": 17074048,
+          "cooled_footprint": 17074048,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 4.168843564515383,
+          "peak_footprint": 17368960,
+          "cooled_footprint": 17336192,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 4.940147256737924,
+          "peak_footprint": 17516416,
+          "cooled_footprint": 17287040,
+          "hev_after": 0
+        }
+      ]
+    },
+    {
+      "run": "49010908091",
+      "artifact": "tcp-churn-macos-26-intel-published-1",
+      "sha256": "3206a59f0f605de644911883cf2d47c13b4d61c567bda7a572fa206075f06eff",
+      "series": [
+        {
+          "load_cpu_pct": 9.922270594745964,
+          "peak_footprint": 16146432,
+          "cooled_footprint": 15986688,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 9.171780781223191,
+          "peak_footprint": 16719872,
+          "cooled_footprint": 16609280,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 10.425273186194243,
+          "peak_footprint": 16609280,
+          "cooled_footprint": 16449536,
+          "hev_after": 0
+        }
+      ]
+    },
+    {
+      "run": "49010908091",
+      "artifact": "tcp-churn-macos-26-published-1",
+      "sha256": "4788682e9fcb4647e3b7ce1cf5a1130bdaa2639dcb302f1b3d37179f89b47148",
+      "series": [
+        {
+          "load_cpu_pct": 5.240087986683431,
+          "peak_footprint": 16762752,
+          "cooled_footprint": 16779136,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 5.730971888572517,
+          "peak_footprint": 17647488,
+          "cooled_footprint": 17598336,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 6.212162627350265,
+          "peak_footprint": 17909632,
+          "cooled_footprint": 17860480,
+          "hev_after": 0
+        }
+      ]
+    },
+    {
+      "run": "49009630087",
+      "artifact": "tcp-churn-ios-simulator-1",
+      "sha256": "f8f94cf7cae3cfd3f408ff0875238ff1775b4ea0f97ce93ddd1a0139b4a59e5d",
+      "series": [
+        {
+          "load_cpu_pct": 5.828880135257632,
+          "peak_footprint": 25450048,
+          "cooled_footprint": 25482816,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 8.572520846402568,
+          "peak_footprint": 26236480,
+          "cooled_footprint": 25679424,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 9.448658781260706,
+          "peak_footprint": 26433088,
+          "cooled_footprint": 26121792,
+          "hev_after": 0
+        }
+      ]
+    },
+    {
+      "run": "49010908077",
+      "artifact": "tcp-churn-ios-simulator-1",
+      "sha256": "a6bd3f207ae0b9eb3ad03d98401aa4745a3b5054022c959cf50c698d0402b769",
+      "series": [
+        {
+          "load_cpu_pct": 8.707959358937684,
+          "peak_footprint": 25712320,
+          "cooled_footprint": 25712320,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 11.46644968836047,
+          "peak_footprint": 26040000,
+          "cooled_footprint": 26220224,
+          "hev_after": 0
+        },
+        {
+          "load_cpu_pct": 12.015460174976226,
+          "peak_footprint": 26728128,
+          "cooled_footprint": 26285760,
+          "hev_after": 0
+        }
+      ]
+    }
+  ]
 }

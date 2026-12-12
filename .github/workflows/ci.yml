@@ -46,6 +46,7 @@ on:
           - macos-hev-stack-compare
           - macos-intel-transfer-ab
           - macos-intel-udp-hour
+          - macos-intel-batch-hour
           - macos-intel-reconnect-lldb
           - macos-reconnect-lifecycle
           - macos-released-smoke
@@ -214,14 +215,14 @@ jobs:
           if-no-files-found: error
 
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-intel-transfer-ab","macos-intel-udp-hour","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
-    name: Default Release Example ${{ inputs.validation == 'macos-intel-udp-hour' && 'Intel one hour with uninstrumented HEV UDP fixes' || inputs.validation == 'macos-intel-transfer-ab' && 'Intel Xray and HEV packet grouping' || inputs.validation == 'macos-released-reconnects' && 'from the published archive across twelve reconnects' || inputs.validation == 'macos-hev-stack-compare' && 'heap TCP session buffer comparison' || inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-intel-transfer-ab","macos-intel-udp-hour","macos-intel-batch-hour","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
+    name: Default Release Example ${{ inputs.validation == 'macos-intel-batch-hour' && 'Intel one hour with grouped HEV frames' || inputs.validation == 'macos-intel-udp-hour' && 'Intel one hour with uninstrumented HEV UDP fixes' || inputs.validation == 'macos-intel-transfer-ab' && 'Intel Xray and HEV packet grouping' || inputs.validation == 'macos-released-reconnects' && 'from the published archive across twelve reconnects' || inputs.validation == 'macos-hev-stack-compare' && 'heap TCP session buffer comparison' || inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON((inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle' || inputs.validation == 'macos-intel-transfer-ab' || inputs.validation == 'macos-intel-udp-hour') && '["macos-26-intel"]' || inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
+        runner: ${{ fromJSON((inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle' || inputs.validation == 'macos-intel-transfer-ab' || inputs.validation == 'macos-intel-udp-hour' || inputs.validation == 'macos-intel-batch-hour') && '["macos-26-intel"]' || inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
     permissions:
       contents: read
     env:
@@ -251,18 +252,21 @@ jobs:
         with:
           xcode-version: latest-stable
       - uses: subosito/flutter-action@v2
-        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare' && inputs.validation != 'macos-intel-transfer-ab' && inputs.validation != 'macos-intel-udp-hour'
+        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare' && inputs.validation != 'macos-intel-transfer-ab' && inputs.validation != 'macos-intel-udp-hour' && inputs.validation != 'macos-intel-batch-hour'
         with:
           channel: stable
           cache: true
       - name: Verify the native libraries selected by the default Example
-        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare' && inputs.validation != 'macos-intel-transfer-ab' && inputs.validation != 'macos-intel-udp-hour'
+        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare' && inputs.validation != 'macos-intel-transfer-ab' && inputs.validation != 'macos-intel-udp-hour' && inputs.validation != 'macos-intel-batch-hour'
         env:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
         run: bash tool/check_released_macos_example.sh
       - name: Build the corrected HEV slice without diagnostics and retain the ordinary Swift bridge
         if: inputs.validation == 'macos-intel-udp-hour'
         run: bash tool/run_macos_transfer_ab.sh --prepare-hour
+      - name: Build and check grouped HEV output, backpressure and reconnect
+        if: inputs.validation == 'macos-intel-batch-hour'
+        run: bash tool/run_macos_transfer_ab.sh --prepare-batch-hour
       - name: Compare the bare core and two HEV to Swift paths on the same Intel runner
         if: inputs.validation == 'macos-intel-transfer-ab'
         run: bash tool/run_macos_transfer_ab.sh
@@ -302,12 +306,18 @@ jobs:
           done
           exit "$failed"
       - name: Verify 18,874,368,000 bytes and a separate reconnect
-        if: inputs.validation == 'macos-released-default' || inputs.validation == 'macos-intel-udp-hour'
+        if: inputs.validation == 'macos-released-default' || inputs.validation == 'macos-intel-udp-hour' || inputs.validation == 'macos-intel-batch-hour'
         run: |
           set -euo pipefail
           dir=build/default-runtime
           python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
             --profile normal --output "$dir/vision-normal" --long-prepared-normal --calibrate-host
+      - name: Require actual grouping in both phases and zero aborted or cancelled transfers
+        if: "!cancelled() && inputs.validation == 'macos-intel-batch-hour'"
+        run: |
+          dir=build/default-runtime/vision-normal
+          grep '^FV_HEV_BATCH_STATS=' "$dir/native-tcp-utun.log" | cut -d= -f2- | jq -s . > "$dir/groups.json"
+          jq -e 'length == 2 and all(.[]; .groups > 0 and .packets > .datagrams and .aborts == 0 and .cancelled == 0)' "$dir/groups.json"
       - name: Repeat the ten-second transfer and reconnect six times with two origin TCP options
         if: inputs.validation == 'macos-released-endpoint'
         timeout-minutes: 4
@@ -321,7 +331,7 @@ jobs:
             --profile pressure --output "$dir/vision-pressure"
       - name: Verify sampled tunnel CPU stays below 50 percent across load and reconnects
         # Keep independent CPU evidence when a rate or delivery gate also fails.
-        if: ${{ !cancelled() && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-reconnects","macos-intel-udp-hour"]'), inputs.validation) }}
+        if: ${{ !cancelled() && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-reconnects","macos-intel-udp-hour","macos-intel-batch-hour"]'), inputs.validation) }}
         env:
           VALIDATION: ${{ inputs.validation }}
         run: |
@@ -329,7 +339,7 @@ jobs:
           python3 tool/test_macos_release_cpu_peaks.py
           dir=build/default-runtime
           case "$VALIDATION" in
-            macos-released-default|macos-intel-udp-hour) reports=("$dir/vision-normal/native-tcp-utun.json") ;;
+            macos-released-default|macos-intel-udp-hour|macos-intel-batch-hour) reports=("$dir/vision-normal/native-tcp-utun.json") ;;
             macos-released-pressure) reports=("$dir/vision-pressure/native-tcp-utun.json") ;;
             macos-released-reconnects)
               reports=("$dir"/heap-trial-*-published/native-tcp-utun.json)

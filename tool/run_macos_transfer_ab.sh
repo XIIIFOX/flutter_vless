@@ -19,7 +19,9 @@ if [[ "${1:-}" == --prepare-hour ]]; then
   exit 0
 fi
 core_result=0
-python3 tool/run_macos_xray_only.py "$out" || core_result=$?
+if [[ "${1:-}" != --prepare-batch-hour ]]; then
+  python3 tool/run_macos_xray_only.py "$out" || core_result=$?
+fi
 build_r2
 # Both legs use the same latest UDP handling, including the ungrouped control.
 git -C "$src" apply "$PWD"/third_party/hev-macos-candidate/hev-udp-*.patch
@@ -31,6 +33,11 @@ cp "$bridge" "$out/TunnelPacketBridge.swift"
 patch -s "$out/TunnelPacketBridge.swift" < "$batch/swift.patch"
 bash "$batch/test-scheduler.sh" "$src" "$slice" "$out/smoke"
 bash "$batch/offline-smoke.sh" "$src" "$slice" "$out/TunnelPacketBridge.swift" "$out/smoke"
+if [[ "${1:-}" == --prepare-batch-hour ]]; then
+  bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/tcp" "$out/TunnelPacketBridge.swift"
+  shasum -a 256 "$out/tcp/probe" "$out/TunnelPacketBridge.swift" >> "$out/inputs.txt"
+  exit 0
+fi
 # Same native code. Only the candidate Swift bridge enables grouping on its own fd.
 bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/control" "$bridge"
 bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/batch" "$out/TunnelPacketBridge.swift"

@@ -47,6 +47,7 @@ on:
           - macos-intel-reconnect-lldb
           - macos-reconnect-lifecycle
           - macos-released-smoke
+          - macos-released-udp
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
@@ -159,6 +160,39 @@ jobs:
     permissions:
       contents: read
       actions: read
+
+  macos-released-udp:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && inputs.validation == 'macos-released-udp'
+    name: Cold UDP replies on released macOS r2 binaries
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, macos-26]
+    permissions:
+      contents: read
+    env:
+      CONSUMER: ${{ inputs.runtime_consumer_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: '[[ "$CONSUMER" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.runtime_consumer_sha }}
+          path: build/consumer
+          persist-credentials: false
+      - run: bash tool/repeat_macos_udp.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: udp-replies-${{ matrix.runner }}-${{ github.run_attempt }}
+          path: |
+            build/udp-replies/*.txt
+            build/udp-replies/*.log
+          if-no-files-found: error
 
   macos-released-default:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)

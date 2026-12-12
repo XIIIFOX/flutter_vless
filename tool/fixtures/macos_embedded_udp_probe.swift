@@ -184,7 +184,13 @@ private struct EmbeddedUDPProbe {
             "routing": ["rules": [["type": "field", "inboundTag": ["hev"], "ip": ["10.0.85.53/32"], "port": "53", "network": "udp", "outboundTag": "dns"], allowed]],
         ]
         var nativeError: NSError?
+        #if MACOS_HEV_DESKTOP_MEMORY
+        let desktop = ProcessInfo.processInfo.environment["FV_UDP_DESKTOP"] == "1"
+        if desktop { XRaySetDesktopVPNMemoryLimit() } else { XRaySetMemoryLimit() }
+        print("UDP_POLICY=" + XRayGetRuntimeMemoryPolicy())
+        #else
         XRaySetMemoryLimit()
+        #endif
         guard XRayStartPrivate(try JSONSerialization.data(withJSONObject: document), nil, &nativeError) else {
             throw ProbeError("Xray start \(String(describing: nativeError))")
         }
@@ -220,6 +226,19 @@ private struct EmbeddedUDPProbe {
             guard stopped.wait(timeout: .now() + 5) == .success else { fputs("FAIL HEV stop\n", stderr); exit(1) }
             bridge.shutdown()
         }
+        func receiveUDP(_ stage: String, from sender: UDPEndpoint, to receiver: UDPEndpoint) throws -> Data {
+            do {
+                return try flow.receive { parseUDP($0, from: sender, to: receiver) != nil }
+            } catch {
+                var up = 0, tx = 0, down = 0, rx = 0
+                hev_socks5_tunnel_stats(&up, &tx, &down, &rx)
+                print("HEV_TIMEOUT tx_packets=\(up) tx_bytes=\(tx) rx_packets=\(down) rx_bytes=\(rx)")
+                let counters = bridge.statistics()
+                print("UDP_TIMEOUT stage=\(stage) up=\(counters.upPackets) down=\(counters.downPackets) " +
+                      "waits=\(counters.backpressureWaits) queued=\(counters.queuedBytes) unmatched=\(flow.pendingPacketSizes())")
+                throw error
+            }
+        }
         let source = UDPEndpoint(address: family == AF_INET6 ? source6 : source4, port: 49154)
         var target = UDPEndpoint(address: family == AF_INET6 ? target6 : target4, port: servicePort)
         if mode.hasPrefix("fakedns") {
@@ -228,7 +247,7 @@ private struct EmbeddedUDPProbe {
             let labels = fakeDNSName.split(separator: ".").flatMap { label in [UInt8(label.utf8.count)] + label.utf8 }
             let query = dnsId + [1, 0, 0, 1, 0, 0, 0, 0, 0, 0] + labels + [0] + bytes16(dnsType) + [0, 1]
             try flow.send(udpPacket(from: dnsSource, to: dnsServer, payload: query), family: AF_INET)
-            let response = try flow.receive { parseUDP($0, from: dnsServer, to: dnsSource) != nil }
+            let response = try receiveUDP("dns", from: dnsServer, to: dnsSource)
             guard let answer = parseUDP(response, from: dnsServer, to: dnsSource), answer.count >= query.count + 12 + dnsAddressLength,
                   answer.prefix(2).elementsEqual(dnsId), (answer[2] & 0x80) != 0, (answer[3] & 15) == 0,
                   answer[6..<8].elementsEqual([0, 1]), answer.suffix(dnsAddressLength).prefix(2).elementsEqual(fakePrefix) else {
@@ -250,7 +269,7 @@ private struct EmbeddedUDPProbe {
         let reply = (0..<replyBytes).map { UInt8(($0 + 79) % 251) }
         try flow.send(udpPacket(from: source, to: target, payload: request), family: family)
         try originExchange(fd: origin.fd, expected: request, reply: reply)
-        let response = try flow.receive { parseUDP($0, from: target, to: source) != nil }
+        let response = try receiveUDP("reply", from: target, to: source)
         guard let received = parseUDP(response, from: target, to: source) else { throw ProbeError("invalid reverse datagram") }
         print("RETURN expected=\(reply.count) received=\(received.count)")
         guard received == reply else { throw ProbeError("return datagram changed") }

@@ -5,6 +5,7 @@ set -euo pipefail
 [[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
 out="$PWD/build/default-runtime"
 source tool/fetch_macos_probe_r2.sh
+{ uname -m; sw_vers; xcodebuild -version; sysctl hw.model hw.ncpu hw.memsize; echo "$CONSUMER"; } > "$out/runner.txt"
 curl --retry 3 -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-macos-64.zip -o "$out/peer.zip"
 printf '%s  %s\n' 488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0 "$out/peer.zip" | shasum -a 256 --check
 unzip -p "$out/peer.zip" xray > "$out/peer"
@@ -12,6 +13,8 @@ chmod 755 "$out/peer"
 core_result=0
 python3 tool/run_macos_xray_only.py "$out" || core_result=$?
 build_r2
+# Both legs use the same latest UDP handling, including the ungrouped control.
+git -C "$src" apply "$PWD"/third_party/hev-macos-candidate/hev-udp-*.patch
 batch="$PWD/tool/fixtures/hev-batch"
 git -C "$src" apply "$PWD/tool/fixtures/hev_tcp_churn_counters.patch"
 git -C "$src" apply "$batch/hev.patch"

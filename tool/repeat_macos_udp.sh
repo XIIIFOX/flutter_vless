@@ -22,6 +22,9 @@ fetch hev-macos-v2.15.0-r2 HevSocks5Tunnel.xcframework 4ea5f5c0e654ad0071ae8db82
 fetch xray-macos-v26.11.9-r2 XRay.xcframework 697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96
 bash tool/test_macos_packet_bridge.sh "$out/HevSocks5Tunnel.xcframework/macos-arm64_x86_64" \
   --compile-embedded-udp "$out/XRay.xcframework/macos-arm64_x86_64" "$out/udp" "$bridge"
+if [[ "${UDP_CASE:-}" == macos-trace-udp ]]; then
+  exec python3 tool/trace_macos_udp.py "$out"
+fi
 failed=0
 for ((i=1; i<=80; i++)); do
   for policy in 0 1; do

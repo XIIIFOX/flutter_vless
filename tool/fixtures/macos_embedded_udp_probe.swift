@@ -135,7 +135,32 @@ private func makeLoopbackSocket(family: Int32, type: Int32) throws -> (fd: Int32
     } catch { close(fd); throw error }
 }
 
-private func originExchange(fd: Int32, expected: [UInt8], reply: [UInt8]) throws {
+// On timeout inspect only the isolated process's UDP descriptors. SO_NREAD
+// does not consume a datagram. Do not include addresses or payloads in receipts.
+private func diagnoseReply(_ stage: String, origin: Int32, outboundPort: Int?) {
+    for line in XRayQueryStats("").split(separator: "\n") {
+        print("XRAY_COUNT stage=\(stage) \(line)")
+    }
+    func port(_ address: sockaddr_storage) -> Int {
+        withUnsafeBytes(of: address) { raw in (Int(raw[2]) << 8) | Int(raw[3]) }
+    }
+    for fd in Int32(0)..<min(getdtablesize(), 1024) {
+        var kind: Int32 = 0, pending: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        guard fd != origin, getsockopt(fd, SOL_SOCKET, SO_TYPE, &kind, &length) == 0, kind == SOCK_DGRAM else { continue }
+        var local = sockaddr_storage()
+        var size = socklen_t(MemoryLayout<sockaddr_storage>.size)
+        let named = withUnsafeMutablePointer(to: &local) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            getsockname(fd, $0, &size)
+        } }
+        guard named == 0, local.ss_family == AF_INET || local.ss_family == AF_INET6 else { continue }
+        let role = port(local) == outboundPort ? "origin_peer" : "relay"
+        guard getsockopt(fd, SOL_SOCKET, SO_NREAD, &pending, &length) == 0 else { continue }
+        print("UDP_SOCKET stage=\(stage) role=\(role) pending=\(pending)")
+    }
+}
+
+private func originExchange(fd: Int32, expected: [UInt8], reply: [UInt8]) throws -> (Int, ([UInt8]) throws -> Void) {
     var sender = sockaddr_storage()
     var senderLength = socklen_t(MemoryLayout<sockaddr_storage>.size)
     var buffer = [UInt8](repeating: 0, count: 8192)
@@ -147,13 +172,18 @@ private func originExchange(fd: Int32, expected: [UInt8], reply: [UInt8]) throws
     guard count >= 0 else { throw ProbeError("origin receive errno=\(errno)") }
     print("ORIGIN family=\(sender.ss_family) expected=\(expected.count) received=\(count)")
     guard count == expected.count, buffer.prefix(count).elementsEqual(expected) else { throw ProbeError("origin datagram changed") }
-    let sent = reply.withUnsafeBytes { bytes in
-        withUnsafePointer(to: &sender) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-            sendto(fd, bytes.baseAddress, bytes.count, 0, $0, senderLength)
-        } }
+    func send(_ reply: [UInt8]) throws {
+        let sent = reply.withUnsafeBytes { bytes in
+            withUnsafePointer(to: &sender) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                sendto(fd, bytes.baseAddress, bytes.count, 0, $0, senderLength)
+            } }
+        }
+        guard sent == reply.count else { throw ProbeError("origin send errno=\(errno)") }
+        print("ORIGIN reply=\(sent)")
     }
-    guard sent == reply.count else { throw ProbeError("origin send errno=\(errno)") }
-    print("ORIGIN reply=\(sent)")
+    try send(reply)
+    let sourcePort = withUnsafeBytes(of: sender) { Int($0[2]) << 8 | Int($0[3]) }
+    return (sourcePort, send)
 }
 
 @main
@@ -198,7 +228,8 @@ private struct EmbeddedUDPProbe {
         default: match = ["domain": ["full:" + fakeDNSName]]
         }
         let allowed = ["type": "field", "network": "udp", "port": String(servicePort), "outboundTag": "loopback"].merging(match) { _, rhs in rhs }
-        let document: [String: Any] = [
+        let diagnose = ProcessInfo.processInfo.environment["FV_UDP_DIAGNOSE"] == "1"
+        var document: [String: Any] = [
             "log": ["loglevel": "none"],
             "dns": ["queryStrategy": family == AF_INET6 ? "UseIPv6" : "UseIPv4", "servers": ["fakedns"]],
             "fakeDns": ["ipPool": family == AF_INET6 ? "fc00::/18" : "198.19.0.0/16", "poolSize": 1024],
@@ -210,6 +241,11 @@ private struct EmbeddedUDPProbe {
                           ["tag": "dns", "protocol": "dns", "settings": ["rules": [["action": "hijack", "qType": String(dnsType)], ["action": "return", "rCode": 5]]]]],
             "routing": ["rules": [["type": "field", "inboundTag": ["hev"], "ip": ["10.0.85.53/32"], "port": "53", "network": "udp", "outboundTag": "dns"], allowed]],
         ]
+        if diagnose {
+            document["stats"] = [String: Any]()
+            document["policy"] = ["system": ["statsInboundUplink": true, "statsInboundDownlink": true,
+                                               "statsOutboundUplink": true, "statsOutboundDownlink": true]]
+        }
         var nativeError: NSError?
         #if MACOS_HEV_DESKTOP_MEMORY
         let desktop = ProcessInfo.processInfo.environment["FV_UDP_DESKTOP"] == "1"
@@ -297,8 +333,25 @@ private struct EmbeddedUDPProbe {
         let request = (0..<requestBytes).map { UInt8(($0 + 29) % 251) }
         let reply = (0..<replyBytes).map { UInt8(($0 + 79) % 251) }
         try flow.send(udpPacket(from: source, to: target, payload: request), family: family)
-        try originExchange(fd: origin.fd, expected: request, reply: reply)
-        let response = try receiveUDP("reply", from: target, to: source)
+        let (peerPort, sendAgain) = try originExchange(fd: origin.fd, expected: request, reply: reply)
+        let response: Data
+        do {
+            response = try receiveUDP("reply", from: target, to: source)
+        } catch {
+            guard diagnose else { throw error }
+            diagnoseReply("timeout", origin: origin.fd, outboundPort: peerPort)
+            // This exchange already failed. An unsolicited marker from the same
+            // endpoint distinguishes a stranded first reply from a dead flow.
+            let marker = [UInt8](repeating: 37, count: 32)
+            try? sendAgain(marker)
+            let deadline = Date().addingTimeInterval(0.5)
+            let old = flow.receive(until: deadline) { parseUDP($0, from: target, to: source) == reply }
+            let followup = flow.receive(until: deadline) { parseUDP($0, from: target, to: source) == marker }
+            print("UDP_LATE original=\(old != nil) marker=\(followup != nil)")
+            diagnoseReply("followup", origin: origin.fd, outboundPort: peerPort)
+            throw error
+        }
+        if diagnose { diagnoseReply("success", origin: origin.fd, outboundPort: peerPort) }
         guard let received = parseUDP(response, from: target, to: source) else { throw ProbeError("invalid reverse datagram") }
         print("RETURN expected=\(reply.count) received=\(received.count)")
         guard received == reply else { throw ProbeError("return datagram changed") }

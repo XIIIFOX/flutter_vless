@@ -27,7 +27,8 @@ class TransferReportTest(unittest.TestCase):
                 go_runtime_end=dict(gc_cpu_seconds=.12, gc_cycles=5)))
             for n in (5, 10):
                 self.data['windows'].append(dict(
-                    phase=label, elapsed_s=n, window_s=5, remaining_cpu_one_core_percent=20.,
+                    phase=label, elapsed_s=n, window_s=5, down_packets=1400*n, up_packets=740*n,
+                    remaining_cpu_one_core_percent=20.,
                     cpu_one_core_percent=55., hev_cpu_one_core_percent=10.,
                     system_cpu_one_core_percent=40., bridge_backpressure_waits_total=0))
 
@@ -44,6 +45,7 @@ class TransferReportTest(unittest.TestCase):
         self.assertIn('vision-normal', result['failures'])
         self.assertEqual(result['observer']['at_least_50']['windows'], 2)
         first = result['by_phase']['normal/sustained/first_connection']
+        self.assertEqual(result['observer']['highest_decile']['down_pps'], 1400)
         self.assertEqual(first['residual_peak'], 76.8994)
         self.assertEqual(first['gc_cpu_pct'], .2)
         self.assertEqual(first['rss_peak_mib'], 30)

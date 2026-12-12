@@ -4,7 +4,7 @@ from collections import defaultdict
 import json
 import math
 from pathlib import Path
-from statistics import median
+from statistics import mean, median, pstdev
 import sys
 
 from check_macos_release_cpu_peaks import check
@@ -92,22 +92,41 @@ def report(folder):
             cases[f'{mode}/{group}/{label}'].append((phase, samples))
             if not observer:
                 continue
+            previous = dict(down_packets=0, up_packets=0)
             for w in samples:
                 end = phase['origin_first_block_generated_uptime_s'] + w['elapsed_s']
                 points = [pt for pt in observer if end-w['window_s'] <= pt['uptime'] < end]
                 if len(points) >= 3:
                     tracked.append((w['remaining_cpu_one_core_percent'],
                                     median(p['socket_ns'] for p in points),
-                                    median(p['sha_ns'] for p in points)))
+                                    median(p['sha_ns'] for p in points),
+                                    (w['down_packets']-previous['down_packets'])/w['window_s'],
+                                    (w['up_packets']-previous['up_packets'])/w['window_s'],
+                                    w['system_cpu_one_core_percent']))
+                previous = w
     result = dict(failures=failures, by_phase={k:summary(v) for k,v in cases.items()})
     if tracked:
         # The fixed work runs outside the tunnel and never offsets a CPU reading.
         result['observer'] = {}
+        count = math.ceil(len(tracked)/10)
         for name, rows in [('below_50', [r for r in tracked if r[0]<50]),
-                           ('at_least_50', [r for r in tracked if r[0]>=50])]:
+                           ('at_least_50', [r for r in tracked if r[0]>=50]),
+                           ('lowest_decile', sorted(tracked)[:count]),
+                           ('highest_decile', sorted(tracked)[-count:])]:
             if rows:
-                result['observer'][name] = dict(windows=len(rows), socket_us=median(r[1] for r in rows)/1000,
-                                               sha_us=median(r[2] for r in rows)/1000)
+                result['observer'][name] = dict(
+                    windows=len(rows), residual_median=rounded(median(r[0] for r in rows)),
+                    socket_us=rounded(median(r[1] for r in rows)/1000),
+                    sha_us=rounded(median(r[2] for r in rows)/1000),
+                    down_pps=rounded(median(r[3] for r in rows)), up_pps=rounded(median(r[4] for r in rows)))
+        corr = {}
+        for i, metric in enumerate(('socket', 'sha', 'down_pps', 'up_pps', 'whole_system'), 1):
+            x, y = zip(*[(row[0], row[i]) for row in tracked])
+            scale = pstdev(x)*pstdev(y)
+            if scale:
+                a, b = mean(x), mean(y)
+                corr[metric] = rounded(mean((u-a)*(v-b) for u,v in zip(x,y))/scale)
+        result['observer']['pearson_with_residual'] = corr
     return result
 
 

@@ -190,6 +190,17 @@ jobs:
       - run: bash tool/repeat_macos_udp.sh
         env:
           UDP_CASE: ${{ inputs.validation }}
+      - name: Save deterministic UDP cases before the soak
+        if: always() && inputs.validation == 'macos-udp-interrupt'
+        uses: actions/upload-artifact@v4
+        with:
+          name: udp-controls-${{ matrix.runner }}-${{ github.run_attempt }}
+          path: |
+            build/udp-replies/*.txt
+            build/udp-replies/*.log
+      - name: Check 2048 independent exchanges without fault hooks
+        if: "!cancelled() && inputs.validation == 'macos-udp-interrupt' && hashFiles('build/udp-replies/candidate/probe') != ''"
+        run: python3 tool/trace_macos_udp.py build/udp-replies candidate
       - uses: actions/upload-artifact@v4
         if: always()
         with:

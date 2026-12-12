@@ -13,7 +13,7 @@
 #include "hev-tunnel-macos.h"
 
 enum Mode { GOOD, EMPTY, INTERRUPT_RX, INTERRUPT_CTL, CONTROL_EOF, WOULD_BLOCK, STUCK, HARD_ERROR, MAPDNS, STOP,
-            TX_FIRST, TX_SECOND, TX_CONTROL, WRITE_EINTR, WRITE_EAGAIN };
+            TX_FIRST, TX_SECOND, TX_CONTROL, WRITE_EINTR, WRITE_EAGAIN, WRITE_ENOBUFS };
 static enum Mode mode;
 static int attempts, committed;
 static int reads, sent, writes, delivered, polls, waits, yields, broken, interruptions;
@@ -84,7 +84,7 @@ ssize_t fake_writev (int fd, const struct iovec *iov, int n)
     ++attempts;
     assert (attempts <= 2);
     if (attempts == 1) {
-        errno = mode == WRITE_EINTR ? EINTR : EAGAIN;
+        errno = mode == WRITE_EINTR ? EINTR : mode == WRITE_ENOBUFS ? ENOBUFS : EAGAIN;
         return -1;
     }
     return 5;
@@ -187,7 +187,7 @@ static int run (enum Mode m, const char *label)
     reads = sent = writes = delivered = polls = waits = yields = broken = interruptions = 0;
     suspended = control_eof = 0;
     attempts = committed = 0;
-    if (mode == WRITE_EINTR || mode == WRITE_EAGAIN) {
+    if (mode == WRITE_EINTR || mode == WRITE_EAGAIN || mode == WRITE_ENOBUFS) {
         uint8_t header = 0x45;
         struct pbuf p = { .payload = &header, .len = 1 };
         ssize_t res = hev_tunnel_write (9913, &p);
@@ -246,5 +246,6 @@ int main (void)
     failures += run (TX_CONTROL, "sendmsg EAGAIN followed by control recv EINTR");
     failures += run (WRITE_EINTR, "tunnel writev EINTR");
     failures += run (WRITE_EAGAIN, "tunnel writev EAGAIN");
+    failures += run (WRITE_ENOBUFS, "tunnel writev ENOBUFS");
     return failures ? 1 : 0;
 }

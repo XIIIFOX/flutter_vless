@@ -12,7 +12,7 @@ diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
          if ((res == 0) || ((res < 0) && (errno != EAGAIN))) {
              hev_socks5_set_timeout (self, 0);
              return -1;
-@@ -163,7 +165,22 @@
+@@ -163,7 +165,21 @@
          err = udp_sendfrom (self->pcb, b, &saddr, port);
          hev_task_mutex_unlock (self->mutex);
  
@@ -20,12 +20,11 @@ diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
 +         * by this task. Retry once outside the lock after a short yield. */
 +        if (err == ERR_WOULDBLOCK) {
 +            hev_task_sleep (1);
-+            if (!HEV_SOCKS5 (self)->timeout) {
-+                pbuf_free (b);
-+                return -1;
-+            }
 +            hev_task_mutex_lock (self->mutex);
-+            err = udp_sendfrom (self->pcb, b, &saddr, port);
++            if (!HEV_SOCKS5 (self)->timeout)
++                err = ERR_ABRT;
++            else
++                err = udp_sendfrom (self->pcb, b, &saddr, port);
 +            hev_task_mutex_unlock (self->mutex);
 +        }
 +
@@ -35,7 +34,7 @@ diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
          if (err != ERR_OK) {
              LOG_D ("%p socks5 session udp fwd b send", self);
              return -1;
-@@ -299,6 +316,11 @@
+@@ -299,6 +315,11 @@
          if (res_b >= 0)
              res_b = hev_socks5_session_udp_fwd_b (self, msgv, buf, num);
  
@@ -93,7 +92,7 @@ diff --git a/src/hev-tunnel-macos.h b/src/hev-tunnel-macos.h
  #include <sys/socket.h>
  
  static inline struct pbuf *
-@@ -66,7 +67,9 @@
+@@ -66,7 +67,12 @@
          }
      }
  
@@ -101,6 +100,9 @@ diff --git a/src/hev-tunnel-macos.h b/src/hev-tunnel-macos.h
 +    do {
 +        res = writev (fd, iov, i);
 +    } while (res < 0 && errno == EINTR);
++    /* Darwin reports socket buffer pressure using either error. */
++    if (res < 0 && errno == ENOBUFS)
++        errno = EAGAIN;
      if (res <= (ssize_t)sizeof (type))
          return -1;
  

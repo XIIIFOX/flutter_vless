@@ -27,11 +27,6 @@ build_r2() {
 }
 
 rebuild_hev() {
-  make -C "$src" -j4 PP='xcrun --sdk macosx clang' CC='xcrun --sdk macosx clang' \
-    CFLAGS="-arch $(uname -m) -mmacosx-version-min=12.0" static
-  xcrun libtool -static -o "$slice/libhev-socks5-tunnel.a" \
-    "$src/bin/libhev-socks5-tunnel.a" "$src/third-part/lwip/bin/liblwip.a" \
-    "$src/third-part/yaml/bin/libyaml.a" "$src/third-part/hev-task-system/bin/libhev-task-system.a"
-  cp "$src/src/hev-main.h" "$slice/Headers/hev-socks5-tunnel.h"
+  bash tool/rebuild_macos_hev_slice.sh "$out/base"
   shasum -a 256 "$slice/libhev-socks5-tunnel.a" >> "$out/inputs.txt"
 }

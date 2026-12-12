@@ -12,6 +12,7 @@ def check(report):
     if set(phases) != {'first_connection', 'reconnected'}:
         raise ValueError('Missing first connection or reconnect')
     peaks = {}
+    breaches = []
     for phase, seconds in phases.items():
         samples = [row for row in report['windows'] if row['phase'] == phase]
         if seconds < 5 or len(samples) != seconds // 5:
@@ -19,21 +20,33 @@ def check(report):
         peak = 0.0
         for sample in samples:
             cpu = sample.get('remaining_cpu_one_core_percent')
-            if type(cpu) not in (int, float) or not math.isfinite(cpu):
+            if type(cpu) not in (int, float) or not math.isfinite(cpu) or cpu < 0:
                 raise ValueError(f'{phase} has a missing or invalid tunnel CPU sample')
             if cpu >= 50:
-                raise ValueError(f'{phase} reached {cpu:.2f}% at {sample["elapsed_s"]:.2f} s')
+                breaches.append(f'{phase} reached {cpu:.2f}% at {sample["elapsed_s"]:.2f} s')
             peak = max(peak, cpu)
         peaks[phase] = peak
+    if breaches:
+        raise ValueError(' | '.join(breaches))
     return peaks
+
+
+def check_reports(paths):
+    errors = []
+    for path in paths:
+        try:
+            peaks = check(json.loads(path.read_text()))
+            print(path, peaks)
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            errors.append(f'{path}: {error}')
+    if errors:
+        raise ValueError('\n'.join(errors))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reports', nargs='+', type=Path)
-    for path in parser.parse_args().reports:
-        try:
-            peaks = check(json.loads(path.read_text()))
-        except ValueError as error:
-            raise SystemExit(f'{path}: {error}')
-        print(path, peaks)
+    try:
+        check_reports(parser.parse_args().reports)
+    except ValueError as error:
+        raise SystemExit(str(error))

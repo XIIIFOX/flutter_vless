@@ -261,7 +261,8 @@ jobs:
           python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
             --profile pressure --output "$dir/vision-pressure"
       - name: Verify sampled tunnel CPU stays below 50 percent across load and reconnects
-        if: contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-reconnects"]'), inputs.validation)
+        # Keep independent CPU evidence when a rate or delivery gate also fails.
+        if: ${{ !cancelled() && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-reconnects"]'), inputs.validation) }}
         env:
           VALIDATION: ${{ inputs.validation }}
         run: |

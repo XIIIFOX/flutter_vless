@@ -1,6 +1,9 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
-from check_macos_release_cpu_peaks import check
+from check_macos_release_cpu_peaks import check, check_reports
 
 
 class ReleaseCpuPeaksTest(unittest.TestCase):
@@ -30,6 +33,22 @@ class ReleaseCpuPeaksTest(unittest.TestCase):
         self.report['windows'].pop()
         with self.assertRaisesRegex(ValueError, 'incomplete CPU coverage'):
             check(self.report)
+
+    def test_intel_trial_two_rate_failure_still_reports_both_hot_windows(self):
+        # 49004556741/attempts/1 completed all bytes at 41.324 Mbit/s.
+        self.report['throughput_and_gap_verified'] = False
+        self.report['expected_phase_seconds']['first_connection'] = 10
+        self.report['windows'] = self.report['windows'][:2] + self.report['windows'][-2:]
+        for row, end, cpu in zip(self.report['windows'], (4.9981, 10.1497), (51.109798, 50.324991)):
+            row.update(elapsed_s=end, remaining_cpu_one_core_percent=cpu)
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder) / 'missing.json'
+            second = Path(folder) / 'trial02.json'
+            second.write_text(json.dumps(self.report))
+            with self.assertRaises(ValueError) as failure:
+                check_reports([missing, second])
+            for evidence in ['missing.json', 'trial02.json', '51.11% at 5.00 s', '50.32% at 10.15 s']:
+                self.assertIn(evidence, str(failure.exception))
 
     def test_nonfinite_values_and_failed_transfer(self):
         self.report['windows'][0]['remaining_cpu_one_core_percent'] = float('nan')

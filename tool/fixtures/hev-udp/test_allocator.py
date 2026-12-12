@@ -1,5 +1,4 @@
 """Measure natural wildcard overlaps with ordinary pre-existing port-zero listeners."""
-from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 import json
 import os
@@ -39,8 +38,11 @@ def main(folder):
     if os.getenv('GITHUB_JOB') != 'macos-released-udp' or os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted':
         raise SystemExit('Requires hosted macOS')
     counts = Counter()
-    with (folder/'allocator.jsonl').open('x') as out, ThreadPoolExecutor(max_workers=3) as pool:
-        for row in pool.map(lambda i: transaction(folder/'udp/probe', i), range(1280)):
+    # No other concurrent probe may hold the concrete port. Otherwise the
+    # sibling process can exit with the datagram before we collect evidence.
+    with (folder/'allocator.jsonl').open('x') as out:
+        for index in range(1280):
+            row = transaction(folder/'udp/probe', index)
             counts[row['bind'], row['result']] += 1
             print(json.dumps(row), file=out, flush=True)
             if (row['index']+1) % 128 == 0:

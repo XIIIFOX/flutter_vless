@@ -1,5 +1,6 @@
 ## 1.1.8+2
 
+* Require Android, macOS and Windows implementation packages `1.1.8+1` or newer so existing app lockfiles pick up the updated runtime integrations.
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
 * Use Example build 151 for the updated libraries and check that the macOS app and tunnel have the same build number.
 * On macOS, collect the provider diagnostic snapshot automatically at startup and keep full snapshots available on request.

@@ -11,14 +11,15 @@ separate values.
 | Package | Version |
 | --- | --- |
 | `flutter_vless_platform_interface` | `1.1.8` |
-| `flutter_vless_android` | `1.1.8` |
-| `flutter_vless_macos` | `1.1.8` |
-| `flutter_vless_windows` | `1.1.8` |
+| `flutter_vless_android` | `1.1.8+1` |
+| `flutter_vless_macos` | `1.1.8+1` |
+| `flutter_vless_windows` | `1.1.8+1` |
 | `flutter_vless` | `1.1.8+2` |
 
-The root requires the implementation packages and platform interface at
-`^1.1.8`. Pub treats the build suffix as part of package version ordering;
-published package versions cannot be overwritten. Native runtime revisions
+The root requires `^1.1.8+1` for the three implementations and `^1.1.8` for
+the platform interface. These minimums also apply when an application has
+locked an older implementation. Pub includes the build suffix in version
+ordering. Each published version is immutable. Native runtime revisions
 and application build numbers follow their own versioning.
 
 ## Native runtimes

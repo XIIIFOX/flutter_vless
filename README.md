@@ -121,7 +121,7 @@ Add the dependency to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_vless: ^1.1.8
+  flutter_vless: ^1.1.8+2
 ```
 
 Then run `flutter pub get`.

@@ -1,4 +1,4 @@
-## Unreleased
+## 1.1.8+1
 
 * Use Xray `26.11.9-r2` and HEV `2.15.0-r2` by default on Intel and Apple Silicon. The tunnel validates a 4000-byte MTU. The app and extension link directly to the desktop memory policy in the released SDK.
 * Allocate the TCP ring and UDP batch buffers per session on the heap. Disable Nagle on accepted lwIP TCP connections so small writes can proceed before the previous data is acknowledged.

@@ -5,8 +5,8 @@ accepting a profile does not guarantee that its remote server is reachable.
 
 ## Versions and platforms
 
-The main package uses `1.1.8+2`. The platform interface and the Android,
-macOS and Windows packages use `1.1.8`. The table lists the runtime pins
+The main package uses `1.1.8+2`. The Android, macOS and Windows implementations
+use `1.1.8+1` and the platform interface uses `1.1.8`. The table lists the runtime pins
 in this repository. `getCoreVersion()` reports upstream **Xray-core 26.11.9**.
 Check the [release checksums](release/README.md#native-runtimes) to identify
 the packaged revision.

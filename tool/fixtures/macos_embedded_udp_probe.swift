@@ -324,6 +324,19 @@ private struct EmbeddedUDPProbe {
         var loopback: [String: Any] = ["tag": "loopback", "protocol": "freedom", "settings": ["redirect": outbound]]
         if !wildcard { loopback["sendThrough"] = family == AF_INET6 ? "::1" : "127.0.0.1" }
         print("UDP_BIND_MODE=" + (wildcard ? "wildcard" : "loopback"))
+        // Optional allocator control. Bind only port zero, before Xray has
+        // opened a socket. No SO_REUSE* and no knowledge of the future port.
+        let pressure = env["FV_UDP_ALLOCATOR"] == "1"
+        var listeners = [Int: Int32]()
+        defer { for fd in listeners.values { close(fd) } }
+        if pressure {
+            guard !collision, family == AF_INET else { throw ProbeError("allocator control requires IPv4") }
+            for _ in 0..<160 {
+                let other = try makeLoopbackSocket(family: AF_INET, type: SOCK_DGRAM)
+                listeners[other.port] = other.fd
+            }
+            print("UDP_ALLOCATOR listeners=\(listeners.count)")
+        }
         var document: [String: Any] = [
             "log": ["loglevel": "none"],
             "dns": ["queryStrategy": family == AF_INET6 ? "UseIPv6" : "UseIPv4", "servers": ["fakedns"]],
@@ -443,10 +456,20 @@ private struct EmbeddedUDPProbe {
             let old = flow.receive(until: deadline) { parseUDP($0, from: target, to: source) == reply }
             let followup = flow.receive(until: deadline) { parseUDP($0, from: target, to: source) == marker }
             print("UDP_LATE original=\(old != nil) marker=\(followup != nil)")
+            if let other = listeners[peerPort] {
+                func exact(_ expected: [UInt8]) -> Bool {
+                    var bytes = [UInt8](repeating: 0, count: expected.count + 1)
+                    let count = recv(other, &bytes, bytes.count, MSG_DONTWAIT)
+                    return count == expected.count && bytes.prefix(count).elementsEqual(expected)
+                }
+                let original = exact(reply)
+                let followUp = exact(marker)
+                print("UDP_ALLOCATOR captured_original=\(original) captured_marker=\(followUp)")
+            }
             diagnoseReply("followup", origin: origin.fd, outboundPort: peerPort)
             throw error
         }
-        if diagnose { diagnoseReply("success", origin: origin.fd, outboundPort: peerPort) }
+        if diagnose && !pressure { diagnoseReply("success", origin: origin.fd, outboundPort: peerPort) }
         guard let received = parseUDP(response, from: target, to: source) else { throw ProbeError("invalid reverse datagram") }
         print("RETURN expected=\(reply.count) received=\(received.count)")
         guard received == reply else { throw ProbeError("return datagram changed") }

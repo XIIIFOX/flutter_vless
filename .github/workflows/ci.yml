@@ -52,6 +52,7 @@ on:
           - macos-released-udp
           - macos-trace-udp
           - macos-udp-interrupt
+          - macos-udp-allocator
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
@@ -166,7 +167,7 @@ jobs:
       actions: read
 
   macos-released-udp:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && (inputs.validation == 'macos-released-udp' || inputs.validation == 'macos-trace-udp' || inputs.validation == 'macos-udp-interrupt')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && (inputs.validation == 'macos-released-udp' || inputs.validation == 'macos-trace-udp' || inputs.validation == 'macos-udp-interrupt' || inputs.validation == 'macos-udp-allocator')
     name: Cold UDP replies on macOS r2 and isolated regression cases
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30

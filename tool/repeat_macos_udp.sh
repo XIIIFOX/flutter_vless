@@ -8,6 +8,9 @@ out="$PWD/build/udp-replies"
 source tool/fetch_macos_probe_r2.sh
 bash tool/test_macos_packet_bridge.sh "$out/HevSocks5Tunnel.xcframework/macos-arm64_x86_64" \
   --compile-embedded-udp "$out/XRay.xcframework/macos-arm64_x86_64" "$out/udp" "$bridge"
+if [[ "${UDP_CASE:-}" == macos-udp-allocator ]]; then
+  exec python3 tool/fixtures/hev-udp/test_allocator.py "$out"
+fi
 if [[ "${UDP_CASE:-}" == macos-udp-interrupt ]]; then
   source tool/compare_macos_udp.sh
 fi

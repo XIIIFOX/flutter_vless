@@ -65,6 +65,18 @@ def instrument(src):
         if body.count(' = ' + name + ' (') != 1 or 'errno == EINTR' in body:
             raise ValueError(f'expected unpatched r2 {name} path')
         hook = HOOK.replace('CALL', name).replace('ARGS', args).replace('PARAMS', params)
+        if name == 'recv':
+            # A broken control socket retires the association. Whether the SOCKS
+            # server processed the datagram before seeing EOF is a race.
+            point = '        if (task_io_yielder (type, self))\n            break;'
+            if old.count(point) != 1:
+                raise ValueError('missing HEV control exit')
+            old = old.replace(point, r'''        if (task_io_yielder (type, self)) {
+            if (!HEV_SOCKS5 (self)->timeout && getenv ("FV_UDP_EINTR") &&
+                !strcmp (getenv ("FV_UDP_EINTR"), "recv"))
+                fprintf (stderr, "FV_UDP_CONTROL=retired timeout=0 forwarded=%d\n", res_f);
+            break;
+        }''')
         edits.append((source, old.replace(start, hook + start).replace(end, f'#undef {name}\n\n' + end)))
     for source, new in edits:
         source.write_text(new)
@@ -94,10 +106,20 @@ def validate(status, output, which, mode, fault, size):
     check(not selected(('PROBE_TIMEOUT=', 'PROBE_INTERRUPTED=', 'bridge failure')), 'wrapper or bridge failure')
     require(f'CORE=26.11.9 MODE={mode} MTU=4000 REQUEST={size} REPLY={size}')
     require('UDP_POLICY=gogc=100 gomemlimit_bytes=201326592')
-    require(f'ORIGIN family={family} expected={size} received={size}')
-    require(f'ORIGIN reply={size}')
-    for direction in ('uplink', 'downlink'):
-        require(f'XRAY_COUNT stage={stage} outbound>>>loopback>>>traffic>>>{direction}>>>{size}')
+    closed = failing and fault == 'recv'
+    if closed:
+        require('FV_UDP_CONTROL=retired timeout=0 forwarded=1')
+    else:
+        check(not selected('FV_UDP_CONTROL='), 'unexpected control retirement')
+    early = closed and 'FAIL origin receive errno=35' in lines
+    if early:
+        check(not selected(('ORIGIN ', 'UDP_LATE ', 'XRAY_COUNT ')), 'unexpected delivery after early close')
+    else:
+        require(f'ORIGIN family={family} expected={size} received={size}')
+        require(f'ORIGIN reply={size}')
+        if not closed:
+            for direction in ('uplink', 'downlink'):
+                require(f'XRAY_COUNT stage={stage} outbound>>>loopback>>>traffic>>>{direction}>>>{size}')
 
     events = selected('FV_UDP_EINTR=')
     if fault:
@@ -110,7 +132,10 @@ def validate(status, output, which, mode, fault, size):
     else:
         check(not events, 'interrupt in clean control')
 
-    if failing:
+    if early:
+        check(selected('FAIL ') == ['FAIL origin receive errno=35'], 'unexpected origin error')
+        check(not selected(('RETURN ', 'PASS ')), 'unexpected response')
+    elif failing:
         check(len(selected('HEV_TIMEOUT ')) == 1 and len(selected('UDP_TIMEOUT stage=reply ')) == 1,
               'expected HEV reverse timeout')
         require('UDP_LATE original=false marker=false')
@@ -146,7 +171,8 @@ def compare(baseline, patched, results):
                     failed.append(name)
                     print(f'FAIL {name} {" | ".join(errors)}', flush=True)
                 else:
-                    outcome = 'reproduced reverse timeout' if run.returncode else 'exact reply'
+                    outcome = ('exact reply' if not run.returncode else
+                               'premature association close' if fault == 'recv' else 'reproduced reverse timeout')
                     print(f'PASS {name} {outcome}', flush=True)
     if failed:
         raise SystemExit(f'{len(failed)}/12 interrupt checks failed')

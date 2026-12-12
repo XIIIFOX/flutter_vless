@@ -17,11 +17,11 @@ def transaction(args):
     ok = (run.returncode == 0 and proof in run.stdout and
           'UDP_POLICY=gogc=100 gomemlimit_bytes=201326592' in run.stdout)
     return dict(index=index, mode=mode, request=request, reply=reply, passed=ok,
-                lines=[s for s in run.stdout.splitlines() if not ok or s.startswith('XRAY_COUNT')])
+                lines=[s for s in run.stdout.splitlines() if not ok or s.startswith(('XRAY_COUNT', 'UDP_PORT_MATCH', 'UDP_BIND_MODE', 'UDP_SOCKET'))])
 
 
-def main(folder):
-    probe = folder / 'udp/probe'
+def main(folder, variant='udp'):
+    probe = folder / variant / 'probe'
     failed = total = 0
     with (folder / 'trace.jsonl').open('x') as out:
         for jobs, count in ((1, 256), (4, 1792)):
@@ -48,4 +48,4 @@ def main(folder):
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), *sys.argv[2:])

@@ -135,32 +135,117 @@ private func makeLoopbackSocket(family: Int32, type: Int32) throws -> (fd: Int32
     } catch { close(fd); throw error }
 }
 
-// On timeout inspect only the isolated process's UDP descriptors. SO_NREAD
-// does not consume a datagram. Do not include addresses or payloads in receipts.
-private func diagnoseReply(_ stage: String, origin: Int32, outboundPort: Int?) {
-    for line in XRayQueryStats("").split(separator: "\n") {
-        print("XRAY_COUNT stage=\(stage) \(line)")
+// Only report address classes and port relationships of the owned test process.
+private struct UDPAddress {
+    let family: Int32
+    let port: Int
+    let wildcard: Bool
+    let mapped: Bool
+    let loopback: Bool
+
+    init(_ raw: sockaddr_storage) {
+        let bytes = withUnsafeBytes(of: raw) { Array($0) }
+        let v6 = raw.ss_family == AF_INET6
+        family = Int32(raw.ss_family)
+        port = Int(bytes[2]) << 8 | Int(bytes[3])
+        let ip = v6 ? bytes[8..<24] : bytes[4..<8]
+        wildcard = ip.allSatisfy { $0 == 0 }
+        let v4Mapped = v6 && ip.prefix(10).allSatisfy { $0 == 0 } && ip.dropFirst(10).prefix(2).elementsEqual([255, 255])
+        mapped = v4Mapped
+        loopback = v6 && !v4Mapped ? ip.dropLast().allSatisfy { $0 == 0 } && ip.last == 1
+                                  : ip.suffix(4).elementsEqual([127, 0, 0, 1])
     }
-    func port(_ address: sockaddr_storage) -> Int {
-        withUnsafeBytes(of: address) { raw in (Int(raw[2]) << 8) | Int(raw[3]) }
-    }
+}
+
+private struct UDPSocket {
+    let local: UDPAddress
+    let connected: Bool
+    let v6Only: Int32
+    let pending: Int32
+}
+
+private func ownedUDP(_ origin: Int32) -> [UDPSocket] {
+    var result: [UDPSocket] = []
     for fd in Int32(0)..<min(getdtablesize(), 1024) {
-        var kind: Int32 = 0, pending: Int32 = 0
+        var kind: Int32 = 0, pending: Int32 = 0, v6Only: Int32 = -1
         var length = socklen_t(MemoryLayout<Int32>.size)
         guard fd != origin, getsockopt(fd, SOL_SOCKET, SO_TYPE, &kind, &length) == 0, kind == SOCK_DGRAM else { continue }
-        var local = sockaddr_storage()
+        var local = sockaddr_storage(), remote = sockaddr_storage()
         var size = socklen_t(MemoryLayout<sockaddr_storage>.size)
         let named = withUnsafeMutablePointer(to: &local) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
             getsockname(fd, $0, &size)
         } }
         guard named == 0, local.ss_family == AF_INET || local.ss_family == AF_INET6 else { continue }
-        let role = port(local) == outboundPort ? "origin_peer" : "relay"
+        size = socklen_t(MemoryLayout<sockaddr_storage>.size)
+        let connected = withUnsafeMutablePointer(to: &remote) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            getpeername(fd, $0, &size) == 0
+        } }
+        if local.ss_family == AF_INET6 {
+            guard getsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6Only, &length) == 0 else { continue }
+        }
         guard getsockopt(fd, SOL_SOCKET, SO_NREAD, &pending, &length) == 0 else { continue }
-        print("UDP_SOCKET stage=\(stage) role=\(role) pending=\(pending)")
+        result.append(UDPSocket(local: UDPAddress(local), connected: connected, v6Only: v6Only, pending: pending))
     }
+    return result
 }
 
-private func originExchange(fd: Int32, expected: [UInt8], reply: [UInt8]) throws -> (Int, ([UInt8]) throws -> Void) {
+private func diagnoseReply(_ stage: String, origin: Int32, outboundPort: Int) {
+    for line in XRayQueryStats("").split(separator: "\n") {
+        print("XRAY_COUNT stage=\(stage) \(line)")
+    }
+    let sockets = ownedUDP(origin)
+    for socket in sockets {
+        let value = socket.local
+        let matches = value.port == outboundPort
+        let role = matches ? "origin_peer" : "relay"
+        print("UDP_SOCKET stage=\(stage) role=\(role) pending=\(socket.pending) family=\(value.family) " +
+              "wildcard=\(value.wildcard) loopback=\(value.loopback) mapped=\(value.mapped) " +
+              "connected=\(socket.connected) v6only=\(socket.v6Only) matches_out_port=\(matches)")
+    }
+    print("UDP_PORT_MATCH stage=\(stage) count=\(sockets.filter { $0.local.port == outboundPort }.count)")
+}
+
+// Model a concrete listener on the same port as the wildcard outbound. The
+// outbound already exists, so only this synthetic second socket uses REUSEADDR.
+// Never change a socket belonging to the runtime or bind a non-loopback address.
+private func collisionReceipt(origin: Int32, sender: sockaddr_storage, reply: [UInt8],
+                              sendReply: () throws -> Void) throws {
+    let source = UDPAddress(sender)
+    let owners = ownedUDP(origin).filter { $0.local.port == source.port }
+    guard source.loopback, source.port > 0, owners.count == 1, let owner = owners.first,
+          !owner.connected, owner.local.loopback || owner.local.wildcard,
+          owner.local.family == source.family || (owner.local.family == AF_INET6 && owner.v6Only == 0)
+    else { throw ProbeError("UDP_COLLISION ambiguous or unowned source") }
+    let fd = socket(source.family, SOCK_DGRAM, 0)
+    guard fd >= 0 else { throw ProbeError("collision socket errno=\(errno)") }
+    defer { close(fd) }
+    var enabled: Int32 = 1
+    guard setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &enabled, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+        throw ProbeError("collision socket option errno=\(errno)")
+    }
+    var address = sender
+    let length = socklen_t(address.ss_len)
+    let result = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        bind(fd, $0, length)
+    } }
+    if result != 0 {
+        let code = errno
+        guard code == EADDRINUSE else { throw ProbeError("collision bind errno=\(code)") }
+        print("UDP_COLLISION bind=blocked errno=\(code)")
+        return try sendReply()
+    }
+    print("UDP_COLLISION bind=accepted")
+    try sendReply()
+    var event = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+    guard poll(&event, 1, 1000) == 1 else { throw ProbeError("UDP_COLLISION capture timeout") }
+    var data = [UInt8](repeating: 0, count: reply.count + 1)
+    let count = data.withUnsafeMutableBytes { recv(fd, $0.baseAddress, $0.count, MSG_DONTWAIT) }
+    guard count == reply.count, data.prefix(count).elementsEqual(reply) else { throw ProbeError("UDP_COLLISION wrong reply") }
+    print("UDP_COLLISION captured=exact bytes=\(count)")
+    // Drop this listener before the original timeout's diagnostic marker.
+}
+
+private func originExchange(fd: Int32, collision: Bool, expected: [UInt8], reply: [UInt8]) throws -> (Int, ([UInt8]) throws -> Void) {
     var sender = sockaddr_storage()
     var senderLength = socklen_t(MemoryLayout<sockaddr_storage>.size)
     var buffer = [UInt8](repeating: 0, count: 8192)
@@ -181,7 +266,11 @@ private func originExchange(fd: Int32, expected: [UInt8], reply: [UInt8]) throws
         guard sent == reply.count else { throw ProbeError("origin send errno=\(errno)") }
         print("ORIGIN reply=\(sent)")
     }
-    try send(reply)
+    if collision {
+        try collisionReceipt(origin: fd, sender: sender, reply: reply) { try send(reply) }
+    } else {
+        try send(reply)
+    }
     let sourcePort = withUnsafeBytes(of: sender) { Int($0[2]) << 8 | Int($0[3]) }
     return (sourcePort, send)
 }
@@ -228,7 +317,13 @@ private struct EmbeddedUDPProbe {
         default: match = ["domain": ["full:" + fakeDNSName]]
         }
         let allowed = ["type": "field", "network": "udp", "port": String(servicePort), "outboundTag": "loopback"].merging(match) { _, rhs in rhs }
-        let diagnose = ProcessInfo.processInfo.environment["FV_UDP_DIAGNOSE"] == "1"
+        let env = ProcessInfo.processInfo.environment
+        let collision = env["FV_UDP_COLLISION"] == "1"
+        let diagnose = collision || env["FV_UDP_DIAGNOSE"] == "1"
+        let wildcard = env["FV_UDP_WILDCARD"] == "1"
+        var loopback: [String: Any] = ["tag": "loopback", "protocol": "freedom", "settings": ["redirect": outbound]]
+        if !wildcard { loopback["sendThrough"] = family == AF_INET6 ? "::1" : "127.0.0.1" }
+        print("UDP_BIND_MODE=" + (wildcard ? "wildcard" : "loopback"))
         var document: [String: Any] = [
             "log": ["loglevel": "none"],
             "dns": ["queryStrategy": family == AF_INET6 ? "UseIPv6" : "UseIPv4", "servers": ["fakedns"]],
@@ -237,7 +332,7 @@ private struct EmbeddedUDPProbe {
                           "settings": ["auth": "password", "accounts": [["user": "owned-udp", "pass": "owned-udp-password"]], "ip": "127.0.0.1", "udp": true],
                           "sniffing": ["enabled": true, "routeOnly": true, "destOverride": ["fakedns"]]]],
             "outbounds": [["tag": "block", "protocol": "blackhole"],
-                          ["tag": "loopback", "protocol": "freedom", "settings": ["redirect": outbound]],
+                          loopback,
                           ["tag": "dns", "protocol": "dns", "settings": ["rules": [["action": "hijack", "qType": String(dnsType)], ["action": "return", "rCode": 5]]]]],
             "routing": ["rules": [["type": "field", "inboundTag": ["hev"], "ip": ["10.0.85.53/32"], "port": "53", "network": "udp", "outboundTag": "dns"], allowed]],
         ]
@@ -333,7 +428,7 @@ private struct EmbeddedUDPProbe {
         let request = (0..<requestBytes).map { UInt8(($0 + 29) % 251) }
         let reply = (0..<replyBytes).map { UInt8(($0 + 79) % 251) }
         try flow.send(udpPacket(from: source, to: target, payload: request), family: family)
-        let (peerPort, sendAgain) = try originExchange(fd: origin.fd, expected: request, reply: reply)
+        let (peerPort, sendAgain) = try originExchange(fd: origin.fd, collision: collision, expected: request, reply: reply)
         let response: Data
         do {
             response = try receiveUDP("reply", from: target, to: source)

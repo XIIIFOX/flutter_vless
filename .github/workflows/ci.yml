@@ -50,6 +50,7 @@ on:
           - macos-released-smoke
           - macos-released-udp
           - macos-trace-udp
+          - macos-udp-interrupt
           - macos-intel-packet-mailbox
           - macos-intel-egress-dispatch
           - macos-intel-hev-kqueue
@@ -164,10 +165,10 @@ jobs:
       actions: read
 
   macos-released-udp:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && (inputs.validation == 'macos-released-udp' || inputs.validation == 'macos-trace-udp')
-    name: Cold UDP replies on released macOS r2 binaries
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && (inputs.validation == 'macos-released-udp' || inputs.validation == 'macos-trace-udp' || inputs.validation == 'macos-udp-interrupt')
+    name: Cold UDP replies on macOS r2 and isolated regression cases
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

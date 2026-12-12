@@ -1,3 +1,8 @@
+## 1.1.8+1
+
+* Use the signed Maven Central `26.11.9-protect2` runtime on four ABIs. It closes one-shot leastPing connections and cancels pending WebSocket/TLS and routed TCP DNS work.
+* Recover an unresponsive VPN worker while keeping traffic protected and keep socket protection responsive during DNS lookups.
+
 ## 1.1.8
 
 * Pin the Xray-core `26.11.9-protect1` Maven runtime.

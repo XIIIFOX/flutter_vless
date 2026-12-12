@@ -16,11 +16,11 @@ import zipfile
 from package_apple_core_preview import digest, git_bindings, safe_name, tree
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = 'a56429a73d0229ffd5ac5223bfabdcd6a7c19724'
+HEAD = '369900f8f02dfcf28a0e7bec67778673638c6387'
 PRODUCER_CHECKOUT = Path('build/apple-published-producer')
 CORE_COMMIT = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
 CORE_VERSION = '26.11.9'
-REVISION = 'r1'
+REVISION = 'r2'
 XHTTP_LISTENER_PATCH = 'third_party/xray-native-dns/xhttp_listener_lifetime_patch.py'
 XHTTP_LISTENER_SOURCE_SHA256 = 'cca83bacf332240835197de5532cc022e3870063e62880e1302a7defa263cf1e'
 LIFETIME_SOURCE_SCOPES = {
@@ -31,11 +31,17 @@ LIFETIME_SOURCE_SCOPES = {
     'xhttp_h2_listener_cleanup': XHTTP_LISTENER_PATCH,
 }
 DARWIN_BINDING_PATCH = 'third_party/xray-native-dns/darwin_interface_bind_patch.py'
+RELEASE_INPUTS = (
+    'third_party/xray-native-dns/observatory_lifetime_patch.py',
+    'third_party/xray-native-dns/tcp_dns_lifetime_patch.py',
+    'third_party/xray-native-dns/ws_tls_lifetime_patch.py',
+    'third_party/xray-mobile/desktop_vpn_memory.go',
+)
 PINS = {
-    'ios': {'zip': 'd4c700415f3f61de9b7c6fa83cf5df10b48253eb36a5e6e16f09510a9829a837',
-            'manifest': '668c4df5fef1436e768d7ba15c06c6ce76d1c70443144ee8a057cb28c95bfe7e'},
-    'macos': {'zip': '3a9c5b3c18a9706539d44c74cc176ba6232f663cf662d1cf2ce13ac40f3096c7',
-              'manifest': '43c7b9170115fcbc1124b9dd4d750b5fafa03f6e8ba7c71910c73b82e4395153'},
+    'ios': {'zip': '21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f',
+            'manifest': 'a758f79dbf7ad650307d33ebf7d4a58e9ee973ee333154e1265f23c3e0812a61'},
+    'macos': {'zip': '697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96',
+              'manifest': '344621db9b9cacd97b8bc23064e3e0432f2f63fa093c93763dbb0266b20cca99'},
 }
 PATHS = {
     'ios': {'package': 'ios/flutter_vless/Package.swift', 'framework': 'ios/XRay.xcframework'},
@@ -52,10 +58,11 @@ def verify_archive(platform, archive, manifest):
                     core_commit=CORE_COMMIT, archive='XRay.xcframework.zip', archive_sha256=PINS[platform]['zip'])
     if any(document.get(k) != v for k, v in expected.items()) or document.get('success') is not True \
             or any(type(document.get(k)) is not int or document[k] != 1 for k in
-                   ['routing_capability_expected', 'darwin_interface_binding_capability_expected']):
+                   ['routing_capability_expected', 'darwin_interface_binding_capability_expected',
+                    'balancer_diagnostics_capability_expected']):
         raise ValueError('Published Apple source identity or capability metadata differs')
     sources = document.get('source_sha256')
-    required_sources = [*LIFETIME_SOURCE_SCOPES.values(), DARWIN_BINDING_PATCH]
+    required_sources = [*LIFETIME_SOURCE_SCOPES.values(), DARWIN_BINDING_PATCH, *RELEASE_INPUTS]
     if not isinstance(sources, dict) or any(not isinstance(sources.get(name), str)
             or not re.fullmatch('[0-9a-f]{64}', sources[name]) for name in required_sources) \
             or document.get('xhttp_listener_cleanup_applied') is not True \
@@ -145,7 +152,8 @@ def finish(root, platform):
     log_path = root/f'build/{platform}_privacy_runtime_probe/runtime.log'; log = log_path.read_text()
     markers = ['RUNTIME='+CORE_VERSION, 'APPLE_GEODATA_LIFETIME_CAPABILITY_PASS=1', 'APPLE_XDRIVE_LIFETIME_CAPABILITY_PASS=2',
                'APPLE_DARWIN_INTERFACE_BIND_CAPABILITY_PASS=1', 'APPLE_FAKEDNS_SDK_PASS=2', 'APPLE_DNS_DATA_MAPS_SDK_PASS=2',
-               'NATIVE_ROUTING_RUNTIME_PASS=0', 'NATIVE_ROUTING_RUNTIME_PASS=1', 'NATIVE_ROUTING_RUNTIME_DRAIN_PASS']
+               'NATIVE_ROUTING_RUNTIME_PASS=0', 'NATIVE_ROUTING_RUNTIME_PASS=1', 'NATIVE_ROUTING_RUNTIME_DRAIN_PASS',
+               'APPLE_BALANCER_DIAGNOSTICS_SDK_PASS=3']
     if any(log.splitlines().count(marker) != 1 for marker in markers):
         raise ValueError('Published Apple runtime capability or routing proof is incomplete')
     result = json.loads((output/'result.json').read_text())
@@ -192,6 +200,10 @@ def main():
                         count += len(block)
                         if count > limit: raise ValueError('Public Apple download exceeds bound')
                         target.write(block)
+            # Example can link the checked-in SDK before a download. Catch stale
+            # bundles before the installer replaces them with the published bytes.
+            document = verify_archive(platform, output/'XRay.xcframework.zip', output/'manifest.json')
+            verify_installed(ROOT, platform, document)
             result = install(ROOT, platform, output/'XRay.xcframework.zip', output/'manifest.json')
         print(json.dumps(result, indent=2))
 

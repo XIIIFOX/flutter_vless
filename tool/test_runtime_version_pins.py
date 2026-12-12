@@ -17,9 +17,7 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         literals = self.read_literals('tool/build_android_runtime_preview.py')
         self.assertRegex(literals['CORE_TAG'], r'^v[0-9]+\.[0-9]+\.[0-9]+$')
         self.core = literals['CORE_TAG'][1:]
-        # Keep consumers on the verified public component while Central signs protect2.
-        self.assertEqual(literals['RELEASE_VERSION'], '26.11.9-protect2')
-        self.runtime = '26.11.9-protect1'
+        self.runtime = literals['RELEASE_VERSION']
         published = self.read_literals('tool/install_published_apple_runtime.py')
         self.apple_core = published['CORE_VERSION']
         self.apple_revision = published['REVISION']
@@ -117,15 +115,14 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         manifest = self.apple_manifest_fields()
         self.assertEqual(ast.literal_eval(manifest['release_version']), self.apple_core)
 
-    def test_apple_producer_default_revision_matches_published_runtime(self):
+    def test_apple_release_workflow_selects_the_published_revision(self):
         revision = self.apple_manifest_fields()['runtime_revision']
         self.assertIsInstance(revision, ast.IfExp)
         self.assertIsInstance(revision.test, ast.Name)
         self.assertEqual(revision.test.id, 'diagnostics')
-        self.assertEqual(ast.literal_eval(revision.orelse), self.apple_revision)
-        diagnostics_revision = ast.literal_eval(revision.body)
-        self.assertRegex(diagnostics_revision, r'^r[1-9][0-9]*$')
-        self.assertGreater(int(diagnostics_revision[1:]), int(self.apple_revision[1:]))
+        self.assertIn("XRAY_BALANCER_DIAGNOSTICS: '1'", self.read('.github/workflows/apple-runtime-build.yml'))
+        self.assertEqual(ast.literal_eval(revision.body), self.apple_revision)
+        self.assertEqual(ast.literal_eval(revision.orelse), 'r1')
 
     def assert_apple_pins(self, platform, package, podspec):
         """Check declared default consumers; public archive bytes are a separate gate."""
@@ -158,6 +155,25 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         ]:
             with self.subTest(platform=platform):
                 self.assert_apple_pins(platform, self.read(package), self.read(podspec))
+
+    def test_release_notes_name_the_runtime_selected_by_each_default(self):
+        manifest = self.read('packages/flutter_vless_macos/macos/flutter_vless_macos/Package.swift')
+        hev, = re.findall(r'^let hevReleaseTag = "(hev-macos-v[0-9.]+-r[0-9]+)"$', manifest, re.M)
+        sha, = re.findall(r'^let hevChecksum = "([0-9a-f]{64})"$', manifest, re.M)
+        self.assertNotEqual(sha, '0' * 64)
+        self.assertIn(r'releases/download/\(hevReleaseTag)/HevSocks5Tunnel.xcframework.zip', manifest)
+        self.assertIn('checksum: hevChecksum', manifest)
+        catalog = self.read('doc/release/README.md')
+        apple_windows = self.core + '-' + self.apple_revision
+        root_notes = self.read('CHANGELOG.md').split('\n## ', 1)[0]
+        for revision in (self.runtime, apple_windows, hev.removeprefix('hev-macos-v')):
+            self.assertIn(revision, root_notes)
+            self.assertIn(revision, catalog)
+        self.assertIn('/releases/tag/' + hev, catalog)
+        for platform, expected in [('android', self.runtime), ('macos', hev.removeprefix('hev-macos-v')),
+                                    ('windows', apple_windows)]:
+            notes = self.read(f'packages/flutter_vless_{platform}/CHANGELOG.md').split('\n## ', 1)[0]
+            self.assertIn(expected, notes)
 
     def test_apple_pin_contract_rejects_stale_version_checksum_and_unused_url(self):
         checksum = 'a' * 64
@@ -226,9 +242,14 @@ class RuntimeVersionPinsTest(unittest.TestCase):
                 version = self.pub_version(directory)
                 self.assertEqual(version.partition('+')[0], release)
                 changelog = self.read(directory + '/CHANGELOG.md')
-                self.assertEqual(changelog.splitlines()[0], '## ' + version)
-                if directory.split('_')[-1] in IMPLEMENTATIONS:
-                    headings = re.findall(r'^## ([^\n]+)$', changelog, re.M)
+                headings = re.findall(r'^## ([^\n]+)$', changelog, re.M)
+                self.assertEqual(changelog.splitlines()[0], '## ' + headings[0])
+                implementation = directory.split('_')[-1] in IMPLEMENTATIONS
+                if implementation and headings[0] == 'Unreleased':
+                    self.assertEqual(headings.count('Unreleased'), 1)
+                    headings = headings[1:]
+                self.assertEqual(headings[0], version)
+                if implementation:
                     self.assertEqual([heading for heading in headings if heading in history], history)
 
     def test_plugin_and_implementations_require_current_platform_interface(self):

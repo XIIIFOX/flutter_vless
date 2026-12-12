@@ -147,8 +147,8 @@ Flutter Swift package lives under `Flutter/ephemeral/` and is not committed.
 
 ## Windows
 
-Supply the runtime and tunnel helper files described in the
-[Windows setup guide](windows/README.md), then run:
+On Windows x64, the first build downloads and verifies the managed Xray Core,
+tun2socks and Wintun. Open the Example and run:
 
 ```bash
 cd example
@@ -156,8 +156,8 @@ flutter pub get
 flutter run -d windows
 ```
 
-VPN mode requires an elevated application. The plugin does not download missing
-runtime files.
+Rebuilds reuse verified files. VPN mode requires an elevated application.
+The [Windows setup guide](windows/README.md) also covers custom runtimes.
 
 ## Common Checks
 

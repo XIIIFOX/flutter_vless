@@ -95,9 +95,13 @@ flutter run -d android
 # Or select your iOS device or Windows target.
 ```
 
-iOS needs a signed real device for VPN mode, macOS needs the generated SwiftPM
-metadata prepared for macOS 13.0 plus a valid Apple Team on `Runner` and
-`XrayTunnel`, and Windows needs `example/windows/xray/xray.exe`.
+iOS needs a signed real device for VPN mode. macOS needs SwiftPM metadata
+prepared for macOS 13.0 and a valid Apple Team on `Runner` and `XrayTunnel`.
+On Intel and Apple Silicon, the macOS Example uses Xray `26.11.9-r2` and
+automatically resolves the checksum-pinned HEV `2.15.0-r2` packet worker.
+On Windows x64, `flutter run -d windows` and `flutter build windows` in
+`example/` automatically install and bundle the pinned Core and VPN helpers.
+The first build needs internet access to download them.
 
 For iOS or macOS, prepare SwiftPM metadata on macOS with
 `../tool/prepare_apple_swiftpm.sh`. For macOS, open
@@ -117,7 +121,7 @@ Add the dependency to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_vless: ^1.1.8
+  flutter_vless: ^1.1.8+2
 ```
 
 Then run `flutter pub get`.

@@ -1,7 +1,8 @@
 # Xray Android Runtime
 
 This library packages the native runtime used by `flutter_vless_android`.
-Native libraries and geodata live here rather than in the Dart wrapper:
+The following directories hold the tun2socks and geodata release inputs and
+the historical Xray binaries used by local fixtures.
 
 ```text
 android_runtime/xray_android/src/main/jniLibs/
@@ -11,7 +12,7 @@ android_runtime/xray_android/src/main/assets/
 Maven coordinates:
 
 ```text
-dev.tfox.fluttervless:xray-android:26.11.9-protect1
+dev.tfox.fluttervless:xray-android:26.11.9-protect2
 ```
 
 The AAR includes `libxray.so` and `libtun2socks.so` for `armeabi-v7a`, `arm64-v8a`,
@@ -23,7 +24,7 @@ For build provenance, checksums and the full publication procedure, use the
 [Android Maven release guide](../../doc/release/android-runtime-maven-central.md).
 
 The manual **Publish Android Runtime AAR** workflow rebuilds all four
-native-routing-capable Core ABIs with Go 1.27.3, retains the selected HEV/geodata,
+Core ABIs with native routing using Go 1.27.3, retains the selected tun2socks and geodata,
 verifies the AAR and source inputs, signs an isolated Maven repository and uploads
 that exact bundle. Local fixture packaging does not rebuild the native Core.
 

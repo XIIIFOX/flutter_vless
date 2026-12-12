@@ -1,0 +1,13 @@
+name: Ensure unzip for Flutter on Windows
+description: Supply the unzip command used by flutter-action when the SDK cache is cold.
+runs:
+  using: composite
+  steps:
+    - name: Check unzip in the shell used by flutter-action
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v unzip >/dev/null; then
+          choco install unzip --yes --no-progress
+        fi
+        command -v unzip

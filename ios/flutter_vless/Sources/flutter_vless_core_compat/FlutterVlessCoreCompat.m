@@ -1,5 +1,19 @@
 #import "include/FlutterVlessCoreCompat.h"
 
+#if defined(FLVLESS_COMPLETE_CORE)
+// A weak fallback in a SwiftPM extension can shadow the real entry
+// point in a CocoaPods dynamic framework. Require the known ABI here.
+extern int64_t XRayCheckPrivate(NSData *configuration);
+extern int64_t XRayRoutingCapability(void);
+extern int64_t XRayDarwinInterfaceBindingCapability(void);
+extern int64_t XRayGeodataLifetimeCapability(void);
+extern int64_t XRayXdriveLifetimeCapability(void);
+extern int64_t XRayBalancerDiagnosticsCapability(void);
+extern BOOL XRayStartBalancerDiagnosticsPrivate(NSData *configuration, NSData *specification,
+                                                NSString *managedInbound, int64_t maxLines,
+                                                id<XRayLogger> logger, NSError **error);
+extern NSString *XRayReadBalancerDiagnostics(void);
+#else
 // Gomobile places its exported Objective-C functions in the same archive
 // member. A strong reference to StartPrivate pulls that member into the app;
 // its new strong CheckPrivate definition then replaces this legacy fallback.
@@ -8,12 +22,14 @@ __attribute__((weak)) int64_t XRayCheckPrivate(NSData *configuration) {
     (void)configuration;
     return -1;
 }
+#endif
 
 BOOL FLVlessHasCorePreflight(void) { return XRayCheckPrivate(nil) != -1; }
 int64_t FLVlessCheckCorePrivate(NSData *configuration) {
     return XRayCheckPrivate(configuration);
 }
 
+#if !defined(FLVLESS_COMPLETE_CORE)
 // Static libraries need definitions for absent entries. Keep each weak entry
 // at a nonzero offset from its strong hidden anchor: linkers can rebind every
 // symbol sharing the overridden weak symbol's address. The alternate-entry
@@ -27,6 +43,7 @@ __attribute__((weak)) int64_t XRayDarwinInterfaceBindingCapability(void) { retur
 // sharing an address and being rebound by another capability's strong entry.
 __attribute__((weak)) int64_t XRayGeodataLifetimeCapability(void) { return -41; }
 __attribute__((weak)) int64_t XRayXdriveLifetimeCapability(void) { return -42; }
+#endif
 int64_t FLVlessCoreGeodataLifetimeCapability(void) {
     int64_t (*volatile capability)(void) = XRayGeodataLifetimeCapability;
     return capability() == 1 ? 1 : 0;
@@ -59,6 +76,7 @@ BOOL FLVlessUnavailableRoutingStart(NSData *configuration, NSData *specification
     return NO;
 }
 
+#if !defined(FLVLESS_COMPLETE_CORE)
 #if defined(__arm64__)
 #define FLVLESS_CHECK_TAIL "b _FLVlessUnavailableRoutingCheck"
 #define FLVLESS_START_TAIL "b _FLVlessUnavailableRoutingStart"
@@ -83,12 +101,14 @@ BOOL FLVlessMissingRoutingStart(NSData *configuration __attribute__((unused)), N
 }
 #undef FLVLESS_CHECK_TAIL
 #undef FLVLESS_START_TAIL
+#endif
 
 extern int64_t XRayCheckRoutingPrivate(NSData * _Nullable configuration, NSData * _Nullable specification);
 extern BOOL XRayStartRoutingPrivate(NSData * _Nullable configuration, NSData * _Nullable specification,
                                    id<XRayLogger> _Nullable logger, NSError * _Nullable * _Nullable error);
 
 int64_t FLVlessCoreRoutingCapability(void) {
+#if !defined(FLVLESS_COMPLETE_CORE)
     // Volatile loads prevent assuming distinct external function identities.
     // Compare the weak entry to anchor+offset, never to a same-address alias.
     int64_t (*volatile check)(NSData *, NSData *) = XRayCheckRoutingPrivate;
@@ -97,10 +117,11 @@ int64_t FLVlessCoreRoutingCapability(void) {
     BOOL (*volatile missingStart)(NSData *, NSData *, id<XRayLogger>, NSError **) = FLVlessMissingRoutingStart;
     if ((uintptr_t)check == (uintptr_t)missingCheck + FLVLESS_ROUTING_ENTRY_OFFSET ||
         (uintptr_t)start == (uintptr_t)missingStart + FLVLESS_ROUTING_ENTRY_OFFSET) { return 0; }
+#endif
     return XRayRoutingCapability() == 1 ? 1 : 0;
 }
 
-#if defined(FLVLESS_TEST_CORE_ROUTING_DIAGNOSTICS)
+#if defined(FLVLESS_TEST_CORE_ROUTING_DIAGNOSTICS) && !defined(FLVLESS_COMPLETE_CORE)
 // Inert link-fixture diagnostics only. Keep sentinel references in this same
 // translation unit so observing them does not add external strong references
 // from the probe and change weak-atom extraction/coalescing behavior.
@@ -131,6 +152,7 @@ BOOL FLVlessStartCoreRoutingPrivate(NSData *configuration, NSData *specification
 }
 
 // The optional diagnostic ABI is additive to the existing private start path.
+#if !defined(FLVLESS_COMPLETE_CORE)
 __attribute__((weak, noinline)) int64_t XRayBalancerDiagnosticsCapability(void) { return -43; }
 __attribute__((weak, noinline)) BOOL XRayStartBalancerDiagnosticsPrivate(
     NSData *configuration, NSData *specification, NSString *managedInbound, int64_t maxLines,
@@ -142,6 +164,7 @@ __attribute__((weak, noinline)) BOOL XRayStartBalancerDiagnosticsPrivate(
     return NO;
 }
 __attribute__((weak, noinline)) NSString *XRayReadBalancerDiagnostics(void) { return nil; }
+#endif
 
 BOOL FLVlessHasCoreBalancerDiagnostics(void) {
     int64_t (*volatile capability)(void) = XRayBalancerDiagnosticsCapability;

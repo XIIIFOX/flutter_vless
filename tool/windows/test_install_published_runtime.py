@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 import zipfile
 
 import install_published_runtime as subject
@@ -23,14 +23,16 @@ class PublishedRuntime(unittest.TestCase):
             for name, data in self.files.items(): target.writestr(name, data)
         self.archive = packed.getvalue()
         self.doc = dict(success=True, head=subject.PRODUCER_HEAD, platform='windows-amd64',
-                        core='26.11.9', core_commit=subject.CORE_COMMIT, runtime_revision='26.11.9-r1',
+                        core='26.11.9', core_commit=subject.CORE_COMMIT, runtime_revision='26.11.9-r2',
                         archive=subject.ARCHIVE, archive_sha256=hashlib.sha256(self.archive).hexdigest(),
                         files_sha256={name: hashlib.sha256(data).hexdigest() for name, data in self.files.items()},
                         lifetime_patch_scope=list(subject.LIFETIME_PATCH_SCOPE),
                         xhttp_listener_cleanup_applied=True,
                         xhttp_listener_cleanup_patch_sha256=subject.XHTTP_PATCH_SHA256,
                         xhttp_listener_cleanup_source_sha256=subject.XHTTP_SOURCE_SHA256,
-                        source_sha256={subject.XHTTP_PATCH: subject.XHTTP_PATCH_SHA256},
+                        source_sha256={subject.XHTTP_PATCH: subject.XHTTP_PATCH_SHA256,
+                                       subject.PROBE_PATCH: subject.PROBE_PATCH_SHA256},
+                        balancer_diagnostics_capabilities={'stage': 'capabilities', 'code': 0, 'capability': 1},
                         capabilities={'stage': 'capabilities', 'code': 0, 'managed_service_lifetimes': 7})
         self.manifest = json.dumps(self.doc).encode()
         pins = patch.multiple(subject, ZIP_SHA256=self.doc['archive_sha256'],
@@ -50,9 +52,11 @@ class PublishedRuntime(unittest.TestCase):
                 subject.verify(archive, manifest)
 
     def test_pinned_metadata_must_match_release_and_extracted_files(self):
-        changes = [{'head': 'b' * 40}, {'core': '26.10.31'}, {'runtime_revision': '26.11.9-r2'},
+        changes = [{'head': 'b' * 40}, {'core': '26.10.31'}, {'runtime_revision': '26.11.9-r1'},
                    {'archive_sha256': 'b' * 64}, {'files_sha256': dict(self.doc['files_sha256'], **{'geoip.dat': 'b' * 64})},
-                   {'capabilities': {'stage': 'capabilities', 'code': False, 'managed_service_lifetimes': 7}}]
+                   {'capabilities': {'stage': 'capabilities', 'code': False, 'managed_service_lifetimes': 7}},
+                   {'balancer_diagnostics_capabilities': {'stage': 'capabilities', 'code': 0, 'capability': True}},
+                   {'balancer_diagnostics_capabilities': {}}]
         for change in changes:
             document = json.dumps(dict(self.doc, **change)).encode()
             with self.subTest(change=change), patch.object(subject, 'MANIFEST_SHA256', hashlib.sha256(document).hexdigest()), self.assertRaises(ValueError):
@@ -62,7 +66,8 @@ class PublishedRuntime(unittest.TestCase):
         changes = [{'lifetime_patch_scope': subject.LIFETIME_PATCH_SCOPE[:-1]},
                    {'xhttp_listener_cleanup_applied': False}, {'xhttp_listener_cleanup_applied': 1},
                    {'xhttp_listener_cleanup_patch_sha256': '0'*64},
-                   {'xhttp_listener_cleanup_source_sha256': '0'*64}, {'source_sha256': {}}]
+                   {'xhttp_listener_cleanup_source_sha256': '0'*64}, {'source_sha256': {}},
+                   {'source_sha256': {subject.XHTTP_PATCH: subject.XHTTP_PATCH_SHA256}}]
         for change in changes:
             document = json.dumps(dict(self.doc, **change)).encode()
             with self.subTest(change=change), patch.object(subject, 'MANIFEST_SHA256', hashlib.sha256(document).hexdigest()), self.assertRaisesRegex(ValueError, 'cleanup provenance'):
@@ -86,11 +91,14 @@ class PublishedRuntime(unittest.TestCase):
             version = b'Xray 26.11.9 (Xray, Penetrates Everything.) Custom (fixture)\r\n'
             with patch.object(subject.sys, 'platform', 'win32'), \
                     patch.object(subject.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, version, b'')) as child, \
-                    patch.object(subject, 'capabilities', return_value=self.doc['capabilities']) as capability:
+                    patch.object(subject, 'capabilities', side_effect=[
+                        self.doc['capabilities'], self.doc['balancer_diagnostics_capabilities']]) as capability:
                 result = subject.install(directory, self.archive, self.manifest)
             self.assertEqual(child.call_args.args[0], [str(directory/'xray.exe'), 'version'])
             self.assertEqual(child.call_args.kwargs['timeout'], 10)
-            capability.assert_called_once_with(directory/'xray.exe')
+            self.assertEqual(capability.call_args_list, [
+                call(directory/'xray.exe'), call(directory/'xray.exe', 'native-balancer')])
+            self.assertEqual(result['balancer_diagnostics_capabilities'], self.doc['balancer_diagnostics_capabilities'])
             self.assertEqual(result['core_sha256'], hashlib.sha256(self.files['xray.exe']).hexdigest())
             self.assertEqual(result['runtime_source'], 'published')
             self.assertEqual(result['producer_head'], subject.PRODUCER_HEAD)
@@ -115,11 +123,11 @@ class PublishedRuntime(unittest.TestCase):
 
 class PublishedWorkflow(unittest.TestCase):
     def test_fixed_public_asset_identity(self):
-        self.assertEqual(subject.TAG, 'xray-windows-v26.11.9-r1')
-        self.assertEqual(subject.ZIP_SHA256, '81df36b77068fa7cf49f07311879a02d23e5d6bde9606c7d6cd024a5a01b6264')
-        self.assertEqual(subject.CORE_SHA256, '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e')
-        self.assertEqual(subject.MANIFEST_SHA256, '3dd40bdef1383d9accb60c2082f53d5e82a48f337e9b63598e6d95830b356c30')
-        self.assertEqual(subject.PRODUCER_HEAD, 'a56429a73d0229ffd5ac5223bfabdcd6a7c19724')
+        self.assertEqual(subject.TAG, 'xray-windows-v26.11.9-r2')
+        self.assertEqual(subject.ZIP_SHA256, '925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12')
+        self.assertEqual(subject.CORE_SHA256, '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8')
+        self.assertEqual(subject.MANIFEST_SHA256, '60ba02b46c934048a5c4d90d35072f508cb05956bf4e84e697e592824f779966')
+        self.assertEqual(subject.PRODUCER_HEAD, '369900f8f02dfcf28a0e7bec67778673638c6387')
         self.assertEqual(subject.XHTTP_SOURCE_SHA256, '02e72bb06a541d150716276e105dbf8bfd505fd0206db4d4ac26d1fdfe431dce')
 
     def test_published_mode_never_builds_or_repackages_the_runtime(self):

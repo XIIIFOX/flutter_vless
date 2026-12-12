@@ -15,7 +15,7 @@ permissions:
 jobs:
   hev:
     if: inputs.runtime == 'hev'
-    name: Build and verify macOS HEV (${{ matrix.arch }})
+    name: Build and verify macOS HEV 2.15.0-r2 (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
@@ -37,8 +37,10 @@ jobs:
           test "$(uname -m)" = "${{ matrix.arch }}"
           mkdir -p build
           bash tool/build_macos_hev_candidate.sh build/hev third_party/hev-macos-candidate
+          bash tool/check_macos_hev_stack.sh build/hev | tee build/hev/stack.log
           python3 tool/test_macos_hev_atomic_stats.py --source build/hev/source/src/hev-socks5-tunnel.c --output build/stats
-          bash tool/test_macos_packet_bridge.sh build/hev/slice
+          cp build/stats/tsan.log build/hev/stats.log
+          bash tool/test_macos_packet_bridge.sh build/hev/slice --hardened | tee build/hev/packets.log
       - uses: actions/upload-artifact@v4
         with:
           name: hev-slice-${{ matrix.arch }}
@@ -46,11 +48,14 @@ jobs:
             build/hev/slice/
             build/hev/build-info.txt
             build/hev/THIRD_PARTY_NOTICES.txt
+            build/hev/stack.log
+            build/hev/stats.log
+            build/hev/packets.log
           if-no-files-found: error
           retention-days: 14
   hev-universal:
     needs: hev
-    name: Package universal macOS HEV
+    name: Package universal macOS HEV 2.15.0-r2
     runs-on: macos-26
     timeout-minutes: 10
     steps:
@@ -61,10 +66,17 @@ jobs:
         with:
           pattern: hev-slice-*
           path: build/hev-slices
-      - run: python3 tool/package_macos_hev.py --inputs build/hev-slices --output build/hev-release --head "$GITHUB_SHA"
+      - name: Verify native checks and package both tested slices
+        run: |
+          set -euo pipefail
+          python3 tool/test_package_macos_hev.py
+          python3 tool/package_macos_hev.py --inputs build/hev-slices --output build/hev-release --head "$GITHUB_SHA"
+          cd build/hev-release
+          shasum -a 256 --check SHA256SUMS
+          test "$(swift package compute-checksum HevSocks5Tunnel.xcframework.zip)" = "$(jq -er .archive_sha256 manifest.json)"
       - uses: actions/upload-artifact@v4
         with:
-          name: hev-macos-${{ github.sha }}-${{ github.run_id }}
+          name: hev-macos-v2.15.0-r2-${{ github.sha }}-${{ github.run_id }}
           path: build/hev-release/
           if-no-files-found: error
           retention-days: 14

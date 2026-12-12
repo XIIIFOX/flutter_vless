@@ -85,7 +85,16 @@ struct PacketBridgeProbe {
         let tcp6Payload = Data(("bridge-ipv6-tcp-" + UUID().uuidString).utf8)
         let udp6Payload = Data(("bridge-ipv6-udp-" + UUID().uuidString).utf8)
         let tcp6Reply = Data("accepted-".utf8) + tcp6Payload
+        #if FLUTTER_VLESS_MACOS_HARDENED_HEV
+        let mtu = 4000
+        guard hev_socks5_tunnel_flutter_vless_max_mtu() == UInt32(mtu) else { throw POSIXError(.EMSGSIZE) }
+        // The old worker truncated SOCKS replies beyond 1500 bytes. Fill the
+        // IPv6 link MTU and verify the nonce at the end of the datagram.
+        let udp6Reply = Data(repeating: 0x5a, count: mtu - 40 - 8 - udp6Payload.count) + udp6Payload
+        #else
+        let mtu = 1500
         let udp6Reply = Data("accepted-".utf8) + udp6Payload
+        #endif
         let payload = Data("bridge-fixture".utf8)
         let bulk = Data((0..<(8 * 1024 * 1024)).map { UInt8($0 % 251) })
         DispatchQueue.global().async {
@@ -158,12 +167,12 @@ struct PacketBridgeProbe {
             associationClosed.signal()
         }
         let flow = ProbeFlow()
-        let bridge = try TunnelPacketBridge(flow: flow, mtu: 1500) {
+        let bridge = try TunnelPacketBridge(flow: flow, mtu: mtu) {
             fputs("FAIL packet bridge\n", stderr); exit(1)
         }
         let config = """
         tunnel:
-          mtu: 1500
+          mtu: \(mtu)
           ipv4: \(ipv4Source.map(String.init).joined(separator: "."))
         socks5:
           address: 127.0.0.1

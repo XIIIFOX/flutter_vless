@@ -5,8 +5,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT="${1:?Pass a new build directory}"
 HEADERS="${2:?Pass the published HEV Headers directory}"
 PROFILE_KQUEUE="${3:-}"
+R2_UDP=0
+if [[ "$PROFILE_KQUEUE" == --r2-udp ]]; then
+  PROFILE_KQUEUE=""
+  R2_UDP=1
+fi
 if [[ $# -gt 3 || ( -n "$PROFILE_KQUEUE" && "$PROFILE_KQUEUE" != --profile-kqueue ) ]]; then
-  echo 'Usage: build_macos_hev_candidate.sh OUTPUT HEADERS [--profile-kqueue]' >&2
+  echo 'Usage: build_macos_hev_candidate.sh OUTPUT HEADERS [--profile-kqueue|--r2-udp]' >&2
   exit 2
 fi
 [[ -f "$HEADERS/module.modulemap" ]] || { echo 'Missing HEV module map' >&2; exit 2; }
@@ -23,6 +28,11 @@ ARCH="$(uname -m)"
 case "$ARCH" in arm64|x86_64) ;; *) echo "Unsupported architecture: $ARCH" >&2; exit 2 ;; esac
 case "$MAILBOX" in 0|1) ;; *) echo 'The packet mailbox flag must be 0 or 1' >&2; exit 2 ;; esac
 
+if [[ "$R2_UDP" == 1 && "$MAILBOX" != 0 ]]; then
+  echo 'The r2 UDP candidate uses the ordinary datagram bridge' >&2
+  exit 2
+fi
+
 git init -q "$SOURCE"
 git -C "$SOURCE" fetch -q --depth=1 https://github.com/heiher/hev-socks5-tunnel.git "$HEV_REVISION"
 git -C "$SOURCE" checkout -q --detach FETCH_HEAD
@@ -33,6 +43,12 @@ git -C "$SOURCE" apply --check "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000
 git -C "$SOURCE/src/core" apply --check "$PATCHES/hev-socks5-core.patch"
 git -C "$SOURCE" apply "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch" "$PATCHES/hev-stats-atomic.patch"
 git -C "$SOURCE/src/core" apply "$PATCHES/hev-socks5-core.patch"
+if [[ "$R2_UDP" == 1 ]]; then
+  [[ "$(git -C "$SOURCE/third-part/hev-task-system" rev-parse HEAD)" == "$TASK_REVISION" ]]
+  git -C "$SOURCE" apply "$PATCHES/hev-session-buffers.patch" "$PATCHES/hev-tcp-nodelay.patch"
+  git -C "$SOURCE" apply "$PATCHES/hev-udp-interrupted.patch" "$PATCHES/hev-udp-mapdns.patch"
+  bash "$ROOT/tool/fixtures/hev-udp/run.sh" "$SOURCE"
+fi
 if [[ "$MAILBOX" == 1 ]]; then
   git -C "$SOURCE" apply --check "$PATCHES/hev-packet-mailbox.patch"
   git -C "$SOURCE" apply "$PATCHES/hev-packet-mailbox.patch"
@@ -69,6 +85,10 @@ fi
   xcrun --sdk macosx clang --version
   printf '%s\n' "$ARCHIVE_ARCH"
   shasum -a 256 "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-socks5-core.patch" "$PATCHES/hev-mtu4000-capability.patch" "$PATCHES/hev-stats-atomic.patch" "$SLICE/libhev-socks5-tunnel.a"
+  if [[ "$R2_UDP" == 1 ]]; then
+    shasum -a 256 "$PATCHES/hev-session-buffers.patch" "$PATCHES/hev-tcp-nodelay.patch" \
+      "$PATCHES/hev-udp-interrupted.patch" "$PATCHES/hev-udp-mapdns.patch"
+  fi
   if [[ "$MAILBOX" == 1 ]]; then shasum -a 256 "$PATCHES/hev-packet-mailbox.patch"; fi
   if [[ -n "$PROFILE_KQUEUE" ]]; then shasum -a 256 "$PATCHES/hev-task-kqueue-profile.patch"; fi
 } > "$OUTPUT/build-info.txt"

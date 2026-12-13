@@ -24,6 +24,7 @@ if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-batch || "${1:-}" == 
   stages=tool/fixtures/intel_attribution
   if [[ "$1" != --paired-control && "$1" != --paired-batch ]]; then
     python3 "$stages/test_block_probe.py"
+    python3 "$stages/test_block_report.py"
   fi
   git apply "$stages/stages.patch"
   swift=tool/fixtures/macos_native_tcp_utun_probe.swift

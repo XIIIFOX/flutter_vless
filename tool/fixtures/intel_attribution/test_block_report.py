@@ -1,8 +1,11 @@
 """Do not attribute an entire slow verify to one layer or assume clock synchrony."""
+import json
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 from block_report import cycles, examine, watch
+from report import overlap
 
 
 def fixture():
@@ -26,6 +29,28 @@ def fixture():
 
 
 class BlockReportTest(unittest.TestCase):
+    def test_intel_stall_with_eight_bytes_left(self):
+        # The paired transfer and timer in job 151071678750 use the same uptime.
+        # The excerpt covers one read only, so it cannot estimate background rates.
+        trace = json.loads(Path(__file__).with_name('stall-221835.json').read_text())
+        item = examine(trace['block'])
+        self.assertEqual(item['bytes_before'], 65536 - 8)
+        self.assertEqual(item['recv_ms'], 1120.789968)
+        self.assertEqual(item['during_recv_ms']['callback_to_read'], 935.949009)
+        self.assertEqual(item['queue']['hev_points'], 0)
+        self.assertIsNone(item['queue']['hev_queued_first_ms'])
+        self.assertEqual(item['queue']['client_target_first_depth'], 15840)
+        self.assertLess(item['queue']['client_target_first_ms'], item['recv_ms'] - 160)
+
+        start, end = item['start'], item['end']
+        direct, = (v for v in trace['control'] if v['kind'] == 'direct_gap')
+        self.assertAlmostEqual(1000 * overlap([(direct['from'], direct['to'])], start, end)[0],
+                               1119.619157, places=5)
+        late = [(v['due'], v['to']) for v in trace['control'] if v['kind'] == 'late_tick']
+        at = item['relative_ms']
+        covered, _ = overlap(late, start + at['callback'] / 1000, start + at['read_start'] / 1000)
+        self.assertAlmostEqual(1000 * covered, item['during_recv_ms']['callback_to_read'], places=5)
+
     def test_only_first_period_selects_the_anchor(self):
         clock=SimpleNamespace(start=200,late_ticks=[{'from':300,'to':300.2},
                                {'from':1500,'to':1500.5},{'from':1600,'to':1601}],gaps=[])

@@ -1,0 +1,1170 @@
+{
+  "direct": {
+    "seconds": 3738.285203312,
+    "bytes": 19599065088,
+    "mbit_s": 41.942364527213414,
+    "cpu_pct": 1.9950578659414129,
+    "max_gap_s": 0.290326373,
+    "stalls": [],
+    "worst_wake_s": 0.227748269,
+    "slowest_tick": {
+      "kind": "late_tick",
+      "from": 2589.26740388,
+      "due": 2589.27740388,
+      "to": 2589.495152149
+    },
+    "start": 1005.099639002,
+    "end": 4743.384842314,
+    "ticks": 106109,
+    "work_samples": 14952,
+    "work_median_us": {
+      "socket_us": 595.244,
+      "hash_us": 1380.091
+    },
+    "direct_ge_250ms": 1,
+    "direct_ge_1s": 0,
+    "in_band": 0,
+    "slowest": [
+      {
+        "index": 29055,
+        "start": 1368.275257702,
+        "duration_ms": 290.326373,
+        "in_band": false,
+        "pre_generation_ms": 229.282655,
+        "wake_overlap_ms": 256.916443
+      }
+    ],
+    "wake_ge_250ms": 0,
+    "wake_ge_1s": 0
+  },
+  "phases": {
+    "first_connection": {
+      "bytes": 18874368000,
+      "mbit_s": 41.942265570552095,
+      "gap_ms": 417.34402,
+      "origin_timer": {
+        "block": 15648,
+        "late_250ms": 1,
+        "max_overshoot_ms": 274.4070250000732,
+        "mode": "mach_wait_until",
+        "waits": 17987
+      },
+      "shifts": {
+        "mean_socket_us": {
+          "windows": [
+            40
+          ],
+          "baseline_median_us": 629.460651,
+          "simultaneous_us": [
+            1751.180176
+          ],
+          "percentiles": [
+            99.5833
+          ],
+          "zero_shift_mean_us": 1751.180176,
+          "shifts_at_least": 4,
+          "shifts": 720
+        },
+        "mean_hash_us": {
+          "windows": [
+            40
+          ],
+          "baseline_median_us": 1463.135925,
+          "simultaneous_us": [
+            10979.237118
+          ],
+          "percentiles": [
+            100.0
+          ],
+          "zero_shift_mean_us": 10979.237118,
+          "shifts_at_least": 1,
+          "shifts": 720
+        },
+        "mean_work_us": {
+          "windows": [
+            40
+          ],
+          "baseline_median_us": 2090.1273604999997,
+          "simultaneous_us": [
+            12730.417294
+          ],
+          "percentiles": [
+            100.0
+          ],
+          "zero_shift_mean_us": 12730.417294,
+          "shifts_at_least": 1,
+          "shifts": 720
+        }
+      },
+      "gaps_ge250ms": 3027,
+      "retained": [
+        {
+          "block": 217616,
+          "start": 3787.8759682990003,
+          "end": 3788.293312319,
+          "gap_ms": 417.34402,
+          "in_band": true,
+          "clock": {
+            "late_ms": 287.829032,
+            "longest_ms": 94.434155,
+            "background_median_ms": 240.080232,
+            "background_at_least_pct": 17.366
+          },
+          "direct": {
+            "late_ms": 274.370155,
+            "longest_ms": 190.363775,
+            "background_median_ms": 245.981183,
+            "background_at_least_pct": 26.146
+          },
+          "trace": "complete",
+          "wait_requested_ms": 107.728456,
+          "wait_elapsed_ms": 331.625891,
+          "origin_start_ms": 315.443992,
+          "wake_late_ms": 223.897435,
+          "post_send_ms": 101.478965,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 14261682176,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -16.275118,
+            "origin_scheduled": 91.546557,
+            "origin_pacing_started": -16.181899,
+            "origin_payload_started": 315.443992,
+            "origin_generated": 315.489496,
+            "origin_send_started": 315.49224,
+            "origin_send_returned": 315.865055,
+            "client_slowest_recv_started": 0.130356,
+            "client_slowest_recv_returned": 390.136466,
+            "client_first_recv": 390.136466,
+            "client_last_recv": 417.307399,
+            "hev_previous_output": -0.150365,
+            "hev_last_empty_read": 0.778322,
+            "hev_last_ack": 0.680776,
+            "hev_read_start": 367.520014,
+            "hev_read_end": 367.545896,
+            "hev_output_end": 367.755751,
+            "utun_batch": 383.484531,
+            "utun_enter": 383.491532,
+            "utun_end": 383.508235
+          }
+        },
+        {
+          "block": 121696,
+          "start": 2588.788358691,
+          "end": 2589.200785686,
+          "gap_ms": 412.426995,
+          "in_band": true,
+          "clock": {
+            "late_ms": 362.426995,
+            "longest_ms": 165.340618,
+            "background_median_ms": 237.442803,
+            "background_at_least_pct": 0.0
+          },
+          "direct": {
+            "late_ms": 280.666207,
+            "longest_ms": 126.560643,
+            "background_median_ms": 243.062488,
+            "background_at_least_pct": 18.922
+          },
+          "trace": "complete",
+          "wait_requested_ms": 197.23661,
+          "wait_elapsed_ms": 416.217948,
+          "origin_start_ms": 398.137503,
+          "wake_late_ms": 218.981338,
+          "post_send_ms": 13.99736,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 7975469056,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -18.0929,
+            "origin_scheduled": 179.156165,
+            "origin_pacing_started": -18.080445,
+            "origin_payload_started": 398.137503,
+            "origin_generated": 398.212081,
+            "origin_send_started": 398.213643,
+            "origin_send_returned": 398.429635,
+            "client_slowest_recv_started": 0.150249,
+            "client_slowest_recv_returned": 410.177844,
+            "client_first_recv": 410.177844,
+            "client_last_recv": 412.386971,
+            "hev_previous_output": -0.28128,
+            "hev_last_empty_read": 0.389511,
+            "hev_last_ack": 0.291344,
+            "hev_read_start": 408.664743,
+            "hev_read_end": 408.681432,
+            "hev_output_end": 408.771291,
+            "utun_batch": 409.181267,
+            "utun_enter": 409.193496,
+            "utun_end": 409.250865
+          }
+        },
+        {
+          "block": 104176,
+          "start": 2369.835919519,
+          "end": 2370.210406601,
+          "gap_ms": 374.487082,
+          "in_band": false,
+          "clock": {
+            "late_ms": 169.504763,
+            "longest_ms": 46.662536,
+            "background_median_ms": 215.628996,
+            "background_at_least_pct": 82.023
+          },
+          "direct": {
+            "late_ms": 93.624319,
+            "longest_ms": 54.696606,
+            "background_median_ms": 221.787977,
+            "background_at_least_pct": 99.667
+          },
+          "trace": "complete",
+          "wait_requested_ms": 151.874445,
+          "wait_elapsed_ms": 293.659217,
+          "origin_start_ms": 273.380109,
+          "wake_late_ms": 141.784772,
+          "post_send_ms": 100.959279,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 6827278336,
+          "recv_calls": 5,
+          "relative_ms": {
+            "origin_previous_send_returned": -20.306686,
+            "origin_scheduled": 131.595337,
+            "origin_pacing_started": -20.279108,
+            "origin_payload_started": 273.380109,
+            "origin_generated": 273.436374,
+            "origin_send_started": 273.438147,
+            "origin_send_returned": 273.527803,
+            "client_slowest_recv_started": 0.140892,
+            "client_slowest_recv_returned": 329.198931,
+            "client_first_recv": 329.198931,
+            "client_last_recv": 374.238905,
+            "hev_previous_output": -0.461235,
+            "hev_last_empty_read": 0.457605,
+            "hev_last_ack": 0.324032,
+            "hev_read_start": 315.905827,
+            "hev_read_end": 315.956219,
+            "hev_output_end": 316.288473,
+            "utun_batch": 328.906266,
+            "utun_enter": 328.941226,
+            "utun_end": 329.007901
+          }
+        },
+        {
+          "block": 7696,
+          "start": 1163.801319488,
+          "end": 1164.145977786,
+          "gap_ms": 344.658298,
+          "in_band": false,
+          "clock": {
+            "late_ms": 247.898556,
+            "longest_ms": 69.177968,
+            "background_median_ms": 199.755593,
+            "background_at_least_pct": 13.337
+          },
+          "direct": {
+            "late_ms": 262.423634,
+            "longest_ms": 99.460248,
+            "background_median_ms": 204.532814,
+            "background_at_least_pct": 4.751
+          },
+          "trace": "complete",
+          "wait_requested_ms": 184.087013,
+          "wait_elapsed_ms": 325.53853,
+          "origin_start_ms": 307.646885,
+          "wake_late_ms": 141.451517,
+          "post_send_ms": 23.508839,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 504365056,
+          "recv_calls": 5,
+          "relative_ms": {
+            "origin_previous_send_returned": -17.922938,
+            "origin_scheduled": 166.195368,
+            "origin_pacing_started": -17.891645,
+            "origin_payload_started": 307.646885,
+            "origin_generated": 321.064033,
+            "origin_send_started": 321.066583,
+            "origin_send_returned": 321.149459,
+            "client_slowest_recv_started": 0.163411,
+            "client_slowest_recv_returned": 335.908089,
+            "client_first_recv": 335.908089,
+            "client_last_recv": 344.547528,
+            "hev_previous_output": -0.227268,
+            "hev_last_empty_read": 0.582966,
+            "hev_last_ack": 0.474373,
+            "hev_read_start": 334.313895,
+            "hev_read_end": 334.344851,
+            "hev_output_end": 334.398867,
+            "utun_batch": 334.591676,
+            "utun_enter": 334.613831,
+            "utun_end": 335.084767
+          }
+        },
+        {
+          "block": 16160,
+          "start": 1269.729959163,
+          "end": 1270.068814838,
+          "gap_ms": 338.855675,
+          "in_band": false,
+          "clock": {
+            "late_ms": 240.009477,
+            "longest_ms": 132.498201,
+            "background_median_ms": 196.565556,
+            "background_at_least_pct": 15.56
+          },
+          "direct": {
+            "late_ms": 177.685454,
+            "longest_ms": 83.630304,
+            "background_median_ms": 201.359945,
+            "background_at_least_pct": 70.714
+          },
+          "trace": "complete",
+          "wait_requested_ms": 75.275068,
+          "wait_elapsed_ms": 272.261405,
+          "origin_start_ms": 234.54203,
+          "wake_late_ms": 196.986337,
+          "post_send_ms": 103.827456,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 1059061760,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -37.731336,
+            "origin_scheduled": 37.555693,
+            "origin_pacing_started": -37.719375,
+            "origin_payload_started": 234.54203,
+            "origin_generated": 234.690563,
+            "origin_send_started": 234.696862,
+            "origin_send_returned": 235.028219,
+            "client_slowest_recv_started": 0.097233,
+            "client_slowest_recv_returned": 320.020943,
+            "client_first_recv": 320.020943,
+            "client_last_recv": 338.788495,
+            "hev_previous_output": -0.565529,
+            "hev_last_empty_read": 1.17825,
+            "hev_last_ack": 1.040927,
+            "hev_read_start": 269.539308,
+            "hev_read_end": 269.576891,
+            "hev_output_end": 269.827734,
+            "utun_batch": 306.868678,
+            "utun_enter": 306.901132,
+            "utun_end": 307.145817
+          }
+        },
+        {
+          "block": 106848,
+          "start": 2403.192711392,
+          "end": 2403.5308003570003,
+          "gap_ms": 338.088965,
+          "in_band": false,
+          "clock": {
+            "late_ms": 149.808983,
+            "longest_ms": 54.00203,
+            "background_median_ms": 196.157105,
+            "background_at_least_pct": 82.278
+          },
+          "direct": {
+            "late_ms": 253.739448,
+            "longest_ms": 105.570211,
+            "background_median_ms": 201.002333,
+            "background_at_least_pct": 6.083
+          },
+          "trace": "complete",
+          "wait_requested_ms": 194.455863,
+          "wait_elapsed_ms": 328.415783,
+          "origin_start_ms": 308.763384,
+          "wake_late_ms": 133.95992,
+          "post_send_ms": 28.216707,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 7002390528,
+          "recv_calls": 4,
+          "relative_ms": {
+            "origin_previous_send_returned": -19.716139,
+            "origin_scheduled": 174.803464,
+            "origin_pacing_started": -19.652399,
+            "origin_payload_started": 308.763384,
+            "origin_generated": 309.493244,
+            "origin_send_started": 309.50554,
+            "origin_send_returned": 309.872258,
+            "client_slowest_recv_started": 0.124272,
+            "client_slowest_recv_returned": 319.648517,
+            "client_first_recv": 319.648517,
+            "client_last_recv": 338.037797,
+            "hev_previous_output": -0.301627,
+            "hev_last_empty_read": 0.570446,
+            "hev_last_ack": 0.432492,
+            "hev_read_start": 311.487108,
+            "hev_read_end": 311.567038,
+            "hev_output_end": 314.77684,
+            "utun_batch": 312.368071,
+            "utun_enter": 312.421145,
+            "utun_end": 312.884342
+          }
+        },
+        {
+          "block": 279520,
+          "start": 4561.586004222,
+          "end": 4561.921669465,
+          "gap_ms": 335.665243,
+          "in_band": false,
+          "clock": {
+            "late_ms": 205.272562,
+            "longest_ms": 75.438195,
+            "background_median_ms": 194.77168,
+            "background_at_least_pct": 41.039
+          },
+          "direct": {
+            "late_ms": 211.233019,
+            "longest_ms": 94.151765,
+            "background_median_ms": 199.855133,
+            "background_at_least_pct": 37.483
+          },
+          "trace": "complete",
+          "wait_requested_ms": 197.517545,
+          "wait_elapsed_ms": 349.209113,
+          "origin_start_ms": 333.202202,
+          "wake_late_ms": 151.691568,
+          "post_send_ms": 2.278616,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 18318622720,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -16.03714,
+            "origin_scheduled": 181.510634,
+            "origin_pacing_started": -16.006911,
+            "origin_payload_started": 333.202202,
+            "origin_generated": 333.291665,
+            "origin_send_started": 333.294165,
+            "origin_send_returned": 333.386627,
+            "client_slowest_recv_started": 0.10257,
+            "client_slowest_recv_returned": 334.585977,
+            "client_first_recv": 334.585977,
+            "client_last_recv": 335.639093,
+            "hev_previous_output": -0.218422,
+            "hev_last_empty_read": 1.032701,
+            "hev_last_ack": 0.895628,
+            "hev_read_start": 333.835902,
+            "hev_read_end": 333.85008,
+            "hev_output_end": 333.934533,
+            "utun_batch": 334.145222,
+            "utun_enter": 334.15176,
+            "utun_end": 334.167252
+          }
+        },
+        {
+          "block": 252528,
+          "start": 4224.183389159,
+          "end": 4224.518832027,
+          "gap_ms": 335.442868,
+          "in_band": false,
+          "clock": {
+            "late_ms": 246.164432,
+            "longest_ms": 67.400909,
+            "background_median_ms": 194.675824,
+            "background_at_least_pct": 10.809
+          },
+          "direct": {
+            "late_ms": 206.498163,
+            "longest_ms": 94.194502,
+            "background_median_ms": 199.69098,
+            "background_at_least_pct": 42.845
+          },
+          "trace": "complete",
+          "wait_requested_ms": 197.804132,
+          "wait_elapsed_ms": 346.226114,
+          "origin_start_ms": 332.547679,
+          "wake_late_ms": 148.421982,
+          "post_send_ms": 2.760714,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 16549675008,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -13.711147,
+            "origin_scheduled": 184.125697,
+            "origin_pacing_started": -13.678435,
+            "origin_payload_started": 332.547679,
+            "origin_generated": 332.62451,
+            "origin_send_started": 332.626584,
+            "origin_send_returned": 332.682154,
+            "client_slowest_recv_started": 0.141938,
+            "client_slowest_recv_returned": 333.956075,
+            "client_first_recv": 333.956075,
+            "client_last_recv": 335.414021,
+            "hev_previous_output": -0.15119,
+            "hev_last_empty_read": 0.531073,
+            "hev_last_ack": 0.440458,
+            "hev_read_start": 333.235113,
+            "hev_read_end": 333.254925,
+            "hev_output_end": 333.303706,
+            "utun_batch": 333.53857,
+            "utun_enter": 333.546737,
+            "utun_end": 333.618938
+          }
+        }
+      ],
+      "gaps_ge1s_windows": 0,
+      "utun_ge250ms": 2909,
+      "utun_ge250ms_retained": 8,
+      "utun_ge250ms_in_band": 2,
+      "utun_resume_mod_1200": [
+        189.19761,
+        188.259477,
+        1164.136404,
+        560.519023,
+        961.920171,
+        624.517008,
+        368.716615,
+        674.116805
+      ],
+      "worker_cpu_pct": 4.99443792069922,
+      "rss_peak_mib": 32.73828125,
+      "gc_cycles": 85,
+      "gc_cpu_pct": 0.009470765907872361,
+      "cpu_mean": 18.284432809648703,
+      "cpu_peak": 52.32844839499251,
+      "windows": 720,
+      "cpu_ge50": 1,
+      "process_mean": 22.37076177561088,
+      "process_peak": 76.29433120280804,
+      "stats": {
+        "socket_us": {
+          "median": 590.0345,
+          "peak_value": 791.488,
+          "peak_percentile": 97.2222,
+          "rho": 0.69782
+        },
+        "hash_us": {
+          "median": 1361.892,
+          "peak_value": 1806.715,
+          "peak_percentile": 94.1667,
+          "rho": 0.61932
+        },
+        "mean_work_us": {
+          "median": 2090.1274,
+          "peak_value": 12730.417294,
+          "peak_percentile": 100.0,
+          "rho": 0.81598
+        },
+        "down_pps": {
+          "median": 1368.354,
+          "peak_value": 1344.3780191874425,
+          "peak_percentile": 9.1667,
+          "rho": 0.17268
+        },
+        "up_pps": {
+          "median": 717.6644,
+          "peak_value": 707.2348457525949,
+          "peak_percentile": 12.0833,
+          "rho": 0.16149
+        },
+        "origin_pct": {
+          "median": 0.999,
+          "peak_value": 9.305607346500711,
+          "peak_percentile": 100.0,
+          "rho": 0.86122
+        },
+        "client_pct": {
+          "median": 2.9505,
+          "peak_value": 14.660275461314823,
+          "peak_percentile": 100.0,
+          "rho": 0.96996
+        },
+        "hev_pct": {
+          "median": 4.9792,
+          "peak_value": 12.537998344198684,
+          "peak_percentile": 100.0,
+          "rho": 0.98431
+        },
+        "process_system_pct": {
+          "median": 16.7569,
+          "peak_value": 57.163135021874055,
+          "peak_percentile": 100.0,
+          "rho": 0.99633
+        }
+      },
+      "peak_window": {
+        "phase": "first_connection",
+        "start": 1262.6467866530002,
+        "end": 1267.7115823450001,
+        "elapsed_s": 200.0454363030001,
+        "duration_s": 5.0647956919999615,
+        "residual_pct": 52.32844839499251,
+        "process_pct": 76.29433120280804,
+        "process_system_pct": 57.163135021874055,
+        "hev_pct": 12.537998344198684,
+        "client_pct": 14.660275461314823,
+        "origin_pct": 9.305607346500711,
+        "down_pps": 1344.3780191874425,
+        "up_pps": 707.2348457525949,
+        "mbit_s": 41.406448108312276,
+        "switches_per_s": 2143.817966270708,
+        "max_gap_ms": 307.646017,
+        "socket_us": 791.488,
+        "mean_socket_us": 1751.180176,
+        "hash_us": 1806.715,
+        "mean_hash_us": 10979.237118,
+        "mean_work_us": 12730.417294,
+        "rss_mib": 28.953125,
+        "work_samples": 17,
+        "gc_envelope_ms": 4.913185,
+        "direct_late_ms": 2905.607676,
+        "clock_late_ms": 3051.582551
+      },
+      "send_retries": 0,
+      "bridge_waits": 0,
+      "retransmitted_client_bytes": 0
+    },
+    "reconnected": {
+      "bytes": 52428800,
+      "mbit_s": 42.002323949124815,
+      "gap_ms": 322.069396,
+      "origin_timer": {
+        "block": 112,
+        "late_250ms": 0,
+        "max_overshoot_ms": 142.9435359996205,
+        "mode": "mach_wait_until",
+        "waits": 50
+      },
+      "shifts": {
+        "mean_socket_us": null,
+        "mean_hash_us": null,
+        "mean_work_us": null
+      },
+      "gaps_ge250ms": 11,
+      "retained": [
+        {
+          "block": 528,
+          "start": 4676.563589776,
+          "end": 4676.8856591720005,
+          "gap_ms": 322.069396,
+          "in_band": false,
+          "clock": {
+            "late_ms": 188.302892,
+            "longest_ms": 76.206895,
+            "background_median_ms": 187.724319,
+            "background_at_least_pct": 49.417
+          },
+          "direct": {
+            "late_ms": 197.42379,
+            "longest_ms": 94.955945,
+            "background_median_ms": 191.857712,
+            "background_at_least_pct": 43.278
+          },
+          "trace": "complete",
+          "wait_requested_ms": 198.21633,
+          "wait_elapsed_ms": 333.796639,
+          "origin_start_ms": 318.666718,
+          "wake_late_ms": 135.580309,
+          "post_send_ms": 3.254996,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 34603008,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -15.153259,
+            "origin_scheduled": 183.086409,
+            "origin_pacing_started": -15.129921,
+            "origin_payload_started": 318.666718,
+            "origin_generated": 318.760274,
+            "origin_send_started": 318.760994,
+            "origin_send_returned": 318.8144,
+            "client_slowest_recv_started": 0.039765,
+            "client_slowest_recv_returned": 320.967556,
+            "client_first_recv": 320.967556,
+            "client_last_recv": 322.038574,
+            "hev_previous_output": -0.234008,
+            "hev_last_empty_read": 0.396349,
+            "hev_last_ack": 0.317282,
+            "hev_read_start": 319.758304,
+            "hev_read_end": 319.773094,
+            "hev_output_end": 319.823357,
+            "utun_batch": 320.180867,
+            "utun_enter": 320.187809,
+            "utun_end": 320.224439
+          }
+        },
+        {
+          "block": 240,
+          "start": 4672.967355422,
+          "end": 4673.285481919001,
+          "gap_ms": 318.126497,
+          "in_band": false,
+          "clock": {
+            "late_ms": 249.128063,
+            "longest_ms": 71.576036,
+            "background_median_ms": 185.328133,
+            "background_at_least_pct": 4.862
+          },
+          "direct": {
+            "late_ms": 220.937859,
+            "longest_ms": 66.63271,
+            "background_median_ms": 189.448356,
+            "background_at_least_pct": 18.199
+          },
+          "trace": "complete",
+          "wait_requested_ms": 195.588059,
+          "wait_elapsed_ms": 331.106891,
+          "origin_start_ms": 314.839595,
+          "wake_late_ms": 135.518832,
+          "post_send_ms": 3.134449,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 15728640,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -16.293576,
+            "origin_scheduled": 179.320763,
+            "origin_pacing_started": -16.267296,
+            "origin_payload_started": 314.839595,
+            "origin_generated": 314.902201,
+            "origin_send_started": 314.903879,
+            "origin_send_returned": 314.992048,
+            "client_slowest_recv_started": 0.067613,
+            "client_slowest_recv_returned": 316.424553,
+            "client_first_recv": 316.424553,
+            "client_last_recv": 318.099168,
+            "hev_previous_output": -0.35386,
+            "hev_last_empty_read": 0.784707,
+            "hev_last_ack": 0.640318,
+            "hev_read_start": 315.619902,
+            "hev_read_end": 315.631245,
+            "hev_output_end": 315.78183,
+            "utun_batch": 316.059704,
+            "utun_enter": 316.065875,
+            "utun_end": 316.08238
+          }
+        },
+        {
+          "block": 608,
+          "start": 4677.568406872,
+          "end": 4677.886317939,
+          "gap_ms": 317.911067,
+          "in_band": false,
+          "clock": {
+            "late_ms": 155.188532,
+            "longest_ms": 76.814328,
+            "background_median_ms": 185.166865,
+            "background_at_least_pct": 72.861
+          },
+          "direct": {
+            "late_ms": 203.745159,
+            "longest_ms": 65.412579,
+            "background_median_ms": 189.28295,
+            "background_at_least_pct": 34.611
+          },
+          "trace": "complete",
+          "wait_requested_ms": 196.009494,
+          "wait_elapsed_ms": 331.620315,
+          "origin_start_ms": 313.880134,
+          "wake_late_ms": 135.610821,
+          "post_send_ms": 3.928063,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 39845888,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -17.762711,
+            "origin_scheduled": 178.269313,
+            "origin_pacing_started": -17.740181,
+            "origin_payload_started": 313.880134,
+            "origin_generated": 313.926189,
+            "origin_send_started": 313.927412,
+            "origin_send_returned": 313.983004,
+            "client_slowest_recv_started": 0.054915,
+            "client_slowest_recv_returned": 317.100243,
+            "client_first_recv": 317.100243,
+            "client_last_recv": 317.882785,
+            "hev_previous_output": -0.214622,
+            "hev_last_empty_read": 1.252038,
+            "hev_last_ack": 1.049431,
+            "hev_read_start": 315.882431,
+            "hev_read_end": 315.893258,
+            "hev_output_end": 315.974068,
+            "utun_batch": 316.756537,
+            "utun_enter": 316.763504,
+            "utun_end": 316.794307
+          }
+        },
+        {
+          "block": 112,
+          "start": 4671.3837798800005,
+          "end": 4671.691904517001,
+          "gap_ms": 308.124637,
+          "in_band": false,
+          "clock": {
+            "late_ms": 158.701147,
+            "longest_ms": 70.291577,
+            "background_median_ms": 179.592886,
+            "background_at_least_pct": 66.361
+          },
+          "direct": {
+            "late_ms": 200.417865,
+            "longest_ms": 62.255493,
+            "background_median_ms": 183.145628,
+            "background_at_least_pct": 32.25
+          },
+          "trace": "complete",
+          "wait_requested_ms": 179.034128,
+          "wait_elapsed_ms": 321.977664,
+          "origin_start_ms": 305.839841,
+          "wake_late_ms": 142.943536,
+          "post_send_ms": 2.188867,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 7340032,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -16.160926,
+            "origin_scheduled": 162.896305,
+            "origin_pacing_started": -16.137823,
+            "origin_payload_started": 305.839841,
+            "origin_generated": 305.885229,
+            "origin_send_started": 305.886813,
+            "origin_send_returned": 305.93577,
+            "client_slowest_recv_started": 0.086375,
+            "client_slowest_recv_returned": 307.32792,
+            "client_first_recv": 307.32792,
+            "client_last_recv": 308.098921,
+            "hev_previous_output": -0.21519,
+            "hev_last_empty_read": 1.001519,
+            "hev_last_ack": 0.817623,
+            "hev_read_start": 306.491318,
+            "hev_read_end": 306.503112,
+            "hev_output_end": 306.594446,
+            "utun_batch": 306.848577,
+            "utun_enter": 306.869758,
+            "utun_end": 306.890582
+          }
+        },
+        {
+          "block": 448,
+          "start": 4675.569271693001,
+          "end": 4675.874663825,
+          "gap_ms": 305.392132,
+          "in_band": false,
+          "clock": {
+            "late_ms": 188.470765,
+            "longest_ms": 77.464754,
+            "background_median_ms": 178.08257,
+            "background_at_least_pct": 40.75
+          },
+          "direct": {
+            "late_ms": 154.157134,
+            "longest_ms": 53.5241,
+            "background_median_ms": 181.407749,
+            "background_at_least_pct": 74.361
+          },
+          "trace": "complete",
+          "wait_requested_ms": 197.147868,
+          "wait_elapsed_ms": 320.697469,
+          "origin_start_ms": 300.954093,
+          "wake_late_ms": 123.549601,
+          "post_send_ms": 4.265069,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 29360128,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -19.76429,
+            "origin_scheduled": 177.404492,
+            "origin_pacing_started": -19.743376,
+            "origin_payload_started": 300.954093,
+            "origin_generated": 301.000312,
+            "origin_send_started": 301.002061,
+            "origin_send_returned": 301.127063,
+            "client_slowest_recv_started": 0.085353,
+            "client_slowest_recv_returned": 303.482384,
+            "client_first_recv": 303.482384,
+            "client_last_recv": 305.359392,
+            "hev_previous_output": -0.267458,
+            "hev_last_empty_read": 0.805546,
+            "hev_last_ack": 0.689636,
+            "hev_read_start": 302.223126,
+            "hev_read_end": 302.234592,
+            "hev_output_end": 302.70905,
+            "utun_batch": 302.895574,
+            "utun_enter": 302.90259,
+            "utun_end": 302.923055
+          }
+        },
+        {
+          "block": 720,
+          "start": 4678.970628417001,
+          "end": 4679.251419692,
+          "gap_ms": 280.791275,
+          "in_band": false,
+          "clock": {
+            "late_ms": 151.69711,
+            "longest_ms": 61.885011,
+            "background_median_ms": 163.863968,
+            "background_at_least_pct": 60.656
+          },
+          "direct": {
+            "late_ms": 206.890995,
+            "longest_ms": 59.155918,
+            "background_median_ms": 166.708364,
+            "background_at_least_pct": 10.725
+          },
+          "trace": "complete",
+          "wait_requested_ms": 192.928493,
+          "wait_elapsed_ms": 295.216707,
+          "origin_start_ms": 278.335982,
+          "wake_late_ms": 102.288214,
+          "post_send_ms": 2.341887,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 47185920,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -16.905046,
+            "origin_scheduled": 176.047768,
+            "origin_pacing_started": -16.880725,
+            "origin_payload_started": 278.335982,
+            "origin_generated": 278.373257,
+            "origin_send_started": 278.374369,
+            "origin_send_returned": 278.449388,
+            "client_slowest_recv_started": 0.053316,
+            "client_slowest_recv_returned": 280.025969,
+            "client_first_recv": 280.025969,
+            "client_last_recv": 280.706386,
+            "hev_previous_output": -0.302011,
+            "hev_last_empty_read": 0.609646,
+            "hev_last_ack": 0.489447,
+            "hev_read_start": 279.10634,
+            "hev_read_end": 279.11843,
+            "hev_output_end": 279.213707,
+            "utun_batch": 279.582391,
+            "utun_enter": 279.588628,
+            "utun_end": 279.630786
+          }
+        },
+        {
+          "block": 80,
+          "start": 4670.975599487,
+          "end": 4671.2502533510005,
+          "gap_ms": 274.653864,
+          "in_band": false,
+          "clock": {
+            "late_ms": 120.651143,
+            "longest_ms": 57.207368,
+            "background_median_ms": 160.570323,
+            "background_at_least_pct": 81.222
+          },
+          "direct": {
+            "late_ms": 142.195745,
+            "longest_ms": 76.099068,
+            "background_median_ms": 163.14515,
+            "background_at_least_pct": 71.194
+          },
+          "trace": "complete",
+          "wait_requested_ms": 187.341748,
+          "wait_elapsed_ms": 288.291941,
+          "origin_start_ms": 272.026891,
+          "wake_late_ms": 100.950193,
+          "post_send_ms": 2.487207,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 5242880,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -16.291433,
+            "origin_scheduled": 171.076698,
+            "origin_pacing_started": -16.26505,
+            "origin_payload_started": 272.026891,
+            "origin_generated": 272.076235,
+            "origin_send_started": 272.077904,
+            "origin_send_returned": 272.166657,
+            "client_slowest_recv_started": 0.101766,
+            "client_slowest_recv_returned": 273.716721,
+            "client_first_recv": 273.716721,
+            "client_last_recv": 274.555213,
+            "hev_previous_output": -0.406058,
+            "hev_last_empty_read": 0.671166,
+            "hev_last_ack": 0.529304,
+            "hev_read_start": 272.775221,
+            "hev_read_end": 272.789001,
+            "hev_output_end": 273.102034,
+            "utun_batch": 273.287849,
+            "utun_enter": 273.294749,
+            "utun_end": 273.32483
+          }
+        },
+        {
+          "block": 160,
+          "start": 4671.967565723,
+          "end": 4672.237371066,
+          "gap_ms": 269.805343,
+          "in_band": false,
+          "clock": {
+            "late_ms": 175.208823,
+            "longest_ms": 74.674636,
+            "background_median_ms": 157.441754,
+            "background_at_least_pct": 32.537
+          },
+          "direct": {
+            "late_ms": 177.173179,
+            "longest_ms": 67.358096,
+            "background_median_ms": 160.297137,
+            "background_at_least_pct": 31.175
+          },
+          "trace": "complete",
+          "wait_requested_ms": 195.44179,
+          "wait_elapsed_ms": 283.257935,
+          "origin_start_ms": 266.926607,
+          "wake_late_ms": 87.816145,
+          "post_send_ms": 2.764278,
+          "slow_byte_in_block": 0,
+          "hev_output_errors": 0,
+          "hev_acknowledged": 10485760,
+          "recv_calls": 2,
+          "relative_ms": {
+            "origin_previous_send_returned": -16.354323,
+            "origin_scheduled": 179.110462,
+            "origin_pacing_started": -16.331328,
+            "origin_payload_started": 266.926607,
+            "origin_generated": 266.988104,
+            "origin_send_started": 266.990087,
+            "origin_send_returned": 267.041065,
+            "client_slowest_recv_started": 0.063736,
+            "client_slowest_recv_returned": 268.250902,
+            "client_first_recv": 268.250902,
+            "client_last_recv": 269.724737,
+            "hev_previous_output": -0.168774,
+            "hev_last_empty_read": 0.46623,
+            "hev_last_ack": 0.332035,
+            "hev_read_start": 267.623526,
+            "hev_read_end": 267.634485,
+            "hev_output_end": 267.694189,
+            "utun_batch": 267.924664,
+            "utun_enter": 267.931684,
+            "utun_end": 268.026105
+          }
+        }
+      ],
+      "gaps_ge1s_windows": 0,
+      "utun_ge250ms": 10,
+      "utun_ge250ms_retained": 8,
+      "utun_ge250ms_in_band": 0,
+      "utun_resume_mod_1200": [
+        1076.883814,
+        1077.885201,
+        1073.283438,
+        1071.69067,
+        1075.872195,
+        1079.250259,
+        1071.248924,
+        1072.235592
+      ],
+      "worker_cpu_pct": 4.791743279697496,
+      "rss_peak_mib": 34.30859375,
+      "gc_cycles": 0,
+      "gc_cpu_pct": 0.0,
+      "cpu_mean": 17.38659020712127,
+      "cpu_peak": 17.71004143851637,
+      "windows": 2,
+      "cpu_ge50": 0,
+      "process_mean": 20.54903382076657,
+      "process_peak": 20.96648688077289,
+      "stats": {
+        "socket_us": {
+          "median": 583.886,
+          "peak_value": 580.404,
+          "peak_percentile": 50.0,
+          "rho": -1.0
+        },
+        "hash_us": {
+          "median": 1243.45,
+          "peak_value": 1273.565,
+          "peak_percentile": 100.0,
+          "rho": 1.0
+        },
+        "mean_work_us": {
+          "median": 1968.1493,
+          "peak_value": 2012.792947,
+          "peak_percentile": 100.0,
+          "rho": 1.0
+        },
+        "down_pps": {
+          "median": 1368.966,
+          "peak_value": 1380.1143297900605,
+          "peak_percentile": 100.0,
+          "rho": 1.0
+        },
+        "up_pps": {
+          "median": 721.5901,
+          "peak_value": 727.5602716828037,
+          "peak_percentile": 100.0,
+          "rho": 1.0
+        },
+        "origin_pct": {
+          "median": 0.8667,
+          "peak_value": 0.8954525583944033,
+          "peak_percentile": 100.0,
+          "rho": 1.0
+        },
+        "client_pct": {
+          "median": 2.2969,
+          "peak_value": 2.360992883862115,
+          "peak_percentile": 100.0,
+          "rho": 1.0
+        },
+        "hev_pct": {
+          "median": 4.7932,
+          "peak_value": 4.9141030342255965,
+          "peak_percentile": 100.0,
+          "rho": 1.0
+        },
+        "process_system_pct": {
+          "median": 15.5576,
+          "peak_value": 15.811694988768465,
+          "peak_percentile": 100.0,
+          "rho": 1.0
+        }
+      },
+      "peak_window": {
+        "phase": "reconnected",
+        "start": 4670.046505504,
+        "end": 4674.9794301560005,
+        "elapsed_s": 4.932924652000111,
+        "duration_s": 4.932924652000111,
+        "residual_pct": 17.71004143851637,
+        "process_pct": 20.96648688077289,
+        "process_system_pct": 15.811694988768465,
+        "hev_pct": 4.9141030342255965,
+        "client_pct": 2.360992883862115,
+        "origin_pct": 0.8954525583944033,
+        "down_pps": 1380.1143297900605,
+        "up_pps": 727.5602716828037,
+        "mbit_s": 42.51335967902298,
+        "switches_per_s": 1757.983470613896,
+        "max_gap_ms": 318.126497,
+        "socket_us": 580.404,
+        "mean_socket_us": 599.709789,
+        "hash_us": 1273.565,
+        "mean_hash_us": 1413.083158,
+        "mean_work_us": 2012.792947,
+        "rss_mib": 34.27734375,
+        "work_samples": 19,
+        "gc_envelope_ms": 0.0,
+        "direct_late_ms": 2974.432174,
+        "clock_late_ms": 3156.448247
+      },
+      "send_retries": 0,
+      "bridge_waits": 0,
+      "retransmitted_client_bytes": 0
+    }
+  },
+  "sources": {
+    "direct.json": "830432c4ac8b14506e8451967c5e4a8205d1a43cbea6f2973869dac9b337598e",
+    "direct.jsonl": "22f6cc8f9b788d0617d8dfd899d8e87f0efd75db249ae19341c1672f2f1f0b8a",
+    "endpoint-interior/native-tcp-utun.json": "85ac11dfae1e57e664d0339b0f3ea8362f5182731f6c6e548994880f35b14cc9",
+    "vision-normal/host-calibration.jsonl": "b0bc40d13861aa455bd3d2b1087eb3c9f925859db189b0c1ef36b23699147227",
+    "vision-normal/native-tcp-utun.json": "13e007ae2c6feed5b331b904cd176dfe22714289e6a3f96edeaf44730c6b8b64",
+    "vision-normal/vision-peer.json": "a1baa0ad7665b6ce01770e69aa176e9b0efc6c312dd309546a3751e68e57a66d"
+  }
+}

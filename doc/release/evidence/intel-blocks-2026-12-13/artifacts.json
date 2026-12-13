@@ -1,0 +1,56 @@
+{
+  "check-burst": {
+    "run": 49104560546,
+    "job": 151050095703,
+    "commit": "2422d48c7d765cbb11b0265125579956dd6ed7f5",
+    "id": 16671384843,
+    "artifact": "interior-burst-macos-26-intel-1",
+    "digest": "sha256:d47dfb4cd432593a9e627f4b61c0e0de6d440d0775c4c1b02e2adf598ebf2857",
+    "phases": 2
+  },
+  "replay": {
+    "run": 49105405819,
+    "job": 151052777932,
+    "commit": "3827307bb89d768ebee8cc92ef0fbcfe1a067653",
+    "id": 16673051455,
+    "artifact": "interior-reconnect-macos-26-intel-1",
+    "digest": "sha256:9d73e6b00f4e6f6523c89074b1390e273a798fb85e66cb0f5909f767ad03cd90",
+    "phases": 24
+  },
+  "aligned": {
+    "run": 49106362583,
+    "job": 151055794581,
+    "commit": "a361176a3351572a54f9e51126a23c9365990bfa",
+    "id": 16673237743,
+    "artifact": "interior-reconnect-macos-26-intel-1",
+    "digest": "sha256:f9e3742638dbb13bb5329ba98e4db61e62b6204967ac2e8888c8dcf02f5fbaa8",
+    "phases": 24
+  },
+  "steady": {
+    "run": 49104560546,
+    "job": 151050095556,
+    "commit": "2422d48c7d765cbb11b0265125579956dd6ed7f5",
+    "id": 16675116155,
+    "artifact": "interior-steady-macos-26-intel-1",
+    "digest": "sha256:f9e787f6c863ff3be29d258260fa3bf93014f5c52a2c7ac9b826e336ab3e677c",
+    "phases": 4
+  },
+  "burst": {
+    "run": 49105307121,
+    "job": 151052458205,
+    "commit": "bc9efe209aa8ba58bb3dc957bbe38adc3625ca21",
+    "id": 16675296587,
+    "artifact": "interior-burst-macos-26-intel-1",
+    "digest": "sha256:5e6a1462a9873c2324f195eefe111f65aef31c6d0fa07a6f908995fb3c56cb7e",
+    "phases": 4
+  },
+  "workers": {
+    "run": 49111369440,
+    "job": 151071678750,
+    "commit": "b2d98b33e896745961a5aada2c38e3680b8d1aae",
+    "id": 16677328186,
+    "artifact": "interior-steady-macos-26-intel-1",
+    "digest": "sha256:69ff3a319b3b6677b5cea4ea6fd1df533e3024e45a05c58373d12ac97a651a22",
+    "phases": 4
+  }
+}

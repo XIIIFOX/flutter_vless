@@ -1,5 +1,7 @@
 # Intel progress gaps and CPU peaks on macOS, 13 December 2026
 
+The [follow-up with exact interior receive times](macos-intel-block-progress.md) reproduced a 1,121 ms wait with eight bytes remaining. The same guest's separate TCP process stalled for 1,120 ms. The follow-up failed the CPU gate on all three Intel runners.
+
 [Both repeated Intel hours passed](https://github.com/XIIIFOX/flutter_vless/actions/runs/49092370091) at 41.9428 Mbit/s. Ordinary peak CPU was 33.73% and grouped peak CPU was 17.15%. Separate TCP controls reproduced second-long gaps. A delayed test sender explains the new 1,003 ms pause. The CPU peaks coincided with higher costs for work outside the tunnel. See the [repeat results](#repeat-with-an-absolute-sender-deadline) and [limits of attribution](#assessment).
 
 ## Scope and checks

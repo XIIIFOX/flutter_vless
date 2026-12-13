@@ -47,6 +47,7 @@ on:
           - macos-intel-transfer-ab
           - macos-intel-udp-hour
           - macos-intel-batch-hour
+          - macos-intel-direct-hour
           - macos-intel-reconnect-lldb
           - macos-reconnect-lifecycle
           - macos-released-smoke
@@ -212,6 +213,32 @@ jobs:
             build/udp-replies/*.txt
             build/udp-replies/*.jsonl
             build/udp-replies/*.log
+          if-no-files-found: error
+
+  intel-direct-baseline:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && inputs.validation == 'macos-intel-direct-hour'
+    name: Intel direct loopback hour without Xray, HEV or utun
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Measure direct TCP, wake intervals and fixed CPU work
+        run: |
+          mkdir -p build/default-runtime
+          { uname -m; sw_vers; sysctl hw.model hw.ncpu hw.memsize; } > build/default-runtime/runner.txt
+          python3 tool/measure_intel_attribution.py direct
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: direct-intel-${{ github.run_attempt }}
+          path: |
+            build/default-runtime/runner.txt
+            build/default-runtime/direct.json
+            build/default-runtime/direct.jsonl
           if-no-files-found: error
 
   macos-released-default:

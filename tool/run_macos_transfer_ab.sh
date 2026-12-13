@@ -19,7 +19,7 @@ if [[ "${1:-}" == --prepare-hour ]]; then
   exit 0
 fi
 measure=0
-if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-batch || "${1:-}" == --paired-steady || "${1:-}" == --paired-burst ]]; then
+if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-batch || "${1:-}" == --paired-steady || "${1:-}" == --paired-burst || "${1:-}" == --paired-reconnect ]]; then
   measure=1
   stages=tool/fixtures/intel_attribution
   if [[ "$1" != --paired-control && "$1" != --paired-batch ]]; then
@@ -36,7 +36,7 @@ fi
 build_r2
 # Both legs use the same latest UDP handling, including the ungrouped control.
 git -C "$src" apply "$PWD"/third_party/hev-macos-candidate/hev-udp-*.patch
-if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-steady || "${1:-}" == --paired-burst ]]; then
+if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-steady || "${1:-}" == --paired-burst || "${1:-}" == --paired-reconnect ]]; then
   python3 "$stages/instrument.py" "$src" "$swift"
   if [[ "${1:-}" != --paired-control ]]; then
     burst=1
@@ -47,6 +47,7 @@ if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-steady || "${1:-}" ==
     python3 "$stages/test_ack_hooks.py" "$src"
     python3 "$stages/block_probe.py" "$src" "$swift" "$burst"
     python3 "$stages/socket_clock.py" "$swift"
+    if [[ "$1" == --paired-reconnect ]]; then python3 "$stages/reconnect_probe.py" "$swift"; fi
     shasum -a 256 "$bridge" >> "$out/inputs.txt"
   fi
   rebuild_hev

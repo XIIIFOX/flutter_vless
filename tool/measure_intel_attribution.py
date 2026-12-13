@@ -38,10 +38,36 @@ def pause(proc, seconds):
     raise RuntimeError('independent control exited early')
 
 
+def replay(folder, proc):
+    trials = []
+    for i in range(12):
+        if proc.poll() is not None:
+            raise RuntimeError('independent control stopped during replay')
+        output = folder/f'endpoint-replay-{i+1:02d}'
+        status = subprocess.run([sys.executable,'tool/run_macos_native_vision.py',
+            '--core',str(folder/'peer'),'--probe',str(folder/'tcp/probe'),'--profile','normal',
+            '--endpoint','default','--output',str(output)]).returncode
+        data = json.loads((output/'native-tcp-utun.json').read_text())
+        if not (data['exact_owned_host_route_restored'] and data['worker_lifecycle_verified']):
+            raise RuntimeError('incomplete session cleanup')
+        checked = data['exact_transfer_verified'] and data['vision']['verified'] and len(data['phases'])==2
+        for phase in data['phases']:
+            watched = phase['watched_blocks']
+            checked &= (phase['cluster_replay'] == (phase['phase']=='reconnected') and
+                        [g['watched_offset'] for g in watched]==[623*65536+23736,626*65536+31632] and
+                        all(g['recv_offset']<=g['watched_offset']<g['recv_end_offset'] and
+                            g['utun_trace_status']=='complete' and g.get('ack_path_ns',{}).get('tx_return',0)>0
+                            for g in watched))
+        cpu = len(data['windows'])==4 and all(w['remaining_cpu_one_core_percent']<50 for w in data['windows'])
+        trials.append(dict(trial=i+1, status=status, watched_verified=checked, cpu_pass=cpu))
+        (folder/'replay.json').write_text(json.dumps(trials,indent=2)+'\n')
+    return int(any(r['status'] or not r['watched_verified'] or not r['cpu_pass'] for r in trials))
+
+
 def main():
     import run_macos_native_vision as vision
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('direct', 'paired', 'smoke'))
+    parser.add_argument('mode', choices=('direct', 'paired', 'smoke', 'reconnect'))
     args = parser.parse_args()
     if args.mode == 'direct':
         if (os.getenv('GITHUB_JOB') != 'intel-direct-baseline' or os.getenv('GITHUB_EVENT_NAME') != 'workflow_dispatch'
@@ -59,6 +85,10 @@ def main():
         if args.mode == 'direct':
             print('Direct loopback only, 3600 seconds', flush=True)
             pause(proc, 3600)
+        elif args.mode == 'reconnect':
+            pause(proc, 5)
+            status = replay(folder, proc)
+            pause(proc, 5)
         else:
             smoke = args.mode == 'smoke'
             pause(proc, 5 if smoke else 60)
@@ -82,7 +112,7 @@ def main():
                                  key=lambda r:r['to']-r['from'], default=None)
     print(json.dumps(result), flush=True)
     (folder/'direct.json').write_text(json.dumps(result, indent=2)+'\n')
-    if args.mode != 'direct':
+    if args.mode in ('paired','smoke'):
         data = json.loads((folder/'vision-normal/native-tcp-utun.json').read_text())
         for phase in data['phases']:
             timer = phase['origin_timer']

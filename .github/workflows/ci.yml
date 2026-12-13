@@ -139,7 +139,7 @@ on:
         description: Packet pacing for the Intel split-block test
         type: choice
         default: both
-        options: [both, steady, burst]
+        options: [both, steady, burst, reconnect]
       runtime_consumer_sha:
         description: Exact Example commit for macOS release checks or Android VLESS release tests
         type: string
@@ -265,7 +265,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        path: ${{ fromJSON(inputs.validation == 'macos-intel-interior-hour' && (inputs.intel_interior_mode == 'burst' && '["burst"]' || inputs.intel_interior_mode == 'steady' && '["steady"]' || '["steady","burst"]') || inputs.validation == 'macos-intel-paired-hour' && '["control","batch"]' || '["standard"]') }}
+        path: ${{ fromJSON(inputs.validation == 'macos-intel-interior-hour' && (inputs.intel_interior_mode == 'reconnect' && '["reconnect"]' || inputs.intel_interior_mode == 'burst' && '["burst"]' || inputs.intel_interior_mode == 'steady' && '["steady"]' || '["steady","burst"]') || inputs.validation == 'macos-intel-paired-hour' && '["control","batch"]' || '["standard"]') }}
         runner: ${{ fromJSON((inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle' || inputs.validation == 'macos-intel-transfer-ab' || inputs.validation == 'macos-intel-udp-hour' || inputs.validation == 'macos-intel-batch-hour' || inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour') && '["macos-26-intel"]' || inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
     permissions:
       contents: read
@@ -314,8 +314,11 @@ jobs:
       - name: Prepare stage instrumentation in the temporary checkout
         if: inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour'
         run: bash tool/run_macos_transfer_ab.sh --paired-${{ matrix.path }}
+      - name: Replay the original send cluster on twelve new connections and reconnects
+        if: inputs.validation == 'macos-intel-interior-hour' && matrix.path == 'reconnect'
+        run: python3 tool/measure_intel_attribution.py reconnect
       - name: Check block offsets on a fresh ten-second transfer and reconnect
-        if: inputs.validation == 'macos-intel-interior-hour'
+        if: inputs.validation == 'macos-intel-interior-hour' && matrix.path != 'reconnect'
         run: |
           set -euo pipefail
           dir=build/default-runtime
@@ -326,10 +329,10 @@ jobs:
               .ack_path_ns.tx_end_offset > .client_slowest_recv_offset and .ack_path_ns.tx_return > 0))' \
             "$dir/endpoint-interior/native-tcp-utun.json"
       - name: One hour with an independent TCP control and scheduler clock
-        if: inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour'
+        if: inputs.validation == 'macos-intel-paired-hour' || (inputs.validation == 'macos-intel-interior-hour' && matrix.path != 'reconnect')
         run: python3 tool/measure_intel_attribution.py paired
       - name: Verify the clocked transfer and retain CPU failures independently
-        if: "!cancelled() && (inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour')"
+        if: "!cancelled() && matrix.path != 'reconnect' && (inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour')"
         run: |
           set -euo pipefail
           dir=build/default-runtime/vision-normal
@@ -339,7 +342,7 @@ jobs:
           fi
           jq -e '(.phases | length) == 2 and all(.phases[]; .utun_contiguous_payload_bytes == .verified_bytes and .last_verified_block_timing.hev_last.end == .verified_bytes) and (.windows | length) == 722 and all(.windows[]; (.remaining_cpu_one_core_percent | type) == "number" and .remaining_cpu_one_core_percent < 50)' "$dir/native-tcp-utun.json"
       - name: Validate interior receive counters on the ordinary bridge
-        if: "!cancelled() && inputs.validation == 'macos-intel-interior-hour'"
+        if: "!cancelled() && matrix.path != 'reconnect' && inputs.validation == 'macos-intel-interior-hour'"
         run: |
           set -euo pipefail
           burst=1

@@ -29,6 +29,8 @@ The [final UDP run](https://github.com/XIIIFOX/flutter_vless/actions/runs/490231
 
 ## CPU on Intel
 
+The [follow-up on Intel timing](macos-intel-attribution.md) aligns the original peak with fixed control work, traces individual blocks through HEV and utun, and reports fresh independent and concurrent hours.
+
 Each rate is calculated from verified bytes over elapsed time. The target is 41.94304 Mbit/s within 1% per phase. CPU is percent of one logical core. Residual CPU removes only the synthetic client and origin threads. It still includes the utun adapter, Swift diagnostics, the HEV worker and Xray. Whole process CPU also includes the synthetic threads. The peak gate checks every five-second residual window. The progress gate requires every verified block gap to be shorter than one second. A result must pass both.
 
 ### Xray without the packet bridge

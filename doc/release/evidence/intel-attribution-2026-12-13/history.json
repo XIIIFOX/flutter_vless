@@ -1,0 +1,706 @@
+{
+  "method": {
+    "clock": "systemUptime and Python monotonic, seconds from runner boot, compare only inside one job",
+    "host": "1-Hz timestamps just before 256 socketpair datagrams and SHA-256 of 512 KiB, thread CPU durations in ms. Windows include points by start.",
+    "percentile": "100 x count(x <= peak value) / n. Spearman via average ranks for ties. Descriptive only, no p-values.",
+    "limitations": "The after_last interval is free of new verified bulk traffic but may include EOF, cleanup or other work. Hourly 30s calibration did not overlap either gap. The two A/B runs used different hosts. System CPU includes fixture threads and overlaps residual.",
+    "offsets": "Unwrapped byte counts. Exact final payload reconciliation, no client out-of-order bytes, time and half-open block overlap required."
+  },
+  "peak": {
+    "run": 49023783602,
+    "trial": "transfer-13-control",
+    "phase": "first_connection",
+    "begin_s": 1238.514074825,
+    "end_s": 1243.433874746,
+    "host_samples": 5,
+    "host_socket_ms": 6.335862,
+    "host_sha_ms": 2.273558,
+    "host_wake_ms": 128.057022,
+    "duration_s": 4.919799921000049,
+    "residual_pct": 52.355462444831026,
+    "process_pct": 65.77466669299487,
+    "process_system_pct": 48.531038626356725,
+    "hev_pct": 12.821700274993619,
+    "client_pct": 9.425749165542033,
+    "origin_pct": 3.993455082621808,
+    "down_pps": 1434.001405196561,
+    "up_pps": 753.8924467574833,
+    "mbit_s": 42.62677413055675,
+    "switches_per_s": 2356.39663932583,
+    "max_gap_ms": 143.570661
+  },
+  "rankings": {
+    "run_A": {
+      "median": {
+        "n": 124,
+        "host_socket_ms": 1.115321,
+        "host_sha_ms": 1.230525,
+        "host_wake_ms": 87.96504,
+        "duration_s": 5.001403,
+        "residual_pct": 18.977617,
+        "process_pct": 23.086079,
+        "process_system_pct": 17.806085,
+        "hev_pct": 5.22202,
+        "client_pct": 2.850554,
+        "origin_pct": 1.262375,
+        "down_pps": 1409.882909,
+        "up_pps": 743.721172,
+        "mbit_s": 41.931274,
+        "switches_per_s": 2021.603429,
+        "max_gap_ms": 108.591506
+      },
+      "peak_percentile": {},
+      "rho_with_residual": {
+        "host_socket_ms": 0.34097,
+        "host_sha_ms": 0.46807,
+        "host_wake_ms": -0.25778,
+        "duration_s": 0.08456,
+        "residual_pct": 1.0,
+        "process_pct": 0.99718,
+        "process_system_pct": 0.99652,
+        "hev_pct": 0.99147,
+        "client_pct": 0.96121,
+        "origin_pct": 0.6434,
+        "down_pps": 0.12313,
+        "up_pps": 0.21531,
+        "mbit_s": -0.08456,
+        "switches_per_s": 0.76713,
+        "max_gap_ms": 0.07046
+      }
+    },
+    "run_B": {
+      "median": {
+        "n": 124,
+        "host_socket_ms": 1.685373,
+        "host_sha_ms": 1.913968,
+        "host_wake_ms": 99.123385,
+        "duration_s": 5.004924,
+        "residual_pct": 27.663948,
+        "process_pct": 33.481242,
+        "process_system_pct": 25.689516,
+        "hev_pct": 7.366212,
+        "client_pct": 4.059679,
+        "origin_pct": 1.672399,
+        "down_pps": 1413.198066,
+        "up_pps": 746.858558,
+        "mbit_s": 41.901772,
+        "switches_per_s": 2107.873465,
+        "max_gap_ms": 108.706028
+      },
+      "peak_percentile": {
+        "host_socket_ms": 100.0,
+        "host_sha_ms": 88.7097,
+        "host_wake_ms": 65.3226,
+        "duration_s": 3.2258,
+        "residual_pct": 100.0,
+        "process_pct": 100.0,
+        "process_system_pct": 100.0,
+        "hev_pct": 100.0,
+        "client_pct": 100.0,
+        "origin_pct": 97.5806,
+        "down_pps": 97.5806,
+        "up_pps": 86.2903,
+        "mbit_s": 97.5806,
+        "switches_per_s": 98.3871,
+        "max_gap_ms": 94.3548
+      },
+      "rho_with_residual": {
+        "host_socket_ms": 0.35357,
+        "host_sha_ms": 0.50226,
+        "host_wake_ms": 0.09327,
+        "duration_s": 0.06944,
+        "residual_pct": 1.0,
+        "process_pct": 0.99576,
+        "process_system_pct": 0.99327,
+        "hev_pct": 0.90621,
+        "client_pct": 0.93628,
+        "origin_pct": 0.86559,
+        "down_pps": 0.0066,
+        "up_pps": -0.01963,
+        "mbit_s": -0.06944,
+        "switches_per_s": 0.58688,
+        "max_gap_ms": 0.3859
+      }
+    },
+    "all_AB": {
+      "median": {
+        "n": 248,
+        "host_socket_ms": 1.4867,
+        "host_sha_ms": 1.557536,
+        "host_wake_ms": 88.562846,
+        "duration_s": 5.002383,
+        "residual_pct": 25.83462,
+        "process_pct": 31.373784,
+        "process_system_pct": 24.148478,
+        "hev_pct": 6.829306,
+        "client_pct": 3.827589,
+        "origin_pct": 1.556025,
+        "down_pps": 1411.456135,
+        "up_pps": 744.860715,
+        "mbit_s": 41.92306,
+        "switches_per_s": 2076.154669,
+        "max_gap_ms": 108.688464
+      },
+      "peak_percentile": {
+        "host_socket_ms": 100.0,
+        "host_sha_ms": 93.5484,
+        "host_wake_ms": 80.6452,
+        "duration_s": 2.8226,
+        "residual_pct": 100.0,
+        "process_pct": 100.0,
+        "process_system_pct": 100.0,
+        "hev_pct": 100.0,
+        "client_pct": 99.5968,
+        "origin_pct": 98.3871,
+        "down_pps": 97.5806,
+        "up_pps": 90.7258,
+        "mbit_s": 97.5806,
+        "switches_per_s": 98.7903,
+        "max_gap_ms": 95.1613
+      },
+      "rho_with_residual": {
+        "host_socket_ms": 0.67043,
+        "host_sha_ms": 0.77667,
+        "host_wake_ms": 0.09014,
+        "duration_s": 0.03539,
+        "residual_pct": 1.0,
+        "process_pct": 0.99384,
+        "process_system_pct": 0.99215,
+        "hev_pct": 0.97871,
+        "client_pct": 0.96354,
+        "origin_pct": 0.86868,
+        "down_pps": 0.10279,
+        "up_pps": 0.2079,
+        "mbit_s": -0.03539,
+        "switches_per_s": 0.7903,
+        "max_gap_ms": 0.23898
+      }
+    },
+    "run_B_control_180s": {
+      "median": {
+        "n": 36,
+        "host_socket_ms": 1.762329,
+        "host_sha_ms": 1.917022,
+        "host_wake_ms": 75.684881,
+        "duration_s": 4.997927,
+        "residual_pct": 27.621662,
+        "process_pct": 33.243604,
+        "process_system_pct": 25.562404,
+        "hev_pct": 7.477095,
+        "client_pct": 3.996454,
+        "origin_pct": 1.660369,
+        "down_pps": 1411.773671,
+        "up_pps": 745.120842,
+        "mbit_s": 41.960439,
+        "switches_per_s": 2085.087405,
+        "max_gap_ms": 109.061568
+      },
+      "peak_percentile": {
+        "host_socket_ms": 100.0,
+        "host_sha_ms": 94.4444,
+        "host_wake_ms": 69.4444,
+        "duration_s": 2.7778,
+        "residual_pct": 100.0,
+        "process_pct": 100.0,
+        "process_system_pct": 100.0,
+        "hev_pct": 100.0,
+        "client_pct": 100.0,
+        "origin_pct": 100.0,
+        "down_pps": 100.0,
+        "up_pps": 94.4444,
+        "mbit_s": 100.0,
+        "switches_per_s": 100.0,
+        "max_gap_ms": 100.0
+      },
+      "rho_with_residual": {
+        "host_socket_ms": 0.3444,
+        "host_sha_ms": 0.29472,
+        "host_wake_ms": 0.30914,
+        "duration_s": 0.03835,
+        "residual_pct": 1.0,
+        "process_pct": 0.99743,
+        "process_system_pct": 0.99408,
+        "hev_pct": 0.96216,
+        "client_pct": 0.94003,
+        "origin_pct": 0.90811,
+        "down_pps": 0.20386,
+        "up_pps": 0.15444,
+        "mbit_s": -0.03835,
+        "switches_per_s": 0.69601,
+        "max_gap_ms": 0.29318
+      }
+    }
+  },
+  "prior_35_windows": {
+    "n": 35,
+    "host_socket_ms": 1.738188,
+    "host_sha_ms": 1.903394,
+    "host_wake_ms": 75.189404,
+    "duration_s": 4.998282,
+    "residual_pct": 27.589892,
+    "process_pct": 33.194363,
+    "process_system_pct": 25.546442,
+    "hev_pct": 7.460758,
+    "client_pct": 3.992811,
+    "origin_pct": 1.659866,
+    "down_pps": 1411.48924,
+    "up_pps": 744.964196,
+    "mbit_s": 41.957457,
+    "switches_per_s": 2084.544523,
+    "max_gap_ms": 108.90546
+  },
+  "next_reconnect_2_windows": {
+    "n": 2,
+    "host_socket_ms": 1.523483,
+    "host_sha_ms": 1.831825,
+    "host_wake_ms": 69.752093,
+    "duration_s": 5.002702,
+    "residual_pct": 31.285655,
+    "process_pct": 37.640716,
+    "process_system_pct": 28.625569,
+    "hev_pct": 8.318518,
+    "client_pct": 4.318069,
+    "origin_pct": 2.036991,
+    "down_pps": 1431.226446,
+    "up_pps": 752.394993,
+    "mbit_s": 41.920393,
+    "switches_per_s": 2178.024323,
+    "max_gap_ms": 108.014218
+  },
+  "peak_vs_prior_median": {
+    "host_socket_ms": 3.6451,
+    "host_sha_ms": 1.19448,
+    "host_wake_ms": 1.70313,
+    "duration_s": 0.9843,
+    "residual_pct": 1.89763,
+    "process_pct": 1.9815,
+    "process_system_pct": 1.89972,
+    "hev_pct": 1.71855,
+    "client_pct": 2.36068,
+    "origin_pct": 2.40589,
+    "down_pps": 1.01595,
+    "up_pps": 1.01198,
+    "mbit_s": 1.01595,
+    "switches_per_s": 1.13041,
+    "max_gap_ms": 1.31831
+  },
+  "boundaries": {
+    "first_phase_start_s": 1063.400124963,
+    "bulk_start_s": 1063.426629942,
+    "last_verified_s": 1243.433710549,
+    "sample_end_s": 1243.433874746,
+    "reconnect_phase_s": 1245.535814051,
+    "reconnect_bulk_s": 1245.576979752,
+    "after_last_before_reconnect_s": 2.102103502
+  },
+  "host_segments": {
+    "prior_60s_ending_10s_before_last": {
+      "start_s": 1173.433710549,
+      "end_s": 1233.433710549,
+      "samples": 61,
+      "host_socket_ms": 1.743428,
+      "host_sha_ms": 1.932594,
+      "host_wake_ms": 64.241653
+    },
+    "peak_window": {
+      "start_s": 1238.514074825,
+      "end_s": 1243.433874746,
+      "samples": 5,
+      "host_socket_ms": 6.335862,
+      "host_sha_ms": 2.273558,
+      "host_wake_ms": 128.057022
+    },
+    "after_last_before_reconnect": {
+      "start_s": 1243.433710549,
+      "end_s": 1245.535814051,
+      "samples": 2,
+      "host_socket_ms": 5.236028,
+      "host_sha_ms": 4.780185,
+      "host_wake_ms": 67.763436
+    },
+    "reconnect_bulk": {
+      "start_s": 1245.576979752,
+      "end_s": 1255.582383368,
+      "samples": 10,
+      "host_socket_ms": 1.523483,
+      "host_sha_ms": 1.832602,
+      "host_wake_ms": 92.393293
+    }
+  },
+  "host_points": [
+    {
+      "uptime_s": 1234.465632152,
+      "relative_to_last_s": -8.968078397,
+      "stage": "before_peak",
+      "host_socket_ms": 2.149904,
+      "host_sha_ms": 2.152515,
+      "host_wake_ms": 147.789154
+    },
+    {
+      "uptime_s": 1235.326122895,
+      "relative_to_last_s": -8.107587654,
+      "stage": "before_peak",
+      "host_socket_ms": 2.435664,
+      "host_sha_ms": 2.361545,
+      "host_wake_ms": 8.279897
+    },
+    {
+      "uptime_s": 1236.336491178,
+      "relative_to_last_s": -7.097219371,
+      "stage": "before_peak",
+      "host_socket_ms": 12.799129,
+      "host_sha_ms": 9.493636,
+      "host_wake_ms": 18.64818
+    },
+    {
+      "uptime_s": 1237.326348001,
+      "relative_to_last_s": -6.107362548,
+      "stage": "before_peak",
+      "host_socket_ms": 1.895156,
+      "host_sha_ms": 2.25546,
+      "host_wake_ms": 8.505003
+    },
+    {
+      "uptime_s": 1238.324737549,
+      "relative_to_last_s": -5.108973,
+      "stage": "before_peak",
+      "host_socket_ms": 1.882574,
+      "host_sha_ms": 2.047687,
+      "host_wake_ms": 6.894551
+    },
+    {
+      "uptime_s": 1239.450239438,
+      "relative_to_last_s": -3.983471111,
+      "stage": "peak",
+      "host_socket_ms": 2.068622,
+      "host_sha_ms": 1.839645,
+      "host_wake_ms": 132.39644
+    },
+    {
+      "uptime_s": 1240.449075595,
+      "relative_to_last_s": -2.984634954,
+      "stage": "peak",
+      "host_socket_ms": 2.635339,
+      "host_sha_ms": 1.819941,
+      "host_wake_ms": 131.232597
+    },
+    {
+      "uptime_s": 1241.44590002,
+      "relative_to_last_s": -1.987810529,
+      "stage": "peak",
+      "host_socket_ms": 9.448037,
+      "host_sha_ms": 2.273558,
+      "host_wake_ms": 128.057022
+    },
+    {
+      "uptime_s": 1242.318188953,
+      "relative_to_last_s": -1.115521596,
+      "stage": "peak",
+      "host_socket_ms": 6.335862,
+      "host_sha_ms": 6.833182,
+      "host_wake_ms": 0.345955
+    },
+    {
+      "uptime_s": 1243.325386307,
+      "relative_to_last_s": -0.108324242,
+      "stage": "peak",
+      "host_socket_ms": 10.768574,
+      "host_sha_ms": 7.181337,
+      "host_wake_ms": 7.543309
+    },
+    {
+      "uptime_s": 1244.450530534,
+      "relative_to_last_s": 1.016819985,
+      "stage": "after_last",
+      "host_socket_ms": 9.065901,
+      "host_sha_ms": 8.09283,
+      "host_wake_ms": 132.687536,
+      "run_B_cdf": {
+        "n": 720,
+        "socket": 97.9167,
+        "sha": 98.6111
+      },
+      "all_AB_cdf": {
+        "n": 1433,
+        "socket": 98.6043,
+        "sha": 98.8835
+      }
+    },
+    {
+      "uptime_s": 1245.320682333,
+      "relative_to_last_s": 1.886971784,
+      "stage": "after_last",
+      "host_socket_ms": 1.406156,
+      "host_sha_ms": 1.46754,
+      "host_wake_ms": 2.839335,
+      "run_B_cdf": {
+        "n": 720,
+        "socket": 27.2222,
+        "sha": 20.0
+      },
+      "all_AB_cdf": {
+        "n": 1433,
+        "socket": 47.0342,
+        "sha": 46.0572
+      }
+    },
+    {
+      "uptime_s": 1246.448613254,
+      "relative_to_last_s": 3.014902705,
+      "stage": "reconnect",
+      "host_socket_ms": 1.698009,
+      "host_sha_ms": 2.075901,
+      "host_wake_ms": 130.770256
+    },
+    {
+      "uptime_s": 1247.424336399,
+      "relative_to_last_s": 3.99062585,
+      "stage": "reconnect",
+      "host_socket_ms": 6.463827,
+      "host_sha_ms": 2.945199,
+      "host_wake_ms": 106.493401
+    },
+    {
+      "uptime_s": 1248.396136183,
+      "relative_to_last_s": 4.962425634,
+      "stage": "reconnect",
+      "host_socket_ms": 1.591396,
+      "host_sha_ms": 2.096561,
+      "host_wake_ms": 78.293185
+    },
+    {
+      "uptime_s": 1249.384773203,
+      "relative_to_last_s": 5.951062654,
+      "stage": "reconnect",
+      "host_socket_ms": 1.064592,
+      "host_sha_ms": 1.606105,
+      "host_wake_ms": 66.930205
+    },
+    {
+      "uptime_s": 1250.450200846,
+      "relative_to_last_s": 7.016490297,
+      "stage": "reconnect",
+      "host_socket_ms": 1.415467,
+      "host_sha_ms": 1.336488,
+      "host_wake_ms": 132.357848
+    },
+    {
+      "uptime_s": 1251.350251447,
+      "relative_to_last_s": 7.916540898,
+      "stage": "reconnect",
+      "host_socket_ms": 1.112145,
+      "host_sha_ms": 1.274173,
+      "host_wake_ms": 32.408449
+    },
+    {
+      "uptime_s": 1252.451678695,
+      "relative_to_last_s": 9.017968146,
+      "stage": "reconnect",
+      "host_socket_ms": 1.455571,
+      "host_sha_ms": 2.059099,
+      "host_wake_ms": 133.835697
+    },
+    {
+      "uptime_s": 1253.350853782,
+      "relative_to_last_s": 9.917143233,
+      "stage": "reconnect",
+      "host_socket_ms": 1.230395,
+      "host_sha_ms": 1.536673,
+      "host_wake_ms": 33.010784
+    },
+    {
+      "uptime_s": 1254.465775111,
+      "relative_to_last_s": 11.032064562,
+      "stage": "reconnect",
+      "host_socket_ms": 6.564335,
+      "host_sha_ms": 7.473309,
+      "host_wake_ms": 147.932113
+    },
+    {
+      "uptime_s": 1255.329367126,
+      "relative_to_last_s": 11.895656577,
+      "stage": "reconnect",
+      "host_socket_ms": 2.209067,
+      "host_sha_ms": 1.587749,
+      "host_wake_ms": 11.524128
+    }
+  ],
+  "gaps": {
+    "49022210364": {
+      "phase": "first_connection",
+      "block": 25453,
+      "stream_offset": 1668087808,
+      "full_4GiB_boundaries": 0,
+      "utun_bytes_before": 1668087808,
+      "block_bytes_already_written": 0,
+      "utun_resume_size": 3960,
+      "utun_gap_ms": 1434.015444,
+      "elapsed_s": 319.607647269,
+      "gap_ms": 1455.574811,
+      "origin_late_ms": 1186.433485,
+      "origin_generated_vs_prev_verified_ms": 1196.978274,
+      "origin_send_ms": 0.178824,
+      "prev_verified_to_recv_start_ms": 0.085978,
+      "send_return_to_utun_resume_start_ms": 236.61513,
+      "utun_write_ms": 0.125241,
+      "utun_resume_to_verified_ms": 21.677342,
+      "first_recv_to_verified_ms": 16.534246,
+      "utun_resume_to_first_recv_ms": 5.143096,
+      "first_recv_preceded_resume": false,
+      "bridge_write_retries": 0,
+      "client_tcp_tx_retransmits": 0,
+      "times_s": {
+        "previous_verified": 1364.587041255,
+        "origin_scheduled": 1364.597586044,
+        "origin_generated": 1365.784019529,
+        "origin_sent": 1365.784198353,
+        "previous_utun_write": 1364.58692328,
+        "utun_resume_begin": 1366.020813483,
+        "utun_resume_end": 1366.020938724,
+        "first_client_recv": 1366.02608182,
+        "verified": 1366.042616066
+      },
+      "cpu_windows": [
+        {
+          "start": 1361.455605326,
+          "end": 1366.433053089,
+          "residual_pct": 15.47187,
+          "max_gap_ms": 1455.574811
+        }
+      ],
+      "overlapping_host_checks": 0,
+      "nearest_host_start_relative_to_verification_s": [
+        -19.91077516,
+        10.118247621
+      ]
+    },
+    "49025695315": {
+      "phase": "first_connection",
+      "block": 110603,
+      "stream_offset": 7248478208,
+      "full_4GiB_boundaries": 1,
+      "utun_bytes_before": 7248478208,
+      "block_bytes_already_written": 0,
+      "utun_resume_size": 3960,
+      "utun_gap_ms": 1040.796101,
+      "elapsed_s": 1383.667859514,
+      "gap_ms": 1133.307003,
+      "origin_late_ms": 342.223214,
+      "origin_generated_vs_prev_verified_ms": 345.320574,
+      "origin_send_ms": 0.339553,
+      "prev_verified_to_recv_start_ms": 0.071875,
+      "send_return_to_utun_resume_start_ms": 694.724525,
+      "utun_write_ms": 0.097823,
+      "utun_resume_to_verified_ms": 92.824528,
+      "first_recv_to_verified_ms": 21.43204,
+      "utun_resume_to_first_recv_ms": 71.392488,
+      "first_recv_preceded_resume": false,
+      "bridge_write_retries": 0,
+      "client_tcp_tx_retransmits": 0,
+      "times_s": {
+        "previous_verified": 1701.240324202,
+        "origin_scheduled": 1701.243421562,
+        "origin_generated": 1701.585644776,
+        "origin_sent": 1701.585984329,
+        "previous_utun_write": 1701.240010576,
+        "utun_resume_begin": 1702.280708854,
+        "utun_resume_end": 1702.280806677,
+        "first_client_recv": 1702.352199165,
+        "verified": 1702.373631205
+      },
+      "cpu_windows": [
+        {
+          "start": 1698.712072402,
+          "end": 1703.745283597,
+          "residual_pct": 18.77062,
+          "max_gap_ms": 1133.307003
+        }
+      ],
+      "overlapping_host_checks": 0,
+      "nearest_host_start_relative_to_verification_s": [
+        -3.75583453,
+        26.272731427
+      ]
+    },
+    "49004556741": {
+      "phase": "reconnected",
+      "block": 623,
+      "stream_offset": 40828928,
+      "full_4GiB_boundaries": 0,
+      "utun_bytes_before": 40852664,
+      "block_bytes_already_written": 23736,
+      "utun_resume_size": 3960,
+      "utun_gap_ms": 1935.695735,
+      "elapsed_s": 9.8040611,
+      "gap_ms": 1941.240803,
+      "origin_late_ms": 52.157976,
+      "origin_generated_vs_prev_verified_ms": -22.840797,
+      "origin_send_ms": 0.085312,
+      "prev_verified_to_recv_start_ms": 0.10817,
+      "send_return_to_utun_resume_start_ms": 1957.521234,
+      "utun_write_ms": 0.517643,
+      "utun_resume_to_verified_ms": 5.957411,
+      "first_recv_to_verified_ms": 1940.688836,
+      "utun_resume_to_first_recv_ms": null,
+      "first_recv_preceded_resume": true,
+      "bridge_write_retries": 0,
+      "client_tcp_tx_retransmits": 0,
+      "times_s": {
+        "previous_verified": 3012.376506091,
+        "origin_scheduled": 3012.301507318,
+        "origin_generated": 3012.353665294,
+        "origin_sent": 3012.353750606,
+        "previous_utun_write": 3012.376093748,
+        "utun_resume_begin": 3014.31127184,
+        "utun_resume_end": 3014.311789483,
+        "first_client_recv": 3012.377058058,
+        "verified": 3014.317746894
+      },
+      "cpu_windows": [
+        {
+          "start": 3009.538595708,
+          "end": 3015.792684255,
+          "residual_pct": 35.91454,
+          "max_gap_ms": 1941.240803
+        }
+      ]
+    }
+  },
+  "sha256": {
+    "intel-ab-49021961284/intel/host-observer.jsonl": "300b3e4e5f1ebb8993a181bbceaf59db18a3df92fb79227402a80cac389c1bad",
+    "intel-ab-49021961284/intel/transfer-01-control/native-tcp-utun.json": "6d23887ce2f07e983115dda23756c75c0eed9404b26dac1d074164c46a3e47f9",
+    "intel-ab-49021961284/intel/transfer-02-batch/native-tcp-utun.json": "5643e4fff91feae80edfb8384705df9387b55a347d97827f1abb5ce8179db4f2",
+    "intel-ab-49021961284/intel/transfer-03-batch/native-tcp-utun.json": "6d420cf46518150351f14c0af128fc210c880eb8f44debee0f2426066a9f30c5",
+    "intel-ab-49021961284/intel/transfer-04-control/native-tcp-utun.json": "ebb9b429ca5ae4338f7f20ccce0924ffbe016c51cba9a0ccc673d62f9588b79d",
+    "intel-ab-49021961284/intel/transfer-05-control/native-tcp-utun.json": "de44b9632fedc434e101e73b992d335b50ffe47da9cf1356d9e6695720e2d502",
+    "intel-ab-49021961284/intel/transfer-06-batch/native-tcp-utun.json": "9e55d57351ad0a6aed883d2ce38703bc627353c4d659349478350cb37d01be51",
+    "intel-ab-49021961284/intel/transfer-07-batch/native-tcp-utun.json": "335abf86783d23cb445e9b7abe13f61468e83afd59b25261ab55cd38c91229b4",
+    "intel-ab-49021961284/intel/transfer-08-control/native-tcp-utun.json": "d3a9ea83b0374636867177ed8daf58051c754456b7b6893c051ed6f65612e327",
+    "intel-ab-49021961284/intel/transfer-09-control/native-tcp-utun.json": "5ad5971fb8464c969cc2dc08e81dc507bbff85030791b13bad2fb352c1112322",
+    "intel-ab-49021961284/intel/transfer-10-batch/native-tcp-utun.json": "2fe71f0073a9c8238d01422096cfefe9e2f8339e5c326dcaa7e21907f97247ee",
+    "intel-ab-49021961284/intel/transfer-11-batch/native-tcp-utun.json": "1d2e456e14d088d09e48c80c29452e09ca193b7aef828a316eb29da7b3c63de6",
+    "intel-ab-49021961284/intel/transfer-12-control/native-tcp-utun.json": "3551eef7fbca3e0a062a3d9f4ddcd4d45e94579b25838cec0232192d9a3062c5",
+    "intel-ab-49021961284/intel/transfer-13-batch/native-tcp-utun.json": "88c58195ac02d81af92aafe7eeffc14238372347702d85be1ff8c56aed53a36a",
+    "intel-ab-49021961284/intel/transfer-14-control/native-tcp-utun.json": "d97142e44e382da6c0d8fd2c7c611d6049283a3aa4e2f54599a6472a83db3aba",
+    "intel-ab-49023783602/intel/host-observer.jsonl": "cfebe1cc30143b8d30246315c9bcc074efd01364d1be88d2a9b150738b12c02c",
+    "intel-ab-49023783602/intel/transfer-01-batch/native-tcp-utun.json": "6aa01f227227fba88f7cbe357b51714f0bc51e175e47324bf193f4eb5cb17c33",
+    "intel-ab-49023783602/intel/transfer-02-control/native-tcp-utun.json": "d04b6f0c49abde369de273a4d44d7e5f0ac3b4919666ceafdefc410351664f06",
+    "intel-ab-49023783602/intel/transfer-03-control/native-tcp-utun.json": "47da6267ce51d4f5f8f86d1f0cffcabcaa636e9cd3c948ed96b7851d73c9f4f8",
+    "intel-ab-49023783602/intel/transfer-04-batch/native-tcp-utun.json": "f45cc674c894eef865f3372dc2914ddea17795d3730f4b401ce89b6913605be9",
+    "intel-ab-49023783602/intel/transfer-05-batch/native-tcp-utun.json": "76965c0659369fb4c1bdc2a15c76ea3bb65d1372c8bc1ddcea38dcfdf77e28de",
+    "intel-ab-49023783602/intel/transfer-06-control/native-tcp-utun.json": "301c7cb37bde1d8a9d7c6a6f9230f7b2791fe690a85766901af31276571e1731",
+    "intel-ab-49023783602/intel/transfer-07-control/native-tcp-utun.json": "ee820755b2139a998afb4ebac7ce6a925935156e1dc70d8a7ebf48e924195969",
+    "intel-ab-49023783602/intel/transfer-08-batch/native-tcp-utun.json": "18498b5cd2f778d93c91daa12d4c586292e9995a9f8e414a99de44c46dd18c19",
+    "intel-ab-49023783602/intel/transfer-09-batch/native-tcp-utun.json": "35c1e7c9932ac8326a5197dafa5e26c01b30e55730538a812402aa4ac7517baf",
+    "intel-ab-49023783602/intel/transfer-10-control/native-tcp-utun.json": "d570968b324c26261f72817ab4a647175c2464b63c42bb02d5bd2045badd3566",
+    "intel-ab-49023783602/intel/transfer-11-control/native-tcp-utun.json": "89f034de634ed863b4bd723926a72b8cb780e9453b2f30ecfbc35b1ff5faa3fd",
+    "intel-ab-49023783602/intel/transfer-12-batch/native-tcp-utun.json": "127a435d444c72da46312cd45321227f68bafa5e76ca65c6d0c333edf0997866",
+    "intel-ab-49023783602/intel/transfer-13-control/native-tcp-utun.json": "962dd741569b3868e41e84e856405f7f9e5b43057780c5db447ee95bfa31e525",
+    "intel-ab-49023783602/intel/transfer-14-batch/native-tcp-utun.json": "61adee4400a97b0cbdabb9434d8dcf9b2c2612cdfdf90a21c31f1652ee2692c3",
+    "intel-hour-49022210364/intel/vision-normal/host-calibration.jsonl": "8ccd044d0ba14e5612d61142867defc8a5511e62701a72fc05d5c7b99309ab7e",
+    "intel-hour-49022210364/intel/vision-normal/native-tcp-utun.json": "8d69bbfb53d924f66d14de3589798c6267c3b01a9433f4bd6771edc460ce46fd",
+    "intel-hour-49025695315/intel/vision-normal/host-calibration.jsonl": "1e2c52ab302792293871f42a292033a1a50aa2b5f0b1e6464b5c67770a98c2d1",
+    "intel-hour-49025695315/intel/vision-normal/native-tcp-utun.json": "08a6d312972f64d2be8634cc83534088575843be3775950c39c84f975013891d",
+    "reconnect-49004556741/intel-repeat/heap-trial-07-published/native-tcp-utun.json": "c4351f0bad8dc0929b520cb7ba1b9d5a3cea8be33bc4a4809950ea84da83dbf4"
+  }
+}

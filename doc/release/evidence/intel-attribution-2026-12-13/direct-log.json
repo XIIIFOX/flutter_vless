@@ -1,0 +1,26 @@
+{
+  "run": 49085586070,
+  "job": 150990172902,
+  "commit": "67a51585842ad0861cf7bf7a793ee534546d7a4c",
+  "source": "Job log only. Artifact upload failed. The worst wake has no timestamp.",
+  "summary": {
+    "seconds": 3600.251114898,
+    "bytes": 18874892288,
+    "mbit_s": 41.94127950663186,
+    "cpu_pct": 4.1864934747550295,
+    "max_gap_s": 1.247085585,
+    "stalls": [
+      {
+        "kind": "direct_gap",
+        "index": 131932,
+        "from": 3669.423547111,
+        "to": 3670.670632696,
+        "prev_send": 3669.398683573,
+        "due": 3668.979894314,
+        "sleep": 3669.398683982,
+        "generated": 3669.39868402
+      }
+    ],
+    "worst_wake_s": 1.291192087
+  }
+}

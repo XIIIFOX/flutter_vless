@@ -41,6 +41,8 @@ if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-steady || "${1:-}" ==
     cp "$bridge" "$out/TunnelPacketBridge.swift"
     bridge="$out/TunnelPacketBridge.swift"
     python3 "$stages/ack_hooks.py" "$src" "$bridge"
+    python3 "$stages/test_ack_hooks.py" "$src"
+    python3 "$stages/test_block_probe.py"
     python3 "$stages/block_probe.py" "$src" "$swift" "$burst"
     python3 "$stages/socket_clock.py" "$swift"
     shasum -a 256 "$bridge" >> "$out/inputs.txt"

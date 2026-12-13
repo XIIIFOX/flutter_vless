@@ -53,7 +53,8 @@ def instrument(probe, stride):
           '            ackTimes.add(number: segment.acknowledgement, uptime: now)')
     after('        let chunksPerSecond = 80', f'        let burstSize = {stride}')
     edit('                let scheduledAt = started + Double(index) / Double(chunksPerSecond)',
-         '''                let slot = (index / burstSize + 1) * burstSize - 1
+         '''                // Center each burst in its own interval to include transfer time in the budget.
+                let slot = (index / burstSize) * burstSize + burstSize / 2
                 let scheduledAt = started + Double(slot) / Double(chunksPerSecond)''')
     after('        var gapEvents = 0','        var interiorEvents = InteriorEvents()')
     after('            row["client_slowest_recv_offset"] = timing.slowestOffset','''            var ack = [UInt64](repeating: 0, count: 32)

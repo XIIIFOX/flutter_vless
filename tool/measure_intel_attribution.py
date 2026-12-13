@@ -53,11 +53,12 @@ def replay(folder, proc):
         checked = data['exact_transfer_verified'] and data['vision']['verified'] and len(data['phases'])==2
         for phase in data['phases']:
             watched = phase['watched_blocks']
-            checked &= (phase['cluster_replay'] == (phase['phase']=='reconnected') and
+            checked &= (phase['cluster_replay'] == (phase['cluster_start'] >= 0) and
                         [g['watched_offset'] for g in watched]==[623*65536+23736,626*65536+31632] and
                         all(g['recv_offset']<=g['watched_offset']<g['recv_end_offset'] and
                             g['utun_trace_status']=='complete' and g.get('ack_path_ns',{}).get('tx_return',0)>0
                             for g in watched))
+        checked &= [p['cluster_start'] for p in data['phases']] in ([-1,623],[623,620])
         cpu = len(data['windows'])==4 and all(w['remaining_cpu_one_core_percent']<50 for w in data['windows'])
         trials.append(dict(trial=i+1, status=status, watched_verified=checked, cpu_pass=cpu))
         (folder/'replay.json').write_text(json.dumps(trials,indent=2)+'\n')

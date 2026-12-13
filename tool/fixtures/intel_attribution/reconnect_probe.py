@@ -5,7 +5,9 @@ from pathlib import Path
 from instrument import replace
 
 
-def instrument(s):
+def instrument(s, mode='reconnect'):
+    if mode not in ('aligned','reconnect'):
+        raise ValueError('Unknown replay mode')
     def edit(old,new):
         nonlocal s
         s=replace(s,old,new)
@@ -20,10 +22,15 @@ def instrument(s):
         }''')
     edit('largestBetweenCalls: largestBetweenCalls, interior: interior)',
          'largestBetweenCalls: largestBetweenCalls, interior: interior, watched: watched)')
+    # Three additional 65528-byte ring fills shift a packet edge by 24
+    # bytes relative to 65536-byte blocks. Test the predicted alignment
+    # without splitting a read, delaying an ACK or changing the receiver.
+    starts = '620 : 623' if mode == 'aligned' else '623 : -1'
+    after('        let chunksPerSecond = 80', '        let clusterStart = phase == "reconnected" ? '+starts)
     edit('                let scheduledAt = started + Double(slot) / Double(chunksPerSecond)',
-         '''                // Five blocks due within 52 ms in the original reconnect were
-                // sent back to back. Preserve the overall schedule of every other block.
-                let replay = phase == "reconnected" && (623...627).contains(index)
+         '''                // Keep the measured send time of block 623 and group the preceding
+                // three blocks with it only for the alignment experiment.
+                let replay = clusterStart >= 0 && (clusterStart...627).contains(index)
                 let scheduledAt = started + (replay ? 623.0/80 + 0.052157976 : Double(slot)/Double(chunksPerSecond))''')
     after('        var interiorEvents = InteriorEvents()', '''        var watchedBlocks = [[String:Any]]()
         var watchQueue: [(Int, BlockReceiveTiming)] = []''')
@@ -50,10 +57,11 @@ def instrument(s):
                 watchedBlocks.append(trace)
             }''')
     after('        row["origin_burst_blocks"] = burstSize', '''        row["watched_blocks"] = watchedBlocks
-        row["cluster_replay"] = phase == "reconnected"''')
+        row["cluster_replay"] = clusterStart >= 0
+        row["cluster_start"] = clusterStart''')
     return s
 
 
 if __name__ == '__main__':
     path=Path(sys.argv[1])
-    path.write_text(instrument(path.read_text()))
+    path.write_text(instrument(path.read_text(), sys.argv[2]))

@@ -1,0 +1,77 @@
+"""Do not attribute an entire slow verify to one layer or assume clock synchrony."""
+import unittest
+
+from block_report import examine, watch
+
+
+def fixture():
+    offset=65536*110603
+    byte=offset+23736
+    return dict(block_index=110603, stream_offset=offset, gap_s=1.5,
+                client_previous_progress_uptime_s=8.9, client_verified_uptime_s=10.4,
+                client_first_recv_uptime_s=9.9, client_slowest_recv_offset=byte,
+                mid_wait_s=.3, client_slowest_recv_started_uptime_s=10,
+                client_slowest_recv_returned_uptime_s=10.3, utun_trace_status='complete',
+                hev_slowest_recv=dict(start=byte-8,end=byte+4000,previous_output=9.999,
+                    read_start=10.27,read_end=10.271,errors=0),
+                utun_slowest_recv=dict(start_offset=byte-8,end_offset_exclusive=byte+3952,
+                    batch_uptime_s=10.28,write_started_uptime_s=10.29,write_completed_uptime_s=10.32),
+                ack_path_ns=dict(tx_start_offset=byte-8,tx_end_offset=byte+3952,tx_return=10273000000,
+                    full_since=9999000000,callback=10269000000,release_end=byte-8-65528+7920,
+                    release_start=byte-8-65528,first_free=7920,ring_capacity=65528,used_before=65528,
+                    utun_ack_read=10020000000,bridge_send=10268000000,netif_input=10268500000,
+                    full_cwnd=65535,full_snd_wnd=65535,full_unsent=0,full_unacked=1,
+                    unsent=0,unacked=1,persist=0,rto=3,rtime_plus_one=1))
+
+
+class BlockReportTest(unittest.TestCase):
+    def test_the_ack_path_can_span_the_recv_boundary(self):
+        item=examine(fixture())
+        self.assertEqual(item['recv_ms'],300)
+        self.assertEqual(item['bytes_before'],23736)
+        clipped=item['during_recv_ms']
+        self.assertEqual(clipped['full_ring'],269)
+        self.assertEqual(clipped['ack_to_bridge'],248)
+        self.assertEqual(clipped['bridge_to_netif_input'],.5)
+        self.assertEqual(clipped['write_to_recv'],10)
+        self.assertEqual(item['relative_ms']['utun_return'],320)
+        self.assertIsNone(item['queue']['hev_queued_first_ms'])
+
+    def test_depth_must_cover_target_during_the_same_read_interval(self):
+        event=fixture()
+        # Counters include repeats. Only SO_NREAD can establish queued bytes
+        # after the preceding read completed and before the next one began.
+        event['socket_clock']=dict(samples=[dict(hev=[t,t+.001,2**36,0,n]) for t,n in
+                                           [(9.8,1000),(10.1,8),(10.2,9),(10.28,12)]])
+        q=examine(event)['queue']
+        self.assertEqual(q['hev_points'],2)
+        self.assertEqual(q['hev_missing_last_ms'],100)
+        self.assertEqual(q['hev_queued_first_ms'],201)
+
+    def test_no_substitute_when_the_ring_or_trace_is_missing(self):
+        event=fixture()
+        event['ack_path_ns']['release_end']+=1
+        with self.assertRaisesRegex(ValueError,'release'):
+            examine(event)
+        del event['ack_path_ns']
+        self.assertIn('netif',examine(event)['missing'])
+        event=fixture()
+        event['ack_path_ns']['tx_start_offset']-=2**32
+        with self.assertRaisesRegex(ValueError,'segment mismatch'):
+            examine(event)
+
+    def test_fixed_byte_needs_coverage_at_all_stages(self):
+        event=fixture()
+        byte=event['client_slowest_recv_offset']
+        event.update(watched_offset=byte, recv_offset=byte-8, recv_end_offset=byte+100,
+                     hev_watched=event['hev_slowest_recv'], utun_watched=event['utun_slowest_recv'],
+                     watched_recv_returned_uptime_s=10.3,watched_recv_started_uptime_s=10,
+                     origin_send_returned_uptime_s=9.8)
+        self.assertEqual(watch(event,byte)['from_first_ms'],400)
+        event['recv_end_offset']=byte
+        with self.assertRaisesRegex(ValueError,'trace historical'):
+            watch(event,byte)
+
+
+if __name__=='__main__':
+    unittest.main()

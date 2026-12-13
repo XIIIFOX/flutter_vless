@@ -77,8 +77,18 @@ def main():
                   cpu_pct=100*b['cpu_s']/span, max_gap_s=b['peak_gap'],
                   stalls=[r for r in samples if r['kind']=='direct_gap' and r['to']-r['from']>=1],
                   worst_wake_s=max(r['max_s'] for r in samples if r['kind']=='ticks'))
+    # Retain timing evidence in the job log even if artifact upload fails.
+    result['slowest_tick'] = max((r for r in samples if r['kind']=='late_tick'),
+                                 key=lambda r:r['to']-r['from'], default=None)
     print(json.dumps(result), flush=True)
     (folder/'direct.json').write_text(json.dumps(result, indent=2)+'\n')
+    if args.mode != 'direct':
+        data = json.loads((folder/'vision-normal/native-tcp-utun.json').read_text())
+        for phase in data['phases']:
+            timer = phase['origin_timer']
+            print('Sender clock',phase['phase'],json.dumps(timer),flush=True)
+            if timer['mode'] != 'mach_wait_until' or timer['waits'] <= 0:
+                raise SystemExit('Missing sender timing evidence')
     if abs(result['mbit_s']-41.94304) > .4194304:
         raise SystemExit('Direct rate outside one percent')
     if args.mode=='direct' and (span < 3599 or b['peak_gap'] >= 1):

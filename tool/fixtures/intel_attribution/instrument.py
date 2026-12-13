@@ -10,6 +10,23 @@ def replace(text, target, new):
     return text.replace(target, new)
 
 
+def pace(swift):
+    clock = Path(__file__).with_name('pacing.swift').read_text()
+    anchor = 'private final class OriginTiming: @unchecked Sendable {'
+    swift = replace(swift, anchor, clock+'\n'+anchor+"""
+    // Written only by the sender. Read only after serverDone.wait succeeds.
+    var deadlines = OriginDeadlines()""")
+    swift = replace(swift, """                if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                let payloadStartedAt = ProcessInfo.processInfo.systemUptime""",
+                    """                if wait > 0 { originTiming.deadlines.wait(until: scheduledAt) }
+                let payloadStartedAt = ProcessInfo.processInfo.systemUptime
+                if wait > 0 {
+                    originTiming.deadlines.record(index: index, deadline: scheduledAt, resumed: payloadStartedAt)
+                }""")
+    anchor = '        let originFirstGenerated = originTiming.firstGeneration()'
+    return replace(swift, anchor, anchor+'\n        row["origin_timer"] = originTiming.deadlines.receipt')
+
+
 def instrument(root, swift):
     path = root/'src/hev-socks5-session-tcp.c'
     header = root/'src/hev-main.h'
@@ -61,7 +78,7 @@ def instrument(root, swift):
     shutil.copyfile(Path(__file__).with_name('hev_stage.h'), root/'src/fv-stage.h')
     path.write_text(code)
     header.write_text(h)
-    swift.write_text(ss)
+    swift.write_text(pace(ss))
 
 
 if __name__ == '__main__':

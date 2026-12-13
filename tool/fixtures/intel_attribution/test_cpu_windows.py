@@ -1,0 +1,63 @@
+"""Offline checks for attribution, without changing production acceptance criteria."""
+import unittest
+
+from cpu_windows import association, compare, cost, summarize
+
+
+def sample(dt=5, cpu=50, work=(1, 2, 3, 4, 5)):
+    return cost(dict(duration_s=dt, mbit_s=209.7152/dt, residual_pct=cpu,
+                     client_pct=4, origin_pct=1, hev_pct=10, process_pct=cpu+5,
+                     process_system_pct=cpu*.7, up_pps=3700/dt, down_pps=7000/dt),
+                [dict(socket_us=500, hash_us=1000*v-500) for v in work])
+
+
+class WindowTest(unittest.TestCase):
+    def test_faster_transfer_can_fail_with_the_same_cost(self):
+        steady = sample(cpu=40)
+        recovery = sample(dt=3.5, cpu=40*5/3.5)
+        self.assertAlmostEqual(steady['cpu_ms'], recovery['cpu_ms'])
+        self.assertEqual(steady['down_packets'], recovery['down_packets'])
+        self.assertFalse(steady['ge50'])
+        self.assertTrue(recovery['ge50'])
+        self.assertAlmostEqual(recovery['above_50_ms'], 250)
+
+    def test_threshold_and_sensitivity_are_independent(self):
+        rows = [sample(cpu=40), sample(work=(1, 3, 500, 2, 800)), sample(cpu=42)]
+        breach, = summarize(rows)['breaches']
+        self.assertTrue(breach['ge50'])
+        self.assertEqual(breach['above_50_ms'], 0)
+        self.assertEqual(breach['control_ms'], 261.2)
+        self.assertEqual(breach['drop_two_ms'], 2)
+        self.assertEqual(breach['previous']['cpu_ms'], 2000)
+        self.assertEqual(breach['relative_to_median']['drop_two_ms'], 1)
+
+    def test_missing_control_and_wrong_volume_are_not_evidence(self):
+        with self.assertRaisesRegex(ValueError, 'insufficient'):
+            sample(work=(1, 2))
+        with self.assertRaisesRegex(ValueError, 'volume'):
+            cost(dict(duration_s=4, mbit_s=41.94), [])
+
+    def test_compare_by_scheduled_slot_even_if_recovery_was_slow(self):
+        rows = [dict(window=i, seconds=5, mbit_s=42, adapter_ms=1, **sample(cpu=32)) for i in range(1,37)]
+        rows[5]['mbit_s'] = 31
+        rows[8]['cpu_pct'] = 52
+        rows[8]['seconds'] = 3
+        rows[8]['cpu_ms'] = 1560
+        c = compare(rows)
+        self.assertEqual([r['recovery'] for r in c['pairs']], [6,9,18,21,30,33])
+        self.assertEqual([r['steady'] for r in c['pairs']], [3,12,15,24,27,36])
+        self.assertLess(c['pairs'][0]['recovery_over_steady']['mbit_s'], 1)
+        self.assertEqual(c['pairs'][1]['recovery_over_steady']['cpu_pct'], 52/32)
+        self.assertEqual(c['median_ratio']['cpu_pct'], 1)
+        self.assertEqual(c['steady']['cpu_pct'], 32)
+        self.assertEqual(c['recovery']['cpu_pct'], 9560/280)
+        with self.assertRaisesRegex(ValueError, 'six pairs'):
+            compare(rows[:-1])
+
+    def test_shift_uses_only_overlapping_observations(self):
+        rows = [dict(cpu_ms=x, control_ms=y) for x,y in [(1,3),(2,2),(3,1),(4,7)]]
+        self.assertEqual(association(rows)['previous'], -1)
+
+
+if __name__ == '__main__':
+    unittest.main()

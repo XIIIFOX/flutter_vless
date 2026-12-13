@@ -1,0 +1,166 @@
+{
+  "phases": {
+    "first_connection": {
+      "bytes": 943718400,
+      "mbit_s": 41.93923027294142,
+      "seconds": 180.01635105999992,
+      "cpu_pct": 22.699118029773057,
+      "peak_pct": 43.234724774146144,
+      "rss_mib": 26.38671875,
+      "send_retries": 0,
+      "client_retransmitted": 0,
+      "gap_ms": 691.4563980000139,
+      "ge50": []
+    },
+    "reconnected": {
+      "bytes": 52428800,
+      "mbit_s": 41.863582351352015,
+      "seconds": 10.018980136000096,
+      "cpu_pct": 16.869830831651726,
+      "peak_pct": 17.420306215294758,
+      "rss_mib": 26.671875,
+      "send_retries": 0,
+      "client_retransmitted": 0,
+      "gap_ms": 107.14781399997264,
+      "ge50": []
+    }
+  },
+  "sources": {
+    "vision-normal/native-tcp-utun.json": "677b142bc3fc957049d0d1c367f8025caed55080aad324ce929276be1c456f12",
+    "direct.jsonl": "450c616894612fe797b62c0e81197a7ddc1643f63c05f92081e61813b9db7d69",
+    "direct.json": "df78ebcb290793a78eef7e16cc61a07fabdb08d391b15a059f9692d9c353523a",
+    "vision-normal/adapter.json": "b0c9096cb55e711a45fd0abfcaf306954c9239df8b59ba380e2de97a5872084e"
+  },
+  "attribution": {
+    "windows": 36,
+    "median": {
+      "cpu_ms": 1064.7340000000045,
+      "hev_ms": 279.1060000000001,
+      "other_ms": 775.2460000000028,
+      "client_ms": 168.70649999999995,
+      "origin_ms": 68.4555,
+      "down_packets": 7059.5,
+      "up_packets": 3721.0,
+      "process_system_ms": 1020.1764999999991,
+      "control_ms": 2.602349091991342,
+      "drop_one_ms": 2.322629853174603,
+      "drop_two_ms": 2.160631256965944
+    },
+    "breaches": [],
+    "rho": {
+      "same": 0.84916,
+      "previous": 0.32997,
+      "next": 0.38235,
+      "changes": 0.81989
+    }
+  },
+  "comparison": {
+    "pairs": [
+      {
+        "pair": 1,
+        "steady": 3,
+        "recovery": 6,
+        "recovery_over_steady": {
+          "mbit_s": 1.4157097015214968,
+          "cpu_pct": 1.3984314483635638,
+          "cpu_ms": 0.9877953417007994,
+          "control_ms": 1.1350259679017836,
+          "adapter_ms": 0.9669272940667698,
+          "hev_ms": 0.9874632920213037,
+          "other_ms": 0.9879148160750741
+        }
+      },
+      {
+        "pair": 2,
+        "steady": 12,
+        "recovery": 9,
+        "recovery_over_steady": {
+          "mbit_s": 1.4401141808336988,
+          "cpu_pct": 2.391193611919909,
+          "cpu_ms": 1.6604194610010847,
+          "control_ms": 1.5304011175983065,
+          "adapter_ms": 2.044553502582476,
+          "hev_ms": 1.473552160635392,
+          "other_ms": 1.7333337412389496
+        }
+      },
+      {
+        "pair": 3,
+        "steady": 15,
+        "recovery": 18,
+        "recovery_over_steady": {
+          "mbit_s": 1.6000126377268857,
+          "cpu_pct": 1.9906537350806703,
+          "cpu_ms": 1.244148757417793,
+          "control_ms": 1.5328454371058027,
+          "adapter_ms": 1.8330475672020092,
+          "hev_ms": 0.9618670369453425,
+          "other_ms": 1.3569723069510167
+        }
+      },
+      {
+        "pair": 4,
+        "steady": 24,
+        "recovery": 21,
+        "recovery_over_steady": {
+          "mbit_s": 1.429618871325299,
+          "cpu_pct": 1.2617728788865006,
+          "cpu_ms": 0.8825938886192793,
+          "control_ms": 0.7655415219382682,
+          "adapter_ms": 0.9076994323470113,
+          "hev_ms": 0.8775937833766103,
+          "other_ms": 0.884460460423009
+        }
+      },
+      {
+        "pair": 5,
+        "steady": 27,
+        "recovery": 30,
+        "recovery_over_steady": {
+          "mbit_s": 1.4053072086266991,
+          "cpu_pct": 1.3764866316420628,
+          "cpu_ms": 0.9794916180549585,
+          "control_ms": 1.136963755536348,
+          "adapter_ms": 0.9686562243131716,
+          "hev_ms": 0.9753059769880897,
+          "other_ms": 0.981125207242794
+        }
+      },
+      {
+        "pair": 6,
+        "steady": 36,
+        "recovery": 33,
+        "recovery_over_steady": {
+          "mbit_s": 1.4162606701781049,
+          "cpu_pct": 1.308681743360456,
+          "cpu_ms": 0.9240401650042855,
+          "control_ms": 1.0442184916339488,
+          "adapter_ms": 0.9170897874771279,
+          "hev_ms": 0.8988341510681807,
+          "other_ms": 0.933879806847988
+        }
+      }
+    ],
+    "median_ratio": {
+      "mbit_s": 1.422939770751702,
+      "cpu_pct": 1.3874590400028133,
+      "cpu_ms": 0.983643479877879,
+      "control_ms": 1.1359948617190658,
+      "adapter_ms": 0.9677917591899707,
+      "hev_ms": 0.9685865069667161,
+      "other_ms": 0.9845200116589341
+    },
+    "steady": {
+      "seconds": 29.995931794999933,
+      "cpu_ms": 6075.156000000002,
+      "cpu_pct": 20.25326648133224,
+      "mean_fixed_work_ms": 2.620220277380952
+    },
+    "recovery": {
+      "seconds": 20.714329230000203,
+      "cpu_ms": 6672.643000000004,
+      "cpu_pct": 32.21269163925487,
+      "mean_fixed_work_ms": 3.0844171121489623
+    }
+  }
+}

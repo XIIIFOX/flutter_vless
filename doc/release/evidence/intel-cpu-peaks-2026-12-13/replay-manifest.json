@@ -1,0 +1,49 @@
+{
+  "run": 49154854905,
+  "job": 151209896595,
+  "commit": "851835514fac27237273840ca643f777081834db",
+  "artifact": "default-release-macos-26-intel-1",
+  "id": 16693472501,
+  "digest": "sha256:1ae230aee558ca494f3fc5d6fba9a848b00371bf06fec7ac5eb26fa2723a8485",
+  "runner": [
+    "x86_64",
+    "ProductName:\t\tmacOS",
+    "ProductVersion:\t\t26.7.3",
+    "BuildVersion:\t\t25G342",
+    "Xcode 26.6",
+    "Build version 17F113"
+  ],
+  "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+  "archives": {
+    "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+    "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+  },
+  "hashes": {
+    "libhev-socks5-tunnel.a": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69",
+    "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+    "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+    "macos_native_tcp_utun_probe.swift": "f6bda0bfeb7d65b98fdd6baa1d9413657369012225516080db40368e05933e33",
+    "probe": "633a6b6c70a676dba2d6c49f66455df5812721dc530a88bc5cc98f08a6529a91"
+  },
+  "sender_timer": {
+    "block": 6763,
+    "late_250ms": 1,
+    "max_overshoot_ms": 511.2632149999854,
+    "mode": "mach_wait_until",
+    "waits": 5009
+  },
+  "longest_gap": {
+    "block_index": 6763,
+    "client_first_recv_uptime_s": 762.574803618,
+    "client_last_recv_uptime_s": 762.718044309,
+    "client_previous_progress_uptime_s": 762.026625026,
+    "client_read_started_uptime_s": 762.02673326,
+    "client_verified_uptime_s": 762.718081424,
+    "gap_s": 0.6914563980000139,
+    "origin_generated_uptime_s": 762.546564339,
+    "origin_scheduled_uptime_s": 762.0336542900001,
+    "origin_send_returned_uptime_s": 762.546798739,
+    "stream_offset": 443219968,
+    "verified_at_elapsed_s": 86.57035812799995
+  }
+}

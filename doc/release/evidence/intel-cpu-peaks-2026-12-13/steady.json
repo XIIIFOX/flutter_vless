@@ -1,0 +1,455 @@
+{
+  "phases": {
+    "first_connection": {
+      "bytes": 18874368000,
+      "mbit_s": 41.94266941851529,
+      "seconds": 3600.0318075450004,
+      "cpu_pct": 30.278017702941497,
+      "peak_pct": 52.66642632753997,
+      "rss_mib": 32.58984375,
+      "send_retries": 0,
+      "client_retransmitted": 0,
+      "gap_ms": 751.6621899994789,
+      "ge50": [
+        368,
+        461
+      ]
+    },
+    "reconnected": {
+      "bytes": 52428800,
+      "mbit_s": 41.84311720508068,
+      "seconds": 10.023880341999757,
+      "cpu_pct": 33.54129224700348,
+      "peak_pct": 38.459572146430574,
+      "rss_mib": 33.9765625,
+      "send_retries": 0,
+      "client_retransmitted": 0,
+      "gap_ms": 297.11887599933107,
+      "ge50": []
+    }
+  },
+  "sources": {
+    "vision-normal/native-tcp-utun.json": "8de5b0d2f9c935bdbea5e4f23661eb2d05e620c2d6cf1aaea49088e891cc416b",
+    "direct.jsonl": "c0076fe08a36d8f05c747ee5ba1caa4fcd98cb03c85b046310690faec3e696de",
+    "direct.json": "17f32538673b5fc12737bedae513468ec6414fb07f7ac556d034988b855d235d"
+  },
+  "pre_transfer_control_ms": [
+    2.8454710000000003,
+    2.50934465,
+    3.205656,
+    2.5763834,
+    2.4850451,
+    2.85647525,
+    3.0222178,
+    2.78593345,
+    3.45029075,
+    3.1284726000000003,
+    5.69558555
+  ],
+  "attribution": {
+    "windows": 720,
+    "median": {
+      "cpu_ms": 1546.0855000000536,
+      "hev_ms": 448.0609999999814,
+      "other_ms": 1097.2755000000952,
+      "client_ms": 216.7199999999998,
+      "origin_ms": 88.0794999999992,
+      "down_packets": 7017.5,
+      "up_packets": 3714.0,
+      "process_system_ms": 1486.6315000000013,
+      "control_ms": 3.474118125,
+      "drop_one_ms": 3.3895807470760237,
+      "drop_two_ms": 3.3071831111111107
+    },
+    "breaches": [
+      {
+        "phase": "first_connection",
+        "window": 368,
+        "start": 3823.7988417979996,
+        "end": 3827.349471925,
+        "seconds": 3.550630127000659,
+        "mbit_s": 59.0642202929711,
+        "cpu_pct": 52.66642632753997,
+        "ge50": true,
+        "cpu_ms": 1869.9900000000014,
+        "above_50_ms": 94.67493649989945,
+        "hev_ms": 474.75000000000017,
+        "other_ms": 1395.2400000000011,
+        "client_ms": 297.7490000000103,
+        "origin_ms": 89.82000000000312,
+        "process_system_ms": 1840.397000000053,
+        "down_packets": 6831,
+        "up_packets": 3595,
+        "samples": 14,
+        "control_ms": 3.9691237142857143,
+        "median_sample_ms": 3.8376675000000002,
+        "max_sample_ms": 6.0723199999999995,
+        "drop_one_ms": 3.8073393846153847,
+        "drop_two_ms": 3.7477134166666666,
+        "rss_mib": 30.828125,
+        "max_gap_ms": 90.527447,
+        "waits": 0,
+        "gc_envelope_ms": 8.419728,
+        "control_samples": [
+          {
+            "offset_s": 0.302279153,
+            "wall_ms": 5.008836,
+            "socket_us": 1508.447,
+            "hash_us": 3014.404
+          },
+          {
+            "offset_s": 0.606155838,
+            "wall_ms": 4.91744,
+            "socket_us": 1231.572,
+            "hash_us": 2899.29
+          },
+          {
+            "offset_s": 0.839830219,
+            "wall_ms": 3.691216,
+            "socket_us": 868.39,
+            "hash_us": 2817.83
+          },
+          {
+            "offset_s": 1.005940829,
+            "wall_ms": 3.855389,
+            "socket_us": 844.14,
+            "hash_us": 2938.856
+          },
+          {
+            "offset_s": 1.351481206,
+            "wall_ms": 6.077472,
+            "socket_us": 1042.496,
+            "hash_us": 5029.824
+          },
+          {
+            "offset_s": 1.588229362,
+            "wall_ms": 3.266594,
+            "socket_us": 832.149,
+            "hash_us": 2429.414
+          },
+          {
+            "offset_s": 1.788421633,
+            "wall_ms": 3.758561,
+            "socket_us": 836.513,
+            "hash_us": 2916.303
+          },
+          {
+            "offset_s": 2.028659211,
+            "wall_ms": 3.309141,
+            "socket_us": 833.83,
+            "hash_us": 2468.515
+          },
+          {
+            "offset_s": 2.238615565,
+            "wall_ms": 3.322891,
+            "socket_us": 839.138,
+            "hash_us": 2479.925
+          },
+          {
+            "offset_s": 2.60502861,
+            "wall_ms": 3.641552,
+            "socket_us": 843.643,
+            "hash_us": 2672.23
+          },
+          {
+            "offset_s": 2.777942783,
+            "wall_ms": 4.034748,
+            "socket_us": 1112.322,
+            "hash_us": 2780.017
+          },
+          {
+            "offset_s": 3.077372226,
+            "wall_ms": 4.250184,
+            "socket_us": 925.285,
+            "hash_us": 3082.448
+          },
+          {
+            "offset_s": 3.243363241,
+            "wall_ms": 5.227868,
+            "socket_us": 1142.185,
+            "hash_us": 2892.793
+          },
+          {
+            "offset_s": 3.539720704,
+            "wall_ms": 4.55074,
+            "socket_us": 1452.138,
+            "hash_us": 2833.635
+          }
+        ],
+        "relative_to_median": {
+          "cpu_ms": 1.209499733358819,
+          "hev_ms": 1.0595655502264645,
+          "other_ms": 1.2715493966646298,
+          "client_ms": 1.3738879660391776,
+          "origin_ms": 1.0197605572239163,
+          "down_packets": 0.9734235838973994,
+          "up_packets": 0.9679590737749058,
+          "process_system_ms": 1.237964485482819,
+          "control_ms": 1.1424838107039652,
+          "drop_one_ms": 1.1232478789300815,
+          "drop_two_ms": 1.1332040866063662
+        },
+        "descending_rank": {
+          "cpu_ms": 33,
+          "hev_ms": 110,
+          "other_ms": 22,
+          "client_ms": 36,
+          "origin_ms": 319,
+          "down_packets": 718,
+          "up_packets": 719,
+          "process_system_ms": 30,
+          "control_ms": 66,
+          "drop_one_ms": 43,
+          "drop_two_ms": 34
+        },
+        "previous": {
+          "phase": "first_connection",
+          "window": 367,
+          "start": 3817.700425899,
+          "end": 3823.7988417979996,
+          "seconds": 6.098415898999519,
+          "mbit_s": 34.38847128061393,
+          "cpu_pct": 31.130559664047002,
+          "ge50": false,
+          "cpu_ms": 1898.4709999999154,
+          "above_50_ms": 0.0,
+          "hev_ms": 506.37100000000146,
+          "other_ms": 1392.099999999914,
+          "client_ms": 677.9849999999925,
+          "origin_ms": 195.19400000000076,
+          "process_system_ms": 2351.7409999999472,
+          "down_packets": 6759,
+          "up_packets": 3724,
+          "samples": 21,
+          "control_ms": 5.057449285714286,
+          "median_sample_ms": 3.591995,
+          "max_sample_ms": 10.695506000000002,
+          "drop_one_ms": 4.77554645,
+          "drop_two_ms": 4.468079052631579,
+          "rss_mib": 30.83203125,
+          "max_gap_ms": 573.3135,
+          "waits": 0,
+          "gc_envelope_ms": 8.419728
+        }
+      },
+      {
+        "phase": "first_connection",
+        "window": 461,
+        "start": 4287.302299102001,
+        "end": 4292.314829928,
+        "seconds": 5.01253082599942,
+        "mbit_s": 41.838186592735035,
+        "cpu_pct": 51.42537950349827,
+        "ge50": true,
+        "cpu_ms": 2577.713000000038,
+        "above_50_ms": 71.44758700032827,
+        "hev_ms": 663.8439999999832,
+        "other_ms": 1913.8690000000547,
+        "client_ms": 737.290999999999,
+        "origin_ms": 262.34099999999927,
+        "process_system_ms": 2880.121000000031,
+        "down_packets": 7011,
+        "up_packets": 3700,
+        "samples": 21,
+        "control_ms": 4.979968619047619,
+        "median_sample_ms": 3.617616,
+        "max_sample_ms": 14.875276,
+        "drop_one_ms": 4.48520325,
+        "drop_two_ms": 3.9643904736842104,
+        "rss_mib": 31.3359375,
+        "max_gap_ms": 135.702414,
+        "waits": 0,
+        "gc_envelope_ms": 10.287404,
+        "control_samples": [
+          {
+            "offset_s": 0.123265803,
+            "wall_ms": 4.112311,
+            "socket_us": 812.638,
+            "hash_us": 2997.638
+          },
+          {
+            "offset_s": 0.297890769,
+            "wall_ms": 3.431445,
+            "socket_us": 803.054,
+            "hash_us": 2434.704
+          },
+          {
+            "offset_s": 0.564007036,
+            "wall_ms": 3.596038,
+            "socket_us": 986.845,
+            "hash_us": 2489.832
+          },
+          {
+            "offset_s": 0.755572384,
+            "wall_ms": 2.382739,
+            "socket_us": 808.307,
+            "hash_us": 1570.076
+          },
+          {
+            "offset_s": 1.071396866,
+            "wall_ms": 4.661066,
+            "socket_us": 1302.328,
+            "hash_us": 2941.389
+          },
+          {
+            "offset_s": 1.339615955,
+            "wall_ms": 6.598576,
+            "socket_us": 1792.802,
+            "hash_us": 4056.246
+          },
+          {
+            "offset_s": 1.489086173,
+            "wall_ms": 4.246134,
+            "socket_us": 1075.764,
+            "hash_us": 3031.89
+          },
+          {
+            "offset_s": 1.826136075,
+            "wall_ms": 3.55029,
+            "socket_us": 858.834,
+            "hash_us": 2686.355
+          },
+          {
+            "offset_s": 1.976678019,
+            "wall_ms": 2.498525,
+            "socket_us": 677.044,
+            "hash_us": 1815.267
+          },
+          {
+            "offset_s": 2.322050885,
+            "wall_ms": 4.004777,
+            "socket_us": 1027.413,
+            "hash_us": 2590.203
+          },
+          {
+            "offset_s": 2.479369219,
+            "wall_ms": 4.103115,
+            "socket_us": 1371.098,
+            "hash_us": 2433.693
+          },
+          {
+            "offset_s": 2.822043299,
+            "wall_ms": 2.186388,
+            "socket_us": 643.445,
+            "hash_us": 1537.165
+          },
+          {
+            "offset_s": 2.986192353,
+            "wall_ms": 14.432329,
+            "socket_us": 5362.529,
+            "hash_us": 9018.117
+          },
+          {
+            "offset_s": 3.285526885,
+            "wall_ms": 3.096557,
+            "socket_us": 685.932,
+            "hash_us": 2345.725
+          },
+          {
+            "offset_s": 3.576953436,
+            "wall_ms": 14.913906,
+            "socket_us": 7205.469,
+            "hash_us": 7669.807
+          },
+          {
+            "offset_s": 3.801891548,
+            "wall_ms": 7.865674,
+            "socket_us": 3384.237,
+            "hash_us": 4476.501
+          },
+          {
+            "offset_s": 3.989476244,
+            "wall_ms": 7.243742,
+            "socket_us": 1991.453,
+            "hash_us": 5050.387
+          },
+          {
+            "offset_s": 4.227102038,
+            "wall_ms": 3.322256,
+            "socket_us": 822.156,
+            "hash_us": 2491.856
+          },
+          {
+            "offset_s": 4.571028154,
+            "wall_ms": 4.974743,
+            "socket_us": 1279.237,
+            "hash_us": 3206.928
+          },
+          {
+            "offset_s": 4.758615322,
+            "wall_ms": 3.370541,
+            "socket_us": 833.601,
+            "hash_us": 2473.787
+          },
+          {
+            "offset_s": 5.006341965,
+            "wall_ms": 3.611498,
+            "socket_us": 908.411,
+            "hash_us": 2629.178
+          }
+        ],
+        "relative_to_median": {
+          "cpu_ms": 1.6672512613305983,
+          "hev_ms": 1.4815929081085182,
+          "other_ms": 1.7442009777853316,
+          "client_ms": 3.4020441122185296,
+          "origin_ms": 2.9784569621762347,
+          "down_packets": 0.9990737442109013,
+          "up_packets": 0.996230479267636,
+          "process_system_ms": 1.9373469484536205,
+          "control_ms": 1.433448270860859,
+          "drop_one_ms": 1.323232454004555,
+          "drop_two_ms": 1.1987211897536265
+        },
+        "descending_rank": {
+          "cpu_ms": 1,
+          "hev_ms": 1,
+          "other_ms": 1,
+          "client_ms": 2,
+          "origin_ms": 1,
+          "down_packets": 412,
+          "up_packets": 518,
+          "process_system_ms": 1,
+          "control_ms": 15,
+          "drop_one_ms": 9,
+          "drop_two_ms": 11
+        },
+        "previous": {
+          "phase": "first_connection",
+          "window": 460,
+          "start": 4282.341524236001,
+          "end": 4287.302299102001,
+          "seconds": 4.960774866000065,
+          "mbit_s": 42.27468604498393,
+          "cpu_pct": 32.22605425931887,
+          "ge50": false,
+          "cpu_ms": 1598.6619999998338,
+          "above_50_ms": 0.0,
+          "hev_ms": 456.0840000000041,
+          "other_ms": 1142.57799999983,
+          "client_ms": 313.9850000000024,
+          "origin_ms": 98.85599999999783,
+          "process_system_ms": 1635.253999999918,
+          "down_packets": 7010,
+          "up_packets": 3703,
+          "samples": 19,
+          "control_ms": 4.093279,
+          "median_sample_ms": 3.1886129999999997,
+          "max_sample_ms": 13.704384,
+          "drop_one_ms": 3.5593287222222223,
+          "drop_two_ms": 2.9700933529411766,
+          "rss_mib": 31.32421875,
+          "max_gap_ms": 107.915646,
+          "waits": 0,
+          "gc_envelope_ms": 10.287404
+        }
+      }
+    ],
+    "rho": {
+      "same": 0.88505,
+      "previous": 0.68805,
+      "next": 0.67679,
+      "changes": 0.6795
+    }
+  }
+}

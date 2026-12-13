@@ -1,0 +1,278 @@
+{
+  "phases": {
+    "first_connection": {
+      "bytes": 18874368000,
+      "mbit_s": 41.94258722385235,
+      "seconds": 3600.038862508,
+      "cpu_pct": 27.186704849018145,
+      "peak_pct": 59.1013864438205,
+      "rss_mib": 32.3046875,
+      "send_retries": 0,
+      "client_retransmitted": 0,
+      "gap_ms": 1236.0741719999169,
+      "ge50": [
+        220
+      ]
+    },
+    "reconnected": {
+      "bytes": 52428800,
+      "mbit_s": 41.93527076141575,
+      "seconds": 10.001852674000475,
+      "cpu_pct": 23.183734809725877,
+      "peak_pct": 25.30405674797121,
+      "rss_mib": 33.828125,
+      "send_retries": 0,
+      "client_retransmitted": 0,
+      "gap_ms": 436.69102799958637,
+      "ge50": []
+    }
+  },
+  "sources": {
+    "vision-normal/native-tcp-utun.json": "5f792cc303079fb8cb287a3e294b6bedde1206f49f91b95f6e2dd45fcb447a33",
+    "direct.jsonl": "7016c281abb760a822d75d8486014fff2b9a705266d67d82b49dda53d74d5194",
+    "direct.json": "4021eb071ec2e2f4f24e6cd539c03808eceac43d33fc40be6ca3b0cf28e23dc3"
+  },
+  "pre_transfer_control_ms": [
+    3.32122855,
+    3.3468683,
+    3.3930104,
+    3.4398667,
+    3.10335425,
+    4.2209149,
+    3.1726887,
+    3.14417945,
+    3.295273,
+    4.17178335,
+    3.3070961
+  ],
+  "attribution": {
+    "windows": 720,
+    "median": {
+      "cpu_ms": 1398.329999999973,
+      "hev_ms": 374.43850000000367,
+      "other_ms": 1023.3680000000317,
+      "client_ms": 198.12000000000296,
+      "origin_ms": 76.30099999999996,
+      "down_packets": 7102.0,
+      "up_packets": 3749.0,
+      "process_system_ms": 1256.6995000000034,
+      "control_ms": 3.4164148761904762,
+      "drop_one_ms": 3.360497026315789,
+      "drop_two_ms": 3.3194568088235297
+    },
+    "breaches": [
+      {
+        "phase": "first_connection",
+        "window": 220,
+        "start": 1971.3523400420002,
+        "end": 1976.356336019,
+        "seconds": 5.003995976999931,
+        "mbit_s": 41.90954608355452,
+        "cpu_pct": 59.1013864438205,
+        "ge50": true,
+        "cpu_ms": 2957.4309999999605,
+        "above_50_ms": 455.433011499995,
+        "hev_ms": 727.3589999999928,
+        "other_ms": 2230.071999999968,
+        "client_ms": 439.3370000000018,
+        "origin_ms": 178.3999999999999,
+        "process_system_ms": 2493.294999999989,
+        "down_packets": 7034,
+        "up_packets": 3735,
+        "samples": 20,
+        "control_ms": 7.9847268,
+        "median_sample_ms": 8.43403,
+        "max_sample_ms": 15.768511,
+        "drop_one_ms": 7.5750539473684215,
+        "drop_two_ms": 7.227781833333333,
+        "rss_mib": 29.7734375,
+        "max_gap_ms": 106.884612,
+        "waits": 0,
+        "gc_envelope_ms": 29.610127,
+        "control_samples": [
+          {
+            "offset_s": 0.224936289,
+            "wall_ms": 12.213594,
+            "socket_us": 6323.174,
+            "hash_us": 5758.027
+          },
+          {
+            "offset_s": 0.426187513,
+            "wall_ms": 12.302315,
+            "socket_us": 5730.781,
+            "hash_us": 5596.189
+          },
+          {
+            "offset_s": 0.681827835,
+            "wall_ms": 13.568058,
+            "socket_us": 4318.334,
+            "hash_us": 8791.102
+          },
+          {
+            "offset_s": 0.908997529,
+            "wall_ms": 11.929394,
+            "socket_us": 6090.368,
+            "hash_us": 5733.194
+          },
+          {
+            "offset_s": 1.245325506,
+            "wall_ms": 3.98726,
+            "socket_us": 935.734,
+            "hash_us": 2912.176
+          },
+          {
+            "offset_s": 1.42717356,
+            "wall_ms": 17.598044,
+            "socket_us": 7041.204,
+            "hash_us": 8727.307
+          },
+          {
+            "offset_s": 1.653616997,
+            "wall_ms": 2.662536,
+            "socket_us": 823.39,
+            "hash_us": 1711.535
+          },
+          {
+            "offset_s": 1.9654823,
+            "wall_ms": 2.125234,
+            "socket_us": 705.262,
+            "hash_us": 1416.013
+          },
+          {
+            "offset_s": 2.214508517,
+            "wall_ms": 3.178206,
+            "socket_us": 1088.337,
+            "hash_us": 1807.354
+          },
+          {
+            "offset_s": 2.4051855,
+            "wall_ms": 15.56742,
+            "socket_us": 6099.454,
+            "hash_us": 7726.498
+          },
+          {
+            "offset_s": 2.678558657,
+            "wall_ms": 13.920667,
+            "socket_us": 7033.541,
+            "hash_us": 6507.921
+          },
+          {
+            "offset_s": 2.948233884,
+            "wall_ms": 9.774431,
+            "socket_us": 3342.545,
+            "hash_us": 5428.693
+          },
+          {
+            "offset_s": 3.165215851,
+            "wall_ms": 10.432043,
+            "socket_us": 3399.43,
+            "hash_us": 6881.979
+          },
+          {
+            "offset_s": 3.412165728,
+            "wall_ms": 8.11432,
+            "socket_us": 2622.145,
+            "hash_us": 5474.677
+          },
+          {
+            "offset_s": 3.661587662,
+            "wall_ms": 3.0991,
+            "socket_us": 895.428,
+            "hash_us": 2192.368
+          },
+          {
+            "offset_s": 3.978022018,
+            "wall_ms": 3.876363,
+            "socket_us": 1213.938,
+            "hash_us": 2473.118
+          },
+          {
+            "offset_s": 4.225870023,
+            "wall_ms": 3.189872,
+            "socket_us": 972.153,
+            "hash_us": 2197.958
+          },
+          {
+            "offset_s": 4.413045231,
+            "wall_ms": 3.950268,
+            "socket_us": 1028.274,
+            "hash_us": 2735.868
+          },
+          {
+            "offset_s": 4.659264232,
+            "wall_ms": 2.891635,
+            "socket_us": 870.636,
+            "hash_us": 1973.572
+          },
+          {
+            "offset_s": 4.965670777,
+            "wall_ms": 13.145892,
+            "socket_us": 4463.902,
+            "hash_us": 8650.957
+          }
+        ],
+        "relative_to_median": {
+          "cpu_ms": 2.1149735756223618,
+          "hev_ms": 1.94253261884124,
+          "other_ms": 2.179149631413039,
+          "client_ms": 2.217529779931331,
+          "origin_ms": 2.3381082816738967,
+          "down_packets": 0.9904252323289214,
+          "up_packets": 0.9962656708455588,
+          "process_system_ms": 1.9840025399866734,
+          "control_ms": 2.337165446634364,
+          "drop_one_ms": 2.2541468979287194,
+          "drop_two_ms": 2.177398969048487
+        },
+        "descending_rank": {
+          "cpu_ms": 1,
+          "hev_ms": 1,
+          "other_ms": 1,
+          "client_ms": 4,
+          "origin_ms": 5,
+          "down_packets": 674,
+          "up_packets": 519,
+          "process_system_ms": 1,
+          "control_ms": 2,
+          "drop_one_ms": 1,
+          "drop_two_ms": 1
+        },
+        "previous": {
+          "phase": "first_connection",
+          "window": 219,
+          "start": 1966.337136413,
+          "end": 1971.3523400420002,
+          "seconds": 5.015203629000098,
+          "mbit_s": 41.8158893464136,
+          "cpu_pct": 36.977760768804366,
+          "ge50": false,
+          "cpu_ms": 1854.5100000000511,
+          "above_50_ms": 0.0,
+          "hev_ms": 489.26600000000064,
+          "other_ms": 1365.2440000000504,
+          "client_ms": 263.1269999999972,
+          "origin_ms": 110.9100000000005,
+          "process_system_ms": 1607.7640000000315,
+          "down_packets": 7156,
+          "up_packets": 3766,
+          "samples": 20,
+          "control_ms": 4.8490042,
+          "median_sample_ms": 3.4974055,
+          "max_sample_ms": 12.075057000000001,
+          "drop_one_ms": 4.468685631578947,
+          "drop_two_ms": 4.1665485,
+          "rss_mib": 29.76953125,
+          "max_gap_ms": 105.393564,
+          "waits": 0,
+          "gc_envelope_ms": 29.610127
+        }
+      }
+    ],
+    "rho": {
+      "same": 0.77879,
+      "previous": 0.58522,
+      "next": 0.56821,
+      "changes": 0.63036
+    }
+  }
+}

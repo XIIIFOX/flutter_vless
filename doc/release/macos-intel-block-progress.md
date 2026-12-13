@@ -109,6 +109,8 @@ At block 242595 the send to HEV began at +727.17 ms. The ACK reached native inpu
 
 ### CPU failures
 
+The [equal-volume analysis and Intel replay](macos-intel-cpu-peaks.md) separate time per 25 MiB from changes in the delivery rate and independent thread costs.
+
 | Job, window | Actual s | Mbit/s | Residual | Independent fixed work vs median | GC CPU in enclosing interval |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Steady 368 | 3.55 | 59.06 | 52.67% | 3.97 vs 3.47 ms | 8.42 ms |

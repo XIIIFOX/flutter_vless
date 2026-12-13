@@ -1,17 +1,66 @@
 """Generate only a disposable probe in the Intel replay job."""
+import argparse
 from pathlib import Path
-import sys
 
 from adapter_cpu import instrument_adapter
 from instrument import pace, replace
 
 
-def prepare(source):
+def time_receives(swift):
+    """Count waits after a first positive read without modifying either archive."""
+    swift = replace(swift, 'private struct BlockReceiveTiming {', '''private struct BlockReceiveTiming {
+    let interior: Double
+    let interiorStart: Double
+    let interiorPrefix: Int''')
+    swift = replace(swift, '    while offset < expected.count {', '''    var interior = 0.0, interiorStart = 0.0
+    var interiorPrefix = 0
+    while offset < expected.count {
+        let begin = offset == 0 ? 0.0 : ProcessInfo.processInfo.systemUptime''')
+    swift = replace(swift, '        if offset == 0 { firstReceiveAt = ProcessInfo.processInfo.systemUptime }',
+                    '''        let returned = ProcessInfo.processInfo.systemUptime
+        if offset == 0 { firstReceiveAt = returned }
+        else if returned - begin > interior {
+            interior = returned - begin
+            interiorStart = begin
+            interiorPrefix = offset
+        }''')
+    swift = replace(swift, 'return BlockReceiveTiming(readStartedAt: readStartedAt,',
+                    '''return BlockReceiveTiming(interior: interior, interiorStart: interiorStart,
+                              interiorPrefix: interiorPrefix, readStartedAt: readStartedAt,''')
+    swift = replace(swift, '        var gapEvents = 0', '''        var gapEvents = 0
+        var gapSeconds = 0, after100 = 0, after250 = 0, afterSecond = 0
+        var slowest = 0.0, slowStart = 0.0
+        var slowBlock = -1, slowPrefix = 0''')
+    swift = replace(swift, '            if soak { windowGap = max(windowGap, gap) }', '''
+            if soak { windowGap = max(windowGap, gap) }
+            if gap >= 1 { gapSeconds += 1 }
+            if timing.interior >= 0.1 { after100 += 1 }
+            if timing.interior >= 0.25 { after250 += 1 }
+            if timing.interior >= 1 { afterSecond += 1 }
+            if timing.interior > slowest {
+                slowest = timing.interior
+                slowBlock = chunk
+                slowStart = timing.interiorStart
+                slowPrefix = timing.interiorPrefix
+            }''')
+    return replace(swift, '        row["progress_gaps_at_least_250ms"] = gapEvents',
+                   '''        row["progress_gaps_at_least_250ms"] = gapEvents
+        row["progress_gaps_at_least_1s"] = gapSeconds
+        row["interior_reads"] = [
+            "max_s": slowest, "start": slowStart, "block": slowBlock, "prefix": slowPrefix,
+            "ge100ms": after100, "ge250ms": after250, "ge1s": afterSecond
+        ] as [String: Any]''')
+
+
+def prepare(source, uniform_hour=False):
     wait = '''let wait = scheduledAt - ProcessInfo.processInfo.systemUptime
                 if wait > 0 { Thread.sleep(forTimeInterval: wait) }'''
     swift = replace(source, wait, wait + '''
                 let payloadStartedAt = ProcessInfo.processInfo.systemUptime''')
-    swift = replace(pace(swift), 'let scheduledAt = started + Double(index) / Double(chunksPerSecond)',
+    swift = pace(swift)
+    if uniform_hour:
+        return instrument_adapter(time_receives(swift))
+    swift = replace(swift, 'let scheduledAt = started + Double(index) / Double(chunksPerSecond)',
                     'let scheduledAt = started + replayDeadline(index, total: chunks)')
     schedule = Path(__file__).with_suffix('.swift').read_text()
     swift = replace(swift, 'private struct OriginDeadlines {', schedule + '\nprivate struct OriginDeadlines {')
@@ -19,5 +68,8 @@ def prepare(source):
 
 
 if __name__ == '__main__':
-    source = Path(sys.argv[1])
-    source.write_text(prepare(source.read_text()))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', type=Path)
+    parser.add_argument('--uniform-hour', action='store_true')
+    args = parser.parse_args()
+    args.source.write_text(prepare(args.source.read_text(), args.uniform_hour))

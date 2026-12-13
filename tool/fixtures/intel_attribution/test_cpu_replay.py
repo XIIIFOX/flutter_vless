@@ -8,7 +8,13 @@ from cpu_replay import prepare
 
 def test_schedule():
     root = Path(__file__).parent
-    source = prepare((root.parent/'macos_native_tcp_utun_probe.swift').read_text())
+    original = (root.parent/'macos_native_tcp_utun_probe.swift').read_text()
+    hour = prepare(original, uniform_hour=True)
+    assert 'replayDeadline' not in hour
+    assert hour.count('let scheduledAt = started + Double(index) / Double(chunksPerSecond)') == 1
+    assert hour.count('row["interior_reads"]') == 1
+    assert hour.count('emitReceipt("FV_ADAPTER_CPU"') == 1
+    source = prepare(original)
     assert source.count('let scheduledAt = started + replayDeadline(') == 1
     assert source.count('emitReceipt("FV_ADAPTER_CPU"') == 1
     with tempfile.TemporaryDirectory() as tmp:

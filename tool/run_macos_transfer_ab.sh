@@ -10,12 +10,16 @@ curl --retry 3 -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.11.
 printf '%s  %s\n' 488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0 "$out/peer.zip" | shasum -a 256 --check
 unzip -p "$out/peer.zip" xray > "$out/peer"
 chmod 755 "$out/peer"
-if [[ "${1:-}" == --cpu-replay ]]; then
+if [[ "${1:-}" == --cpu-replay || "${1:-}" == --published-hour ]]; then
   # Keep both published libraries and the consumer bridge byte-for-byte intact.
   stages=tool/fixtures/intel_attribution
   swift=tool/fixtures/macos_native_tcp_utun_probe.swift
   python3 "$stages/test_cpu_replay.py"
-  python3 "$stages/cpu_replay.py" "$swift"
+  if [[ "$1" == --published-hour ]]; then
+    python3 "$stages/cpu_replay.py" "$swift" --uniform-hour
+  else
+    python3 "$stages/cpu_replay.py" "$swift"
+  fi
   bash tool/test_macos_packet_bridge.sh "$hev" --compile-native-tcp-utun "$xray" "$out/tcp" "$bridge"
   shasum -a 256 "$hev/libhev-socks5-tunnel.a" "$xray/libXRay.a" "$bridge" "$swift" "$out/tcp/probe" >> "$out/inputs.txt"
   exit 0

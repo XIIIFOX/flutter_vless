@@ -1,0 +1,176 @@
+{
+  "run": 49164025110,
+  "job": 151239273024,
+  "commit": "a46af84ceb7cf232f0bbef1cb8338a8488a6bb3e",
+  "artifact": "default-release-macos-26-intel-1",
+  "id": 16699304665,
+  "digest": "sha256:cd91086ce08ff127196f7598fce964810644d5aea4ae1052a8fb77d95738163a",
+  "runner": [
+    "x86_64",
+    "ProductName:\t\tmacOS",
+    "ProductVersion:\t\t26.7.3",
+    "BuildVersion:\t\t25G342",
+    "Xcode 26.6",
+    "Build version 17F113"
+  ],
+  "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+  "archives": {
+    "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+    "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+  },
+  "hashes": {
+    "libhev-socks5-tunnel.a": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69",
+    "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+    "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+    "macos_native_tcp_utun_probe.swift": "73b8244d00cd79f9b34bd3f2035d565e6b229bd3ce4f544a9563e0a3c685e9fb",
+    "probe": "c3843289e7b81fe13d9e1e0ecbd9c6460bb046f6c3a3580094dbb8f38dab85cc"
+  },
+  "probe_status": 0,
+  "signed_network_extension": false,
+  "vision": {
+    "peer": {
+      "transport": "vless-raw-reality-vision",
+      "inner_tls": false,
+      "profile": "normal",
+      "synthetic_heap_domains": 0,
+      "owned_peer_verified_acceptances": 2,
+      "peer_alive_at_probe_exit": true
+    },
+    "verified": true,
+    "pressure_verified": null
+  },
+  "phases": [
+    {
+      "phase": "first_connection",
+      "verified_bytes": 18874368000,
+      "tcp_client_kernel_tx_retransmit_packets": 0,
+      "tcp_client_kernel_tx_retransmit_bytes": 0,
+      "tcp_client_kernel_rx_out_of_order_bytes": 0,
+      "tunnel_mtu": 4000,
+      "transport": "vless-raw-reality-vision",
+      "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+      "send_retries_total": 0
+    },
+    {
+      "phase": "reconnected",
+      "verified_bytes": 52428800,
+      "tcp_client_kernel_tx_retransmit_packets": 0,
+      "tcp_client_kernel_tx_retransmit_bytes": 0,
+      "tcp_client_kernel_rx_out_of_order_bytes": 0,
+      "tunnel_mtu": 4000,
+      "transport": "vless-raw-reality-vision",
+      "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+      "send_retries_total": 0
+    }
+  ],
+  "control_at_longest_interior": [
+    {
+      "kind": "late_tick",
+      "from": 1440.391170672,
+      "due": 1440.401170672,
+      "to": 1441.261712197
+    },
+    {
+      "kind": "direct_gap",
+      "index": 54466,
+      "from": 1440.384894225,
+      "to": 1441.444608282,
+      "prev_send": 1440.383374322,
+      "due": 1440.394530866,
+      "sleep": 1440.383374422,
+      "generated": 1441.261890672
+    },
+    {
+      "kind": "send",
+      "index": 54471,
+      "from": 1441.264548027,
+      "to": 1441.444916615
+    },
+    {
+      "kind": "late_tick",
+      "from": 1441.261712197,
+      "due": 1441.271712197,
+      "to": 1441.447666582
+    }
+  ],
+  "overlap_ms": 1053.2086589998926,
+  "whole_process_ge50": 16,
+  "quarters": [
+    {
+      "first_window": 1.0,
+      "last_window": 180.0,
+      "seconds": 900.0152636130001,
+      "cpu_pct": 26.89780482479624,
+      "peak_pct": 60.47340106962208,
+      "max_gap_ms": 1069.329046,
+      "end_rss_mib": 27.96875,
+      "peak_rss_mib": 27.96875,
+      "mbit_s": 41.94232867614085,
+      "runtime_end": {
+        "elapsed_s": 900.015263613,
+        "heap_live_bytes": 1746112,
+        "runtime_memory_bytes": 12515592,
+        "gc_cycles": 25,
+        "gc_cpu_seconds": 0.210337176,
+        "goroutines": 23
+      }
+    },
+    {
+      "first_window": 181.0,
+      "last_window": 360.0,
+      "seconds": 899.9815429089999,
+      "cpu_pct": 23.639133010699062,
+      "peak_pct": 48.21645869252373,
+      "max_gap_ms": 628.241256,
+      "end_rss_mib": 29.59375,
+      "peak_rss_mib": 29.62109375,
+      "mbit_s": 41.94390018042504,
+      "runtime_end": {
+        "elapsed_s": 1799.996806522,
+        "heap_live_bytes": 1747848,
+        "runtime_memory_bytes": 12548360,
+        "gc_cycles": 46,
+        "gc_cpu_seconds": 0.283689198,
+        "goroutines": 23
+      }
+    },
+    {
+      "first_window": 361.0,
+      "last_window": 540.0,
+      "seconds": 900.0452942880002,
+      "cpu_pct": 26.055644475705623,
+      "peak_pct": 31.245904722159484,
+      "max_gap_ms": 129.370819,
+      "end_rss_mib": 31.23046875,
+      "peak_rss_mib": 31.23046875,
+      "mbit_s": 41.94092923941338,
+      "runtime_end": {
+        "elapsed_s": 2700.04210081,
+        "heap_live_bytes": 1750968,
+        "runtime_memory_bytes": 12589320,
+        "gc_cycles": 68,
+        "gc_cpu_seconds": 0.380826531,
+        "goroutines": 23
+      }
+    },
+    {
+      "first_window": 541.0,
+      "last_window": 720.0,
+      "seconds": 900.0051285650002,
+      "cpu_pct": 29.043618164351567,
+      "peak_pct": 48.43343931092875,
+      "max_gap_ms": 360.826221,
+      "end_rss_mib": 32.87109375,
+      "peak_rss_mib": 32.87109375,
+      "mbit_s": 41.9428009929098,
+      "runtime_end": {
+        "elapsed_s": 3600.0472293750004,
+        "heap_live_bytes": 1751040,
+        "runtime_memory_bytes": 12572936,
+        "gc_cycles": 89,
+        "gc_cpu_seconds": 0.564328137,
+        "goroutines": 23
+      }
+    }
+  ]
+}

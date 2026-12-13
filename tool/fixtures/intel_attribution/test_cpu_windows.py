@@ -1,7 +1,8 @@
 """Offline checks for attribution, without changing production acceptance criteria."""
 import unittest
+from types import SimpleNamespace
 
-from cpu_windows import association, compare, cost, summarize
+from cpu_windows import association, compare, cost, receive_summary, summarize
 
 
 def sample(dt=5, cpu=50, work=(1, 2, 3, 4, 5)):
@@ -12,6 +13,32 @@ def sample(dt=5, cpu=50, work=(1, 2, 3, 4, 5)):
 
 
 class WindowTest(unittest.TestCase):
+    def test_interior_wait_and_full_verification_are_distinct(self):
+        clocks = SimpleNamespace(start=0, end=30, direct=[(9.8, 10.25)], late=[(10.1, 10.4)])
+        phase = dict(interior_reads=dict(ge1s=0, ge250ms=1, ge100ms=1, max_s=.25, start=10,
+                                         prefix=65528, block=5), verified_bytes=6*65536,
+                     maximum_verified_progress_gap_s=1., progress_gaps_at_least_250ms=1,
+                     progress_gaps_at_least_1s=1, origin_timer={},
+                     longest_progress_gaps=[dict(gap_s=1.,client_previous_progress_uptime_s=9.5,
+                                                 client_verified_uptime_s=10.5)])
+        report = receive_summary(phase, clocks)
+        self.assertAlmostEqual(report['interior']['longest_timer_late_ms'], 150)
+        self.assertAlmostEqual(report['longest_gaps'][0]['longest_timer_late_ms'], 300)
+        self.assertAlmostEqual(report['interior']['longest_direct_late_ms'], 250)
+        self.assertAlmostEqual(report['longest_gaps'][0]['longest_direct_late_ms'], 450)
+        phase['interior_reads']['prefix'] = 0
+        with self.assertRaisesRegex(ValueError, 'first read'):
+            receive_summary(phase, clocks)
+
+    def test_no_gap_and_invalid_count(self):
+        phase = dict(interior_reads=dict(ge1s=0, ge250ms=0, ge100ms=0, max_s=0),
+                     verified_bytes=65536, maximum_verified_progress_gap_s=.1, origin_timer={},
+                     progress_gaps_at_least_250ms=0, progress_gaps_at_least_1s=0, longest_progress_gaps=[])
+        self.assertEqual(receive_summary(phase, None)['ge250ms'], 0)
+        phase['progress_gaps_at_least_250ms'] = 1
+        with self.assertRaisesRegex(ValueError, 'gap threshold'):
+            receive_summary(phase, None)
+
     def test_faster_transfer_can_fail_with_the_same_cost(self):
         steady = sample(cpu=40)
         recovery = sample(dt=3.5, cpu=40*5/3.5)

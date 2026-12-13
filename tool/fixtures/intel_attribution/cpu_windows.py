@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import mean, median
 
 from intel_history import bounds, require, spearman, windows
-from report import Controls, gc_envelope
+from report import Controls, gc_envelope, overlap
 
 
 def cost(row, samples):
@@ -29,7 +29,40 @@ def cost(row, samples):
                 max_sample_ms=max(work), drop_one_ms=mean(work[:-1]), drop_two_ms=mean(work[:-2]))
 
 
-def read(folder, replay):
+def receive_summary(phase, control):
+    """Use measured guest uptime. A timer miss can overlap a TCP gap."""
+    def coincident(a, b):
+        require(control.start <= a <= b <= control.end, 'inconsistent guest time')
+        return dict(longest_timer_late_ms=1000*overlap(control.late, a, b)[1],
+                    longest_direct_late_ms=1000*overlap(control.direct, a, b)[1])
+
+    middle = dict(phase['interior_reads'])
+    longest = phase['maximum_verified_progress_gap_s']
+    ge250 = phase['progress_gaps_at_least_250ms']
+    ge1 = phase['progress_gaps_at_least_1s']
+    require(0 <= middle['ge1s'] <= middle['ge250ms'] <= middle['ge100ms'] <= phase['verified_bytes']//65536
+            and middle['ge250ms'] <= ge250 and middle['ge1s'] <= ge1 <= ge250
+            and 0 <= middle['max_s'] <= longest + 1e-6, 'inconsistent receive counts')
+    for count, threshold in [(ge1, 1), (ge250, .25)]:
+        require((count > 0) == (longest >= threshold), 'inconsistent gap threshold')
+    for key, threshold in [('ge100ms', .1), ('ge250ms', .25), ('ge1s', 1)]:
+        require((middle[key] > 0) == (middle['max_s'] >= threshold), 'inconsistent receive threshold')
+    if middle['max_s']:
+        require(0 < middle['prefix'] < 65536 and 0 <= middle['block'] < phase['verified_bytes']//65536,
+                'first read counted as an interior wait')
+        middle.update(coincident(middle['start'], middle['start'] + middle['max_s']))
+    gaps = []
+    for event in phase['longest_progress_gaps']:
+        a, b = event['client_previous_progress_uptime_s'], event['client_verified_uptime_s']
+        require(abs(b-a-event['gap_s']) < 1e-6, 'gap clock disagreement')
+        gaps.append(dict(**event, **coincident(a, b)))
+    require((not gaps and not ge250) or (0 < len(gaps) <= ge250 and
+            abs(max(g['gap_s'] for g in gaps) - longest) < 1e-6), 'missing worst gap')
+    return dict(ge250ms=ge250, ge1s=ge1, interior=middle, longest_gaps=gaps,
+                timer=phase['origin_timer'])
+
+
+def read(folder, replay, published_hour=False):
     native = folder/'vision-normal/native-tcp-utun.json'
     control = Controls(folder)
     data = json.loads(native.read_text())
@@ -39,10 +72,10 @@ def read(folder, replay):
     require(data['expected_phase_seconds'] == lengths and
             [p['phase'] for p in data['phases']] == list(lengths), 'unexpected transfer')
     inputs = [native, folder/'direct.jsonl', folder/'direct.json']
-    if replay:
+    if replay or published_hour:
         inputs.append(native.with_name('adapter.json'))
         adapter = json.loads(inputs[-1].read_text())
-        require(len(adapter) == 38, 'incomplete adapter report')
+        require(len(adapter) == sum(lengths.values())//5, 'incomplete adapter report')
     records = []
     phases = {}
     for p in data['phases']:
@@ -64,13 +97,15 @@ def read(folder, replay):
                 row['control_samples'] = [
                     dict(offset_s=round(v['from']-a, 9), wall_ms=round(1000*(v['to']-v['from']), 6),
                          socket_us=v['socket_us'], hash_us=v['hash_us']) for v in samples]
-            if replay:
+            if replay or published_hour:
                 item = adapter[len(records)]
                 require((item['phase'], item['window']) == (label, i+1) and
                         all(item[k] > 0 for k in ('read_cpu_ms','write_cpu_ms','read_batches','write_batches')),
                         'wrong adapter window')
                 row.update(item)
                 row['adapter_ms'] = item['read_cpu_ms'] + item['write_cpu_ms']
+            if published_hour:
+                row.update(process_pct=r['process_pct'], end_elapsed_s=w['elapsed_s'])
             records.append(row)
             phase_rows.append(row)
         integral = sum(r['cpu_ms'] for r in phase_rows)
@@ -83,8 +118,20 @@ def read(folder, replay):
                              client_retransmitted=p['tcp_client_kernel_tx_retransmit_bytes'],
                              gap_ms=1000*p['maximum_verified_progress_gap_s'],
                              ge50=[r['window'] for r in phase_rows if r['ge50']])
+        if published_hour:
+            phases[label].update(receive=receive_summary(p, control),
+                                 process_mean_pct=p['cpu_one_core_percent'],
+                                 process_peak_pct=max(w['process_pct'] for w in phase_rows),
+                                 gc_cycles=p['go_runtime_end']['gc_cycles']-p['go_runtime_start']['gc_cycles'],
+                                 adapter_pct=sum(w['adapter_ms'] for w in phase_rows)/(10*p['seconds']))
     digests = {str(v.relative_to(folder)): hashlib.sha256(v.read_bytes()).hexdigest() for v in inputs}
     result = dict(phases=phases, sources=digests)
+    if published_hour:
+        result['control'] = control.describe()
+        result['checks'] = {k:data[k] for k in ('core_memory_policy_verified', 'exact_transfer_verified',
+            'throughput_and_gap_verified', 'verified_continuity', 'worker_lifecycle_verified',
+            'exact_owned_host_route_restored')}
+        result['checks']['all_windows_below_50'] = not any(r['ge50'] for r in records)
     if not replay:
         # The paired-hour parent waits 60 s before starting the Vision child.
         # Leave 5 s clear of that boundary, including the control's launch time.
@@ -147,18 +194,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('prefix', type=Path)
-    parser.add_argument('--replay', action='store_true')
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument('--replay', action='store_true')
+    profile.add_argument('--published-hour', action='store_true')
     args = parser.parse_args()
-    result, rows = read(args.folder, args.replay)
+    result, rows = read(args.folder, args.replay, args.published_hour)
     first = [r for r in rows if r['phase']=='first_connection']
     result['attribution'] = summarize(first)
     args.prefix.parent.mkdir(exist_ok=True, parents=True)
     if args.replay:
         result['comparison'] = compare(first)
+    if args.replay or args.published_hour:
         with args.prefix.with_suffix('.csv').open('w', newline='') as out:
-            writer = csv.DictWriter(out, list(rows[0]), lineterminator='\n')
+            columns = [k for k in rows[0] if k != 'control_samples']
+            writer = csv.DictWriter(out, columns, lineterminator='\n')
             writer.writeheader()
-            writer.writerows(rows)
+            writer.writerows({k:r[k] for k in columns} for r in rows)
     args.prefix.with_suffix('.json').write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
     print(args.prefix.name, result['phases']['first_connection']['ge50'], result['attribution']['rho'])
 

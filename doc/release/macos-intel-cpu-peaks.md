@@ -1,5 +1,7 @@
 # Intel CPU peaks at equal transfer volume
 
+The [subsequent hour with published archives](macos-intel-published-hour.md) had one CPU window above 50% and one second-long verification gap. All bytes matched.
+
 The [three Intel hours](macos-intel-block-progress.md) delivered 56,623,104,000 bytes in total. Four of 2,160 windows reached 50% of one core. One was a recovery in throughput. The other three coincided with higher CPU costs across several threads and a separate process. The strongest evidence of a shared slowdown is in burst 40 and workers 220. Steady 461 leaves the most uncertainty about the contribution from the library. These are measurements of native fixtures on GitHub-hosted Intel macOS, outside a signed Network Extension.
 
 ## Four windows

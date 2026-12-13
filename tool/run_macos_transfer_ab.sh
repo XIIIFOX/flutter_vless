@@ -19,7 +19,7 @@ if [[ "${1:-}" == --prepare-hour ]]; then
   exit 0
 fi
 measure=0
-if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-batch ]]; then
+if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-batch || "${1:-}" == --paired-steady || "${1:-}" == --paired-burst ]]; then
   measure=1
   stages=tool/fixtures/intel_attribution
   git apply "$stages/stages.patch"
@@ -33,8 +33,18 @@ fi
 build_r2
 # Both legs use the same latest UDP handling, including the ungrouped control.
 git -C "$src" apply "$PWD"/third_party/hev-macos-candidate/hev-udp-*.patch
-if [[ "${1:-}" == --paired-control ]]; then
+if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-steady || "${1:-}" == --paired-burst ]]; then
   python3 "$stages/instrument.py" "$src" "$swift"
+  if [[ "${1:-}" != --paired-control ]]; then
+    burst=1
+    if [[ "$1" == --paired-burst ]]; then burst=16; fi
+    cp "$bridge" "$out/TunnelPacketBridge.swift"
+    bridge="$out/TunnelPacketBridge.swift"
+    python3 "$stages/ack_hooks.py" "$src" "$bridge"
+    python3 "$stages/block_probe.py" "$src" "$swift" "$burst"
+    python3 "$stages/socket_clock.py" "$swift"
+    shasum -a 256 "$bridge" >> "$out/inputs.txt"
+  fi
   rebuild_hev
   bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/tcp" "$bridge"
   shasum -a 256 "$out/tcp/probe" "$swift" >> "$out/inputs.txt"

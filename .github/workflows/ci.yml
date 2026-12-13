@@ -49,6 +49,7 @@ on:
           - macos-intel-batch-hour
           - macos-intel-direct-hour
           - macos-intel-paired-hour
+          - macos-intel-interior-hour
           - macos-intel-reconnect-lldb
           - macos-reconnect-lifecycle
           - macos-released-smoke
@@ -252,15 +253,15 @@ jobs:
           sed 's/^/DIRECT_WINDOW=/' "$RUNNER_TEMP/direct-summary.csv"
 
   macos-released-default:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-intel-transfer-ab","macos-intel-udp-hour","macos-intel-batch-hour","macos-intel-paired-hour","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
-    name: Default Release Example ${{ inputs.validation == 'macos-intel-paired-hour' && format('Intel paired TCP and timing ({0})', matrix.path) || inputs.validation == 'macos-intel-batch-hour' && 'Intel one hour with grouped HEV frames' || inputs.validation == 'macos-intel-udp-hour' && 'Intel one hour with uninstrumented HEV UDP fixes' || inputs.validation == 'macos-intel-transfer-ab' && 'Intel Xray and HEV packet grouping' || inputs.validation == 'macos-released-reconnects' && 'from the published archive across twelve reconnects' || inputs.validation == 'macos-hev-stack-compare' && 'heap TCP session buffer comparison' || inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-intel-transfer-ab","macos-intel-udp-hour","macos-intel-batch-hour","macos-intel-paired-hour","macos-intel-interior-hour","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)
+    name: Default Release Example ${{ inputs.validation == 'macos-intel-interior-hour' && format('Intel TCP block progress ({0})', matrix.path) || inputs.validation == 'macos-intel-paired-hour' && format('Intel paired TCP and timing ({0})', matrix.path) || inputs.validation == 'macos-intel-batch-hour' && 'Intel one hour with grouped HEV frames' || inputs.validation == 'macos-intel-udp-hour' && 'Intel one hour with uninstrumented HEV UDP fixes' || inputs.validation == 'macos-intel-transfer-ab' && 'Intel Xray and HEV packet grouping' || inputs.validation == 'macos-released-reconnects' && 'from the published archive across twelve reconnects' || inputs.validation == 'macos-hev-stack-compare' && 'heap TCP session buffer comparison' || inputs.validation == 'macos-reconnect-lifecycle' && 'Intel tunnel stop and reconnect comparison' || inputs.validation == 'macos-intel-reconnect-lldb' && 'Intel reconnect crash frames' || inputs.validation == 'macos-hev-nagle-compare' && 'HEV Nagle experiment' || inputs.validation == 'macos-released-endpoint' && 'reconnect diagnostics' || inputs.validation == 'macos-released-smoke' && 'from merged main' || inputs.validation == 'macos-released-pressure' && 'with 770,000 routing domains' || 'and one hour of Vision' }} (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        path: ${{ fromJSON(inputs.validation == 'macos-intel-paired-hour' && '["control","batch"]' || '["standard"]') }}
-        runner: ${{ fromJSON((inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle' || inputs.validation == 'macos-intel-transfer-ab' || inputs.validation == 'macos-intel-udp-hour' || inputs.validation == 'macos-intel-batch-hour' || inputs.validation == 'macos-intel-paired-hour') && '["macos-26-intel"]' || inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
+        path: ${{ fromJSON(inputs.validation == 'macos-intel-interior-hour' && '["steady","burst"]' || inputs.validation == 'macos-intel-paired-hour' && '["control","batch"]' || '["standard"]') }}
+        runner: ${{ fromJSON((inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle' || inputs.validation == 'macos-intel-transfer-ab' || inputs.validation == 'macos-intel-udp-hour' || inputs.validation == 'macos-intel-batch-hour' || inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour') && '["macos-26-intel"]' || inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
     permissions:
       contents: read
     env:
@@ -290,12 +291,12 @@ jobs:
         with:
           xcode-version: latest-stable
       - uses: subosito/flutter-action@v2
-        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare' && inputs.validation != 'macos-intel-transfer-ab' && inputs.validation != 'macos-intel-udp-hour' && inputs.validation != 'macos-intel-batch-hour' && inputs.validation != 'macos-intel-paired-hour'
+        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare' && inputs.validation != 'macos-intel-transfer-ab' && inputs.validation != 'macos-intel-udp-hour' && inputs.validation != 'macos-intel-batch-hour' && inputs.validation != 'macos-intel-paired-hour' && inputs.validation != 'macos-intel-interior-hour'
         with:
           channel: stable
           cache: true
       - name: Verify the native libraries selected by the default Example
-        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare' && inputs.validation != 'macos-intel-transfer-ab' && inputs.validation != 'macos-intel-udp-hour' && inputs.validation != 'macos-intel-batch-hour' && inputs.validation != 'macos-intel-paired-hour'
+        if: inputs.validation != 'macos-intel-reconnect-lldb' && inputs.validation != 'macos-reconnect-lifecycle' && inputs.validation != 'macos-hev-stack-compare' && inputs.validation != 'macos-intel-transfer-ab' && inputs.validation != 'macos-intel-udp-hour' && inputs.validation != 'macos-intel-batch-hour' && inputs.validation != 'macos-intel-paired-hour' && inputs.validation != 'macos-intel-interior-hour'
         env:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
         run: bash tool/check_released_macos_example.sh
@@ -306,13 +307,24 @@ jobs:
         if: inputs.validation == 'macos-intel-batch-hour'
         run: bash tool/run_macos_transfer_ab.sh --prepare-batch-hour
       - name: Prepare stage instrumentation in the temporary checkout
-        if: inputs.validation == 'macos-intel-paired-hour'
+        if: inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour'
         run: bash tool/run_macos_transfer_ab.sh --paired-${{ matrix.path }}
+      - name: Check block offsets on a fresh ten-second transfer and reconnect
+        if: inputs.validation == 'macos-intel-interior-hour'
+        run: |
+          set -euo pipefail
+          dir=build/default-runtime
+          python3 tool/run_macos_native_vision.py --core "$dir/peer" --probe "$dir/tcp/probe" \
+            --profile normal --endpoint default --output "$dir/endpoint-interior"
+          jq -e '(.phases | length) == 2 and all(.phases[]; .interior_receives.pending == 0 and
+            any(.interior_receives.longest[]; .ack_path_ns.tx_start_offset <= .client_slowest_recv_offset and
+              .ack_path_ns.tx_end_offset > .client_slowest_recv_offset and .ack_path_ns.tx_return > 0))' \
+            "$dir/endpoint-interior/native-tcp-utun.json"
       - name: One hour with an independent TCP control and scheduler clock
-        if: inputs.validation == 'macos-intel-paired-hour'
+        if: inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour'
         run: python3 tool/measure_intel_attribution.py paired
       - name: Verify the clocked transfer and retain CPU failures independently
-        if: "!cancelled() && inputs.validation == 'macos-intel-paired-hour'"
+        if: "!cancelled() && (inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour')"
         run: |
           set -euo pipefail
           dir=build/default-runtime/vision-normal
@@ -321,6 +333,18 @@ jobs:
             jq -e 'length == 2 and all(.[]; .groups > 0 and .packets > .datagrams and .aborts == 0 and .cancelled == 0)' "$dir/groups.json"
           fi
           jq -e '(.phases | length) == 2 and all(.phases[]; .utun_contiguous_payload_bytes == .verified_bytes and .last_verified_block_timing.hev_last.end == .verified_bytes) and (.windows | length) == 722 and all(.windows[]; (.remaining_cpu_one_core_percent | type) == "number" and .remaining_cpu_one_core_percent < 50)' "$dir/native-tcp-utun.json"
+      - name: Validate interior receive counters on the ordinary bridge
+        if: "!cancelled() && inputs.validation == 'macos-intel-interior-hour'"
+        run: |
+          set -euo pipefail
+          burst=1
+          if [[ "${{ matrix.path }}" == burst ]]; then burst=16; fi
+          jq -e --argjson burst "$burst" '(.phases | length) == 2 and all(.phases[];
+            .origin_burst_blocks == $burst and .interior_receives.pending == 0 and
+            .interior_receives.split_blocks > 0 and (.interior_receives.longest | length) > 0 and
+            all(.interior_receives.longest[]; .client_slowest_recv_offset > .stream_offset and
+              .client_slowest_recv_offset < (.stream_offset + 65536) and .mid_wait_s > 0) and
+            any(.interior_receives.longest[]; .ack_path_ns.tx_return > 0))' build/default-runtime/vision-normal/native-tcp-utun.json
       - name: Compare the bare core and two HEV to Swift paths on the same Intel runner
         if: inputs.validation == 'macos-intel-transfer-ab'
         run: bash tool/run_macos_transfer_ab.sh
@@ -420,7 +444,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ inputs.validation == 'macos-intel-paired-hour' && format('paired-{0}', matrix.path) || 'default-release' }}-${{ matrix.runner }}-${{ github.run_attempt }}
+          name: ${{ inputs.validation == 'macos-intel-interior-hour' && format('interior-{0}', matrix.path) || inputs.validation == 'macos-intel-paired-hour' && format('paired-{0}', matrix.path) || 'default-release' }}-${{ matrix.runner }}-${{ github.run_attempt }}
           retention-days: 30
           path: |
             build/default-runtime/*.txt

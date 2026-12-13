@@ -47,6 +47,9 @@ if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-steady || "${1:-}" ==
     python3 "$stages/test_ack_hooks.py" "$src"
     python3 "$stages/block_probe.py" "$src" "$swift" "$burst"
     python3 "$stages/socket_clock.py" "$swift"
+    if [[ "${INTERIOR_PACING:-}" == workers ]]; then
+      python3 "$stages/worker_clock.py" "$bridge" "$swift" "$src"
+    fi
     if [[ "$1" == --paired-reconnect ]]; then python3 "$stages/reconnect_probe.py" "$swift" "${INTERIOR_PACING:-reconnect}"; fi
     shasum -a 256 "$bridge" >> "$out/inputs.txt"
   fi

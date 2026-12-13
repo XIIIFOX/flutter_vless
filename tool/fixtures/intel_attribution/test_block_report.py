@@ -60,6 +60,16 @@ class BlockReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'segment mismatch'):
             examine(event)
 
+    def test_receiver_queue_requires_an_exact_stable_unread_suffix(self):
+        event=fixture()
+        byte=event['client_slowest_recv_offset']
+        end=byte+65528
+        event['socket_clock']=dict(samples=[
+            dict(client=[10.04,10.041,end,0,65528,0,0,0,0,end+1]),
+            dict(client=[10.05,10.051,end,0,65527,0,0,0,0,end]),
+            dict(client=[10.06,10.061,end,0,65528,0,0,0,0,end])])
+        self.assertEqual(examine(event)['queue']['client_target_first_ms'],61)
+
     def test_fixed_byte_needs_coverage_at_all_stages(self):
         event=fixture()
         byte=event['client_slowest_recv_offset']

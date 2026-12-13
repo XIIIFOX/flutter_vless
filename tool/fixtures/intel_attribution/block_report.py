@@ -24,10 +24,15 @@ def queue_evidence(event, h, byte, start, end):
     queued = [p for p in points if p[4] > byte-h['start']]
     absent = [p for p in points if 0 <= p[4] <= byte-h['start']]
     client = samples(event,'client',start,end)
+    # The fixture client starts the download at offset zero. Require stable
+    # counters, the exact unread suffix and no out-of-order indication.
+    ready = [p for p in client if p[4]>0 and p[7]==0 and p[2]==p[9] and p[2]-p[4]==byte]
     return dict(hev_points=len(points), client_points=len(client),
                 hev_queued_first_ms=ms(queued[0][1]-start) if queued else None,
                 hev_queued_first_depth=queued[0][4] if queued else None,
                 hev_missing_last_ms=ms(absent[-1][0]-start) if absent else None,
+                client_target_first_ms=ms(ready[0][1]-start) if ready else None,
+                client_target_first_depth=ready[0][4] if ready else None,
                 client_positive_depths=sum(p[4] > 0 for p in client))
 
 
@@ -52,6 +57,7 @@ def examine(event, control=None):
     h, u = g.get('hev_slowest_recv'), g.get('utun_slowest_recv')
     if not ack or not h or not u or g.get('utun_trace_status')!='complete':
         item['missing'] = [k for k,v in [('HEV',h),('utun',u),('netif',ack)] if not v]
+        item['trace_status'] = g.get('utun_trace_status','missing')
         return item
     require(h['start'] <= byte < h['end'] and
             ack['tx_start_offset']==u['start_offset']<=byte<u['end_offset_exclusive']==ack['tx_end_offset'],
@@ -120,6 +126,7 @@ def analyze(path, phase_seconds, control=None):
             require(sum(x>=v for x in waits)==min(raw[k],12), 'bad duration count')
         limits=[w['remaining_cpu_one_core_percent'] for w in d['windows'] if w['phase']==phase]
         result[phase]=dict(mbit_s=p['mbit_s'], exact_bytes=expected, residual_mean=p['cpu_excluding_client_and_origin_percent'],
+            client_rx=p['tcp_client_kernel_rx_bytes'], client_out_of_order=p['tcp_client_kernel_rx_out_of_order_bytes'],
             peak_pct=max(limits), windows_ge50=sum(x>=50 for x in limits), rss_mib=p['peak_rss_bytes']/2**20,
             verified_max_ms=ms(p['maximum_verified_progress_gap_s']), burst=p['origin_burst_blocks'],
             hev_output_errors=p['last_verified_block_timing']['hev_last']['errors'],
@@ -145,7 +152,8 @@ def watch(g, position):
                 from_first_ms=ms(received-g['client_first_recv_uptime_s']),
                 from_source_return_ms=ms(received-g['origin_send_returned_uptime_s']),
                 from_netif_tx_ms=ms(received-g['ack_path_ns']['tx_return']/1e9),
-                from_earlier_read_ms=ms(received-g['hev_watched']['read_start']),
+                from_hev_read_ms=ms(received-g['hev_watched']['read_start']),
+                utun_start_from_origin_ms=ms(g['utun_watched']['write_started_uptime_s']-g['origin_send_returned_uptime_s']),
                 full=bool(g['ack_path_ns']['callback']))
 
 
@@ -169,7 +177,8 @@ def replay(folder):
             require(abs(planned-(0 if cluster>=0 else 37.5))<.001, 'schedule mismatch')
             w1=watch(x,623*65536+23736)
             w2=watch(y,626*65536+31632)
-            rows.append(dict(trial=trial['trial'],phase=phase, cluster=cluster, trial_pass=trial['status']==0,
+            rows.append(dict(trial=trial['trial'],phase=phase, cluster=cluster,
+                             trial_pass=trial['status']==0 and trial['cpu_pass'] and trial['watched_verified'],
                              rate_pass=abs(a['mbit_s']-41.94304)<=.4194304,
                              mbit_s=a['mbit_s'],bytes=a['exact_bytes'],mean_pct=a['residual_mean'],
                              peak_pct=a['peak_pct'],peak_rss_mib=a['rss_mib'],gap_ms=a['verified_max_ms'],

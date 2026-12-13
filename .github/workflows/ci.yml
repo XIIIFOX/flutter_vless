@@ -139,7 +139,7 @@ on:
         description: Packet pacing for the Intel split-block test
         type: choice
         default: both
-        options: [both, steady, burst, reconnect, aligned]
+        options: [both, steady, burst, reconnect, aligned, workers]
       runtime_consumer_sha:
         description: Exact Example commit for macOS release checks or Android VLESS release tests
         type: string
@@ -265,7 +265,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        path: ${{ fromJSON(inputs.validation == 'macos-intel-interior-hour' && ((inputs.intel_interior_mode == 'reconnect' || inputs.intel_interior_mode == 'aligned') && '["reconnect"]' || inputs.intel_interior_mode == 'burst' && '["burst"]' || inputs.intel_interior_mode == 'steady' && '["steady"]' || '["steady","burst"]') || inputs.validation == 'macos-intel-paired-hour' && '["control","batch"]' || '["standard"]') }}
+        path: ${{ fromJSON(inputs.validation == 'macos-intel-interior-hour' && ((inputs.intel_interior_mode == 'reconnect' || inputs.intel_interior_mode == 'aligned') && '["reconnect"]' || inputs.intel_interior_mode == 'burst' && '["burst"]' || (inputs.intel_interior_mode == 'steady' || inputs.intel_interior_mode == 'workers') && '["steady"]' || '["steady","burst"]') || inputs.validation == 'macos-intel-paired-hour' && '["control","batch"]' || '["standard"]') }}
         runner: ${{ fromJSON((inputs.validation == 'macos-intel-reconnect-lldb' || inputs.validation == 'macos-reconnect-lifecycle' || inputs.validation == 'macos-intel-transfer-ab' || inputs.validation == 'macos-intel-udp-hour' || inputs.validation == 'macos-intel-batch-hour' || inputs.validation == 'macos-intel-paired-hour' || inputs.validation == 'macos-intel-interior-hour') && '["macos-26-intel"]' || inputs.validation == 'macos-released-endpoint' && '["macos-26"]' || '["macos-26","macos-26-intel"]') }}
     permissions:
       contents: read

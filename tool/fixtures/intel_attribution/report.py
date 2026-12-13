@@ -76,7 +76,8 @@ class Controls:
         require(self.times == sorted(self.times), 'monotonic clock reversed')
         self.gaps = [r for r in records if r['kind']=='direct_gap']
         self.direct = Events((r['from']+1/80, r['to']) for r in self.gaps)
-        self.late = Events((r['due'],r['to']) for r in records if r['kind']=='late_tick')
+        self.late_ticks = [r for r in records if r['kind']=='late_tick']
+        self.late = Events((r['due'],r['to']) for r in self.late_ticks)
         self.tick_count = sum(r['n'] for r in records if r['kind']=='ticks')
         self.full = [r for r in records if r['kind']=='direct']
         self.metadata = json.loads((folder/'direct.json').read_text())

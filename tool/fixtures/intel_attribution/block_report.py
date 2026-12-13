@@ -64,6 +64,18 @@ def examine(event, control=None):
             'native and utun segment mismatch')
     item['queue'] = queue_evidence(g,h,byte,start,end)
     item['worker_errors'] = h['errors']
+    if 'worker_cpu_ns' in h:
+        item['hev_splice_cpu_ms'] = round(h['worker_cpu_ns']/1e6,6)
+        item['hev_splice_wall_ms'] = ms(h['output_end']-h['enter'])
+    if 'worker_events' in g:
+        item['worker_events'] = []
+        for r in g['worker_events']:
+            a,b = r['begin']/1e9,r['end']/1e9
+            require(b>=a and r['packets']>=0, 'bad worker interval')
+            item['worker_events'].append(dict(stage=r['stage'],start_ms=ms(a-start),
+                end_ms=ms(b-start),wall_ms=ms(b-a),packets=r['packets'],
+                inside_ms=ms(max(0,min(b,end)-max(a,start))),
+                cpu_ms=round(r['cpu_ns']/1e6,6) if 'cpu_ns' in r else None))
     item['native'] = {k:ack[k] for k in ('full_cwnd','full_snd_wnd','full_unsent','full_unacked',
         'used_before','ring_capacity','first_free','unsent','unacked','persist','rto','rtime_plus_one')}
     if ack['callback']:
@@ -189,6 +201,26 @@ def replay(folder):
     return rows
 
 
+def cycles(control, interior):
+    """Anchor once using only independent timer events in the first 20 minutes."""
+    candidates = [e for e in control.late_ticks if e['to'] < control.start + 1200]
+    if not candidates:
+        return []
+    anchor=max(candidates,key=lambda e:e['to']-e['from'])['to']
+    groups=[]
+    for index in range(3):
+        center = anchor+1200*index
+        def worst(events):
+            hits=[e for e in events if abs(e['to']-center)<=5]
+            if not hits:
+                return None
+            maximum=max(hits,key=lambda e:e['to']-e['from'])
+            return dict(at=maximum['to'],duration_ms=ms(maximum['to']-maximum['from']))
+        groups.append(dict(center=center, timer=worst(control.late_ticks), direct=worst(control.gaps),
+                           interior_blocks=[g['block'] for g in interior if abs(g['start']-center)<=5]))
+    return groups
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('folder',type=Path)
@@ -205,7 +237,9 @@ def main():
     name='native-tcp-utun.json'
     result=dict(short=analyze(args.folder/'endpoint-interior'/name,10))
     if (args.folder/'vision-normal'/name).exists():
-        result['hour']=analyze(args.folder/'vision-normal'/name,3600,Controls(args.folder))
+        control=Controls(args.folder)
+        result['hour']=analyze(args.folder/'vision-normal'/name,3600,control)
+        result['cycles']=cycles(control,result['hour']['first_connection']['interior'])
     args.output.write_text(json.dumps(result,indent=2,allow_nan=False)+'\n')
 
 

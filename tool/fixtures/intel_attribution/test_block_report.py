@@ -1,7 +1,8 @@
 """Do not attribute an entire slow verify to one layer or assume clock synchrony."""
 import unittest
+from types import SimpleNamespace
 
-from block_report import examine, watch
+from block_report import cycles, examine, watch
 
 
 def fixture():
@@ -25,6 +26,15 @@ def fixture():
 
 
 class BlockReportTest(unittest.TestCase):
+    def test_only_first_period_selects_the_anchor(self):
+        clock=SimpleNamespace(start=200,late_ticks=[{'from':300,'to':300.2},
+                               {'from':1500,'to':1500.5},{'from':1600,'to':1601}],gaps=[])
+        items=cycles(clock,[dict(start=1501,block=1),dict(start=1601,block=2)])
+        self.assertEqual(items[1]['center'],1500.2)
+        self.assertEqual(items[1]['timer']['duration_ms'],500)
+        self.assertEqual(items[1]['interior_blocks'],[1])
+        self.assertIsNone(items[2]['timer'])
+
     def test_the_ack_path_can_span_the_recv_boundary(self):
         item=examine(fixture())
         self.assertEqual(item['recv_ms'],300)
@@ -69,6 +79,22 @@ class BlockReportTest(unittest.TestCase):
             dict(client=[10.05,10.051,end,0,65527,0,0,0,0,end]),
             dict(client=[10.06,10.061,end,0,65528,0,0,0,0,end])])
         self.assertEqual(examine(event)['queue']['client_target_first_ms'],61)
+
+    def test_overlapping_worker_intervals_are_not_summed_or_interpolated(self):
+        event=fixture()
+        event['worker_events']=[
+            dict(stage='submitted_to_started', begin=9999000000, end=10200000000, packets=1),
+            dict(stage='encode_and_flush', begin=10200000000, end=10325000000, packets=1, cpu_ns=1500000)]
+        event['hev_slowest_recv'].update(enter=10.26,output_end=10.279,worker_cpu_ns=2000000)
+        item=examine(event)
+        self.assertEqual(item['hev_splice_cpu_ms'],2)
+        self.assertEqual(item['hev_splice_wall_ms'],19)
+        wait,work=item['worker_events']
+        self.assertEqual(wait['inside_ms'],200)
+        self.assertIsNone(wait['cpu_ms'])
+        self.assertEqual(work['wall_ms'],125)
+        self.assertEqual(work['inside_ms'],100)
+        self.assertEqual(work['cpu_ms'],1.5)
 
     def test_fixed_byte_needs_coverage_at_all_stages(self):
         event=fixture()

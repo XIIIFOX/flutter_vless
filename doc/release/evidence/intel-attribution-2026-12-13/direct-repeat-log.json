@@ -1,0 +1,21 @@
+{
+  "run": 49092564676,
+  "job": 151012186146,
+  "commit": "267cc0d2bb5e859405824f01ea08b75e5be2f572",
+  "source": "Job log. Direct measurement succeeded. Artifact creation timed out after five attempts.",
+  "summary": {
+    "seconds": 3600.3247422599998,
+    "bytes": 18874630144,
+    "mbit_s": 41.93983930938851,
+    "cpu_pct": 1.7713606289850192,
+    "max_gap_s": 0.558506549,
+    "stalls": [],
+    "worst_wake_s": 0.456944611,
+    "slowest_tick": {
+      "kind": "late_tick",
+      "from": 3640.818421383,
+      "due": 3640.828421383,
+      "to": 3641.275365994
+    }
+  }
+}

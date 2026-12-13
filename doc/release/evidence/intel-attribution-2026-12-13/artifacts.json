@@ -1,0 +1,62 @@
+[
+  {
+    "label": "paired-batch",
+    "run": 49085812501,
+    "job": 150990867551,
+    "commit": "458a4d875f6aab4d78fd5ebada93c3e0a4deff8f",
+    "name": "paired-batch-macos-26-intel-1",
+    "id": 16667126497,
+    "digest": "sha256:88776447a84bc2c2a2129abd8e919d5b583ac1496688aab3581e991c51319a09",
+    "exact_transfer": true,
+    "throughput_and_continuity": false,
+    "verified_cpu_below_50": false,
+    "worker_lifecycle": true,
+    "owned_route_restored": true,
+    "signed_network_extension": false
+  },
+  {
+    "label": "paired-control",
+    "run": 49085812501,
+    "job": 150990867235,
+    "commit": "458a4d875f6aab4d78fd5ebada93c3e0a4deff8f",
+    "name": "paired-control-macos-26-intel-1",
+    "id": 16666412462,
+    "digest": "sha256:90f787d54e867ecd31ab4f46c45ac57b2e25297b70e90be901f14766a54de96d",
+    "exact_transfer": true,
+    "throughput_and_continuity": true,
+    "verified_cpu_below_50": false,
+    "worker_lifecycle": true,
+    "owned_route_restored": true,
+    "signed_network_extension": false
+  },
+  {
+    "label": "absolute-batch",
+    "run": 49092370091,
+    "job": 151011581912,
+    "commit": "267cc0d2bb5e859405824f01ea08b75e5be2f572",
+    "name": "paired-batch-macos-26-intel-1",
+    "id": 16670070196,
+    "digest": "sha256:02ff266885450d6bc74b279d3f81f8852c8d8534ad9a3de711932d24ebbf9d86",
+    "exact_transfer": true,
+    "throughput_and_continuity": true,
+    "verified_cpu_below_50": true,
+    "worker_lifecycle": true,
+    "owned_route_restored": true,
+    "signed_network_extension": false
+  },
+  {
+    "label": "absolute-control",
+    "run": 49092370091,
+    "job": 151011581725,
+    "commit": "267cc0d2bb5e859405824f01ea08b75e5be2f572",
+    "name": "paired-control-macos-26-intel-1",
+    "id": 16669413685,
+    "digest": "sha256:9985ecbbf7edc52b1bf1645e454e99691455bd675130f3e0dee29b532a92b7d8",
+    "exact_transfer": true,
+    "throughput_and_continuity": true,
+    "verified_cpu_below_50": true,
+    "worker_lifecycle": true,
+    "owned_route_restored": true,
+    "signed_network_extension": false
+  }
+]

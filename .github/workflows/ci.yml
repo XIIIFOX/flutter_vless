@@ -233,6 +233,7 @@ jobs:
           { uname -m; sw_vers; sysctl hw.model hw.ncpu hw.memsize; } > build/default-runtime/runner.txt
           python3 tool/measure_intel_attribution.py direct
       - uses: actions/upload-artifact@v4
+        id: direct_archive
         if: always()
         with:
           name: direct-intel-${{ github.run_attempt }}
@@ -241,6 +242,14 @@ jobs:
             build/default-runtime/direct.json
             build/default-runtime/direct.jsonl
           if-no-files-found: error
+      - name: Preserve independent timing windows if the artifact service fails
+        if: failure() && steps.direct_archive.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          dir=build/default-runtime
+          python3 tool/fixtures/intel_attribution/report.py "$dir" "$RUNNER_TEMP/direct-summary"
+          cat "$RUNNER_TEMP/direct-summary.json"
+          sed 's/^/DIRECT_WINDOW=/' "$RUNNER_TEMP/direct-summary.csv"
 
   macos-released-default:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/fr/macos-connected-progress-cpu' && contains(fromJSON('["macos-released-default","macos-released-pressure","macos-released-smoke","macos-released-endpoint","macos-released-reconnects","macos-hev-nagle-compare","macos-intel-transfer-ab","macos-intel-udp-hour","macos-intel-batch-hour","macos-intel-paired-hour","macos-hev-stack-compare","macos-intel-reconnect-lldb","macos-reconnect-lifecycle"]'), inputs.validation)

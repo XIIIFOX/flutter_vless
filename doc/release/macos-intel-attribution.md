@@ -1,5 +1,7 @@
 # Intel progress gaps and CPU peaks on macOS, 13 December 2026
 
+[Both repeated Intel hours passed](https://github.com/XIIIFOX/flutter_vless/actions/runs/49092370091) at 41.9428 Mbit/s. Ordinary peak CPU was 33.73% and grouped peak CPU was 17.15%. Separate TCP controls reproduced second-long gaps. A delayed test sender explains the new 1,003 ms pause. The CPU peaks coincided with higher costs for work outside the tunnel. See the [repeat results](#repeat-with-an-absolute-sender-deadline) and [limits of attribution](#assessment).
+
 ## Scope and checks
 
 GitHub-hosted x86_64, macOS 26.7.3, four logical CPUs. The Vision fixture uses a kernel utun, loopback peer, Xray r2, the HEV UDP candidate and the Swift bridge from consumer `f5ed9874`. The grouped variant changes the internal transport and stays experimental. The probes run outside the signed Network Extension. None of the results measure an installed VPN or internet throughput.
@@ -72,3 +74,30 @@ A separate process repeated 256 local datagram exchanges and SHA-256 over 512 Ki
 For these two guests, only zero shift among 720 cyclic alignments of fixed work with the failing windows gave the highest mean. This descriptive check preserves the three consecutive failures. The first three rows share one GC sample. Even concentrating its full reported cost in one five-second window would add under one percentage point. The hourly GC CPU was about 0.012% on both guests, with 84 cycles each. Speed and CPU cannot be inferred from one another.
 
 The preselected 20 s band around uptime 187 s modulo 1,200 contained 4/5 ordinary and 1/5 grouped utun resumptions after gaps of at least 250 ms. This periodic pattern alone does not identify an OS task. [Ordinary events](evidence/intel-attribution-2026-12-13/paired-control.json) and [grouped events](evidence/intel-attribution-2026-12-13/paired-batch.json) retain signed timings for the slowest receive in every reported gap.
+
+## Repeat with an absolute sender deadline
+
+[Both repeat jobs passed](https://github.com/XIIIFOX/flutter_vless/actions/runs/49092370091) at `267cc0d2`. The only pacing change was in the diagnostic Swift generator. It waited until each scheduled block's absolute Mach deadline. This removes the chance of sleeping for a stale relative interval after descheduling. It does not prevent late scheduling. The always-on direct control retained its relative sleeps. The CPU, rate, byte and one-second requirements were unchanged. The grouped mode remains an experiment.
+
+| Bridge | Phase | Mbit/s | Residual mean / peak | Windows ≥50% | Whole process peak | Peak RSS MiB | Max gap ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Ordinary](evidence/intel-attribution-2026-12-13/absolute-control.csv) | 60 min | 41.9428 | 17.43% / 33.73% | 0/720 | 42.59% | 30.69 | 825.63 |
+| Ordinary | Reconnect 10 s | 41.9786 | 17.35% / 18.54% | 0/2 | 22.38% | 31.11 | 569.80 |
+| [Grouped](evidence/intel-attribution-2026-12-13/absolute-batch.csv) | 60 min | 41.9428 | 15.18% / 17.15% | 0/720 | 20.78% | 30.55 | 381.33 |
+| Grouped | Reconnect 10 s | 41.8248 | 15.08% / 15.21% | 0/2 | 18.39% | 31.07 | 107.75 |
+
+Each repeat matched all 18,874,368,000 bytes and 52,428,800 reconnect bytes across HEV, utun and client. The HEV error counters, send retries, backpressure waits and client TCP retransmitted bytes were zero. The two 95th percentiles were 22.67% and 15.62% of one core. The last minute averaged 16.00% and 15.12%. Both recorded 84 GC cycles. No retained utun resume among the eight qualifying hour events was in the preselected uptime band. The band did not predict these runs.
+
+* In the [ordinary hour](evidence/intel-attribution-2026-12-13/absolute-control.json), the direct TCP control stalled for 1,010.53 ms at guest uptime 3848.776 s. Its source requested 3.13 ms of sleep and resumed after 1,010.58 ms, before generating block 150356. In the same five-second window (3846.342 to 3851.336 s) the Vision flow's longest gap was 107.40 ms, residual CPU 15.81% and rate 42.00 Mbit/s. A single sender can therefore be late while other activity continues. The paired workflow records the control and applies its continuity gate to Vision.
+* During the longest ordinary Vision gap, 825.63 ms at block 129193, the independent tick thread missed its deadline by 642.29 ms and the direct flow paused for 749.19 ms. The origin sent at +190.87 ms, HEV read at +805.78 ms and the first matching utun write took 0.061 ms. The independent delays overlap the wait before HEV. The timestamps alone cannot partition it between the peer, Xray and scheduling.
+* In the [grouped hour](evidence/intel-attribution-2026-12-13/absolute-batch.json), the source missed the block 248924 deadline by 370.23 ms. During that 381.33 ms verification gap, the independent tick and direct flow were late for 375.26 and 376.65 ms respectively. Verification ended 5.88 ms after the source's send returned.
+
+The [second standalone control](https://github.com/XIIIFOX/flutter_vless/actions/runs/49092564676/job/151012186146) completed the measurement at 41.9398 Mbit/s, 18,874,630,144 verified bytes, 1.77% CPU, and a 558.51 ms maximum gap. Its upload step alone failed after five artifact-service timeouts. The [summary](evidence/intel-attribution-2026-12-13/direct-repeat-log.json) survives in the job log. Neither standalone run has a retrievable full archive. Subsequent standalone upload failures trigger a log backup of the timing summary and all five-second windows. That fallback was tested offline on a full control stream.
+
+## Assessment
+
+The evidence points to variable guest CPU cost and delays in scheduling the test workload. The 52.36% event coincided with an unusually expensive external socket probe. All five new CPU failures coincided with independent work above the 99th percentile on the same guest. The observed 1,003 ms stall was almost entirely before the sender prepared a payload. Direct localhost TCP also exceeded a second both with and without a concurrent Vision flow.
+
+The repeats establish two passing hours. They cannot establish a fixed CPU improvement from changing the timer. Median independent CPU per fixed operation fell from 2.711 to 1.914 ms for ordinary and 3.392 to 1.855 ms for grouped, decreases of 29% and 45% on different guests. The residual peak also varied with that cost. The experiment does not identify the underlying virtualization mechanism, establish the exact host share, explain every historical mid-block gap or guarantee a CPU ceiling. No evidence here warrants changing the shipped bridge, Xray or HEV. Keep the original thresholds and the unsuccessful runs in the record.
+
+The [artifact manifest](evidence/intel-attribution-2026-12-13/artifacts.json) identifies the four retrieved archives, tested commits, SHA-256 digests and separate outcomes. The [offline replay instructions](../../tool/fixtures/intel_attribution/README.md) cover the CSV, per-block timelines and original peak.

@@ -1,0 +1,374 @@
+diff --git a/tool/fixtures/macos_native_tcp_utun_probe.swift b/tool/fixtures/macos_native_tcp_utun_probe.swift
+--- a/tool/fixtures/macos_native_tcp_utun_probe.swift
++++ b/tool/fixtures/macos_native_tcp_utun_probe.swift
+@@ -41,6 +41,12 @@
+     let firstReceiveAt: Double
+     let lastReceiveAt: Double
+     let verifiedAt: Double
++    let calls: Int
++    let slowestOffset: Int
++    let slowestBytes: Int
++    let slowestStart: Double
++    let slowestEnd: Double
++    let largestBetweenCalls: Double
+ }
+
+ private func readExactBlock(_ fd: Int32, expected: Data, streamOffset: Int) throws -> BlockReceiveTiming {
+@@ -48,7 +54,11 @@
+     var firstReceiveAt = readStartedAt
+     var received = Data(count: expected.count)
+     var offset = 0
++    var calls = 0, slowestOffset = 0, slowestBytes = 0
++    var slowestStart = 0.0, slowestEnd = 0.0, largestBetweenCalls = 0.0
++    var lastReceiveAt = readStartedAt
+     while offset < expected.count {
++        let startedAt = ProcessInfo.processInfo.systemUptime
+         let (count, error) = received.withUnsafeMutableBytes { bytes in
+             let count = recv(fd, bytes.baseAddress!.advanced(by: offset), bytes.count - offset, 0)
+             return (count, count < 0 ? errno : 0)
+@@ -59,10 +69,19 @@
+             throw TransferFailure(kind: kind, streamOffset: streamOffset + offset,
+                                   systemError: error, bytesReadInBlock: offset)
+         }
+-        if offset == 0 { firstReceiveAt = ProcessInfo.processInfo.systemUptime }
++        let returnedAt = ProcessInfo.processInfo.systemUptime
++        if offset == 0 { firstReceiveAt = returnedAt }
++        else { largestBetweenCalls = max(largestBetweenCalls, startedAt - lastReceiveAt) }
++        if calls == 0 || returnedAt - startedAt > slowestEnd - slowestStart {
++            slowestStart = startedAt
++            slowestEnd = returnedAt
++            slowestOffset = streamOffset + offset
++            slowestBytes = count
++        }
++        lastReceiveAt = returnedAt
++        calls += 1
+         offset += count
+     }
+-    let lastReceiveAt = ProcessInfo.processInfo.systemUptime
+     guard received == expected else {
+         let difference = zip(received, expected).enumerated().first { $0.element.0 != $0.element.1 }
+         let differingByte = difference?.offset ?? offset
+@@ -70,14 +89,20 @@
+                               systemError: 0, bytesReadInBlock: offset)
+     }
+     return BlockReceiveTiming(readStartedAt: readStartedAt, firstReceiveAt: firstReceiveAt,
+-                              lastReceiveAt: lastReceiveAt, verifiedAt: ProcessInfo.processInfo.systemUptime)
++                              lastReceiveAt: lastReceiveAt, verifiedAt: ProcessInfo.processInfo.systemUptime,
++                              calls: calls, slowestOffset: slowestOffset, slowestBytes: slowestBytes,
++                              slowestStart: slowestStart, slowestEnd: slowestEnd,
++                              largestBetweenCalls: largestBetweenCalls)
+ }
+
+ private final class OriginTiming: @unchecked Sendable {
+     struct Block {
+         let sequence: Int
+         let scheduledAt: Double
++        let pacingStartedAt: Double
++        let payloadStartedAt: Double
+         let generatedAt: Double
++        var sendStartedAt: Double?
+         var sendReturnedAt: Double?
+     }
+
+@@ -86,17 +111,21 @@
+     // At 80 blocks/s this retains over 6 seconds of sender history in constant space.
+     private var recent = [Block?](repeating: nil, count: 512)
+
+-    func recordGeneration(sequence: Int, scheduledAt: Double) {
++    func recordGeneration(sequence: Int, scheduledAt: Double, pacingStartedAt: Double, payloadStartedAt: Double) {
+         let generatedAt = ProcessInfo.processInfo.systemUptime
+         lock.withLock {
+             if sequence == 0 { firstGeneratedAt = generatedAt }
+-            recent[sequence % recent.count] = Block(sequence: sequence, scheduledAt: scheduledAt, generatedAt: generatedAt)
++            recent[sequence % recent.count] = Block(sequence: sequence, scheduledAt: scheduledAt,
++                pacingStartedAt: pacingStartedAt, payloadStartedAt: payloadStartedAt, generatedAt: generatedAt)
+         }
+     }
+
+-    func recordSendReturn(sequence: Int) {
++    func recordSendReturn(sequence: Int, startedAt: Double) {
+         let sendReturnedAt = ProcessInfo.processInfo.systemUptime
+-        lock.withLock { recent[sequence % recent.count]?.sendReturnedAt = sendReturnedAt }
++        lock.withLock {
++            recent[sequence % recent.count]?.sendStartedAt = startedAt
++            recent[sequence % recent.count]?.sendReturnedAt = sendReturnedAt
++        }
+     }
+
+     func firstGeneration() -> Double? {
+@@ -149,6 +178,7 @@
+     let flags: UInt8
+     let payload: Int
+     let acknowledgement: UInt32
++    let sequence: UInt32
+
+     init?(_ packet: Data, uplink: Bool, localPort: UInt16) {
+         let from = uplink ? UInt32(0x0a005502) : UInt32(0xc0000201)
+@@ -166,12 +196,98 @@
+         flags = packet[offset + 13]
+         payload = packet.count - offset - headerSize
+         acknowledgement = Self.word(packet, offset + 8)
++        sequence = uplink ? 0 : Self.word(packet, offset + 4)
+     }
+
+     private static func word(_ packet: Data, _ i: Int) -> UInt32 {
+         (UInt32(packet[i]) << 24) | (UInt32(packet[i + 1]) << 16) |
+         (UInt32(packet[i + 2]) << 8) | UInt32(packet[i + 3])
++    }
++}
++
++// One downstream TCP byte stream. The nonce travels only upstream. Never
++// mistake cumulative wire bytes for stream offsets after a duplicate or gap.
++private struct UtunWrites {
++    struct Span {
++        var start = 0, end = 0
++        var batch = 0.0, started = 0.0, completed = 0.0
++
++        var receipt: [String: Any] {
++            ["start_offset": start, "end_offset_exclusive": end, "batch_uptime_s": batch,
++             "write_started_uptime_s": started, "write_completed_uptime_s": completed]
++        }
++    }
++
++    struct Snapshot {
++        let status: String
++        let previous: Span?
++        let first: Span?
++        let slowest: Span?
++        let last: Span?
++
++        func receipt() -> [String: Any] {
++            var row: [String: Any] = ["utun_trace_status": status]
++            if let previous { row["utun_previous_last"] = previous.receipt }
++            if let first { row["utun_first"] = first.receipt }
++            if let slowest { row["utun_slowest_recv"] = slowest.receipt }
++            if let last { row["utun_last"] = last.receipt }
++            return row
++        }
++    }
++
++    // 160 KiB, two to three seconds of history at the expected packet rate.
++    // Storage is reused in place. No packet bytes or TCP numbers are logged.
++    private var recent = [Span](repeating: Span(), count: 4096)
++    private var written = 0
++    private var nextSequence: UInt32?
++    private var interrupted = false
++    private(set) var nextOffset = 0
++
++    mutating func syn(_ sequence: UInt32) {
++        if written == 0 { nextSequence = sequence &+ 1 }
++    }
++
++    mutating func record(sequence: UInt32, length: Int, batch: Double, started: Double, completed: Double) {
++        guard !interrupted else { return }
++        guard nextSequence == sequence else {
++            interrupted = true
++            return
++        }
++        recent[written % recent.count] = Span(start: nextOffset, end: nextOffset + length, batch: batch,
++                                               started: started, completed: completed)
++        written += 1
++        nextOffset += length
++        nextSequence = sequence &+ UInt32(length)
++    }
++
++    private func containing(_ offset: Int) -> Span? {
++        guard offset >= 0, offset < nextOffset else { return nil }
++        var low = max(0, written - recent.count), high = written
++        while low < high {
++            let mid = low + (high - low) / 2
++            let entry = recent[mid % recent.count]
++            if offset < entry.start { high = mid }
++            else if offset >= entry.end { low = mid + 1 }
++            else { return entry }
++        }
++        return nil
+     }
++
++    func lookup(start: Int, end: Int, slowest: Int) -> Snapshot {
++        let previous = containing(start - 1)
++        let first = containing(start)
++        let wait = containing(slowest)
++        let last = containing(end - 1)
++        let status: String
++        if end > nextOffset {
++            status = interrupted ? "noncontiguous_or_missing_syn" : "write_not_recorded"
++        } else if first == nil || wait == nil || last == nil || (start > 0 && previous == nil) {
++            status = "expired"
++        } else {
++            status = "complete"
++        }
++        return Snapshot(status: status, previous: previous, first: first, slowest: wait, last: last)
++    }
+ }
+
+ private struct DownlinkProgress {
+@@ -222,6 +338,7 @@
+     private var downPackets = 0
+     private var downDataSegments = 0
+     private var downlinkProgress = DownlinkProgress()
++    private var writes = UtunWrites()
+     private var ignoredPackets = 0
+     private var acks = 0
+     private var lastAck: (UInt32, UInt64)?
+@@ -248,6 +365,7 @@
+             downPackets = 0
+             downDataSegments = 0
+             downlinkProgress = DownlinkProgress()
++            writes = UtunWrites()
+             ignoredPackets = 0
+             acks = 0
+             lastAck = nil
+@@ -261,6 +379,12 @@
+         queue.sync {}
+     }
+
++    func stages(start: Int, end: Int, slowest: Int) -> [String: Any] {
++        // Copy at most four small values while holding the packet counter lock.
++        let snapshot = lock.withLock { writes.lookup(start: start, end: end, slowest: slowest) }
++        return snapshot.receipt()
++    }
++
+     func expectWorkerStop() {
+         lock.withLock { workerStopExpected = true }
+     }
+@@ -292,6 +416,7 @@
+              "send_retries_by_errno": Dictionary(uniqueKeysWithValues: sendRetries.map { (String($0.key), $0.value) }),
+              "foreign_downlink_packets": foreignDownlinkPackets,
+              "utun_downlink_tcp_payload_bytes_written": downlinkProgress.payloadBytes,
++             "utun_contiguous_payload_bytes": writes.nextOffset,
+              "utun_downlink_gaps_at_least_250ms": downlinkProgress.gapCount,
+              "utun_downlink_longest_gaps": downlinkProgress.receipts,
+              "ack_advance_bytes_histogram": zip(["0", "1..1460", "1461..2920", "2921..8000", ">8000"],
+@@ -380,6 +505,7 @@
+             return false
+         }
+         let port = lock.withLock { localPort }
++        let batchAt = ProcessInfo.processInfo.systemUptime
+         // One deadline per batch, armed by the first transient write failure.
+         var retryDeadline: DispatchTime?
+         for (packet, family) in zip(packets, protocols) {
+@@ -397,7 +523,10 @@
+             let writeEnd = writeStart.map { _ in ProcessInfo.processInfo.systemUptime }
+             lock.withLock {
+                 downPackets += 1
++                if segment.flags & 2 != 0 { writes.syn(segment.sequence) }
+                 if let writeStart, let writeEnd {
++                    writes.record(sequence: segment.sequence, length: segment.payload, batch: batchAt,
++                                  started: writeStart, completed: writeEnd)
+                     downDataSegments += 1
+                     // This is TCP payload accepted by the kernel's utun socket, including any repeats.
+                     downlinkProgress.record(payload: segment.payload, startedAt: writeStart, completedAt: writeEnd)
+@@ -986,15 +1115,19 @@
+             let started = ProcessInfo.processInfo.systemUptime
+             for index in 0..<chunks {
+                 let scheduledAt = started + Double(index) / Double(chunksPerSecond)
+-                let wait = scheduledAt - ProcessInfo.processInfo.systemUptime
++                let pacingStartedAt = ProcessInfo.processInfo.systemUptime
++                let wait = scheduledAt - pacingStartedAt
+                 if wait > 0 { Thread.sleep(forTimeInterval: wait) }
++                let payloadStartedAt = ProcessInfo.processInfo.systemUptime
+                 let block = payload(index)
+-                originTiming.recordGeneration(sequence: index, scheduledAt: scheduledAt)
++                originTiming.recordGeneration(sequence: index, scheduledAt: scheduledAt,
++                    pacingStartedAt: pacingStartedAt, payloadStartedAt: payloadStartedAt)
++                let sendStartedAt = ProcessInfo.processInfo.systemUptime
+                 if !PacketBridgeProbe.write(connection, block) {
+                     flow.markFailure("origin_send", error: errno, detail: index)
+                     return
+                 }
+-                originTiming.recordSendReturn(sequence: index)
++                originTiming.recordSendReturn(sequence: index, startedAt: sendStartedAt)
+             }
+         }
+
+@@ -1041,12 +1174,51 @@
+         var gapEvents = 0
+         var longestGaps: [(seconds: Double, row: [String: Any])] = []
+         var previousWindowReportSeconds: Double?
++        func attachBlockStages(_ row: inout [String: Any], chunk: Int, timing: BlockReceiveTiming) {
++            let offset = chunk * blockSize
++            row["block_index"] = chunk
++            row["stream_offset"] = offset
++            row["client_recv_count"] = timing.calls
++            row["client_slowest_recv_offset"] = timing.slowestOffset
++            row["client_slowest_recv_bytes"] = timing.slowestBytes
++            row["client_slowest_recv_started_uptime_s"] = timing.slowestStart
++            row["client_slowest_recv_returned_uptime_s"] = timing.slowestEnd
++            row["client_largest_between_calls_s"] = timing.largestBetweenCalls
++            if let origin = originTiming.block(chunk) {
++                row["origin_scheduled_uptime_s"] = origin.scheduledAt
++                row["origin_pacing_started_uptime_s"] = origin.pacingStartedAt
++                row["origin_payload_started_uptime_s"] = origin.payloadStartedAt
++                row["origin_generated_uptime_s"] = origin.generatedAt
++                if let started = origin.sendStartedAt { row["origin_send_started_uptime_s"] = started }
++                if let sent = origin.sendReturnedAt { row["origin_send_returned_uptime_s"] = sent }
++            }
++            if chunk > 0, let prior = originTiming.block(chunk - 1) {
++                row["origin_previous_scheduled_uptime_s"] = prior.scheduledAt
++                row["origin_previous_generated_uptime_s"] = prior.generatedAt
++                if let sent = prior.sendReturnedAt { row["origin_previous_send_returned_uptime_s"] = sent }
++            }
++            for (key, value) in flow.stages(start: offset, end: offset + blockSize, slowest: timing.slowestOffset) {
++                row[key] = value
++            }
++        }
++        // The client may finish a receive before the sending thread has recorded
++        // its send return. Snapshot a few blocks later, never waiting for it.
++        var pendingStages: [(chunk: Int, timing: BlockReceiveTiming)] = []
++        func drainStages(_ through: Int) {
++            while let item = pendingStages.first, item.chunk <= through {
++                if let index = longestGaps.firstIndex(where: { ($0.row["block_index"] as? Int) == item.chunk }) {
++                    attachBlockStages(&longestGaps[index].row, chunk: item.chunk, timing: item.timing)
++                }
++                pendingStages.removeFirst()
++            }
++        }
+         for chunk in 0..<chunks {
+             let timing: BlockReceiveTiming
+             do {
+                 timing = try readExactBlock(client, expected: payload(chunk), streamOffset: chunk * blockSize)
+             } catch let failure as TransferFailure {
+                 flow.markFailure(failure.kind, error: failure.systemError, detail: failure.streamOffset)
++                drainStages(chunks)
+                 if gapEvents > 0 {
+                     emitReceipt("MACOS_NATIVE_TCP_PROGRESS_GAPS", ["phase": phase, "count": gapEvents,
+                                                                   "events": longestGaps.map(\.row)])
+@@ -1078,15 +1250,12 @@
+                     "client_verified_uptime_s": now,
+                 ]
+                 if let previousWindowReportSeconds { event["client_previous_window_report_s"] = previousWindowReportSeconds }
+-                if let origin = originTiming.block(chunk) {
+-                    event["origin_scheduled_uptime_s"] = origin.scheduledAt
+-                    event["origin_generated_uptime_s"] = origin.generatedAt
+-                    if let sent = origin.sendReturnedAt { event["origin_send_returned_uptime_s"] = sent }
+-                }
++                pendingStages.append((chunk, timing))
+                 longestGaps.append((gap, event))
+                 longestGaps.sort { $0.seconds > $1.seconds }
+                 if longestGaps.count > 8 { longestGaps.removeLast() }
+             }
++            if !pendingStages.isEmpty { drainStages(chunk - 4) }
+             previousWindowReportSeconds = nil
+             latestProgress = now
+             if (chunk + 1) % (5 * chunksPerSecond) == 0 {
+@@ -1153,17 +1322,14 @@
+         row["mbit_s"] = rate
+         row["maximum_verified_progress_gap_s"] = maxGap
+         row["progress_gaps_at_least_250ms"] = gapEvents
++        drainStages(chunks)
+         row["longest_progress_gaps"] = longestGaps.map(\.row)
+         if let timing = finalBlockTiming {
+             var last: [String: Any] = ["client_read_started_uptime_s": timing.readStartedAt,
+                                        "client_first_recv_uptime_s": timing.firstReceiveAt,
+                                        "client_last_recv_uptime_s": timing.lastReceiveAt,
+                                        "client_verified_uptime_s": timing.verifiedAt]
+-            if let origin = originTiming.block(chunks - 1) {
+-                last["origin_scheduled_uptime_s"] = origin.scheduledAt
+-                last["origin_generated_uptime_s"] = origin.generatedAt
+-                if let sent = origin.sendReturnedAt { last["origin_send_returned_uptime_s"] = sent }
+-            }
++            attachBlockStages(&last, chunk: chunks - 1, timing: timing)
+             row["last_verified_block_timing"] = last
+         }
+         row["go_runtime_start"] = initialRuntimeMetrics as Any? ?? NSNull()

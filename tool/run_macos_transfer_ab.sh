@@ -18,22 +18,38 @@ if [[ "${1:-}" == --prepare-hour ]]; then
   shasum -a 256 "$out/tcp/probe" >> "$out/inputs.txt"
   exit 0
 fi
+measure=0
+if [[ "${1:-}" == --paired-control || "${1:-}" == --paired-batch ]]; then
+  measure=1
+  stages=tool/fixtures/intel_attribution
+  git apply "$stages/stages.patch"
+  swift=tool/fixtures/macos_native_tcp_utun_probe.swift
+  python3 "$stages/test_utun_stages.py" "$swift"
+fi
 core_result=0
-if [[ "${1:-}" != --prepare-batch-hour ]]; then
+if [[ "$measure" == 0 && "${1:-}" != --prepare-batch-hour ]]; then
   python3 tool/run_macos_xray_only.py "$out" || core_result=$?
 fi
 build_r2
 # Both legs use the same latest UDP handling, including the ungrouped control.
 git -C "$src" apply "$PWD"/third_party/hev-macos-candidate/hev-udp-*.patch
+if [[ "${1:-}" == --paired-control ]]; then
+  python3 "$stages/instrument.py" "$src" "$swift"
+  rebuild_hev
+  bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/tcp" "$bridge"
+  shasum -a 256 "$out/tcp/probe" "$swift" >> "$out/inputs.txt"
+  exit 0
+fi
 batch="$PWD/tool/fixtures/hev-batch"
 git -C "$src" apply "$PWD/tool/fixtures/hev_tcp_churn_counters.patch"
 git -C "$src" apply "$batch/hev.patch"
+if [[ "$measure" == 1 ]]; then python3 "$stages/instrument.py" "$src" "$swift"; fi
 rebuild_hev
 cp "$bridge" "$out/TunnelPacketBridge.swift"
 patch -s "$out/TunnelPacketBridge.swift" < "$batch/swift.patch"
 bash "$batch/test-scheduler.sh" "$src" "$slice" "$out/smoke"
 bash "$batch/offline-smoke.sh" "$src" "$slice" "$out/TunnelPacketBridge.swift" "$out/smoke"
-if [[ "${1:-}" == --prepare-batch-hour ]]; then
+if [[ "$measure" == 1 || "${1:-}" == --prepare-batch-hour ]]; then
   bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/tcp" "$out/TunnelPacketBridge.swift"
   shasum -a 256 "$out/tcp/probe" "$out/TunnelPacketBridge.swift" >> "$out/inputs.txt"
   exit 0

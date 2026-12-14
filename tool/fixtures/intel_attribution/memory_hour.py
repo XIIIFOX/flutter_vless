@@ -31,12 +31,13 @@ private func memoryPoint(_ phase: String, _ block: Int, _ mode: String, _ stage:
         let initialRuntimeMetrics = runtimeMetrics(elapsed: 0, pressure: pressure)''')
     # One uninterrupted flow, timer, origin, HEV and Xray instance. Only the two
     # periodic JSON writes and the once-a-minute metrics read vary in scope.
-    start = '                let sample = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)'
-    end = '                windowGap = 0'
-    body = swift[swift.index(start):swift.index(end, swift.index(start)) + len(end)]
-    swift = replace(swift, body, '''                func writeReport() throws {
-''' + indent(body, '    ') + '''
-                }
+    swift = replace(swift, '''                try autoreleasepool {
+                    let sample = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)''',
+                    '''                func writeReport() throws {
+                    let sample = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)''')
+    end = '''                    windowGap = 0
+                }'''
+    swift = replace(swift, end, end + '''
                 if perWindow {
                     try autoreleasepool { try writeReport() }
                 } else {

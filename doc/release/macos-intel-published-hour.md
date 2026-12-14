@@ -1,5 +1,7 @@
 # Published macOS Intel hour, 14 December 2026
 
+The [memory follow-up on Intel and Apple Silicon](macos-memory-attribution.md) reproduced most of the RSS growth by replaying the two JSON reports without a tunnel. Ordinary probe runs now drain temporary Foundation objects after every reporting window.
+
 [Actions run 49164025110](https://github.com/XIIIFOX/flutter_vless/actions/runs/49164025110/job/151239273024) completed the full transfer and reconnect. **Both the CPU and continuity limits were exceeded.** All bytes were verified in order. The CPU peak and the only second-long gap were separate events. The continuity failure stopped the CI checks before the final CPU script. The offline check independently reconstructed all 722 CPU windows from the saved counters.
 
 | Phase | Verified bytes | Mbit/s | CPU mean / peak | Windows ≥50% | Peak RSS MiB | Max verification gap ms | Max interior wait ms |

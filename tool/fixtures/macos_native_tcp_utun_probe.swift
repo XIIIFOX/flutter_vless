@@ -1090,18 +1090,22 @@ private enum NativeFixture {
             previousWindowReportSeconds = nil
             latestProgress = now
             if (chunk + 1) % (5 * chunksPerSecond) == 0 {
-                let sample = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)
-                peakRSS = max(peakRSS, sample.rssBytes)
-                try sample.report(after: previous, phase: phase, verifiedBytes: 5 * chunksPerSecond * blockSize,
-                                  elapsed: sample.uptime - first.uptime, bridge: bridge,
-                                  nativeProgressGap: soak ? windowGap : nil)
-                if (chunk + 1) % (60 * chunksPerSecond) == 0,
-                   let metrics = runtimeMetrics(elapsed: sample.uptime - first.uptime, pressure: pressure) {
-                    periodicRuntimeMetrics.append(metrics)
+                // This synchronous probe has no run loop to drain Foundation's
+                // temporary JSON objects between reports.
+                try autoreleasepool {
+                    let sample = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)
+                    peakRSS = max(peakRSS, sample.rssBytes)
+                    try sample.report(after: previous, phase: phase, verifiedBytes: 5 * chunksPerSecond * blockSize,
+                                      elapsed: sample.uptime - first.uptime, bridge: bridge,
+                                      nativeProgressGap: soak ? windowGap : nil)
+                    if (chunk + 1) % (60 * chunksPerSecond) == 0,
+                       let metrics = runtimeMetrics(elapsed: sample.uptime - first.uptime, pressure: pressure) {
+                        periodicRuntimeMetrics.append(metrics)
+                    }
+                    previousWindowReportSeconds = ProcessInfo.processInfo.systemUptime - now
+                    previous = sample
+                    windowGap = 0
                 }
-                previousWindowReportSeconds = ProcessInfo.processInfo.systemUptime - now
-                previous = sample
-                windowGap = 0
             }
         }
         var extra = UInt8(0)

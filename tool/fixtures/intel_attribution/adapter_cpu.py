@@ -53,7 +53,7 @@ def instrument_adapter(swift: str) -> str:
         }""")
     anchor = "        let first = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)"
     insert(anchor, anchor + "\n        flow.endAdapterWindow(phase: phase, window: 0)")
-    anchor = "                let sample = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)"
+    anchor = "                    let sample = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)"
     insert(anchor, anchor + """
-                flow.endAdapterWindow(phase: phase, window: (chunk + 1) / (5 * chunksPerSecond))""")
+                    flow.endAdapterWindow(phase: phase, window: (chunk + 1) / (5 * chunksPerSecond))""")
     return swift

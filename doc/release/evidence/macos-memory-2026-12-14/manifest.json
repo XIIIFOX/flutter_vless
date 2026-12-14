@@ -1,0 +1,208 @@
+{
+  "intel": {
+    "run": 49358910573,
+    "job": 151900259859,
+    "commit": "c38ff56adfbe7ea7ebfd6718390d8acc9af51174",
+    "name": "default-release-macos-26-intel-1",
+    "id": 16800493393,
+    "digest": "sha256:e31ffb302420400a16dd8842ed43e603c932e3b207b4fe5bd7d591a5d5072e7a",
+    "runner": [
+      "x86_64",
+      "ProductName:\t\tmacOS",
+      "ProductVersion:\t\t26.7.3",
+      "BuildVersion:\t\t25G342",
+      "Xcode 26.6",
+      "Build version 17F113",
+      "hw.model: Macmini6,2",
+      "hw.ncpu: 4",
+      "hw.memsize: 15032385536"
+    ],
+    "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+    "archives": {
+      "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+      "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+    },
+    "hashes": {
+      "libhev-socks5-tunnel.a": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69",
+      "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+      "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+      "macos_native_tcp_utun_probe.swift": "366928e8fb28478bdc9279a719bcdd934d61634f268c9835183cbcd829b0354f",
+      "probe": "d46194d1e76b954e9b1b5e9a328b35f7d119bcf33c3cf02f418efc5dc5e7a208"
+    },
+    "probe_status": 0,
+    "signed_network_extension": false,
+    "vision": {
+      "peer": {
+        "transport": "vless-raw-reality-vision",
+        "inner_tls": false,
+        "profile": "normal",
+        "synthetic_heap_domains": 0,
+        "owned_peer_verified_acceptances": 2,
+        "peer_alive_at_probe_exit": true
+      },
+      "verified": true,
+      "pressure_verified": null
+    },
+    "phases": [
+      {
+        "phase": "first_connection",
+        "verified_bytes": 18874368000,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tunnel_mtu": 4000,
+        "transport": "vless-raw-reality-vision",
+        "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+        "send_retries_total": 0
+      },
+      {
+        "phase": "reconnected",
+        "verified_bytes": 52428800,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tunnel_mtu": 4000,
+        "transport": "vless-raw-reality-vision",
+        "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+        "send_retries_total": 0
+      }
+    ],
+    "quarters": [
+      {
+        "seconds": 900.046917782,
+        "cpu_pct": 28.752101794617744,
+        "peak_pct": 48.662565533396815,
+        "rss_mib": 28.26953125,
+        "mbit_s": 41.94085358686058,
+        "max_gap_ms": 927.509969
+      },
+      {
+        "seconds": 899.9826445400004,
+        "cpu_pct": 19.79798833688295,
+        "peak_pct": 33.91646224152273,
+        "rss_mib": 28.31640625,
+        "mbit_s": 41.94384883865639,
+        "max_gap_ms": 620.397329
+      },
+      {
+        "seconds": 899.9875451620001,
+        "cpu_pct": 26.133467542338465,
+        "peak_pct": 36.4084151380671,
+        "rss_mib": 28.5,
+        "mbit_s": 41.943620445553094,
+        "max_gap_ms": 481.869336
+      },
+      {
+        "seconds": 899.9905587959997,
+        "cpu_pct": 26.415840663711705,
+        "peak_pct": 53.14709151892221,
+        "rss_mib": 28.6015625,
+        "mbit_s": 41.94347999661237,
+        "max_gap_ms": 777.0251
+      }
+    ]
+  },
+  "arm64": {
+    "run": 49362397003,
+    "job": 151912795362,
+    "commit": "86217c97c9003e6b29ed025e2d6816681d679f41",
+    "name": "default-release-macos-26-1",
+    "id": 16802642383,
+    "digest": "sha256:e116d851db523cabaa9adedca42e638dd80ba4491281c4fe3b81efb5de90cebc",
+    "runner": [
+      "arm64",
+      "ProductName:\t\tmacOS",
+      "ProductVersion:\t\t26.7.3",
+      "BuildVersion:\t\t25G342",
+      "Xcode 26.6",
+      "Build version 17F113",
+      "hw.model: VirtualMac2,1",
+      "hw.ncpu: 3",
+      "hw.memsize: 7516192768"
+    ],
+    "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+    "archives": {
+      "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+      "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+    },
+    "hashes": {
+      "libhev-socks5-tunnel.a": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69",
+      "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+      "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+      "macos_native_tcp_utun_probe.swift": "366928e8fb28478bdc9279a719bcdd934d61634f268c9835183cbcd829b0354f",
+      "probe": "c57c8435f9f7f93a62fba402771d47b839ff4ddc70bf7835433681244cf05b65"
+    },
+    "probe_status": 0,
+    "signed_network_extension": false,
+    "vision": {
+      "peer": {
+        "transport": "vless-raw-reality-vision",
+        "inner_tls": false,
+        "profile": "normal",
+        "synthetic_heap_domains": 0,
+        "owned_peer_verified_acceptances": 2,
+        "peer_alive_at_probe_exit": true
+      },
+      "verified": true,
+      "pressure_verified": null
+    },
+    "phases": [
+      {
+        "phase": "first_connection",
+        "verified_bytes": 18874368000,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tunnel_mtu": 4000,
+        "transport": "vless-raw-reality-vision",
+        "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+        "send_retries_total": 0
+      },
+      {
+        "phase": "reconnected",
+        "verified_bytes": 52428800,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tunnel_mtu": 4000,
+        "transport": "vless-raw-reality-vision",
+        "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+        "send_retries_total": 0
+      }
+    ],
+    "quarters": [
+      {
+        "seconds": 900.0121490416668,
+        "cpu_pct": 12.017097115318256,
+        "peak_pct": 16.113796015799178,
+        "rss_mib": 37.53125,
+        "mbit_s": 41.94247382126438,
+        "max_gap_ms": 311.433458
+      },
+      {
+        "seconds": 899.9916195416665,
+        "cpu_pct": 11.65190405366269,
+        "peak_pct": 15.284581832211716,
+        "rss_mib": 37.875,
+        "mbit_s": 41.94343056130243,
+        "max_gap_ms": 296.270458
+      },
+      {
+        "seconds": 900.02100275,
+        "cpu_pct": 13.549330474221547,
+        "peak_pct": 16.665953589657793,
+        "rss_mib": 37.984375,
+        "mbit_s": 41.94206122374849,
+        "max_gap_ms": 125.961875
+      },
+      {
+        "seconds": 899.9991218333334,
+        "cpu_pct": 11.761009809029757,
+        "peak_pct": 15.27191105434646,
+        "rss_mib": 38.03125,
+        "mbit_s": 41.94308092557285,
+        "max_gap_ms": 159.960583
+      }
+    ]
+  }
+}

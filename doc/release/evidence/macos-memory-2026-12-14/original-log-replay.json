@@ -1,0 +1,523 @@
+{
+  "input_job": 151239273024,
+  "arch": "arm64",
+  "os": "27.2.1",
+  "sources": {
+    "native-tcp-utun.log": "a3c27aa1ee98bb1c11083c45667ffa63a65daa143bdea28af76176acd605540c",
+    "native-tcp-utun.json": "4672838e071caa09bc3cc0230ed9271c3941017819096e26cc19d3dc1673b8f2"
+  },
+  "controls": {
+    "adapter-pooled": {
+      "from_15_to_60": {
+        "in_use": 0,
+        "blocks": 0,
+        "reserved": 0,
+        "rss": 0
+      },
+      "after_drain_vs_start": {
+        "in_use": 256,
+        "blocks": 4,
+        "reserved": 0,
+        "rss": 131072
+      },
+      "samples": [
+        {
+          "blocks": 16602,
+          "drained": false,
+          "in_use": 2564672,
+          "window": 0,
+          "reserved": 25165824,
+          "rss": 12124160
+        },
+        {
+          "blocks": 16606,
+          "drained": false,
+          "in_use": 2564928,
+          "window": 180,
+          "reserved": 25165824,
+          "rss": 12255232
+        },
+        {
+          "blocks": 16606,
+          "drained": false,
+          "in_use": 2564928,
+          "window": 360,
+          "reserved": 25165824,
+          "rss": 12255232
+        },
+        {
+          "blocks": 16606,
+          "drained": false,
+          "in_use": 2564928,
+          "window": 540,
+          "reserved": 25165824,
+          "rss": 12255232
+        },
+        {
+          "blocks": 16606,
+          "drained": false,
+          "in_use": 2564928,
+          "window": 720,
+          "reserved": 25165824,
+          "rss": 12255232
+        },
+        {
+          "blocks": 16606,
+          "drained": true,
+          "in_use": 2564928,
+          "window": 720,
+          "reserved": 25165824,
+          "rss": 12255232
+        }
+      ]
+    },
+    "adapter-unpooled": {
+      "from_15_to_60": {
+        "in_use": 2427392,
+        "blocks": 2162,
+        "reserved": 0,
+        "rss": 2441216
+      },
+      "after_drain_vs_start": {
+        "in_use": 256,
+        "blocks": 4,
+        "reserved": 0,
+        "rss": 3358720
+      },
+      "samples": [
+        {
+          "in_use": 2564672,
+          "rss": 12107776,
+          "drained": false,
+          "window": 0,
+          "reserved": 20971520,
+          "blocks": 16602
+        },
+        {
+          "in_use": 3371392,
+          "rss": 13025280,
+          "drained": false,
+          "window": 180,
+          "reserved": 20971520,
+          "blocks": 17327
+        },
+        {
+          "in_use": 4181888,
+          "rss": 13828096,
+          "drained": false,
+          "window": 360,
+          "reserved": 20971520,
+          "blocks": 18048
+        },
+        {
+          "in_use": 4992384,
+          "rss": 14663680,
+          "drained": false,
+          "window": 540,
+          "reserved": 20971520,
+          "blocks": 18769
+        },
+        {
+          "in_use": 5798784,
+          "rss": 15466496,
+          "drained": false,
+          "window": 720,
+          "reserved": 20971520,
+          "blocks": 19489
+        },
+        {
+          "in_use": 2564928,
+          "rss": 15466496,
+          "drained": true,
+          "window": 720,
+          "reserved": 20971520,
+          "blocks": 16606
+        }
+      ]
+    },
+    "both-pooled": {
+      "from_15_to_60": {
+        "in_use": 0,
+        "blocks": 0,
+        "reserved": 0,
+        "rss": 0
+      },
+      "after_drain_vs_start": {
+        "in_use": 0,
+        "blocks": 0,
+        "reserved": 0,
+        "rss": 196608
+      },
+      "samples": [
+        {
+          "window": 0,
+          "drained": false,
+          "rss": 12255232,
+          "in_use": 2564928,
+          "blocks": 16606,
+          "reserved": 37748736
+        },
+        {
+          "window": 180,
+          "drained": false,
+          "rss": 12451840,
+          "in_use": 2564928,
+          "blocks": 16606,
+          "reserved": 37748736
+        },
+        {
+          "window": 360,
+          "drained": false,
+          "rss": 12451840,
+          "in_use": 2564928,
+          "blocks": 16606,
+          "reserved": 37748736
+        },
+        {
+          "window": 540,
+          "drained": false,
+          "rss": 12451840,
+          "in_use": 2564928,
+          "blocks": 16606,
+          "reserved": 37748736
+        },
+        {
+          "window": 720,
+          "drained": false,
+          "rss": 12451840,
+          "in_use": 2564928,
+          "blocks": 16606,
+          "reserved": 37748736
+        },
+        {
+          "window": 720,
+          "drained": true,
+          "rss": 12451840,
+          "in_use": 2564928,
+          "blocks": 16606,
+          "reserved": 37748736
+        }
+      ]
+    },
+    "both-unpooled": {
+      "from_15_to_60": {
+        "in_use": 4854784,
+        "blocks": 4324,
+        "reserved": 4194304,
+        "rss": 4882432
+      },
+      "after_drain_vs_start": {
+        "in_use": 0,
+        "blocks": 0,
+        "reserved": 4194304,
+        "rss": 6619136
+      },
+      "samples": [
+        {
+          "blocks": 16606,
+          "window": 0,
+          "drained": false,
+          "rss": 12124160,
+          "in_use": 2564928,
+          "reserved": 20971520
+        },
+        {
+          "blocks": 18048,
+          "window": 180,
+          "drained": false,
+          "rss": 13860864,
+          "in_use": 4181888,
+          "reserved": 20971520
+        },
+        {
+          "blocks": 19489,
+          "window": 360,
+          "drained": false,
+          "rss": 15499264,
+          "in_use": 5798784,
+          "reserved": 20971520
+        },
+        {
+          "blocks": 20931,
+          "window": 540,
+          "drained": false,
+          "rss": 17137664,
+          "in_use": 7419776,
+          "reserved": 25165824
+        },
+        {
+          "blocks": 22372,
+          "window": 720,
+          "drained": false,
+          "rss": 18743296,
+          "in_use": 9036672,
+          "reserved": 25165824
+        },
+        {
+          "blocks": 16606,
+          "window": 720,
+          "drained": true,
+          "rss": 18743296,
+          "in_use": 2564928,
+          "reserved": 25165824
+        }
+      ]
+    },
+    "perf-pooled": {
+      "from_15_to_60": {
+        "in_use": 0,
+        "blocks": 0,
+        "reserved": 0,
+        "rss": 0
+      },
+      "after_drain_vs_start": {
+        "in_use": 256,
+        "blocks": 4,
+        "reserved": 0,
+        "rss": 147456
+      },
+      "samples": [
+        {
+          "rss": 12140544,
+          "reserved": 20971520,
+          "blocks": 16602,
+          "in_use": 2564672,
+          "window": 0,
+          "drained": false
+        },
+        {
+          "rss": 12288000,
+          "reserved": 20971520,
+          "blocks": 16606,
+          "in_use": 2564928,
+          "window": 180,
+          "drained": false
+        },
+        {
+          "rss": 12288000,
+          "reserved": 20971520,
+          "blocks": 16606,
+          "in_use": 2564928,
+          "window": 360,
+          "drained": false
+        },
+        {
+          "rss": 12288000,
+          "reserved": 20971520,
+          "blocks": 16606,
+          "in_use": 2564928,
+          "window": 540,
+          "drained": false
+        },
+        {
+          "rss": 12288000,
+          "reserved": 20971520,
+          "blocks": 16606,
+          "in_use": 2564928,
+          "window": 720,
+          "drained": false
+        },
+        {
+          "rss": 12288000,
+          "reserved": 20971520,
+          "blocks": 16606,
+          "in_use": 2564928,
+          "window": 720,
+          "drained": true
+        }
+      ]
+    },
+    "perf-unpooled": {
+      "from_15_to_60": {
+        "in_use": 2427392,
+        "blocks": 2162,
+        "reserved": 0,
+        "rss": 2441216
+      },
+      "after_drain_vs_start": {
+        "in_use": 256,
+        "blocks": 4,
+        "reserved": 0,
+        "rss": 3375104
+      },
+      "samples": [
+        {
+          "reserved": 25165824,
+          "blocks": 16602,
+          "in_use": 2564672,
+          "window": 0,
+          "drained": false,
+          "rss": 12107776
+        },
+        {
+          "reserved": 25165824,
+          "blocks": 17327,
+          "in_use": 3371392,
+          "window": 180,
+          "drained": false,
+          "rss": 13041664
+        },
+        {
+          "reserved": 25165824,
+          "blocks": 18048,
+          "in_use": 4181888,
+          "window": 360,
+          "drained": false,
+          "rss": 13844480
+        },
+        {
+          "reserved": 25165824,
+          "blocks": 18769,
+          "in_use": 4992384,
+          "window": 540,
+          "drained": false,
+          "rss": 14680064
+        },
+        {
+          "reserved": 25165824,
+          "blocks": 19489,
+          "in_use": 5798784,
+          "window": 720,
+          "drained": false,
+          "rss": 15482880
+        },
+        {
+          "reserved": 25165824,
+          "blocks": 16606,
+          "in_use": 2564928,
+          "window": 720,
+          "drained": true,
+          "rss": 15482880
+        }
+      ]
+    },
+    "runtime-pooled": {
+      "from_15_to_60": {
+        "in_use": 119280,
+        "blocks": 945,
+        "reserved": 0,
+        "rss": 32768
+      },
+      "after_drain_vs_start": {
+        "in_use": 159040,
+        "blocks": 1261,
+        "reserved": 0,
+        "rss": 131072
+      },
+      "samples": [
+        {
+          "window": 0,
+          "rss": 13975552,
+          "in_use": 2823680,
+          "blocks": 16919,
+          "reserved": 20971520,
+          "drained": false
+        },
+        {
+          "window": 180,
+          "rss": 14073856,
+          "in_use": 2863440,
+          "blocks": 17235,
+          "reserved": 20971520,
+          "drained": false
+        },
+        {
+          "window": 360,
+          "rss": 14106624,
+          "in_use": 2903200,
+          "blocks": 17550,
+          "reserved": 20971520,
+          "drained": false
+        },
+        {
+          "window": 540,
+          "rss": 14106624,
+          "in_use": 2943120,
+          "blocks": 17865,
+          "reserved": 20971520,
+          "drained": false
+        },
+        {
+          "drained": false,
+          "reserved": 20971520,
+          "window": 720,
+          "rss": 14106624,
+          "in_use": 2982720,
+          "blocks": 18180
+        },
+        {
+          "drained": true,
+          "reserved": 20971520,
+          "window": 720,
+          "rss": 14106624,
+          "in_use": 2982720,
+          "blocks": 18180
+        }
+      ]
+    },
+    "runtime-unpooled": {
+      "from_15_to_60": {
+        "in_use": 4996160,
+        "blocks": 5360,
+        "reserved": 4194304,
+        "rss": 4931584
+      },
+      "after_drain_vs_start": {
+        "in_use": 159040,
+        "blocks": 1261,
+        "reserved": 4194304,
+        "rss": 6619136
+      },
+      "samples": [
+        {
+          "blocks": 16919,
+          "drained": false,
+          "window": 0,
+          "in_use": 2823680,
+          "reserved": 20971520,
+          "rss": 13942784
+        },
+        {
+          "blocks": 18707,
+          "drained": false,
+          "window": 180,
+          "in_use": 4486400,
+          "reserved": 20971520,
+          "rss": 15630336
+        },
+        {
+          "blocks": 20494,
+          "drained": false,
+          "window": 360,
+          "in_use": 6153152,
+          "reserved": 20971520,
+          "rss": 17301504
+        },
+        {
+          "blocks": 22280,
+          "drained": false,
+          "window": 540,
+          "in_use": 7815968,
+          "reserved": 25165824,
+          "rss": 18939904
+        },
+        {
+          "drained": false,
+          "reserved": 25165824,
+          "blocks": 24067,
+          "in_use": 9482560,
+          "window": 720,
+          "rss": 20561920
+        },
+        {
+          "drained": true,
+          "reserved": 25165824,
+          "blocks": 18180,
+          "in_use": 2982720,
+          "window": 720,
+          "rss": 20561920
+        }
+      ]
+    }
+  }
+}

@@ -143,6 +143,11 @@ on:
         type: choice
         default: both
         options: [both, steady, burst, reconnect, aligned, workers]
+      intel_cpu_recovery:
+        description: Catch-up speed for the six paired Intel CPU comparisons
+        type: choice
+        default: window-368
+        options: [window-368, window-673]
       runtime_consumer_sha:
         description: Exact Example commit for macOS release checks or Android VLESS release tests
         type: string
@@ -317,6 +322,8 @@ jobs:
       - name: Compare six matched steady and recovery pairs on published Intel libraries
         if: inputs.validation == 'macos-intel-cpu-replay'
         timeout-minutes: 10
+        env:
+          INTEL_CPU_RECOVERY: ${{ inputs.intel_cpu_recovery }}
         run: |
           set -euo pipefail
           bash tool/run_macos_transfer_ab.sh --cpu-replay

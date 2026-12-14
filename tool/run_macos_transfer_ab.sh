@@ -40,7 +40,8 @@ if [[ "${1:-}" == --cpu-replay || "${1:-}" == --published-hour || "${1:-}" == --
   elif [[ "$1" == --published-hour ]]; then
     python3 "$stages/cpu_replay.py" "$swift" --uniform-hour
   else
-    python3 "$stages/cpu_replay.py" "$swift"
+    python3 "$stages/cpu_replay.py" "$swift" --recovery "${INTEL_CPU_RECOVERY:-window-368}"
+    echo "${INTEL_CPU_RECOVERY:-window-368}" > "$out/recovery.txt"
   fi
   bash tool/test_macos_packet_bridge.sh "$hev" --compile-native-tcp-utun "$xray" "$out/tcp" "$bridge"
   shasum -a 256 "$hev/libhev-socks5-tunnel.a" "$xray/libXRay.a" "$bridge" "$swift" "$out/tcp/probe" >> "$out/inputs.txt"

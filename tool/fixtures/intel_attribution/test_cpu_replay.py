@@ -17,18 +17,23 @@ def test_schedule():
     source = prepare(original)
     assert source.count('let scheduledAt = started + replayDeadline(') == 1
     assert source.count('emitReceipt("FV_ADAPTER_CPU"') == 1
+    assert 'window673: false' in source
+    assert 'window673: true' in prepare(original, recovery='window-673')
     with tempfile.TemporaryDirectory() as tmp:
         program = Path(tmp)/'main.swift'
         program.write_text((root/'cpu_replay.swift').read_text() + '''
-for i in 0...800 {
-    precondition(replayDeadline(i, total: 800) == Double(i) / 80)
+for fast in [false, true] {
+    for i in 0...800 {
+        precondition(replayDeadline(i, total: 800, window673: fast) == Double(i) / 80)
+    }
+    let recovery = fast ? [9.102780314, 3.479256702, 2.417962984] : [5.35, 6.10, 3.55]
+    let expected = [5.0, 5, 5] + recovery + recovery + [5, 5, 5]
+    for i in 0..<14400 {
+        let dt = replayDeadline(i+1, total: 14400, window673: fast) - replayDeadline(i, total: 14400, window673: fast)
+        precondition(abs(dt * 400 - expected[i / 400 % 12]) < 1e-8)
+    }
+    precondition(replayDeadline(14400, total: 14400, window673: fast) == 180)
 }
-let expected = [5.0, 5, 5, 5.35, 6.10, 3.55, 5.35, 6.10, 3.55, 5, 5, 5]
-for i in 0..<14400 {
-    let dt = replayDeadline(i+1, total: 14400) - replayDeadline(i, total: 14400)
-    precondition(abs(dt * 400 - expected[i / 400 % 12]) < 1e-8)
-}
-precondition(replayDeadline(14400, total: 14400) == 180)
 ''')
         subprocess.run(['xcrun', 'swift', str(program)], check=True, timeout=60)
     print('PASS six balanced pairs of 75 MiB transfers and one uniform reconnect')

@@ -52,7 +52,7 @@ def time_receives(swift):
         ] as [String: Any]''')
 
 
-def prepare(source, uniform_hour=False):
+def prepare(source, uniform_hour=False, recovery='window-368'):
     wait = '''let wait = scheduledAt - ProcessInfo.processInfo.systemUptime
                 if wait > 0 { Thread.sleep(forTimeInterval: wait) }'''
     swift = replace(source, wait, wait + '''
@@ -60,8 +60,9 @@ def prepare(source, uniform_hour=False):
     swift = pace(swift)
     if uniform_hour:
         return instrument_adapter(time_receives(swift))
+    fast = {'window-368': 'false', 'window-673': 'true'}[recovery]
     swift = replace(swift, 'let scheduledAt = started + Double(index) / Double(chunksPerSecond)',
-                    'let scheduledAt = started + replayDeadline(index, total: chunks)')
+                    f'let scheduledAt = started + replayDeadline(index, total: chunks, window673: {fast})')
     schedule = Path(__file__).with_suffix('.swift').read_text()
     swift = replace(swift, 'private struct OriginDeadlines {', schedule + '\nprivate struct OriginDeadlines {')
     return instrument_adapter(swift)
@@ -70,6 +71,8 @@ def prepare(source, uniform_hour=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
-    parser.add_argument('--uniform-hour', action='store_true')
+    pacing = parser.add_mutually_exclusive_group()
+    pacing.add_argument('--uniform-hour', action='store_true')
+    pacing.add_argument('--recovery', choices=('window-368', 'window-673'), default='window-368')
     args = parser.parse_args()
-    args.source.write_text(prepare(args.source.read_text(), args.uniform_hour))
+    args.source.write_text(prepare(args.source.read_text(), args.uniform_hour, args.recovery))

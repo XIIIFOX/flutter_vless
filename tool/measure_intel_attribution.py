@@ -1,4 +1,4 @@
-"""Start the independent control process on a hosted Intel runner, never locally."""
+"""Start the independent control process on a hosted Mac, never locally."""
 import argparse
 from contextlib import contextmanager
 import json
@@ -68,7 +68,7 @@ def replay(folder, proc):
 def main():
     import run_macos_native_vision as vision
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('direct', 'paired', 'smoke', 'reconnect'))
+    parser.add_argument('mode', choices=('direct', 'paired', 'smoke', 'reconnect', 'memory'))
     args = parser.parse_args()
     if args.mode == 'direct':
         if (os.getenv('GITHUB_JOB') != 'intel-direct-baseline' or os.getenv('GITHUB_EVENT_NAME') != 'workflow_dispatch'
@@ -76,9 +76,10 @@ def main():
             raise SystemExit('Wrong runner')
     else:
         vision.verify_runner()
-    if (os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted' or os.uname().machine != 'x86_64'
+    supported = ('x86_64', 'arm64') if args.mode == 'memory' else ('x86_64',)
+    if (os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted' or os.uname().machine not in supported
             or sys.platform != 'darwin' or os.geteuid() == 0):
-        raise SystemExit('Requires hosted Intel macOS')
+        raise SystemExit('Requires a supported GitHub-hosted Mac')
     folder = Path('build/default-runtime').resolve()
     folder.mkdir(exist_ok=True, parents=True)
     status = 0
@@ -113,7 +114,7 @@ def main():
                                  key=lambda r:r['to']-r['from'], default=None)
     print(json.dumps(result), flush=True)
     (folder/'direct.json').write_text(json.dumps(result, indent=2)+'\n')
-    if args.mode in ('paired','smoke'):
+    if args.mode in ('paired','smoke','memory'):
         data = json.loads((folder/'vision-normal/native-tcp-utun.json').read_text())
         for phase in data['phases']:
             timer = phase['origin_timer']

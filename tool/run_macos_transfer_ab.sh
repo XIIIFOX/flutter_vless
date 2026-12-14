@@ -1,21 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
-[[ "${GITHUB_JOB:-}" == macos-released-default && "$(uname -m)" == x86_64 ]]
+[[ "${GITHUB_JOB:-}" == macos-released-default ]]
+case "$(uname -m)" in
+  x86_64)
+    peer_asset=Xray-macos-64.zip
+    peer_digest=488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0 ;;
+  arm64)
+    [[ "${1:-}" == --memory-hour ]]
+    peer_asset=Xray-macos-arm64-v8a.zip
+    peer_digest=233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26 ;;
+  *) exit 2 ;;
+esac
 [[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
 out="$PWD/build/default-runtime"
 source tool/fetch_macos_probe_r2.sh
 { uname -m; sw_vers; xcodebuild -version; sysctl hw.model hw.ncpu hw.memsize; echo "$CONSUMER"; } > "$out/runner.txt"
-curl --retry 3 -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-macos-64.zip -o "$out/peer.zip"
-printf '%s  %s\n' 488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0 "$out/peer.zip" | shasum -a 256 --check
+curl --retry 3 -fsSL "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/$peer_asset" -o "$out/peer.zip"
+printf '%s  %s\n' "$peer_digest" "$out/peer.zip" | shasum -a 256 --check
 unzip -p "$out/peer.zip" xray > "$out/peer"
 chmod 755 "$out/peer"
-if [[ "${1:-}" == --cpu-replay || "${1:-}" == --published-hour ]]; then
+if [[ "${1:-}" == --cpu-replay || "${1:-}" == --published-hour || "${1:-}" == --memory-hour ]]; then
   # Keep both published libraries and the consumer bridge byte-for-byte intact.
   stages=tool/fixtures/intel_attribution
   swift=tool/fixtures/macos_native_tcp_utun_probe.swift
   python3 "$stages/test_cpu_replay.py"
-  if [[ "$1" == --published-hour ]]; then
+  if [[ "$1" == --memory-hour ]]; then
+    python3 "$stages/memory_hour.py" "$swift"
+  elif [[ "$1" == --published-hour ]]; then
     python3 "$stages/cpu_replay.py" "$swift" --uniform-hour
   else
     python3 "$stages/cpu_replay.py" "$swift"

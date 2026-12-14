@@ -4,7 +4,9 @@
 #include <CommonCrypto/CommonDigest.h>
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <mach/mach_time.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -92,6 +94,61 @@ static void *cost(void *arg) {
     return NULL;
 }
 
+static void ready(int fd, short events) {
+    struct pollfd p = {.fd=fd, .events=events};
+    CHECK(poll(&p,1,2000)==1 && (p.revents & events));
+}
+
+// New loopback connection and one-byte round trip, independent of the bulk
+// stream. Both endpoints live on this thread. Bound all waits during shutdown.
+static void *handshake(void *arg) {
+    (void)arg;
+    struct sockaddr_in addr={.sin_len=sizeof addr,.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
+    socklen_t len=sizeof addr;
+    int listener=socket(AF_INET,SOCK_STREAM,0);
+    CHECK(listener>=0 && fcntl(listener,F_SETFL,O_NONBLOCK)==0);
+    CHECK(bind(listener,(struct sockaddr*)&addr,len)==0 && getsockname(listener,(struct sockaddr*)&addr,&len)==0);
+    CHECK(listen(listener,1)==0);
+    double due=start;
+    while (!atomic_load(&done)) {
+        double t=now();
+        if (t<due) { until(due-t>.1 ? t+.1 : due); continue; }
+        int client=socket(AF_INET,SOCK_STREAM,0);
+        CHECK(client>=0 && fcntl(client,F_SETFL,O_NONBLOCK)==0);
+        double begin=now();
+        if (connect(client,(struct sockaddr*)&addr,sizeof addr)!=0) {
+            CHECK(errno==EINPROGRESS);
+            ready(client,POLLOUT);
+            int error;
+            socklen_t size=sizeof error;
+            CHECK(getsockopt(client,SOL_SOCKET,SO_ERROR,&error,&size)==0 && !error);
+        }
+        double connected=now();
+        ready(listener,POLLIN);
+        struct sockaddr_in peer, local;
+        int server=accept(listener,(struct sockaddr*)&peer,&len);
+        double accepted=now();
+        CHECK(server>=0 && getsockname(client,(struct sockaddr*)&local,&len)==0);
+        CHECK(peer.sin_port==local.sin_port && peer.sin_addr.s_addr==addr.sin_addr.s_addr);
+        char byte;
+        CHECK(send(client,"x",1,MSG_DONTWAIT)==1);
+        ready(server,POLLIN);
+        CHECK(recv(server,&byte,1,MSG_DONTWAIT)==1 && byte=='x');
+        double receivedAt=now();
+        CHECK(send(server,&byte,1,MSG_DONTWAIT)==1);
+        ready(client,POLLIN);
+        CHECK(recv(client,&byte,1,MSG_DONTWAIT)==1 && byte=='x');
+        double end=now();
+        close(server); close(client);
+        printf("{\"kind\":\"handshake\",\"due\":%.9f,\"from\":%.9f,\"connected\":%.9f,"
+               "\"accepted\":%.9f,\"received\":%.9f,\"to\":%.9f}\n",due,begin,connected,accepted,receivedAt,end);
+        due+=1;
+        if (due<end) due=end+1;
+    }
+    close(listener);
+    return NULL;
+}
+
 struct Header { uint64_t index; double previous, planned, sleeping, generated; };
 
 static void *sender(void *arg) {
@@ -171,16 +228,17 @@ int main(void) {
         rx=accept(listener,NULL,NULL);
         CHECK(rx>=0);
         close(listener);
-        pthread_t threads[4];
-        void *(*workers[])(void*)={ticker,cost,receiver,sender};
+        void *(*workers[])(void*)={ticker,cost,receiver,sender,handshake};
+        enum { workersCount=sizeof workers/sizeof workers[0] };
+        pthread_t threads[workersCount];
         start=now();
         double swiftClock=NSProcessInfo.processInfo.systemUptime;
         printf("{\"kind\":\"start\",\"t\":%.9f,\"swift\":%.9f}\n",start,swiftClock);
-        for (int i=0;i<4;i++) CHECK(!pthread_create(&threads[i],NULL,workers[i],NULL));
+        for (int i=0;i<workersCount;i++) CHECK(!pthread_create(&threads[i],NULL,workers[i],NULL));
         // The parent owns the writing end. EOF also stops the process on parent exit.
         while (getchar()!=EOF) {}
         atomic_store(&done,true);
-        for (int i=0;i<4;i++) CHECK(!pthread_join(threads[i],NULL));
+        for (int i=0;i<workersCount;i++) CHECK(!pthread_join(threads[i],NULL));
         close(tx); close(rx);
         struct rusage r;
         CHECK(!getrusage(RUSAGE_SELF,&r));

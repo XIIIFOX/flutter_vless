@@ -82,6 +82,11 @@ private final class OriginTiming: @unchecked Sendable {
     }
 
     private let lock = NSLock()
+    private var startupTimes = [String: Double]()
+    var startup: [String: Double] {
+        get { lock.withLock { startupTimes } }
+        set { lock.withLock { startupTimes = newValue } }
+    }
     private var firstGeneratedAt: Double?
     // At 80 blocks/s this retains over 6 seconds of sender history in constant space.
     private var recent = [Block?](repeating: nil, count: 512)
@@ -958,10 +963,12 @@ private enum NativeFixture {
         originQueue.async {
             originCPU.start()
             defer { close(originFD); originCPU.stop(); serverDone.leave() }
+            let acceptStarted = ProcessInfo.processInfo.systemUptime
             guard let connection = try? acceptFixtureOrigin(originFD) else {
                 flow.markFailure("origin_accept")
                 return
             }
+            let accepted = ProcessInfo.processInfo.systemUptime
             defer { close(connection) }
             if let mode = vision?.endpointMode {
                 var flag: Int32 = 1
@@ -974,14 +981,27 @@ private enum NativeFixture {
                     return
                 }
             }
+            let nonceReadStarted = ProcessInfo.processInfo.systemUptime
             guard PacketBridgeProbe.read(connection, nonce.count) == nonce else {
                 flow.markFailure("origin_nonce")
                 return
             }
+            let nonceRead = ProcessInfo.processInfo.systemUptime
             originReady.signal()
+            let bulkWaitStarted = ProcessInfo.processInfo.systemUptime
             guard startBulk.wait(timeout: .now() + 5) == .success else {
                 flow.markFailure("origin_bulk_start_timeout", error: ETIMEDOUT)
                 return
+            }
+            let bulkWaitReturned = ProcessInfo.processInfo.systemUptime
+            // Publish once, outside the measured handshake and before serverDone.leave().
+            defer {
+                originTiming.startup = [
+                    "origin_accept_started": acceptStarted, "origin_accepted": accepted,
+                    "origin_nonce_read_started": nonceReadStarted, "origin_nonce_read": nonceRead,
+                    "origin_ready_signal": nonceRead, "origin_bulk_wait_started": bulkWaitStarted,
+                    "origin_bulk_wait_returned": bulkWaitReturned
+                ]
             }
             let started = ProcessInfo.processInfo.systemUptime
             for index in 0..<chunks {
@@ -1019,16 +1039,20 @@ private enum NativeFixture {
             diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client)
             throw FixtureFailure("Origin handshake token was not sent")
         }
+        let nonceSent = ProcessInfo.processInfo.systemUptime
         guard originReady.wait(timeout: .now() + 5) == .success else {
             flow.markFailure("origin_ready_timeout", error: ETIMEDOUT)
             diagnosticSnapshot(phase: phase, flow: flow, bridge: bridge, client: client)
             throw FixtureFailure("The loopback origin did not acknowledge the nonce")
         }
+        let readyWaitReturned = ProcessInfo.processInfo.systemUptime
         let initialRuntimeMetrics = runtimeMetrics(elapsed: 0, pressure: pressure)
         var periodicRuntimeMetrics: [[String: Any]] = []
         let first = try PacketBridgeProbe.ProcessSample(origin: originCPU, hev: hevCPU)
+        let bulkSignal = ProcessInfo.processInfo.systemUptime
         startBulk.signal()
         var previous = first
+        var firstReadStarted: Double?
         var firstReceive: Double?
         var firstBlockVerifiedAt: Double?
         var finalBlockTiming: BlockReceiveTiming?
@@ -1057,6 +1081,7 @@ private enum NativeFixture {
                 throw failure
             }
             if chunk == 0 {
+                firstReadStarted = timing.readStartedAt
                 firstReceive = timing.firstReceiveAt
                 firstBlockVerifiedAt = timing.verifiedAt
             }
@@ -1212,6 +1237,20 @@ private enum NativeFixture {
             row["phase_start_to_origin_first_block_generated_ms"] = (originFirstGenerated - phaseStarted) * 1000
             row["origin_first_block_generated_uptime_s"] = originFirstGenerated
         }
+        var startup = originTiming.startup
+        startup["phase_started"] = phaseStarted
+        startup["client_connect_started"] = connectStarted
+        startup["client_connected"] = connectedAt
+        startup["client_nonce_started"] = nonceStarted
+        startup["client_nonce_sent"] = nonceSent
+        startup["client_ready_wait_started"] = nonceSent
+        startup["client_ready_wait_returned"] = readyWaitReturned
+        startup["client_bulk_signal"] = bulkSignal
+        startup["origin_first_generated"] = originFirstGenerated
+        startup["client_first_read_started"] = firstReadStarted
+        startup["client_first_recv"] = firstReceive
+        startup["client_first_verified"] = firstBlockVerifiedAt
+        row["startup_uptime_s"] = startup
         let policyPrefix = "gogc=100 gomemlimit_bytes="
         let policyVerified = memoryPolicy.map { policy in
             policy.hasPrefix(policyPrefix) && validMemoryLimit(Int(policy.dropFirst(policyPrefix.count)) ?? 0, pressure: pressure)

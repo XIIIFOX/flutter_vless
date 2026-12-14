@@ -27,6 +27,15 @@ if [[ "${1:-}" == --cpu-replay || "${1:-}" == --published-hour || "${1:-}" == --
   python3 "$stages/test_cpu_replay.py"
   python3 "$stages/test_memory_hour.py"
   if [[ "$1" == --memory-hour ]]; then
+    if [[ "$(uname -m)" == x86_64 ]]; then
+      # Short A/B trials only. Compile the original synchronous walk with the
+      # same clocks, libraries and flags as the hour.
+      cp "$swift" "$out/unmodified.swift"
+      python3 "$stages/memory_hour.py" "$swift" --synchronous
+      bash tool/test_macos_packet_bridge.sh "$hev" --compile-native-tcp-utun "$xray" "$out/sync" "$bridge"
+      shasum -a 256 "$swift" "$out/sync/probe" > "$out/synchronous-inputs.txt"
+      mv "$out/unmodified.swift" "$swift"
+    fi
     python3 "$stages/memory_hour.py" "$swift"
   elif [[ "$1" == --published-hour ]]; then
     python3 "$stages/cpu_replay.py" "$swift" --uniform-hour

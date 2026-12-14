@@ -7,27 +7,44 @@ from cpu_replay import prepare
 from instrument import replace
 
 
-def instrument(source):
+def instrument(source, *, synchronous=False):
     swift = prepare(source, uniform_hour=True)
     helper = Path(__file__).with_name('memory_sample.swift').read_text() + """
-private func memoryPoint(_ phase: String, _ block: Int, _ mode: String, _ stage: String) {
-    // Serialization and sampling must not become an additional source of retention.
-    autoreleasepool {
-        let t = ProcessInfo.processInfo.systemUptime
-        var sample = residentBreakdown()
-        sample["phase"] = phase
-        sample["blocks"] = block
-        sample["scope"] = mode
-        sample["point"] = stage
-        sample["uptime_s"] = t
-        emitReceipt("FV_MEMORY", sample)
+private final class MemoryRecorder {
+    let synchronous = SYNC_WALK
+    // At most two receipts. No VM walk, JSON encoding or flushing between
+    // nonce and first verification in the normal hour. Keep the original clocks.
+    private var startup = [[String: Any]]()
+    func point(_ phase: String, _ block: Int, _ mode: String, _ stage: String) {
+        autoreleasepool {
+            let t = ProcessInfo.processInfo.systemUptime
+            var sample = residentBreakdown(walkRegions: synchronous || mode == "stopped")
+            sample["phase"] = phase
+            sample["blocks"] = block
+            sample["scope"] = mode
+            sample["point"] = stage
+            sample["uptime_s"] = t
+            if !synchronous && block == 0 {
+                startup.append(sample)
+            } else {
+                emitReceipt("FV_MEMORY", sample)
+            }
+        }
+    }
+
+    func flushStartup() {
+        autoreleasepool {
+            for sample in startup { emitReceipt("FV_MEMORY", sample) }
+            startup.removeAll()
+        }
     }
 }
-"""
+""".replace('SYNC_WALK', 'true' if synchronous else 'false')
     anchor = 'private struct OriginDeadlines {'
     swift = replace(swift, anchor, helper + anchor)
     swift = replace(swift, '        let initialRuntimeMetrics = runtimeMetrics(elapsed: 0, pressure: pressure)',
-                    '''        memoryPoint(phase, 0, "setup", "ready")
+                    '''        let memory = MemoryRecorder()
+        memory.point(phase, 0, "setup", "ready")
         let initialRuntimeMetrics = runtimeMetrics(elapsed: 0, pressure: pressure)''')
     # One uninterrupted flow, timer, origin, HEV and Xray instance. Only the two
     # periodic JSON writes and the once-a-minute metrics read vary in scope.
@@ -43,8 +60,9 @@ private func memoryPoint(_ phase: String, _ block: Int, _ mode: String, _ stage:
                 } else {
                     try writeReport()
                 }
+                if chunk + 1 == 5 * chunksPerSecond { memory.flushStartup() }
                 if (chunk + 1) % (60 * chunksPerSecond) == 0 && chunk+1 != upper {
-                    memoryPoint(phase, chunk+1, mode, "minute")
+                    memory.point(phase, chunk+1, mode, "minute")
                 }''')
     start = '        for chunk in 0..<chunks {'
     stop = '        var extra = UInt8(0)'
@@ -54,12 +72,12 @@ private func memoryPoint(_ phase: String, _ block: Int, _ mode: String, _ stage:
             let upper = min(chunks, lower + quarter)
             let perWindow = chunks < quarter || !(lower / quarter).isMultiple(of: 2)
             let mode = perWindow ? "window" : "quarter"
-            memoryPoint(phase, lower, mode, "begin")
+            memory.point(phase, lower, mode, "begin")
             try autoreleasepool {
 ''' + indent(loop.replace('0..<chunks', 'lower..<upper'), '        ') + '''
-                memoryPoint(phase, upper, mode, "before_drain")
+                memory.point(phase, upper, mode, "before_drain")
             }
-            memoryPoint(phase, upper, mode, "after_drain")
+            memory.point(phase, upper, mode, "after_drain")
         }
 ''')
     for seconds, label in [('first', 'first_connection'), ('reconnect', 'reconnected')]:
@@ -68,12 +86,14 @@ private func memoryPoint(_ phase: String, _ block: Int, _ mode: String, _ stage:
         swift = replace(swift, call, '''            try autoreleasepool {
 ''' + indent(call, '    ') + f'''
             }}
-            memoryPoint("{label}", {seconds} * 80, "stopped", "stop")
-            Thread.sleep(forTimeInterval: 15)
-            memoryPoint("{label}", {seconds} * 80, "stopped", "idle")''')
+            if !endpoint {{
+                MemoryRecorder().point("{label}", {seconds} * 80, "stopped", "stop")
+                Thread.sleep(forTimeInterval: 15)
+                MemoryRecorder().point("{label}", {seconds} * 80, "stopped", "idle")
+            }}''')
     return swift
 
 
 if __name__ == '__main__':
     source = Path(sys.argv[1])
-    source.write_text(instrument(source.read_text()))
+    source.write_text(instrument(source.read_text(), synchronous='--synchronous' in sys.argv))

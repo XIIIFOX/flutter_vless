@@ -65,6 +65,37 @@ def replay(folder, proc):
     return int(any(r['status'] or not r['watched_verified'] or not r['cpu_pass'] for r in trials))
 
 
+def startup_pairs(folder, proc):
+    """Same 10 s + 10 s endpoint, alternate sampler order across six pairs."""
+    results = []
+    for pair in range(1, 7):
+        for variant in (('sync', 'tcp') if pair % 2 else ('tcp', 'sync')):
+            if proc.poll() is not None:
+                raise RuntimeError('independent control exited during startup trials')
+            output = folder / f'endpoint-startup-{pair}-{variant}'
+            status = subprocess.run([sys.executable, 'tool/run_macos_native_vision.py',
+                '--core', str(folder/'peer'), '--probe', str(folder/variant/'probe'),
+                '--profile', 'normal', '--endpoint', 'default', '--output', str(output)]).returncode
+            data = json.loads((output/'native-tcp-utun.json').read_text())
+            if not (data['exact_owned_host_route_restored'] and data['worker_lifecycle_verified']
+                    and data['exact_transfer_verified'] and data['vision']['verified']):
+                raise RuntimeError('startup comparison did not complete cleanly')
+            samples = [json.loads(line.split('=', 1)[1])
+                       for line in (output/'native-tcp-utun.log').read_text().splitlines()
+                       if line.startswith('FV_MEMORY=')]
+            for phase in data['phases']:
+                setup = [s for s in samples if s['phase'] == phase['phase'] and s['blocks'] == 0]
+                if ([s['point'] for s in setup] != ['ready', 'begin'] or
+                        not all(s['complete'] and s['regions_sampled'] == (variant == 'sync') for s in setup)):
+                    raise RuntimeError('unmatched startup measurements')
+                t = phase['startup_uptime_s']
+                results.append(dict(pair=pair, variant=variant, status=status, phase=phase['phase'],
+                    sample_ms=[s['sample_ms'] for s in setup],
+                    gap_ms=1000*(t['client_first_verified'] - t['client_nonce_started'])))
+            (folder/'startup-pairs.json').write_text(json.dumps(results, indent=2)+'\n')
+    return int(any(r['status'] for r in results))
+
+
 def main():
     import run_macos_native_vision as vision
     parser = argparse.ArgumentParser(description=__doc__)
@@ -99,6 +130,11 @@ def main():
             cmd += ['--endpoint', 'steady'] if smoke else ['--long-prepared-normal', '--calibrate-host']
             status = subprocess.run(cmd).returncode
             pause(proc, 5 if smoke else 60)
+            if args.mode == 'memory' and os.uname().machine == 'x86_64':
+                report = json.loads((folder/'vision-normal/native-tcp-utun.json').read_text())
+                if report['exact_owned_host_route_restored'] and report['worker_lifecycle_verified']:
+                    comparisons = startup_pairs(folder, proc)
+                    status = status or comparisons
     with (folder/'direct.jsonl').open() as stream:
         samples = [json.loads(line) for line in stream]
     a, b = samples[0], samples[-1]

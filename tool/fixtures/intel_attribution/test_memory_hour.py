@@ -8,6 +8,22 @@ from memory_report import schedule, summarize, control
 
 
 class ReportPools(unittest.TestCase):
+    def test_startup_samplers_share_the_same_progress_clock(self):
+        source = (Path(__file__).parent.parent/'macos_native_tcp_utun_probe.swift').read_text()
+        light = instrument(source)
+        full = instrument(source, synchronous=True)
+        self.assertEqual(full, light.replace('let synchronous = false', 'let synchronous = true'))
+        self.assertIn('walkRegions: synchronous || mode == "stopped"', light)
+        self.assertIn('if !synchronous && block == 0 {', light)
+        self.assertIn('if chunk + 1 == 5 * chunksPerSecond { memory.flushStartup() }', light)
+        self.assertEqual(light.count('var latestProgress = nonceStarted'), 1)
+        markers = ['let nonceStarted = connectedAt', 'let nonceSent =', 'let readyWaitReturned =',
+                   'memory.point(phase, 0, "setup", "ready")', 'let bulkSignal =', 'startBulk.signal()',
+                   'memory.point(phase, lower, mode, "begin")', 'try readExactBlock(',
+                   'firstReadStarted = timing.readStartedAt', 'memory.flushStartup()', 'row["startup_uptime_s"]']
+        positions = [light.index(marker) for marker in markers]
+        self.assertEqual(positions, sorted(positions))
+
     def test_release_scope_covers_both_writes_and_minute_read(self):
         source = (Path(__file__).parent.parent/'macos_native_tcp_utun_probe.swift').read_text()
         hour = prepare(source, uniform_hour=True)

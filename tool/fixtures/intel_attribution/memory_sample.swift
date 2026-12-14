@@ -1,7 +1,7 @@
 // Take one snapshot of this diagnostic process. No addresses or object IDs
 // are retained. The task ledger is authoritative for RSS and footprint.
 // Region counters can include shared pages and overlap one another.
-private func residentBreakdown() -> [String: Any] {
+private func residentBreakdown(walkRegions: Bool) -> [String: Any] {
     struct Tag {
         var regions: UInt64 = 0, mapped: UInt64 = 0, resident: UInt64 = 0
         var dirty: UInt64 = 0, swapped: UInt64 = 0, reusable: UInt64 = 0
@@ -30,6 +30,20 @@ private func residentBreakdown() -> [String: Any] {
     var heap = malloc_statistics_t()
     malloc_zone_statistics(nil, &heap)
     let page = UInt64(vm.page_size)
+    var sample: [String: Any] = [
+        "complete": true, "regions_sampled": walkRegions, "page_bytes": page,
+        "rss_bytes": vm.resident_size, "footprint_bytes": vm.phys_footprint,
+        "internal_bytes": vm.internal, "external_bytes": vm.external, "compressed_bytes": vm.compressed,
+        "reusable_bytes": vm.reusable, "region_count": vm.region_count,
+        "malloc_in_use_bytes": heap.size_in_use, "malloc_allocated_bytes": heap.size_allocated,
+        "malloc_blocks": heap.blocks_in_use
+    ]
+    // Enumerating every mapping can block a receiving thread for hundreds of
+    // milliseconds. Keep the task/allocator counters even when skipping the walk.
+    guard walkRegions else {
+        sample["sample_ms"] = (ProcessInfo.processInfo.systemUptime - start) * 1000
+        return sample
+    }
     var address: mach_vm_address_t = 0, size: mach_vm_size_t = 0
     var depth: natural_t = 0
     var skipped = 0
@@ -67,14 +81,10 @@ private func residentBreakdown() -> [String: Any] {
         tags[info.user_tag] = tag
         address += size
     }
-    let byTag = Dictionary(uniqueKeysWithValues: tags.map { (String($0.key), $0.value.fields) })
-    return [
-        "complete": result == KERN_INVALID_ADDRESS, "walk_status": result,
-        "skipped_submaps": skipped, "page_bytes": page, "rss_bytes": vm.resident_size, "footprint_bytes": vm.phys_footprint,
-        "internal_bytes": vm.internal, "external_bytes": vm.external, "compressed_bytes": vm.compressed,
-        "reusable_bytes": vm.reusable, "region_count": vm.region_count,
-        "malloc_in_use_bytes": heap.size_in_use, "malloc_allocated_bytes": heap.size_allocated,
-        "malloc_blocks": heap.blocks_in_use, "tags": byTag,
-        "sample_ms": (ProcessInfo.processInfo.systemUptime - start) * 1000
-    ]
+    sample["tags"] = Dictionary(uniqueKeysWithValues: tags.map { (String($0.key), $0.value.fields) })
+    sample["complete"] = result == KERN_INVALID_ADDRESS
+    sample["walk_status"] = result
+    sample["skipped_submaps"] = skipped
+    sample["sample_ms"] = (ProcessInfo.processInfo.systemUptime - start) * 1000
+    return sample
 }

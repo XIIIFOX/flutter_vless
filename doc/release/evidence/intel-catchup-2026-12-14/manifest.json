@@ -1,0 +1,324 @@
+{
+  "recheck": {
+    "run": 49380060210,
+    "job": 151975990223,
+    "commit": "d4546537e5b3936dd2fa1652664d943d4919a42b",
+    "name": "default-release-macos-26-intel-1",
+    "id": 16809489088,
+    "digest": "sha256:087f3e0fc966eacfc0f0e86b89c3e76ec3536b684e1d3b946880de839208b0ca",
+    "runner": [
+      "x86_64",
+      "ProductName:\t\tmacOS",
+      "ProductVersion:\t\t26.7.3",
+      "BuildVersion:\t\t25G342",
+      "Xcode 26.6",
+      "Build version 17F113",
+      "hw.model: Macmini6,2",
+      "hw.ncpu: 4",
+      "hw.memsize: 15032385536"
+    ],
+    "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+    "archives": {
+      "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+      "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+    },
+    "hashes": {
+      "libhev-socks5-tunnel.a": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69",
+      "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+      "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+      "macos_native_tcp_utun_probe.swift": "61209e174414a59f28c065931951f03b143ad5e3c345573f8e08cf2597949009",
+      "probe": "9749f617bdcfb489b1dfe974969b44a8db07ef21d74c9dc3311c6cc48b4181f9"
+    },
+    "synchronous": {
+      "macos_native_tcp_utun_probe.swift": "29679a993ae269a325f9f4cc20cbdab95ddc84f9ae503bb60d03cf635b8ccf98",
+      "probe": "092dadd92c7a247fef7a11f8ccf09daf27e638d0fbefb946427c67ccb1674350"
+    },
+    "pairs_sha256": {
+      "startup-pairs.json": "fe0fb4e21cfa28dd6097554b7de758e1c1f1189c21a0722a2f1d07ffbf40052d",
+      "endpoint-startup-1-sync/native-tcp-utun.json": "8042024bb408bb4c980c20a7b4adde2945618a1bf4ae8b6831e0f5929e14ce82",
+      "endpoint-startup-1-tcp/native-tcp-utun.json": "3845efe846b15e4bfdd57e2da0c61fcc63671fd877bfe486ea2ed30b08d037ac",
+      "endpoint-startup-2-sync/native-tcp-utun.json": "437e2f573bf22c137b81c75bacca0e6a62c9384fc1c47dfd44e9b73b3c5258c5",
+      "endpoint-startup-2-tcp/native-tcp-utun.json": "e1118ace8293c4f93697a32b5ea16c4e3096bca90e0523b4218b8a1e22a7c09a",
+      "endpoint-startup-3-sync/native-tcp-utun.json": "c9ea9ad729e897fdfd629edba941b0a92e17dfcb42c7e4c36cebdd15ee4d15a6",
+      "endpoint-startup-3-tcp/native-tcp-utun.json": "9041f5d3375b8251ab0c23ac1b4d37011f37af5adb5b7a32f968d68b96f51a9c",
+      "endpoint-startup-4-sync/native-tcp-utun.json": "414162ddb54e67c09d379bdde19804660031352a784c2c54ada9be440827174c",
+      "endpoint-startup-4-tcp/native-tcp-utun.json": "fc102677e92b5484590501b6401dc9011743f260bb72b88459a4f5b877bc03e8",
+      "endpoint-startup-5-sync/native-tcp-utun.json": "2f5665a6af387efb196472d53d56ccf86fd0b59293f7bc2bc00a0616ea1710d0",
+      "endpoint-startup-5-tcp/native-tcp-utun.json": "c8e67884fca5c08120773c5546ff8fd8218f3667a7a1888bd4387669be71a7ff",
+      "endpoint-startup-6-sync/native-tcp-utun.json": "043195348505f7db99004a3c4d8d9430d439cc2f5400bc13e3be8b486e513204",
+      "endpoint-startup-6-tcp/native-tcp-utun.json": "46087dd93b5eeb44a2ea2c4cf31ea7765b9f848d02d46e30ff8fa608e59c8123"
+    },
+    "probe_status": 0,
+    "signed_network_extension": false,
+    "vision": {
+      "peer": {
+        "transport": "vless-raw-reality-vision",
+        "inner_tls": false,
+        "profile": "normal",
+        "synthetic_heap_domains": 0,
+        "owned_peer_verified_acceptances": 2,
+        "peer_alive_at_probe_exit": true
+      },
+      "verified": true,
+      "pressure_verified": null
+    },
+    "phases": [
+      {
+        "phase": "first_connection",
+        "verified_bytes": 18874368000,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tunnel_mtu": 4000,
+        "transport": "vless-raw-reality-vision",
+        "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+        "send_retries_total": 0,
+        "startup_uptime_s": {
+          "client_bulk_signal": 553.3932139130001,
+          "client_connect_started": 553.381146468,
+          "client_connected": 553.3835499730001,
+          "client_first_read_started": 553.393511532,
+          "client_first_recv": 553.394830535,
+          "client_first_verified": 553.396771076,
+          "client_nonce_sent": 553.383573218,
+          "client_nonce_started": 553.3835499730001,
+          "client_ready_wait_returned": 553.39280694,
+          "client_ready_wait_started": 553.383573218,
+          "origin_accept_started": 553.381611761,
+          "origin_accepted": 553.392467034,
+          "origin_bulk_wait_returned": 553.393343524,
+          "origin_bulk_wait_started": 553.39276221,
+          "origin_first_generated": 553.393402929,
+          "origin_nonce_read": 553.3927433350001,
+          "origin_nonce_read_started": 553.3924869250001,
+          "origin_ready_signal": 553.3927433350001,
+          "phase_started": 553.368394478
+        }
+      },
+      {
+        "phase": "reconnected",
+        "verified_bytes": 52428800,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tunnel_mtu": 4000,
+        "transport": "vless-raw-reality-vision",
+        "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+        "send_retries_total": 0,
+        "startup_uptime_s": {
+          "client_bulk_signal": 4173.619049574,
+          "client_connect_started": 4173.392369337001,
+          "client_connected": 4173.456647133,
+          "client_first_read_started": 4173.61916402,
+          "client_first_recv": 4173.621119998,
+          "client_first_verified": 4173.623275005,
+          "client_nonce_sent": 4173.456669861001,
+          "client_nonce_started": 4173.456647133,
+          "client_ready_wait_returned": 4173.618749566001,
+          "client_ready_wait_started": 4173.456669861001,
+          "origin_accept_started": 4173.392529114,
+          "origin_accepted": 4173.6169011520005,
+          "origin_bulk_wait_returned": 4173.619103233001,
+          "origin_bulk_wait_started": 4173.618706581,
+          "origin_first_generated": 4173.619190906,
+          "origin_nonce_read": 4173.618682982,
+          "origin_nonce_read_started": 4173.61691054,
+          "origin_ready_signal": 4173.618682982,
+          "phase_started": 4173.286411164
+        }
+      }
+    ],
+    "windows_at_least_50_pct": [],
+    "cpu_one_core_percent_peak": {
+      "window": 692,
+      "client_cpu_one_core_percent": 40.43334765298369,
+      "cpu_one_core_percent": 81.77347775111753,
+      "hev_cpu_one_core_percent": 7.537788773404465,
+      "origin_cpu_one_core_percent": 7.714871504348837,
+      "remaining_cpu_one_core_percent": 33.625258593785,
+      "system_cpu_one_core_percent": 71.93940519365614
+    },
+    "remaining_cpu_one_core_percent_peak": {
+      "window": 108,
+      "client_cpu_one_core_percent": 9.276279691891697,
+      "cpu_one_core_percent": 59.1516500698601,
+      "hev_cpu_one_core_percent": 10.52078324236944,
+      "origin_cpu_one_core_percent": 4.830285580170502,
+      "remaining_cpu_one_core_percent": 45.045084797797905,
+      "system_cpu_one_core_percent": 42.42745104742476
+    },
+    "quarters": [
+      {
+        "seconds": 900.0274754249999,
+        "cpu_pct": 27.012400025365583,
+        "peak_pct": 45.045084797797905,
+        "rss_mib": 28.05859375,
+        "mbit_s": 41.94175959147776,
+        "max_gap_ms": 739.855513
+      },
+      {
+        "seconds": 899.9725751060005,
+        "cpu_pct": 25.18430297426612,
+        "peak_pct": 40.040411651322394,
+        "rss_mib": 28.140625,
+        "mbit_s": 41.944318131642945,
+        "max_gap_ms": 352.961606
+      },
+      {
+        "seconds": 900.01553741,
+        "cpu_pct": 25.178039331644335,
+        "peak_pct": 38.11016876293728,
+        "rss_mib": 28.83984375,
+        "mbit_s": 41.94231591671251,
+        "max_gap_ms": 851.435125
+      },
+      {
+        "seconds": 900.026004151,
+        "cpu_pct": 25.721409262877327,
+        "peak_pct": 33.652141552074546,
+        "rss_mib": 28.91796875,
+        "mbit_s": 41.94182815374164,
+        "max_gap_ms": 683.593745
+      }
+    ]
+  },
+  "replay": {
+    "run": 49380341677,
+    "job": 151977003519,
+    "commit": "baecee9b26bd972ce649a553e69b6ed02782f71f",
+    "name": "default-release-macos-26-intel-1",
+    "id": 16802309916,
+    "digest": "sha256:59c9d82a4adac945b58d7fb66da2599bc4cde1965d124ab5da4dc7c4a476f0f0",
+    "runner": [
+      "x86_64",
+      "ProductName:\t\tmacOS",
+      "ProductVersion:\t\t26.7.3",
+      "BuildVersion:\t\t25G342",
+      "Xcode 26.6",
+      "Build version 17F113",
+      "hw.model: Macmini6,2",
+      "hw.ncpu: 4",
+      "hw.memsize: 15032385536"
+    ],
+    "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+    "archives": {
+      "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+      "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+    },
+    "hashes": {
+      "libhev-socks5-tunnel.a": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69",
+      "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+      "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+      "macos_native_tcp_utun_probe.swift": "204c24aa30e270c911e4fe40f44c2f9c105773076b3a9338a000f23adfe74e10",
+      "probe": "bf64c35eec7d957c3693193ebfd11780e8d5ba70fdb9669b08550572d7137251"
+    },
+    "probe_status": 0,
+    "signed_network_extension": false,
+    "vision": {
+      "peer": {
+        "transport": "vless-raw-reality-vision",
+        "inner_tls": false,
+        "profile": "normal",
+        "synthetic_heap_domains": 0,
+        "owned_peer_verified_acceptances": 2,
+        "peer_alive_at_probe_exit": true
+      },
+      "verified": true,
+      "pressure_verified": null
+    },
+    "phases": [
+      {
+        "phase": "first_connection",
+        "verified_bytes": 943718400,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tunnel_mtu": 4000,
+        "transport": "vless-raw-reality-vision",
+        "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+        "send_retries_total": 0,
+        "startup_uptime_s": {
+          "client_bulk_signal": 415.60896033200004,
+          "client_connect_started": 415.35574521300003,
+          "client_connected": 415.54844109100003,
+          "client_first_read_started": 415.6092649,
+          "client_first_recv": 415.61242204200005,
+          "client_first_verified": 415.620299869,
+          "client_nonce_sent": 415.548947214,
+          "client_nonce_started": 415.54844109100003,
+          "client_ready_wait_returned": 415.608624963,
+          "client_ready_wait_started": 415.548947214,
+          "origin_accept_started": 415.355966339,
+          "origin_accepted": 415.608221232,
+          "origin_bulk_wait_returned": 415.60902353200004,
+          "origin_bulk_wait_started": 415.608579087,
+          "origin_first_generated": 415.60906839700004,
+          "origin_nonce_read": 415.60857188100005,
+          "origin_nonce_read_started": 415.608232153,
+          "origin_ready_signal": 415.60857188100005,
+          "phase_started": 415.33824218200004
+        }
+      },
+      {
+        "phase": "reconnected",
+        "verified_bytes": 52428800,
+        "tcp_client_kernel_tx_retransmit_packets": 0,
+        "tcp_client_kernel_tx_retransmit_bytes": 0,
+        "tcp_client_kernel_rx_out_of_order_bytes": 0,
+        "tunnel_mtu": 4000,
+        "transport": "vless-raw-reality-vision",
+        "core_memory_policy": "gogc=100 gomemlimit_bytes=201326592",
+        "send_retries_total": 0,
+        "startup_uptime_s": {
+          "client_bulk_signal": 597.758597933,
+          "client_connect_started": 597.7459446910001,
+          "client_connected": 597.748052472,
+          "client_first_read_started": 597.7586509490001,
+          "client_first_recv": 597.7613297810001,
+          "client_first_verified": 597.7633145440001,
+          "client_nonce_sent": 597.748140927,
+          "client_nonce_started": 597.748052472,
+          "client_ready_wait_returned": 597.758348917,
+          "client_ready_wait_started": 597.748140927,
+          "origin_accept_started": 597.746072795,
+          "origin_accepted": 597.7569093010001,
+          "origin_bulk_wait_returned": 597.758795147,
+          "origin_bulk_wait_started": 597.7578439270001,
+          "origin_first_generated": 597.758825408,
+          "origin_nonce_read": 597.757824552,
+          "origin_nonce_read_started": 597.756921,
+          "origin_ready_signal": 597.757824552,
+          "phase_started": 597.737311084
+        }
+      }
+    ],
+    "windows_at_least_50_pct": [
+      5,
+      6,
+      9,
+      18,
+      20,
+      21,
+      30,
+      33
+    ],
+    "cpu_one_core_percent_peak": {
+      "window": 9,
+      "client_cpu_one_core_percent": 9.753063619656526,
+      "cpu_one_core_percent": 78.51531920681654,
+      "hev_cpu_one_core_percent": 16.649671798981906,
+      "origin_cpu_one_core_percent": 4.374411443438852,
+      "remaining_cpu_one_core_percent": 64.38784414372117,
+      "system_cpu_one_core_percent": 60.25778004435405
+    },
+    "remaining_cpu_one_core_percent_peak": {
+      "window": 9,
+      "client_cpu_one_core_percent": 9.753063619656526,
+      "cpu_one_core_percent": 78.51531920681654,
+      "hev_cpu_one_core_percent": 16.649671798981906,
+      "origin_cpu_one_core_percent": 4.374411443438852,
+      "remaining_cpu_one_core_percent": 64.38784414372117,
+      "system_cpu_one_core_percent": 60.25778004435405
+    }
+  }
+}

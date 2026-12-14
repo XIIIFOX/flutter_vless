@@ -25,6 +25,7 @@ if [[ "${1:-}" == --cpu-replay || "${1:-}" == --published-hour || "${1:-}" == --
   stages=tool/fixtures/intel_attribution
   swift=tool/fixtures/macos_native_tcp_utun_probe.swift
   python3 "$stages/test_cpu_replay.py"
+  python3 "$stages/test_cpu_windows.py"
   python3 "$stages/test_memory_hour.py"
   if [[ "$1" == --memory-hour ]]; then
     if [[ "$(uname -m)" == x86_64 ]]; then

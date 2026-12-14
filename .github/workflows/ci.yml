@@ -357,6 +357,10 @@ jobs:
             done
           done
           jq -e 'length == 77 and all(.[]; .complete and .rss_bytes > 0 and .malloc_in_use_bytes > 0)' "$dir/memory.json"
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            python3 tool/fixtures/intel_attribution/startup_report.py build/default-runtime build/default-runtime/startup.csv
+            python3 tool/check_macos_release_cpu_peaks.py build/default-runtime/endpoint-startup-*/native-tcp-utun.json
+          fi
       - name: Require CPU coverage of the adapter, transfer and reconnect
         if: "!cancelled() && (inputs.validation == 'macos-intel-cpu-replay' || inputs.validation == 'macos-intel-published-hour' || inputs.validation == 'macos-published-memory-hour')"
         env:
@@ -524,6 +528,7 @@ jobs:
           path: |
             build/default-runtime/*.txt
             build/default-runtime/*.json
+            build/default-runtime/startup.csv
             build/default-runtime/vision-normal/*.json
             build/default-runtime/vision-normal/*.jsonl
             build/default-runtime/vision-normal/*.log

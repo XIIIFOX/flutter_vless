@@ -13,6 +13,15 @@ def sample(dt=5, cpu=50, work=(1, 2, 3, 4, 5)):
 
 
 class WindowTest(unittest.TestCase):
+    def test_window_673_keeps_failure_despite_lower_cost_per_byte(self):
+        rows = [sample(dt=seconds, cpu=cpu_ms / (10*seconds))
+                for seconds, cpu_ms in [(9.164915077, 1743.849), (3.479256702, 1192.480),
+                                        (2.417962984, 1285.077)]]
+        self.assertEqual([r['ge50'] for r in rows], [False, False, True])
+        self.assertAlmostEqual(rows[-1]['cpu_pct'], 53.147092, places=5)
+        self.assertLess(rows[-1]['cpu_ms'], 1313.6385)
+        self.assertAlmostEqual(rows[-1]['above_50_ms'], 76.095508)
+
     def test_interior_wait_and_full_verification_are_distinct(self):
         clocks = SimpleNamespace(start=0, end=30, direct=[(9.8, 10.25)], late=[(10.1, 10.4)])
         phase = dict(interior_reads=dict(ge1s=0, ge250ms=1, ge100ms=1, max_s=.25, start=10,

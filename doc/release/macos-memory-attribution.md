@@ -1,5 +1,7 @@
 # Why RSS rose with a stable Go heap on macOS
 
+The [Intel follow-up](macos-intel-catchup-startup.md) isolates the sampler delay, reproduces the high-speed catch-up, and reports the repeated hour on the same published libraries.
+
 On 14 December 2026 two hosted Macs reproduced the growth in the test client's five-second reports. The [original Intel hour](macos-intel-published-hour.md) had risen from 27.97 to 32.87 MiB of sampled peak RSS between the first and fourth quarters. Two JSON reports alone reproduced about 4.66 MiB of that 4.90 MiB increase without a tunnel. Temporary Foundation allocations were released when the enclosing autorelease pool drained. This explains most of the observation. No growing live allocation in Xray or HEV was identified by these tests.
 
 The [normal test client](../../tool/fixtures/macos_native_tcp_utun_probe.swift) now drains an autorelease pool around the two periodic report paths and the minute-level runtime measurement. It keeps all counters and the 60 Go observations. The change is limited to the testing tools. The signed VPN extension does not run this reporting loop.

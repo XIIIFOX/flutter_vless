@@ -5,9 +5,38 @@ import unittest
 from cpu_replay import prepare
 from memory_hour import instrument
 from memory_report import schedule, summarize, control
+from startup_report import split
 
 
 class ReportPools(unittest.TestCase):
+    def test_slow_first_block_includes_setup_and_does_not_double_count_parallel_waits(self):
+        stamps = dict(phase_started=10, client_connect_started=10.1, client_connected=10.4,
+                      client_nonce_started=10.4, client_nonce_sent=10.41, client_ready_wait_started=10.41,
+                      origin_accept_started=10, origin_accepted=11.2, origin_nonce_read_started=11.22,
+                      origin_nonce_read=11.33, origin_ready_signal=11.33, origin_bulk_wait_started=11.332,
+                      client_ready_wait_returned=11.336, client_bulk_signal=11.389,
+                      origin_bulk_wait_returned=11.39, origin_first_generated=11.391,
+                      client_first_read_started=11.419, client_first_recv=11.4198, client_first_verified=11.42)
+        phase = dict(startup_uptime_s=stamps, origin_first_block_generated_uptime_s=11.391,
+                     phase_start_to_origin_first_block_generated_ms=1391,
+                     phase_start_to_connect_ms=400, phase_start_to_first_verified_block_ms=1420,
+                     maximum_verified_progress_gap_s=1.02, nonce_to_bulk_ready_ms=989,
+                     last_verified_block_timing=dict(client_verified_uptime_s=21.388),
+                     nonce_to_last_verified_block_ms=10988, seconds=10, longest_progress_gaps=[])
+        result = split(phase)
+        self.assertEqual(result['gap_ms'], 1020)
+        self.assertEqual(result['connect_ms'], 300)
+        self.assertEqual(result['setup_ms'] + result['pre_read_ms'], 83)
+        self.assertAlmostEqual(sum(result[k+'_ms'] for k in ('write', 'ready_wait', 'setup',
+                               'pre_read', 'recv', 'check')), result['gap_ms'])
+        stamps['origin_ready_signal'] = 11.34
+        with self.assertRaisesRegex(ValueError, 'clock'):
+            split(phase)
+        stamps['origin_ready_signal'] = 11.33
+        phase['maximum_verified_progress_gap_s'] = .031
+        with self.assertRaisesRegex(ValueError, 'verification clock'):
+            split(phase)
+
     def test_startup_samplers_share_the_same_progress_clock(self):
         source = (Path(__file__).parent.parent/'macos_native_tcp_utun_probe.swift').read_text()
         light = instrument(source)

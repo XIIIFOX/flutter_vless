@@ -1,0 +1,497 @@
+{
+  "arch": "x86_64",
+  "quarters": [
+    {
+      "scope": "quarter",
+      "quarter": 1,
+      "growth": {
+        "malloc_in_use_bytes": 1724048,
+        "malloc_blocks": 1666999,
+        "malloc_allocated_bytes": 212992,
+        "rss_bytes": 6344704,
+        "footprint_bytes": 5144576,
+        "internal_bytes": 5144576,
+        "compressed_bytes": 0
+      },
+      "after_drain": {
+        "malloc_in_use_bytes": 96368,
+        "malloc_blocks": 1665915,
+        "malloc_allocated_bytes": 147456,
+        "rss_bytes": 6344704,
+        "footprint_bytes": 5144576,
+        "internal_bytes": 5144576,
+        "compressed_bytes": 0
+      },
+      "freed_bytes": 1627680,
+      "median_minute_growth_bytes": 110800
+    },
+    {
+      "scope": "window",
+      "quarter": 2,
+      "growth": {
+        "malloc_in_use_bytes": -10384,
+        "malloc_blocks": 1669457,
+        "malloc_allocated_bytes": 0,
+        "rss_bytes": 24576,
+        "footprint_bytes": 69632,
+        "internal_bytes": 69632,
+        "compressed_bytes": 0
+      },
+      "after_drain": {
+        "malloc_in_use_bytes": -8848,
+        "malloc_blocks": 1669459,
+        "malloc_allocated_bytes": 0,
+        "rss_bytes": 24576,
+        "footprint_bytes": 69632,
+        "internal_bytes": 69632,
+        "compressed_bytes": 0
+      },
+      "freed_bytes": -1536,
+      "median_minute_growth_bytes": 2896
+    },
+    {
+      "scope": "quarter",
+      "quarter": 3,
+      "growth": {
+        "malloc_in_use_bytes": 1675360,
+        "malloc_blocks": 1673215,
+        "malloc_allocated_bytes": 65536,
+        "rss_bytes": 794624,
+        "footprint_bytes": 147456,
+        "internal_bytes": 147456,
+        "compressed_bytes": 0
+      },
+      "after_drain": {
+        "malloc_in_use_bytes": 43696,
+        "malloc_blocks": 1672117,
+        "malloc_allocated_bytes": 0,
+        "rss_bytes": 794624,
+        "footprint_bytes": 81920,
+        "internal_bytes": 81920,
+        "compressed_bytes": 0
+      },
+      "freed_bytes": 1631664,
+      "median_minute_growth_bytes": 112480
+    },
+    {
+      "scope": "window",
+      "quarter": 4,
+      "growth": {
+        "malloc_in_use_bytes": 42832,
+        "malloc_blocks": 1666481,
+        "malloc_allocated_bytes": 0,
+        "rss_bytes": 32768,
+        "footprint_bytes": 61440,
+        "internal_bytes": 61440,
+        "compressed_bytes": 0
+      },
+      "after_drain": {
+        "malloc_in_use_bytes": 42832,
+        "malloc_blocks": 1666482,
+        "malloc_allocated_bytes": 0,
+        "rss_bytes": 36864,
+        "footprint_bytes": 65536,
+        "internal_bytes": 65536,
+        "compressed_bytes": 0
+      },
+      "freed_bytes": 0,
+      "median_minute_growth_bytes": 3072
+    }
+  ],
+  "controls": {
+    "both_pooled": {
+      "from_15_to_60": {
+        "in_use": -12288,
+        "blocks": 541,
+        "reserved": 0,
+        "rss": 20480
+      },
+      "after_drain_vs_start": {
+        "in_use": -12288,
+        "blocks": 721,
+        "reserved": 0,
+        "rss": 155648
+      },
+      "samples": [
+        {
+          "in_use": 2800496,
+          "window": 0,
+          "drained": false,
+          "rss": 7380992,
+          "reserved": 39239680,
+          "blocks": 18092
+        },
+        {
+          "in_use": 2800496,
+          "window": 180,
+          "drained": false,
+          "rss": 7516160,
+          "reserved": 39239680,
+          "blocks": 18272
+        },
+        {
+          "in_use": 2788208,
+          "window": 360,
+          "drained": false,
+          "rss": 7536640,
+          "reserved": 39239680,
+          "blocks": 18453
+        },
+        {
+          "in_use": 2788208,
+          "window": 540,
+          "drained": false,
+          "rss": 7536640,
+          "reserved": 39239680,
+          "blocks": 18633
+        },
+        {
+          "in_use": 2788208,
+          "window": 720,
+          "drained": false,
+          "rss": 7536640,
+          "reserved": 39239680,
+          "blocks": 18813
+        },
+        {
+          "in_use": 2788208,
+          "window": 720,
+          "drained": true,
+          "rss": 7536640,
+          "reserved": 39239680,
+          "blocks": 18813
+        }
+      ]
+    },
+    "both_unpooled": {
+      "from_15_to_60": {
+        "in_use": 4849152,
+        "blocks": 4332,
+        "reserved": 409600,
+        "rss": 4849664
+      },
+      "after_drain_vs_start": {
+        "in_use": -14848,
+        "blocks": 1454,
+        "reserved": 0,
+        "rss": 6598656
+      },
+      "samples": [
+        {
+          "blocks": 18093,
+          "window": 0,
+          "rss": 7372800,
+          "in_use": 2802544,
+          "drained": false,
+          "reserved": 39288832
+        },
+        {
+          "window": 180,
+          "reserved": 39403520,
+          "drained": false,
+          "rss": 9113600,
+          "blocks": 19536,
+          "in_use": 4415920
+        },
+        {
+          "window": 360,
+          "reserved": 39550976,
+          "drained": false,
+          "rss": 10739712,
+          "blocks": 20979,
+          "in_use": 6032816
+        },
+        {
+          "window": 540,
+          "reserved": 39682048,
+          "drained": false,
+          "rss": 12357632,
+          "blocks": 22425,
+          "in_use": 7653808
+        },
+        {
+          "window": 720,
+          "reserved": 39813120,
+          "drained": false,
+          "rss": 13963264,
+          "blocks": 23868,
+          "in_use": 9265072
+        },
+        {
+          "window": 720,
+          "reserved": 39288832,
+          "drained": true,
+          "rss": 13971456,
+          "blocks": 19547,
+          "in_use": 2787696
+        }
+      ]
+    },
+    "adapter_pooled": {
+      "from_15_to_60": {
+        "in_use": 0,
+        "blocks": 0,
+        "reserved": 0,
+        "rss": 81920
+      },
+      "after_drain_vs_start": {
+        "in_use": -9216,
+        "blocks": 5,
+        "reserved": 0,
+        "rss": 114688
+      },
+      "samples": [
+        {
+          "in_use": 2799472,
+          "drained": false,
+          "rss": 7278592,
+          "reserved": 29736960,
+          "window": 0,
+          "blocks": 18089
+        },
+        {
+          "in_use": 2790256,
+          "drained": false,
+          "rss": 7311360,
+          "reserved": 29736960,
+          "window": 180,
+          "blocks": 18094
+        },
+        {
+          "in_use": 2790256,
+          "drained": false,
+          "rss": 7335936,
+          "reserved": 29736960,
+          "window": 360,
+          "blocks": 18094
+        },
+        {
+          "in_use": 2790256,
+          "drained": false,
+          "rss": 7364608,
+          "reserved": 29736960,
+          "window": 540,
+          "blocks": 18094
+        },
+        {
+          "in_use": 2790256,
+          "drained": false,
+          "rss": 7393280,
+          "reserved": 29736960,
+          "window": 720,
+          "blocks": 18094
+        },
+        {
+          "in_use": 2790256,
+          "drained": true,
+          "rss": 7393280,
+          "reserved": 29736960,
+          "window": 720,
+          "blocks": 18094
+        }
+      ]
+    },
+    "adapter_unpooled": {
+      "from_15_to_60": {
+        "in_use": 2413568,
+        "blocks": 2162,
+        "reserved": 196608,
+        "rss": 2514944
+      },
+      "after_drain_vs_start": {
+        "in_use": -9216,
+        "blocks": 726,
+        "reserved": 0,
+        "rss": 3354624
+      },
+      "samples": [
+        {
+          "window": 0,
+          "rss": 7184384,
+          "in_use": 2791280,
+          "drained": false,
+          "reserved": 20119552,
+          "blocks": 18090
+        },
+        {
+          "window": 180,
+          "rss": 8019968,
+          "in_use": 3598256,
+          "drained": false,
+          "reserved": 20201472,
+          "blocks": 18815
+        },
+        {
+          "window": 360,
+          "rss": 8855552,
+          "in_use": 4394928,
+          "drained": false,
+          "reserved": 20250624,
+          "blocks": 19536
+        },
+        {
+          "window": 540,
+          "rss": 9703424,
+          "in_use": 5205424,
+          "drained": false,
+          "reserved": 20332544,
+          "blocks": 20257
+        },
+        {
+          "window": 720,
+          "rss": 10534912,
+          "in_use": 6011824,
+          "drained": false,
+          "reserved": 20398080,
+          "blocks": 20977
+        },
+        {
+          "window": 720,
+          "rss": 10539008,
+          "in_use": 2782064,
+          "drained": true,
+          "reserved": 20119552,
+          "blocks": 18816
+        }
+      ]
+    },
+    "perf_pooled": {
+      "from_15_to_60": {
+        "in_use": -2048,
+        "blocks": 2,
+        "reserved": 0,
+        "rss": 8192
+      },
+      "after_drain_vs_start": {
+        "in_use": -1536,
+        "blocks": 6,
+        "reserved": 0,
+        "rss": 139264
+      },
+      "samples": [
+        {
+          "window": 0,
+          "drained": false,
+          "rss": 7376896,
+          "reserved": 39272448,
+          "blocks": 18088,
+          "in_use": 2820464
+        },
+        {
+          "window": 180,
+          "drained": false,
+          "rss": 7507968,
+          "reserved": 39272448,
+          "blocks": 18092,
+          "in_use": 2820976
+        },
+        {
+          "window": 360,
+          "drained": false,
+          "rss": 7507968,
+          "reserved": 39272448,
+          "blocks": 18092,
+          "in_use": 2820976
+        },
+        {
+          "window": 540,
+          "drained": false,
+          "rss": 7516160,
+          "reserved": 39272448,
+          "blocks": 18094,
+          "in_use": 2818928
+        },
+        {
+          "window": 720,
+          "drained": false,
+          "rss": 7516160,
+          "reserved": 39272448,
+          "blocks": 18094,
+          "in_use": 2818928
+        },
+        {
+          "window": 720,
+          "drained": true,
+          "rss": 7516160,
+          "reserved": 39272448,
+          "blocks": 18094,
+          "in_use": 2818928
+        }
+      ]
+    },
+    "perf_unpooled": {
+      "from_15_to_60": {
+        "in_use": 2414080,
+        "blocks": 2166,
+        "reserved": 196608,
+        "rss": 2445312
+      },
+      "after_drain_vs_start": {
+        "in_use": -9216,
+        "blocks": 730,
+        "reserved": 0,
+        "rss": 3371008
+      },
+      "samples": [
+        {
+          "drained": false,
+          "rss": 7393280,
+          "in_use": 2832240,
+          "blocks": 18087,
+          "window": 0,
+          "reserved": 39157760
+        },
+        {
+          "drained": false,
+          "rss": 8318976,
+          "in_use": 3639216,
+          "blocks": 18812,
+          "window": 180,
+          "reserved": 39239680
+        },
+        {
+          "drained": false,
+          "rss": 9134080,
+          "in_use": 4436400,
+          "blocks": 19535,
+          "window": 360,
+          "reserved": 39288832
+        },
+        {
+          "drained": false,
+          "rss": 9949184,
+          "in_use": 5246896,
+          "blocks": 20258,
+          "window": 540,
+          "reserved": 39354368
+        },
+        {
+          "drained": false,
+          "rss": 10764288,
+          "in_use": 6053296,
+          "blocks": 20978,
+          "window": 720,
+          "reserved": 39436288
+        },
+        {
+          "drained": true,
+          "rss": 10764288,
+          "in_use": 2823024,
+          "blocks": 18817,
+          "window": 720,
+          "reserved": 39157760
+        }
+      ]
+    }
+  },
+  "sources": {
+    "native-tcp-utun.json": "68de964a222c7dd680aee7a348a43ed6094d93a6594349a35200ff9d017add9c",
+    "memory.json": "72fae6aa6f5d16d1ddcb7b598dcbb6c5e75e8e74616ca0e259ea4bf8a2363b82",
+    "receipts-both-pooled.json": "51de3c8f78bea8160ed396d13a0684c63cbb86cec19e16164a3e5312319c636f",
+    "receipts-both-unpooled.json": "a7ab25aee92c4437302e641ebf1a3bf36132488c729f10936326a973a952405d",
+    "receipts-adapter-pooled.json": "d991806e0aa6e5d556dc7dbff4ae65f0da69ef0ba7fac0c7012779e238749f8b",
+    "receipts-adapter-unpooled.json": "a126b5680dfb2e1c0c864f7456d8ed4fdc98877d75a868157227a2e08cf05607",
+    "receipts-perf-pooled.json": "e86bda6e23b792923f9139e681ff1ea392d042125c8466bf55bc788398a3fec2",
+    "receipts-perf-unpooled.json": "dfb59b9acfa2ce238dc19e29268a3ee36cf15dbcc0047ab29a13a7530f0b21d2"
+  }
+}

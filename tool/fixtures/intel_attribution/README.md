@@ -81,6 +81,13 @@ The following `validation` inputs run on both hosted Mac architectures on the sa
 | `macos-udp-fanout-buffer` | Same archives. Compare default HEV receive capacity with 2 MiB in IPv4 then reverse order in IPv6. Check actual socket capacity and Xray traffic counters | Same video command with `--buffers` |
 | `macos-udp-fanout-drain` | Rebuilt HEV on both sides. Compare one receive with up to ten already available datagrams per scheduler turn in the same family order | Same video command with `--drain` |
 | `macos-udp-fanout-recovery` | Repeat the drain comparison with a longer recovery interval for coalesced sender timers and sliding burst counts | Same video command with `--recovery` |
+| `macos-udp-fanout-spike` | Repeat recovery with one-second Go, heap, queue and worker samples. A separate process times fixed socket work and hashing. Keep the 15 s cooldown outside the transfer | `python3 tool/fixtures/intel_attribution/udp_spike.py ARTIFACT_DIR` then `python3 tool/fixtures/intel_attribution/udp_path.py ARTIFACT_DIR` |
+
+For the spike run, inspect `fanout-video.json` for the original gates and `fanout-spike.csv` for attribution. The latter can be regenerated even after a threshold breach. Use only transfer intervals of comparable duration. Keep the final partial interval for accounting. Socket and digest values are median thread CPU times for jobs entirely within an interval. An empty value indicates missing coverage. The tick report covers a separate one-second period ending within the interval. Use `late_tick` timestamps in `fanout-spike-control.log` for precise alignment. A slower independent process supports a shared cause but cannot rule out work in the tunnel.
+
+`fanout-aligned.csv` joins the samples back to the original video windows, including short tails. It checks receiver volume and integrated CPU. The late tick field measures the longest overlap between a reported tick delay (deadline until wake) and the video window. The independent timer thread and the sender can have different scheduling priorities.
+
+The Go runtime reports cumulative GC CPU on its own clock. Avoid subtracting it from process CPU or equating Go live bytes at the last GC with RSS. Native allocation, Go and RSS measures can overlap. Consecutive stage counters are read at slightly different instants. Use the full-run traffic balances in `udp_path.py` for loss attribution after the drain.
 
 Use a copy of the input directory when reanalysing. These commands regenerate the CSV and JSON files. No command above starts a local traffic test. A nonzero report exit can indicate a performance breach even if every byte matched.
 

@@ -61,22 +61,69 @@ def intervals(samples, controls, total):
         yield row
 
 
+def aligned_windows(samples, windows, controls):
+    """Keep the original video boundaries, including any fractional tail."""
+    cursor = 0
+    active = [r for r in samples if r['state'] != 'idle']
+    for window in windows:
+        start = cursor
+        until = window['elapsed_s']
+        while cursor < len(active) and active[cursor]['end_s'] <= until:
+            cursor += 1
+        rows = active[start:cursor]
+        require(rows and abs(rows[-1]['end_s'] - until) < 1e-6 and
+                abs(sum(r['dt'] for r in rows) - window['seconds']) < 1e-6,
+                'video boundary missing from telemetry')
+        # A sender can run between status() and sample(). The receiver
+        # consumes nothing between these two snapshots.
+        require(sum(r['received'] for r in rows) == window['received'], 'receiver drift')
+        cpu = sum(r['cpu_pct'] * r['dt'] for r in rows) / window['seconds']
+        require(abs(cpu - window['remaining_cpu_pct']) < 1e-5, 'CPU drift')
+        lo = rows[0]['uptime_s'] - rows[0]['dt']
+        hi = rows[-1]['uptime_s']
+        work = [v for v in controls if v['kind']=='work' and lo<=v['from']<=v['to']<=hi]
+        gaps = [min(hi, v['to']) - max(lo, v['due']) for v in controls
+                if v['kind']=='late_tick' and v['due'] < hi and lo < v['to']]
+        yield dict(window=window['window'], end_s=until, seconds=window['seconds'],
+                   cpu_pct=cpu, hev_pct=window['hev_cpu_pct'], mbps=window['mbit_s'],
+                   max_gap_ms=window['max_gap_ms'], work_samples=len(work),
+                   socket_us=statistics.median(v['socket_us'] for v in work) if work else None,
+                   hash_us=statistics.median(v['hash_us'] for v in work) if work else None,
+                   max_late_tick_overlap_ms=max(gaps, default=0)*1000,
+                   rss_bytes=rows[-1]['rss_bytes'], go_runtime=rows[-1]['go_runtime'],
+                   go_live=rows[-1]['go_live'], malloc_live=rows[-1]['malloc_live'],
+                   queue_peak=max(r['queue_peak'] for r in rows),
+                   gc_ms=sum(r['gc_ms'] for r in rows), assist_ms=sum(r['assist_ms'] for r in rows),
+                   gc_cycles=sum(r['cycles'] for r in rows),
+                   gc_limiter=rows[-1]['gc_limiter'], allocated=sum(r['go_allocated'] for r in rows))
+    require(cursor == len(active), 'unmatched transfer samples')
+
+
 def report(folder):
     controls=records((folder/'fanout-spike-control.log').read_text(),'')
-    rows=[]
+    rows, aligned, incomplete = [], [], []
     cases=json.loads((folder/'fanout-video.json').read_bytes())
     require(len(cases)==4,'missing UDP trials')
     for item in cases:
         mode=item['mode']
+        if 'total' not in item:
+            incomplete.append(mode)
+            continue
         log=(folder/f'fanout-video-{mode}.log').read_text()
         samples=records(log,'FV_SPIKE=')
         data=list(intervals(samples,controls,item['total']))
         require(len(data)>45 and sum(r['work_samples'] for r in data)>0,'missing measurements')
         rows.extend(dict(mode=mode,**v) for v in data)
-    with (folder/'fanout-spike.csv').open('w',newline='') as stream:
-        writer=csv.DictWriter(stream,rows[0].keys(),lineterminator='\n')
-        writer.writeheader()
-        writer.writerows(rows)
+        windows = records(log, 'FV_UDP_VIDEO_WINDOW=')
+        aligned.extend(dict(mode=mode, **v) for v in aligned_windows(data, windows, controls))
+    for name, result in [('fanout-spike.csv',rows), ('fanout-aligned.csv',aligned)]:
+        if not result:
+            continue
+        with (folder/name).open('w',newline='') as stream:
+            writer=csv.DictWriter(stream,result[0].keys(),lineterminator='\n')
+            writer.writeheader()
+            writer.writerows(result)
+    require(not incomplete, 'missing video totals for ' + ', '.join(incomplete))
 
 
 def run(folder):

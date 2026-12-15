@@ -13,6 +13,7 @@ on:
           - android-vless-transports
           - android-udp-spike
           - android-tcp-session-churn
+          - android-ws-churn-timing
           - android-vless-observer-ab
           - android-wifi-scan-control
           - android-vless-cellular
@@ -2234,16 +2235,17 @@ jobs:
           retention-days: 7
 
   android-vless-transports:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-tcp-session-churn","android-vless-transports","android-udp-spike","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-tcp-session-churn","android-ws-churn-timing","android-vless-transports","android-udp-spike","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
     uses: ./.github/workflows/android-vless-transports.yml
     permissions:
       contents: read
     with:
-      validation: ${{ inputs.validation }}
+      validation: ${{ inputs.validation == 'android-ws-churn-timing' && 'android-tcp-session-churn' || inputs.validation }}
       runtime_consumer_sha: ${{ inputs.runtime_consumer_sha }}
-      android_vless_transport: ${{ inputs.android_vless_transport }}
-      android_vless_soak_seconds: ${{ inputs.android_vless_soak_seconds }}
-      android_vless_tun_diagnostics: ${{ inputs.android_vless_tun_diagnostics }}
+      android_vless_transport: ${{ inputs.validation == 'android-ws-churn-timing' && 'vless-websocket-tls' || inputs.android_vless_transport }}
+      android_vless_soak_seconds: ${{ inputs.validation == 'android-ws-churn-timing' && '600' || inputs.android_vless_soak_seconds }}
+      observe_guest_syn: ${{ inputs.validation == 'android-ws-churn-timing' }}
+      android_vless_tun_diagnostics: ${{ inputs.validation == 'android-ws-churn-timing' || inputs.android_vless_tun_diagnostics }}
 
   android-emulator:
     if: github.event_name != 'workflow_dispatch' || inputs.validation == 'all' || inputs.validation == 'android-emulator' || inputs.validation == 'native-listeners'

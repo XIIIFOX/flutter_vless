@@ -1,7 +1,7 @@
 """Exercise time alignment and attribution without a VPN or live network."""
 import unittest
 
-from udp_spike import intervals
+from udp_spike import aligned_windows, intervals
 
 
 def sample(t, state):
@@ -46,6 +46,20 @@ class SpikeTests(unittest.TestCase):
         self.samples.pop()
         with self.assertRaises(ValueError):
             self.rows()
+
+    def test_alignment_uses_original_boundaries_and_absolute_tick_deadline(self):
+        windows = [dict(window=1, elapsed_s=2, seconds=2, received=8192,
+                        remaining_cpu_pct=80, hev_cpu_pct=15, mbit_s=41.94, max_gap_ms=21)]
+        ticks = [dict(kind='late_tick', due=9.95, to=10.05),
+                 dict(kind='late_tick', due=11.99, to=12.4)]
+        result, = aligned_windows(self.rows(), windows, self.controls + ticks)
+        self.assertAlmostEqual(result['max_late_tick_overlap_ms'],50)
+        self.assertEqual(result['work_samples'],4)
+        self.assertAlmostEqual(result['gc_ms'],100)
+        self.assertEqual(result['allocated'],12000)
+        for edit in (dict(seconds=1.5), dict(remaining_cpu_pct=95), dict(received=8189)):
+            with self.assertRaises(ValueError):
+                list(aligned_windows(self.rows(), [dict(windows[0], **edit)], self.controls))
 
     def test_missing_input(self):
         for samples, control in (([], self.controls), (self.samples, [])):

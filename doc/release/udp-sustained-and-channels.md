@@ -126,6 +126,44 @@ Pass an output directory and one `run:artifact_directory` per architecture.
 It rechecks log hashes and payload counts, keeps fractional final samples,
 and returns a failing status after exporting any failed trial.
 
+### Reversing the order and locating timer delays
+
+[Second comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49664668531)
+used `43751595` with `macos_udp_native_wait=true` and
+`macos_udp_sender_trace=true` in the same `macos-udp-fanout-spike` scope.
+The test logs all 30,720 eight-packet groups per trial after forwarding
+and the 15 s cooldown. Its 2.11 MiB temporary storage is included in RSS.
+The [offline checker](../../tool/fixtures/intel_attribution/sender_trace.py)
+replays each 1/512-second deadline and the 32-group limit over 31.25 ms.
+It checks each 100 ms sender bin against the original measurement and
+matches all four maxima. See the [timer summary](evidence/sustained-2026-12-16/macos-sender.csv).
+
+| Host | IP / HEV | Mbit/s | Mean / peak CPU % | Missed IDs | Starts ≥40 ms apart | Late waits ≥40 ms | With independent work inside |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | v6 drain | 24.83 | 8.52 / 18.35 | 144 | 802 | 644 | 232 |
+| Apple Silicon | v6 wait | 25.96 | 10.94 / 27.23 | 0 | 630 | 537 | 208 |
+| Apple Silicon | v4 wait | 41.94 | 23.37 / 27.79 | 0 | 0 | 0 | 0 |
+| Apple Silicon | v4 drain | 41.94 | 27.40 / 33.24 | 0 | 0 | 0 | 0 |
+| Intel | v6 drain | 36.74 | 48.08 / 83.32 | 0 | 260 | 204 | 68 |
+| Intel | v6 wait | 30.70 | 28.30 / 64.78 | 32 | 531 | 415 | 162 |
+| Intel | v4 wait | 35.60 | 30.47 / 59.20 | 0 | 354 | 252 | 97 |
+| Intel | v4 drain | 36.95 | 35.95 / 54.55 | 46 | 183 | 152 | 56 |
+
+Changing the order moved the low-rate arm64 result to IPv6. Of 3,928
+waits longer than the ordinary 1.953125 ms group period, 2,196 were at
+least 40 ms late (55.9%). Only 8 of 35,402 shorter waits were that late
+(0.023%). In 823 long delays, a separate process completed a socket and
+digest workload entirely inside the wait interval. A complete VM freeze
+cannot explain those entire gaps. These times bracket the call and also
+include any time the sender thread was descheduled.
+
+Catch-up bursts repeatedly reached the rolling cap. This delayed later
+groups even though their original deadline had passed. A late wake after
+that extra wait could immediately repeat the pattern. All 222 missing
+packets in three trials matched the increases in host full-buffer drops.
+Xray accounted for the complete volume. These are separate failures of
+paced load and delivery. Keep the CPU peaks even when the target rate fails.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

@@ -61,5 +61,30 @@
         "size_in_bytes": 47094
       }
     ]
+  },
+  {
+    "id": 49664668531,
+    "head_sha": "4375159526df76f475c44cf1dcae31bd82120587",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-15T22:35:04Z",
+    "updated_at": "2026-12-15T22:46:39Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49664668531",
+    "artifacts": [
+      {
+        "id": 16939556184,
+        "name": "default-release-macos-26-intel-1",
+        "digest": "sha256:0c03b13483c903d16d53a67d9653054df9500fef3d555c801a0b3f70531198d8",
+        "size_in_bytes": 3203101
+      },
+      {
+        "id": 16937504875,
+        "name": "default-release-macos-26-1",
+        "digest": "sha256:07953ca8e21b3ea163d9dc70a784852dd6d7735049979003ea8139ef26aa502b",
+        "size_in_bytes": 2834255
+      }
+    ]
   }
 ]

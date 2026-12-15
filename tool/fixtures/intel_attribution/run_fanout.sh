@@ -5,6 +5,9 @@ set -euo pipefail
 [[ "$GITHUB_JOB" == macos-released-default && "$RUNNER_OS" == macOS ]]
 [[ "$GITHUB_REF" == refs/heads/fr/macos-connected-progress-cpu ]]
 [[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
+if [[ "${FV_UDP_NATIVE_WAIT:-false}" == true ]]; then
+  [[ "$SCOPE" == macos-udp-fanout-spike ]]
+fi
 case "$SCOPE" in
   macos-udp-fanout-smoke) duration=15 ;;
   macos-udp-fanout-cost|macos-udp-fanout-video|macos-udp-fanout-procs|macos-udp-fanout-buffer|macos-udp-fanout-drain|macos-udp-fanout-recovery|macos-udp-fanout-spike) duration=0 ;;
@@ -63,12 +66,27 @@ if [[ "$duration" == 0 ]]; then
     bash tool/apply_macos_hev_udp.sh "$out/base"
     cp "$out/base/udp-build-info.txt" "$out/udp-build-info.txt"
     python3 "$stages/udp_drain_stats.py" "$src"
-    for arm in plain drain; do
+    arms=(plain drain)
+    if [[ "${FV_UDP_NATIVE_WAIT:-false}" == true ]]; then
+      arms=(drain wait)
+    fi
+    for arm in "${arms[@]}"; do
       if [[ "$arm" == drain ]]; then
         python3 "$stages/udp_drain.py" "$src"
         python3 "$stages/test_udp_drain.py" "$src"
+        if [[ "${FV_UDP_NATIVE_WAIT:-false}" == true ]]; then
+          python3 -B "$stages/udp_native_wait.py" "$src"
+        fi
       fi
-      rebuild_hev
+      # Clean the complete slice between arms, including the private SOCKS core.
+      if [[ "$arm" == wait ]]; then
+        FV_HEV_NATIVE_WAIT=1 rebuild_hev
+      else
+        FV_HEV_NATIVE_WAIT=0 rebuild_hev
+      fi
+      if [[ "${FV_UDP_NATIVE_WAIT:-false}" == true ]]; then
+        shasum -a 256 "$src/src/core/src/hev-socks5-udp.c" "$src/src/core/src/hev-socks5.h" >> "$out/inputs.txt"
+      fi
       shasum -a 256 "$src/src/hev-socks5-session-udp.c" >> "$out/inputs.txt"
       compile_probe "$slice" "$arm" "${flags[@]}"
     done

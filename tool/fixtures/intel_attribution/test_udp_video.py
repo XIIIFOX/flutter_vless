@@ -2,7 +2,7 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import PAYLOAD, PPS, SECONDS, TARGET, buffer_path, generate, validate
+from udp_video import PAYLOAD, PPS, SECONDS, TARGET, buffer_path, generate, validate, wait_receipt
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -19,6 +19,16 @@ def receipts():
 
 
 class VideoTest(unittest.TestCase):
+    def test_native_wait_identifies_both_binaries(self):
+        tag = "FV_HEV_NATIVE_WAIT="
+        self.assertEqual(wait_receipt(tag+"1,321,320,0", "wait")["direct"], 320)
+        self.assertFalse(wait_receipt(tag+"0,0,0,0", "drain")["enabled"])
+        for which, numbers in (("plain", "0,0,0,0"), ("drain", "1,4,4,0"), ("wait", "0,0,0,0"),
+                               ("wait", "1,0,0,0"), ("wait", "1,3,7,0"), ("wait", "1,4,4,1"),
+                               ("drain", "0,3,3,0"), ("wait", "1,1,1,0\n"+tag+"1,1,1,0")):
+            with self.subTest(which=which, numbers=numbers), self.assertRaises(ValueError):
+                wait_receipt(tag + numbers, which)
+
     @unittest.skipUnless(shutil.which('swift'), 'requires Swift')
     def test_deadlines_and_solicitation(self):
         source = generate()

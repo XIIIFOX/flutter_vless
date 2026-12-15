@@ -133,6 +133,15 @@ def buffer_path(log, requested, *, verify_capacity=True):
                 xray={k:v-prior.get(k,0) for k,v in last.items()})
 
 
+def wait_receipt(log, binary):
+    values, = [line.split('=', 1)[1] for line in log.splitlines() if line.startswith('FV_HEV_NATIVE_WAIT=')]
+    enabled, eligible, direct, failures = map(int, values.split(','))
+    require(binary in ('drain', 'wait') and enabled == int(binary == 'wait'), 'wrong HEV wait build')
+    require(failures == 0 and ((enabled and 0 < direct <= eligible) or
+            (not enabled and eligible == direct == 0)), 'incomplete native wait evidence')
+    return dict(enabled=bool(enabled), eligible=eligible, direct=direct, watch_errors=failures)
+
+
 def measure(folder, run, buffers=False, drain=False, recovery=False):
     if run:
         require(os.getenv('GITHUB_JOB') == 'macos-released-default' and
@@ -140,7 +149,11 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 os.getenv('GITHUB_REF') == 'refs/heads/fr/macos-connected-progress-cpu',
                 'requires an isolated runner')
     results, rows = [], []
-    if drain:
+    native_wait = os.getenv('FV_UDP_NATIVE_WAIT') == 'true'
+    if native_wait:
+        require(drain and recovery and not buffers, 'native wait requires bounded recovery')
+        cases = [('ipv4',0,'drain'),('ipv4',0,'wait'),('ipv6',0,'wait'),('ipv6',0,'drain')]
+    elif drain:
         cases = [('ipv4',0,'plain'),('ipv4',0,'drain'),('ipv6',0,'drain'),('ipv6',0,'plain')]
     elif buffers:
         cases = [('ipv4',0,'cost'),('ipv4',2097152,'cost'),('ipv6',2097152,'cost'),('ipv6',0,'cost')]
@@ -185,7 +198,11 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             item['peak_cpu_pct'] = max(r['remaining_cpu_pct'] for r in windows)
             if drain:
                 from udp_drain_stats import counters
-                item['reads'] = counters(log, binary=='drain',total)
+                item['reads'] = counters(log, binary in ('drain','wait'),total)
+                if native_wait:
+                    item['native_wait'] = wait_receipt(log, binary)
+                    if total['mbit_s'] < 41.93 or total['reordered']:
+                        item['issues'].append('native wait delivery target')
                 lats = [total[f'latency_p{n}_ms'] for n in (50,95,99,100)]
                 require(total['clock_groups']==(32 if recovery else 8) and sorted(lats)==lats and lats[0]>=0 and
                         0 < total['sample_count'] <= total['sent']//8 and

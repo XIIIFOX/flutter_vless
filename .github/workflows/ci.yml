@@ -118,6 +118,10 @@ on:
         description: Record tun2socks GC during an owned VLESS replay
         type: boolean
         default: false
+      macos_udp_native_wait:
+        description: Compare two bounded Darwin HEV builds in macos-udp-fanout-spike
+        type: boolean
+        default: false
       macos_tunnel_probe_seconds:
         description: Seconds per build in the matched macOS tunnel comparison
         type: choice
@@ -339,6 +343,7 @@ jobs:
         timeout-minutes: 40
         env:
           SCOPE: ${{ inputs.validation }}
+          FV_UDP_NATIVE_WAIT: ${{ inputs.macos_udp_native_wait }}
         run: bash tool/fixtures/intel_attribution/run_fanout.sh
       - name: Build the corrected HEV slice without diagnostics and retain the ordinary Swift bridge
         if: inputs.validation == 'macos-intel-udp-hour'

@@ -149,6 +149,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--profile', choices=('normal', 'pressure'), required=True)
     parser.add_argument('--endpoint', choices=('default', 'nodelay', 'steady'), help='Run 10s first (180s for steady) + 10s reconnect')
+    parser.add_argument('--study-mtu', choices=('4000', '8000'))
     parser.add_argument('--lldb', action='store_true', help='Intercept faults in the dedicated hosted Intel trial')
     parser.add_argument('--shipped-runtime', action='store_true', help='Use the explicitly compiled published runtime fixture')
     parser.add_argument('--long-shipped-normal', action='store_true', help='Run one hour of the published normal profile')
@@ -158,6 +159,8 @@ def main():
     modes.add_argument('--video-churn', action='store_true', help='Replay the hourly field trace with three late short TCP waves')
     modes.add_argument('--churn', action='store_true', help='Three 20-second waves of ten short TCP connections/s')
     args = parser.parse_args()
+    if args.study_mtu and (args.endpoint != 'steady' or os.environ.get('RUNNER_ARCH') != 'X64'):
+        parser.error('MTU comparison requires the dedicated Intel endpoint replay')
     any_churn = args.churn or args.video_churn
     if any_churn and (args.profile != 'normal' or args.endpoint or args.lldb or args.shipped_runtime or
                        args.long_shipped_normal or args.long_prepared_normal or args.calibrate_host):
@@ -300,6 +303,8 @@ def main():
         summarize.append('--shipped-runtime')
     if args.endpoint:
         summarize.extend(['--endpoint', args.endpoint])
+    if args.study_mtu:
+        summarize.extend(['--study-mtu', args.study_mtu])
     if long_normal:
         summarize.append('--long-shipped-normal' if args.shipped_runtime else '--long-prepared-normal')
     subprocess.run(summarize, check=True)

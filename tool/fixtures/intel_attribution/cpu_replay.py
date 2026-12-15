@@ -52,7 +52,11 @@ def time_receives(swift):
         ] as [String: Any]''')
 
 
-def prepare(source, uniform_hour=False, recovery='window-368'):
+def prepare(source, uniform_hour=False, recovery='window-368', study_mtu=None):
+    if study_mtu is not None:
+        if uniform_hour or recovery != 'window-673' or study_mtu not in (4000, 8000):
+            raise ValueError('MTU study requires the separate window-673 replay')
+        source = replace(source, 'private let mtu = 4000', f'private let mtu = {study_mtu}')
     wait = '''let wait = scheduledAt - ProcessInfo.processInfo.systemUptime
                 if wait > 0 { Thread.sleep(forTimeInterval: wait) }'''
     swift = replace(source, wait, wait + '''
@@ -71,8 +75,9 @@ def prepare(source, uniform_hour=False, recovery='window-368'):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
+    parser.add_argument('--study-mtu', type=int, choices=(4000, 8000))
     pacing = parser.add_mutually_exclusive_group()
     pacing.add_argument('--uniform-hour', action='store_true')
     pacing.add_argument('--recovery', choices=('window-368', 'window-673'), default='window-368')
     args = parser.parse_args()
-    args.source.write_text(prepare(args.source.read_text(), args.uniform_hour, args.recovery))
+    args.source.write_text(prepare(args.source.read_text(), args.uniform_hour, args.recovery, args.study_mtu))

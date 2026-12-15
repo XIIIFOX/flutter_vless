@@ -14,10 +14,13 @@ parser.add_argument('reconnect', type=int)
 parser.add_argument('--legacy-30', action='store_true', help='Reanalyze older GOGC=10 / 30 MiB runs')
 parser.add_argument('--vision', choices=('normal', 'pressure'), help='Verify the dedicated owned Vision profile')
 parser.add_argument('--endpoint', choices=('default', 'nodelay', 'steady'), help='Check a separate diagnostic and ten-second reconnect')
+parser.add_argument('--study-mtu', type=int, choices=(4000, 8000))
 parser.add_argument('--shipped-runtime', action='store_true', help='Verify the published HEV and Xray comparison')
 parser.add_argument('--long-shipped-normal', action='store_true', help='Verify the one-hour published normal profile')
 parser.add_argument('--long-prepared-normal', action='store_true', help='Verify the one-hour prepared normal profile')
 args = parser.parse_args()
+if args.study_mtu and args.endpoint != 'steady':
+    parser.error('An experimental MTU is valid only for the endpoint replay')
 if args.legacy_30 and args.vision:
     parser.error('The legacy policy is only available for the original native TCP fixture')
 if args.shipped_runtime and not args.vision:
@@ -111,7 +114,7 @@ else:
     policy_evidence_valid = memory_policy_verified
     if args.long_prepared_normal or args.endpoint:
         policy_evidence_valid = memory_policy_verified and [row.get('phase') for row in rows] == list(phases) and all(
-            row.get('runtime_variant') == 'prepared' and row.get('tunnel_mtu') == 4000 and
+            row.get('runtime_variant') == 'prepared' and row.get('tunnel_mtu') == (args.study_mtu or 4000) and
             all(isinstance(row.get(key), dict) for key in ('go_runtime_start', 'go_runtime_end')) and
             isinstance(row.get('go_runtime_windows'), list) and
             len(row['go_runtime_windows']) == phases[row['phase']] // 60 for row in rows)

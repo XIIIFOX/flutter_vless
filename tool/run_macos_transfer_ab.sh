@@ -20,6 +20,10 @@ curl --retry 3 -fsSL "https://github.com/XTLS/Xray-core/releases/download/v26.11
 printf '%s  %s\n' "$peer_digest" "$out/peer.zip" | shasum -a 256 --check
 unzip -p "$out/peer.zip" xray > "$out/peer"
 chmod 755 "$out/peer"
+if [[ "${1:-}" == --mtu-study ]]; then
+  source tool/fixtures/intel_attribution/mtu_study.sh
+  exit 0
+fi
 if [[ "${1:-}" == --cpu-replay || "${1:-}" == --published-hour || "${1:-}" == --memory-hour ]]; then
   # Keep both published libraries and the consumer bridge byte-for-byte intact.
   stages=tool/fixtures/intel_attribution

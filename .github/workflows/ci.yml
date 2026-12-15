@@ -147,7 +147,7 @@ on:
         description: Catch-up speed for the six paired Intel CPU comparisons
         type: choice
         default: window-368
-        options: [window-368, window-673]
+        options: [window-368, window-673, mtu-abba]
       runtime_consumer_sha:
         description: Exact Example commit for macOS release checks or Android VLESS release tests
         type: string
@@ -320,7 +320,7 @@ jobs:
         if: inputs.validation == 'macos-intel-batch-hour'
         run: bash tool/run_macos_transfer_ab.sh --prepare-batch-hour
       - name: Compare six matched steady and recovery pairs on published Intel libraries
-        if: inputs.validation == 'macos-intel-cpu-replay'
+        if: inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery != 'mtu-abba'
         timeout-minutes: 10
         env:
           INTEL_CPU_RECOVERY: ${{ inputs.intel_cpu_recovery }}
@@ -328,6 +328,10 @@ jobs:
           set -euo pipefail
           bash tool/run_macos_transfer_ab.sh --cpu-replay
           python3 tool/measure_intel_attribution.py smoke
+      - name: Compare MTU 4000 and 8000 on one Intel guest with a disposable HEV build
+        if: inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-abba'
+        timeout-minutes: 32
+        run: bash tool/run_macos_transfer_ab.sh --mtu-study
       - name: Measure one uniform hour and reconnect on both published r2 archives
         if: inputs.validation == 'macos-intel-published-hour'
         timeout-minutes: 82
@@ -362,7 +366,7 @@ jobs:
             python3 tool/check_macos_release_cpu_peaks.py build/default-runtime/endpoint-startup-*/native-tcp-utun.json
           fi
       - name: Require CPU coverage of the adapter, transfer and reconnect
-        if: "!cancelled() && (inputs.validation == 'macos-intel-cpu-replay' || inputs.validation == 'macos-intel-published-hour' || inputs.validation == 'macos-published-memory-hour')"
+        if: "!cancelled() && ((inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery != 'mtu-abba') || inputs.validation == 'macos-intel-published-hour' || inputs.validation == 'macos-published-memory-hour')"
         env:
           FIRST_WINDOWS: ${{ inputs.validation == 'macos-intel-cpu-replay' && 36 || 720 }}
         run: |
@@ -529,6 +533,10 @@ jobs:
             build/default-runtime/*.txt
             build/default-runtime/*.json
             build/default-runtime/startup.csv
+            build/default-runtime/mtu-*/direct.json*
+            build/default-runtime/mtu-*/vision-normal/*.json
+            build/default-runtime/mtu-*/vision-normal/native-tcp-utun.log
+            build/default-runtime/mtu-udp-*.log
             build/default-runtime/vision-normal/*.json
             build/default-runtime/vision-normal/*.jsonl
             build/default-runtime/vision-normal/*.log

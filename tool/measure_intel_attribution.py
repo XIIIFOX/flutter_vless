@@ -100,7 +100,10 @@ def main():
     import run_macos_native_vision as vision
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('direct', 'paired', 'smoke', 'reconnect', 'memory'))
+    parser.add_argument('--study-trial', choices=('01-4000', '02-8000', '03-8000', '04-4000'))
     args = parser.parse_args()
+    if args.study_trial and args.mode != 'smoke':
+        parser.error('MTU comparison requires the 180 second replay')
     if args.mode == 'direct':
         if (os.getenv('GITHUB_JOB') != 'intel-direct-baseline' or os.getenv('GITHUB_EVENT_NAME') != 'workflow_dispatch'
                 or os.getenv('GITHUB_REF') != 'refs/heads/fr/macos-connected-progress-cpu'):
@@ -111,8 +114,13 @@ def main():
     if (os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted' or os.uname().machine not in supported
             or sys.platform != 'darwin' or os.geteuid() == 0):
         raise SystemExit('Requires a supported GitHub-hosted Mac')
-    folder = Path('build/default-runtime').resolve()
+    root = Path('build/default-runtime').resolve()
+    folder = root if not args.study_trial else root/f'mtu-{args.study_trial}'
     folder.mkdir(exist_ok=True, parents=True)
+    probe = root/'tcp/probe'
+    if args.study_trial:
+        (folder/'runner.txt').write_bytes((root/'runner.txt').read_bytes())
+        probe = root/('tcp-' + args.study_trial[-4:])/'probe'
     status = 0
     with controls(folder) as proc:
         if args.mode == 'direct':
@@ -125,9 +133,11 @@ def main():
         else:
             smoke = args.mode == 'smoke'
             pause(proc, 5 if smoke else 60)
-            cmd = [sys.executable, 'tool/run_macos_native_vision.py', '--core', str(folder/'peer'),
-                   '--probe', str(folder/'tcp/probe'), '--profile', 'normal', '--output', str(folder/'vision-normal')]
+            cmd = [sys.executable, 'tool/run_macos_native_vision.py', '--core', str(root/'peer'),
+                   '--probe', str(probe), '--profile', 'normal', '--output', str(folder/'vision-normal')]
             cmd += ['--endpoint', 'steady'] if smoke else ['--long-prepared-normal', '--calibrate-host']
+            if args.study_trial:
+                cmd.extend(['--study-mtu', args.study_trial[-4:]])
             status = subprocess.run(cmd).returncode
             pause(proc, 5 if smoke else 60)
             if args.mode == 'memory' and os.uname().machine == 'x86_64':

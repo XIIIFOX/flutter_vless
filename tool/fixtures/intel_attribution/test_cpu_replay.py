@@ -19,6 +19,15 @@ def test_schedule():
     assert source.count('emitReceipt("FV_ADAPTER_CPU"') == 1
     assert 'window673: false' in source
     assert 'window673: true' in prepare(original, recovery='window-673')
+    small, large = (prepare(original, recovery='window-673', study_mtu=n) for n in (4000, 8000))
+    assert small == prepare(original, recovery='window-673')
+    assert small.replace('private let mtu = 4000', 'private let mtu = 8000') == large
+    try:
+        prepare(original, uniform_hour=True, recovery='window-673', study_mtu=8000)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('The normal hour must retain the consumer MTU')
     with tempfile.TemporaryDirectory() as tmp:
         program = Path(tmp)/'main.swift'
         program.write_text((root/'cpu_replay.swift').read_text() + '''

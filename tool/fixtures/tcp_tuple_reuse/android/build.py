@@ -18,7 +18,30 @@ sys.path.insert(0, str(HERE.parent))
 from run import PIN, GV, check_sources, BEFORE, AFTER
 
 
-def build(dest, sdk, work):
+VERSION = "26.11.9-protect2"
+# Consumer f5ed9874, example/android/gradle/verification-metadata.xml.
+PUBLISHED = {
+    "aar": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+    "pom": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+}
+
+
+def published_xray(directory, tun):
+    """Use only the pinned Maven payload, never the older source-tree Xray."""
+    import io
+    files = {}
+    for suffix, expected in PUBLISHED.items():
+        payload = (directory / f"xray-android-{VERSION}.{suffix}").read_bytes()
+        if hashlib.sha256(payload).hexdigest() != expected:
+            raise ValueError(f"Unverified Maven {suffix}")
+        files[suffix] = payload
+    with zipfile.ZipFile(io.BytesIO(files["aar"])) as aar:
+        if aar.read("jni/arm64-v8a/libtun2socks.so") != tun:
+            raise ValueError("Published tun2socks differs from verified fixture control")
+        return aar.read("jni/arm64-v8a/libxray.so")
+
+
+def build(dest, sdk, work, maven=None):
     tools = sdk / "build-tools/35.0.0"
     android = sdk / "platforms/android-35/android.jar"
     host = {"Darwin": "darwin-x86_64", "Linux": "linux-x86_64"}[platform.system()]
@@ -60,6 +83,8 @@ def build(dest, sdk, work):
     if hashlib.sha256(published.read_bytes()).hexdigest() != expected:
         raise ValueError("published ARM64 worker does not match the manifest")
     shutil.copyfile(published, lib / "libpublished.so")
+    if maven is not None:
+        (lib / "libxray.so").write_bytes(published_xray(maven, published.read_bytes()))
     for arm in ("stock", "patched"):
         path = work / arm
         shutil.copytree(src, path, copy_function=shutil.copyfile)
@@ -95,6 +120,11 @@ def build(dest, sdk, work):
     cmd(tools / "apksigner", "sign", "--ks", "test.jks", "--ks-pass", "pass:android",
         "--out", "tuple.apk", "aligned.apk")
     cmd(tools / "apksigner", "verify", "tuple.apk")
+    with zipfile.ZipFile(work / "tuple.apk") as apk:
+        for path in lib.glob("*.so"):
+            key = path.relative_to(work).as_posix()
+            if apk.namelist().count(key) != 1 or apk.read(key) != path.read_bytes():
+                raise ValueError(f"Packaged worker mismatch: {path.name}")
     with dest.open("xb") as f:
         f.write((work / "tuple.apk").read_bytes())
 
@@ -102,9 +132,10 @@ def build(dest, sdk, work):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--maven", type=Path, help="Directory holding pinned Xray AAR and POM")
     parser.add_argument("--sdk", type=Path, default=Path(os.environ.get("ANDROID_HOME", ".")))
     args = parser.parse_args()
     if args.out.exists():
         parser.error("Choose a new APK output path")
     with tempfile.TemporaryDirectory(prefix="android-tuple-") as tmp:
-        build(args.out, args.sdk.resolve(), Path(tmp).resolve())
+        build(args.out, args.sdk.resolve(), Path(tmp).resolve(), args.maven)

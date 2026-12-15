@@ -17,6 +17,7 @@ public final class Launch extends Activity {
             return;
         startService(new Intent(this, TupleVpn.class)
                 .putExtra("arm", arm)
+                .putExtra("xray", getIntent().getBooleanExtra("xray", false))
                 .putExtra("bulk", getIntent().getBooleanExtra("bulk", false)));
     }
 }

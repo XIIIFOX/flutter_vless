@@ -218,6 +218,10 @@ int main(void) {
         CHECK(geteuid()!=0);
         CHECK(mach_timebase_info(&scale)==KERN_SUCCESS);
         setvbuf(stdout,NULL,_IOLBF,0);
+#if FV_SPIKE
+        // Independent, low duty cycle. Avoid adding another bulk stream.
+        void *(*workers[])(void*)={ticker,cost};
+#else
         int listener=socket(AF_INET,SOCK_STREAM,0);
         struct sockaddr_in addr={.sin_len=sizeof addr,.sin_family=AF_INET,.sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
         socklen_t sz=sizeof addr;
@@ -229,6 +233,7 @@ int main(void) {
         CHECK(rx>=0);
         close(listener);
         void *(*workers[])(void*)={ticker,cost,receiver,sender,handshake};
+#endif
         enum { workersCount=sizeof workers/sizeof workers[0] };
         pthread_t threads[workersCount];
         start=now();
@@ -239,10 +244,14 @@ int main(void) {
         while (getchar()!=EOF) {}
         atomic_store(&done,true);
         for (int i=0;i<workersCount;i++) CHECK(!pthread_join(threads[i],NULL));
+#if !FV_SPIKE
         close(tx); close(rx);
+#endif
         struct rusage r;
         CHECK(!getrusage(RUSAGE_SELF,&r));
+#if !FV_SPIKE
         CHECK(received==sent && sent>0);
+#endif
         printf("{\"kind\":\"stop\",\"t\":%.9f,\"blocks\":%llu,\"peak_gap\":%.9f,\"cpu_s\":%.6f}\n",
                now(),received,max_gap,r.ru_utime.tv_sec+r.ru_stime.tv_sec+(r.ru_utime.tv_usec+r.ru_stime.tv_usec)/1e6);
         return 0;

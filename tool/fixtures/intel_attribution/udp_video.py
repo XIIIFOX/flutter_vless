@@ -31,6 +31,7 @@ def generate(buffers=False):
             workerCPU.stop()''')
     anchor = '@main\nprivate struct EmbeddedUDPProbe'
     video = Path(__file__).with_suffix('.swift').read_text()
+    video += '\n#if FV_SPIKE\n' + Path(__file__).with_name('udp_spike.swift').read_text() + '\n#endif\n'
     diagnostics = ''
     if buffers:
         code = replace(code, 'private struct UDPSocket {', '''private struct UDPSocket {
@@ -160,7 +161,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             udp_stats('before')
             with path.open('x') as out:
                 status = subprocess.run([sys.executable,'tool/run_apple_runtime_probe.py','--timeout',
-                    str(SECONDS+60),'--',folder/binary,mode,bound,bound],
+                    str(SECONDS+90),'--',folder/binary,mode,bound,bound],
                     env=env,stdout=out,stderr=subprocess.STDOUT).returncode
             path.with_suffix('.txt').write_text(str(status)+'\n')
             udp_stats('after')

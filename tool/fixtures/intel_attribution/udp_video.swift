@@ -270,6 +270,9 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
         print((total ? "FV_UDP_VIDEO=" : "FV_UDP_VIDEO_WINDOW=") + String(decoding: json, as: UTF8.self))
     }
 
+#if FV_SPIKE
+    try spikeSample(first, state: "start", sent: 0, verified: 0, flow: flow)
+#endif
     sender.launch(start: first.uptime, count: planned)
     defer { sender.finish() }
     var nextCheck = first.uptime, nextRSS = first.uptime + 1
@@ -286,6 +289,9 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
             }
             if now >= nextRSS {
                 let snapshot = try Sample(origin: sender.cpu, hev: worker)
+#if FV_SPIKE
+                try spikeSample(snapshot, state: "transfer", sent: status.sent, verified: current.received, flow: flow)
+#endif
                 peak = max(peak, snapshot.rssBytes)
                 nextRSS += 1
                 if status.end == nil && now - first.uptime >= Double(windows + 1) * 5 {
@@ -318,8 +324,20 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
     sender.finish()
     let end = try Sample(origin: sender.cpu, hev: worker)
     let finalFlow = flow.fanoutCPU()
+#if FV_SPIKE
+    try spikeSample(end, state: "end", sent: sender.status().sent, verified: current.received, flow: flow)
+#endif
     try report(end, finalFlow, total: false)
     try report(end, finalFlow, total: true)
+#if FV_SPIKE
+    // Exclude the cooldown from all existing CPU, rate and loss gates.
+    for delay in [1.0, 5.0, 15.0] {
+        Thread.sleep(forTimeInterval: max(0, end.uptime + delay - ProcessInfo.processInfo.systemUptime))
+        let idle = try Sample(origin: sender.cpu, hev: worker)
+        try spikeSample(idle, state: "idle", sent: sender.status().sent, verified: current.received, flow: flow)
+    }
+    guard flow.pendingPackets().isEmpty else { throw ProbeError("unexpected late delivery during cooldown") }
+#endif
     guard !timedOut, !sender.status().failed, sender.status().sent == planned, current.received == planned,
           current.duplicates == 0, current.bad == 0 else { throw ProbeError("incomplete UDP video") }
 }

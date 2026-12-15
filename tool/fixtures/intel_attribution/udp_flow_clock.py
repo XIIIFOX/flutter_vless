@@ -24,6 +24,17 @@ def instrument(text):
     // registers a callback. Its subsequent invocation belongs to client send.
     private var readNS: UInt64 = 0, writeNS: UInt64 = 0
     private var readBatches = 0, writeBatches = 0
+#if FV_SPIKE
+    private var queuePeak = 0
+    func takeQueuePeak() -> (current: Int, peak: Int) {
+        condition.lock()
+        defer { condition.unlock() }
+        let depth = packets.count
+        let peak = queuePeak
+        queuePeak = depth
+        return (depth, peak)
+    }
+#endif
 
     func fanoutCPU() -> (readSeconds: Double, writeSeconds: Double,
                         readBatches: Int, writeBatches: Int) {
@@ -52,6 +63,11 @@ def instrument(text):
         }''')
     replace('        }) else { condition.unlock(); return false }', '        }) else { return false }')
     replace('        condition.broadcast(); condition.unlock()', '        condition.broadcast()')
+    append = '        self.packets.append(contentsOf: packets)'
+    replace(append, append + '''
+#if FV_SPIKE
+        queuePeak = max(queuePeak, self.packets.count)
+#endif''')
     return prefix + start + methods + end + client
 
 

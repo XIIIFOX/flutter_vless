@@ -38,7 +38,7 @@ def trace(folder):
     result = {}
     for item in json.loads((folder/'fanout-video.json').read_bytes()):
         name = item['mode']
-        require(re.fullmatch(r'ipv[46]-(?:0|2097152|plain|drain|wait|control|channels|whole|sliced|borrow|single)',name) and name not in result, 'case')
+        require(re.fullmatch(r'ipv[46]-(?:0|2097152|plain|drain|wait|control|channels|whole|sliced|borrow|single|relief)',name) and name not in result, 'case')
         stem = folder/('fanout-video-'+name)
         log = stem.with_suffix('.log').read_bytes()
         require(hashlib.sha256(log).hexdigest()==item['sha256'], 'log hash')

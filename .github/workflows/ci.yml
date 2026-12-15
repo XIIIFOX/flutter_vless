@@ -130,6 +130,11 @@ on:
         description: Run IPv6 first and trace every group deadline during the bounded UDP comparison
         type: boolean
         default: false
+      macos_udp_queue_relief:
+        description: Compare a single bounded wait at queue saturation with immediate fallback
+        type: choice
+        default: disabled
+        options: [disabled, default, single]
       macos_udp_channel_procs:
         description: Compare default Go scheduling and one P on the same single-association queue
         type: boolean
@@ -370,6 +375,7 @@ jobs:
         timeout-minutes: 40
         run: |
           python3 -B tool/fixtures/intel_attribution/test_channel_batches.py
+          python3 -B tool/fixtures/intel_attribution/test_channel_latency.py
           python3 -B tool/fixtures/intel_attribution/test_channel_xray.py
           bash tool/fixtures/intel_attribution/build_channel_xray.sh build/mac-channel-producer build/mac-channel-sdk
       - name: Measure simultaneous UDP sessions or one-way delivery
@@ -377,6 +383,7 @@ jobs:
         timeout-minutes: 40
         env:
           SCOPE: ${{ inputs.validation }}
+          FV_QUEUE_RELIEF: ${{ inputs.macos_udp_queue_relief }}
           FV_CHANNEL_PROCS: ${{ inputs.macos_udp_channel_procs }}
           FV_SENDER_SLICES: ${{ inputs.macos_udp_sender_slices }}
           FV_SENDER_TRACE: ${{ inputs.macos_udp_sender_trace }}

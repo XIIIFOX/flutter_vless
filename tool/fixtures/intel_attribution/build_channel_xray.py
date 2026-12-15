@@ -12,8 +12,85 @@ BUILD_SHA = "d656906936cc11f9cd862b946f36df20c391bb84dcafd867fc6fe32d52f4fbcf"
 METRICS_SHA = "cd2aa9666a435441601287c14e531a62f76da32ebd3186aa8db66a653d0e6fb9"
 CORE = "v1.260327.1-0.20261109052709-676eaf66f8f0"
 BUILD_TAG = "//go:build macos || (darwin && !ios)"
-C_SYMBOLS = {"_fv_rx_register", "_fv_rx_unregister", "_fv_rx_seen", "_fv_rx_pop",
-             "_fv_tx_register", "_fv_tx_unregister", "_fv_tx_push", "_fv_udp_stat", "_fv_mac_channels_enable"}
+C_SYMBOLS = {"_fv_rx_register", "_fv_rx_unregister", "_fv_rx_seen", "_fv_rx_pop", "_fv_queue_wait_snapshot",
+             "_fv_tx_register", "_fv_tx_unregister", "_fv_tx_push", "_fv_tx_offer", "_fv_udp_stat", "_fv_mac_channels_enable"}
+WAIT_FIELDS = (
+    ("QueueWaits", "queue_waits"), ("QueueResumed", "queue_resumed"),
+    ("QueueTimeouts", "queue_timeouts"), ("QueueCancelled", "queue_cancelled"),
+    ("QueueWaitNS", "queue_wait_ns"), ("QueueWaitMaxNS", "queue_wait_max_ns"),
+    ("QueueExpired", "queue_expired"), ("QueueRetries", "queue_retries"),
+)
+
+# Only one sender can own all 256 slots. All state, including the eligibility
+# check and the sole waiter's lifetime, is protected by fv_lock. Go serializes
+# writes per association through the native fallback, but close may interrupt.
+WAIT_STATE = """
+enum { FV_WAITS, FV_RESUMED, FV_TIMEOUTS, FV_CANCELLED, FV_WAIT_NS, FV_MAX_NS, FV_EXPIRED, FV_RETRIES, FV_WAIT_NSTATS };
+static struct {
+    pthread_cond_t available;
+    uint64_t waiting, spent;
+    unsigned long long stats[FV_WAIT_NSTATS];
+} fv_pressure = { .available = PTHREAD_COND_INITIALIZER };
+_Static_assert(sizeof(fv) + sizeof(fv_lock) + sizeof(fv_pressure) +
+               sizeof(fv_mac_mode) + sizeof(fv_mac_overflow) < 464 * 1024, "macOS UDP budget");
+
+void fv_queue_wait_snapshot(unsigned long long *dst)
+{
+    pthread_mutex_lock(&fv_lock);
+    memcpy(dst, fv_pressure.stats, sizeof(fv_pressure.stats));
+    pthread_mutex_unlock(&fv_lock);
+}
+
+static void fv_notify(void)
+{
+    if (fv_pressure.waiting) pthread_cond_signal(&fv_pressure.available);
+}
+
+/* A single relative wait per saturation episode. No retries on a spurious
+ * wake. Measure actual elapsed time including scheduling and re-locking.
+ * The native path remains available if HEV has not freed a slot. */
+static int fv_pause(uint64_t token)
+{
+    const struct timespec limit = { .tv_nsec = 2000000 };
+    fv_pressure.waiting = fv_pressure.spent = token;
+    ++fv_pressure.stats[FV_WAITS];
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    int rc = pthread_cond_timedwait_relative_np(&fv_pressure.available, &fv_lock, &limit);
+    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    fv_pressure.waiting = 0;
+    /* A timeout can race a pop before pthread re-acquires the mutex.
+     * Count the return code independently from successful admission. */
+    if (rc == ETIMEDOUT) ++fv_pressure.stats[FV_EXPIRED];
+    fv_pressure.stats[FV_WAIT_NS] += elapsed;
+    if (elapsed > fv_pressure.stats[FV_MAX_NS]) fv_pressure.stats[FV_MAX_NS] = elapsed;
+    return rc;
+}
+"""
+
+WAIT_BEFORE_ADMISSION = """
+    if (s->count == FV_POOL && fv.in_use == FV_POOL && fv.stats[FV_ACTIVE] == 1 &&
+        s->confirmed && (s->state == FV_DRAIN || s->state == FV_HEAD) &&
+        atomic_load(&fv_mac_mode) == 3 && !fv_pressure.waiting && fv_pressure.spent != token) {
+        if (!retry) {
+            ++fv_pressure.stats[FV_RETRIES];
+            result = 2;  /* caller must release the Go close lock first */
+            goto end;
+        }
+        uint64_t rx = s->rx;
+        waited = 1;
+        wait_rc = fv_pause(token);
+        /* Slots, descriptors, and addresses can all be reused during a wait.
+         * Never forward the suspended payload through a replacement socket. */
+        if (s->tx != token || s->rx != rx) {
+            result = -1;
+            goto end;
+        }
+        if (s->disabled) goto end;
+        /* Re-evaluate the ordinary admission rules under the lock. In
+         * particular, a fully drained and rearmed RX needs a real head,
+         * and a second active pair restores the 128-slot limit. */
+    }
+"""
 
 
 def checked(path, expected):
@@ -40,19 +117,21 @@ subprocess.run([sys.executable, '-B', os.environ['FV_CHANNEL_PATCH'], 'install',
 
 
 def ring(output):
-    """Keep the original pool. Mode 2 lets a sole pair use its free slots."""
+    """Keep the original pool. Mode 3 adds a bounded wait to mode 2."""
     sys.path.insert(0, str(FIXTURES))
     from connected_peer import replace
     source = checked(FIXTURES / "udp_channels.c",
                      "cae5b7b8db046099fefe52e568abc33c5c1b44908beac17c16f954c1b1a05299")
     source = replace(source, "#include <unistd.h>", """#include <unistd.h>
 #include <stdatomic.h>
+#include <errno.h>
+#include <time.h>
 
 static atomic_int fv_mac_mode;
 static _Atomic unsigned long long fv_mac_overflow;
 unsigned long long fv_queue_overflow(void) { return atomic_load(&fv_mac_overflow); }
 void fv_mac_channels_enable(int mode) {
-    atomic_store(&fv_mac_mode, (mode == 1 || mode == 2) ? mode : 0);
+    atomic_store(&fv_mac_mode, (mode >= 1 && mode <= 3) ? mode : 0);
 }
 enum { FV_PROOF_MAX = 4234 };""")
     source = replace(source, "    uint16_t src, dst;\n    if (!fv_socket",
@@ -64,7 +143,7 @@ enum { FV_PROOF_MAX = 4234 };""")
          * A retired TX may also have an unread prefix occupying the pool. */
         if (fv.in_use >= FV_POOL ||
             (s->count >= FV_PER_PAIR &&
-             (fv.stats[FV_ACTIVE] != 1 || atomic_load(&fv_mac_mode) != 2))) {
+             (fv.stats[FV_ACTIVE] != 1 || atomic_load(&fv_mac_mode) < 2))) {
             atomic_fetch_add(&fv_mac_overflow, 1);""")
     source = replace(source, "    struct fv_frame head;", """    struct { unsigned short len; unsigned char data[FV_PROOF_MAX]; } head;
     unsigned short native_len[FV_PER_PAIR];
@@ -90,8 +169,88 @@ enum { FV_PROOF_MAX = 4234 };""")
             (actual != s->head.len || !fv_transfer(msg, s->head.data, s->head.len, 0)))) {""")
     source = replace(source, "            s->confirmed = 1;", """            if (s->state == FV_PROOF) s->proof_seen++;
             s->confirmed = 1;""")
+    anchor = "static uint16_t fv_port("
+    source = replace(source, anchor, WAIT_STATE + "\n" + anchor)
+    source = replace(source, "    if (match->tx && match->rx) fv.stats[FV_ACTIVE]++;", """    if (match->tx && match->rx) {
+        fv.stats[FV_ACTIVE]++;
+        fv_notify();
+    }""")
+    source = replace(source, "        if (s->tx && s->rx) fv.stats[FV_ACTIVE]--;", """        if (s->tx && s->rx) {
+            fv.stats[FV_ACTIVE]--;
+            fv_notify();
+        }""")
+    source = replace(source, "    fv.in_use--;", """    fv.in_use--;
+    if (fv.in_use == FV_POOL - 1) fv_notify();
+    if (s->count == FV_PER_PAIR && fv_pressure.spent == s->tx) fv_pressure.spent = 0;""")
+    anchor = "int fv_tx_push(uint64_t token, const void *buf, size_t len)\n{"
+    source = replace(source, anchor, """/* Additionally 2: retry once without the caller's close lock. */
+int fv_tx_offer(uint64_t token, const void *buf, size_t len, int retry)
+{
+    int waited = 0, wait_rc = 0;""")
+    source = replace(source, "    if (s->disabled) goto end;", """    /* The original RX cannot be replaced under a live TX token:
+     * unregister disables the tuple until both tokens have retired. */
+    if (retry && !s->rx) {
+        result = -1;
+        goto end;
+    }
+    if (s->disabled) goto end;""")
+    anchor = "    if (s->state == FV_DRAIN || s->state == FV_HEAD) {"
+    source = replace(source, anchor, WAIT_BEFORE_ADMISSION + anchor)
+    source = replace(source, "    result = 1;\nend:\n    pthread_mutex_unlock(&fv_lock);", """    result = 1;
+end:
+    if (waited) {
+        if (result == 1) ++fv_pressure.stats[FV_RESUMED];
+        else if (!result && wait_rc == ETIMEDOUT) ++fv_pressure.stats[FV_TIMEOUTS];
+        else ++fv_pressure.stats[FV_CANCELLED];
+    }
+    pthread_mutex_unlock(&fv_lock);""")
+    source += """
+/* Standalone C callers have no Go close lock. Use the same two phases. */
+int fv_tx_push(uint64_t token, const void *buf, size_t len)
+{
+    int rc = fv_tx_offer(token, buf, len, 0);
+    return rc == 2 ? fv_tx_offer(token, buf, len, 1) : rc;
+}
+"""
     with output.open("x") as f:
         f.write(source)
+
+
+def mac_bridge(bridge):
+    """Adapt the byte-pinned, formatted iOS Go shim in a private copy."""
+    sys.path.insert(0, str(FIXTURES))
+    import connected_peer as peer
+    bridge = peer.replace(bridge, "extern uint64_t fv_tx_register(int);", """extern void fv_mac_channels_enable(int);
+extern unsigned long long fv_queue_overflow(void);
+extern void fv_queue_wait_snapshot(unsigned long long *);
+extern int fv_tx_offer(uint64_t, const void *, size_t, int);
+extern uint64_t fv_tx_register(int);""")
+    bridge = peer.replace(bridge, "func SetProbeQueue(enable bool) { probeQueueEnabled.Store(enable) }", """
+func ProbeOverflow() uint64 { return uint64(C.fv_queue_overflow()) }
+func ProbeWaitMetrics() [8]uint64 {
+    var counts [8]C.ulonglong
+    C.fv_queue_wait_snapshot(&counts[0])
+    return [8]uint64{uint64(counts[0]), uint64(counts[1]), uint64(counts[2]),
+                 uint64(counts[3]), uint64(counts[4]), uint64(counts[5]), uint64(counts[6]), uint64(counts[7])}
+}
+func SetProbeQueue(mode int) {
+    C.fv_mac_channels_enable(C.int(mode))
+    probeQueueEnabled.Store(mode >= 1 && mode <= 3)
+}
+""")
+    bridge = peer.replace(bridge, "var n C.int\n\tif ch.token != 0 {",
+                          "var n C.int\n\ttoken := ch.token\n\tif token != 0 {")
+    args = "token, unsafe.Pointer(unsafe.SliceData(payload)), C.size_t(len(payload))"
+    bridge = peer.replace(bridge, "n = C.fv_tx_push(ch." + args + ")",
+                          "n = C.fv_tx_offer(" + args + ", 0)")
+    bridge = peer.replace(bridge, "switch n {", """
+    // Keep send locked across both attempts and udp.Write for wire order.
+    // Only the second attempt may wait. close can retire the token then.
+    if n == 2 {
+    n = C.fv_tx_offer(""" + args + """, 1)
+    }
+    switch n {""")
+    return subprocess.check_output(["gofmt"], input=bridge, text=True)
 
 
 def install(out):
@@ -123,17 +282,8 @@ def install(out):
         channels.patch(scratch)
         shutil.copyfile(socks, root / peer.SOCKS)
         bridge = socks.with_name("fixture_channels_ios.go").read_text()
-        bridge = peer.replace(bridge, "extern uint64_t fv_tx_register(int);",
-                              "extern void fv_mac_channels_enable(int);\nextern unsigned long long fv_queue_overflow(void);\nextern uint64_t fv_tx_register(int);")
-        bridge = peer.replace(bridge, "func SetProbeQueue(enable bool) { probeQueueEnabled.Store(enable) }", """
-func ProbeOverflow() uint64 { return uint64(C.fv_queue_overflow()) }
-func SetProbeQueue(mode int) {
-    C.fv_mac_channels_enable(C.int(mode))
-    probeQueueEnabled.Store(mode == 1 || mode == 2)
-}
-""")
         with (root / peer.SOCKS).with_name("fixture_channels_darwin.go").open("x") as target:
-            target.write(subprocess.check_output(["gofmt"], input=bridge, text=True))
+            target.write(mac_bridge(bridge))
         ring((root / peer.SOCKS).with_name("fixture_channels_darwin.c"))
         metrics = (scratch / peer.METRICS).read_text().replace("//go:build ios", BUILD_TAG)
         metrics = metrics.replace("GetProbeRuntimeMetrics", "GetDesktopVPNRuntimeMetrics")
@@ -162,6 +312,22 @@ func init() {
     (root / peer.METRICS).write_text(subprocess.check_output(["gofmt"], input=metrics, text=True))
     import channel_batches
     channel_batches.install(root)
+    # Keep the byte-pinned MultiBuffer instrumentation intact. Add the wait
+    # policy and its counters after both existing checks have succeeded.
+    path = root / peer.METRICS
+    metrics = path.read_text()
+    anchor = "case \"2\":\n\t\tmacQueueMode = 2"
+    metrics = peer.replace(metrics, anchor, anchor + '\ncase "3":\nmacQueueMode = 3')
+    anchor = "type desktopVPNRuntimeMetrics struct {"
+    metrics = peer.replace(metrics, anchor, anchor + "".join(
+        f'\n{name} uint64 `json:"{key}"`' for name, key in WAIT_FIELDS))
+    anchor = "encoded, err := json.Marshal(snapshot)"
+    read = "wait := socks.ProbeWaitMetrics()\n" + "".join(
+        f"snapshot.{name} = wait[{i}]\n" for i, (name, _) in enumerate(WAIT_FIELDS))
+    metrics = peer.replace(metrics, anchor, read + anchor)
+    path.write_text(subprocess.check_output(["gofmt"], input=metrics, text=True))
+    import channel_latency
+    channel_latency.install(path)
 
 
 def verify(out):
@@ -183,7 +349,9 @@ def verify(out):
             thin = Path(stage) / "libXRay.a"
             subprocess.run(["lipo", archive, "-thin", arch, "-o", thin], check=True)
             payload = thin.read_bytes()
-        if any(name not in payload for name in (b"FV_MAC_CHANNELS", b"peer_writes", b"queue_stale", b"queue_mode", b"queue_overflow", b"mb_chunks8")):
+        markers = (b"FV_MAC_CHANNELS", b"peer_writes", b"queue_stale", b"queue_mode", b"queue_overflow", b"mb_chunks8",
+                   b"/sched/latencies:seconds", b"/sched/pauses/total/gc:seconds", b"gc_pause")
+        if any(name not in payload for name in markers + tuple(key.encode() for _, key in WAIT_FIELDS)):
             raise ValueError(f"Missing diagnostic SDK markers for {arch}")
 
 

@@ -2,7 +2,7 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import PAYLOAD, PPS, SECONDS, TARGET, batch_receipt, buffer_path, channel_receipt, generate, scheduler_receipt, validate, wait_receipt
+from udp_video import PAYLOAD, PPS, SECONDS, TARGET, batch_receipt, buffer_path, channel_receipt, generate, scheduler_receipt, relief_receipt, QUEUE_WAIT_KEYS, validate, wait_receipt
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -19,6 +19,29 @@ def receipts():
 
 
 class VideoTest(unittest.TestCase):
+    def test_bounded_wait_coverage_and_no_exercise(self):
+        for mode,arm in ((2,'borrow'),(3,'relief')):
+            baseline = dict.fromkeys(QUEUE_WAIT_KEYS,0)
+            baseline.update(gomaxprocs=1,gogc=100,memory_limit_bytes=201326592,queue_mode=mode,queue_peak=250)
+            samples = [dict(state=state,go=baseline.copy()) for state in ('start','load','end','idle','idle','idle')]
+            self.assertEqual(relief_receipt(samples,arm,'single')['queue_waits'],0)
+            with self.assertRaises(ValueError):
+                relief_receipt(samples,arm,'default')
+            for sample in samples[1:]:
+                sample['go'].update(queue_peak=256,queue_retries=3,queue_waits=2,queue_resumed=2,
+                                    queue_wait_ns=30000,queue_wait_max_ns=20000)
+            if arm=='borrow':
+                with self.assertRaises(ValueError):
+                    relief_receipt(samples,arm,'single')
+                continue
+            self.assertEqual(relief_receipt(samples,arm,'single')['queue_resumed'],2)
+            for k,v in (('queue_waits',3),('queue_expired',3),('queue_retries',1),('queue_resumed',-1),('queue_timeouts',1),
+                        ('queue_wait_max_ns',50000),('queue_wait_ns',50000),
+                        ('queue_mode',2),('queue_peak',255),('gomaxprocs',2)):
+                broken = samples[:-1]+[dict(state='idle',go=dict(samples[-1]['go'],**{k:v}))]
+                with self.subTest(key=k),self.assertRaises(ValueError):
+                    relief_receipt(broken,arm,'single')
+
     def test_scheduler_uses_one_queue_and_fixed_policy(self):
         for arm, observed in [('single',1),('borrow',4),('borrow',3)]:
             samples = [dict(state=state,go=dict(gomaxprocs=observed,gogc=100,

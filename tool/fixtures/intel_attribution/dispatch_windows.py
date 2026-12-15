@@ -21,7 +21,7 @@ from intel_history import require
 from report_udp_comparison import extract as comparison
 import sender_trace
 from udp_spike import records
-from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES
+from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, QUEUE_WAIT_KEYS
 
 
 def groups(trace, start, windows):
@@ -68,6 +68,8 @@ def counters(frames, arm, windows):
     """
     tagged = any(k in f['go'] for f in frames for k in BATCH_KEYS)
     keys = CHANNEL_KEYS + (BATCH_KEYS if tagged else ())
+    if 'queue_waits' in frames[0]['go']:
+        keys += QUEUE_WAIT_KEYS
     first = frames[0]
     prev = first
     for f in frames:
@@ -89,11 +91,14 @@ def counters(frames, arm, windows):
         require(abs(dt - w['seconds']) < 1e-6 and dt > 0 and current['sys'] >= prior['sys'],
                 'system CPU clock')
         state = ('native' if a['queue_errors'] else 'mixed' if b['queue_errors'] else 'channel')
-        delta = {k: b[k] - a[k] for k in keys if k not in ('mb_max', 'queue_active', 'queue_peak')}
+        delta = {k: b[k] - a[k] for k in keys if k not in ('mb_max', 'queue_active', 'queue_peak', 'queue_wait_max_ns')}
+        if arm=='relief' or 'runnable' in b or 'gc_pause' in b:
+            from channel_latency import latency_delta
+            delta.update(latency_delta(a,b))
         yield dict(path=state, gomaxprocs=b['gomaxprocs'], queue_mode=b['queue_mode'],
                    process_system_pct=(current['sys'] - prior['sys']) * 100 / dt,
                    queue_peak_to_date=b['queue_peak'], queue_active=b['queue_active'],
-                   mb_max_to_date=b.get('mb_max'), heads_per_s=delta['queue_heads'] / dt, **delta)
+                   wait_max_ns_to_date=b.get('queue_wait_max_ns'), mb_max_to_date=b.get('mb_max'), heads_per_s=delta['queue_heads'] / dt, **delta)
         prior = current
     require(prior is frames[-4], 'missing end sample')
 
@@ -105,7 +110,8 @@ def extract(folder, run):
     cases = json.loads((folder/'fanout-video.json').read_bytes())
     modes = [c['mode'] for c in cases]
     require(modes in (['ipv6-channels','ipv6-borrow','ipv4-borrow','ipv4-channels'],
-                      ['ipv6-borrow','ipv6-single','ipv4-single','ipv4-borrow']), 'dispatch trials')
+                      ['ipv6-borrow','ipv6-single','ipv4-single','ipv4-borrow'],
+                      ['ipv6-borrow','ipv6-relief','ipv4-relief','ipv4-borrow']), 'dispatch trials')
     rows = []
     require(len(trials) == len(cases), 'missing trial')
     for trial, case in zip(trials, cases):

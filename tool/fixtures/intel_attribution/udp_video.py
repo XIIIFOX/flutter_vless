@@ -172,7 +172,7 @@ def batch_receipt(samples, total):
     return current
 
 
-CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2}
+CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2, 'relief':3}
 CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
                 'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
 
@@ -181,7 +181,7 @@ def channel_receipt(samples, binary, total, *, check_mode=False):
     """Check the selected path through the entire transfer, including its initial proof."""
     require(binary in CHANNEL_MODES and len(samples)>=5 and
             samples[0]['state']=='start' and samples[-4]['state']=='end', 'missing channel samples')
-    check_mode = check_mode or CHANNEL_MODES[binary]==2 or any('queue_mode' in s['go'] for s in samples[:-3])
+    check_mode = check_mode or CHANNEL_MODES[binary]>=2 or any('queue_mode' in s['go'] for s in samples[:-3])
     before = None
     for sample in samples[:-3]:
         m = {k:sample['go'][k] for k in CHANNEL_KEYS}
@@ -200,11 +200,39 @@ def channel_receipt(samples, binary, total, *, check_mode=False):
     if binary!='control':
         require(m['peer_writes']==m['queue_heads']+m['queue_queued']==total['sent']+1 and
                 m['queue_queued']==m['queue_popped']>0 and m['queue_empty']>0 and
-                m['queue_heads']>0 and 0<m['queue_peak']<=(256 if CHANNEL_MODES[binary]==2 else 128),
+                m['queue_heads']>0 and 0<m['queue_peak']<=(256 if CHANNEL_MODES[binary]>=2 else 128),
                 'unreconciled channel')
     if check_mode:
         m['queue_mode'] = CHANNEL_MODES[binary]
     return m
+
+
+QUEUE_WAIT_KEYS = ('queue_waits','queue_resumed','queue_timeouts','queue_cancelled',
+                   'queue_wait_ns','queue_wait_max_ns','queue_expired','queue_retries')
+
+
+def relief_receipt(samples, arm, policy):
+    """Check all counters at rest after the final packet, never infer waits from queue occupancy."""
+    require(arm in ('borrow','relief') and policy in ('default','single'), 'unknown queue comparison')
+    require(len(samples)>=5 and samples[0]['state']=='start' and samples[-4]['state']=='end'
+            and all(s['state']=='idle' for s in samples[-3:]), 'incomplete relief samples')
+    actual = samples[0]['go']['gomaxprocs']
+    require(type(actual) is int and (actual==1 if policy=='single' else actual>1),
+            'wrong relief parallelism')
+    prev = dict.fromkeys(QUEUE_WAIT_KEYS,0)
+    for s in samples:
+        g = s['go']
+        require(g['queue_mode']==CHANNEL_MODES[arm] and g['gomaxprocs']==actual and
+                g['gogc']==100 and g['memory_limit_bytes']==201326592, 'relief policy changed')
+        now = {k:g[k] for k in QUEUE_WAIT_KEYS}
+        require(all(type(v) is int and v>=prev[k] for k,v in now.items()), 'invalid relief counter')
+        prev = now
+    waits, resumed, timeouts, cancelled, elapsed, longest, expired, retries = now.values()
+    require(waits==resumed+timeouts+cancelled and timeouts<=expired<=waits<=retries and
+            (not retries or (arm=='relief' and samples[-1]['go']['queue_peak']==256)) and
+            ((waits==0 and elapsed==longest==0) or 0<longest<=elapsed<=waits*longest),
+            'unreconciled relief counters')
+    return dict(now,parallelism=actual,policy=policy)
 
 
 def scheduler_receipt(samples, arm):
@@ -259,6 +287,11 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
     if scheduling:
         require(channels and slices and tracing, 'scheduler comparison requires traced channel slices')
         cases = [('ipv6',0,'borrow'),('ipv6',0,'single'),('ipv4',0,'single'),('ipv4',0,'borrow')]
+    relief = os.getenv('FV_QUEUE_RELIEF') or 'disabled'
+    if relief!='disabled':
+        require(channels and slices and tracing and not scheduling and relief in ('default','single'),
+                'relief comparison requires exactly one scheduling policy')
+        cases = [('ipv6',0,'borrow'),('ipv6',0,'relief'),('ipv4',0,'relief'),('ipv4',0,'borrow')]
     for mode, capacity, arm in cases:
         binary = ('channels' if channels else 'wait') if slices else arm
         bound = '3972' if mode=='ipv4' else '3952'
@@ -270,9 +303,9 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             if tracing:
                 env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
             env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if channels else '0'
-            if scheduling:
+            if scheduling or relief!='disabled':
                 env.pop('GOMAXPROCS',None)
-                if arm=='single':
+                if arm=='single' or relief=='single':
                     env['GOMAXPROCS'] = '1'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
@@ -309,6 +342,15 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 from udp_drain_stats import counters
                 item['reads'] = counters(log, binary in ('drain','wait','control','channels'),total)
                 if channels:
+                    if relief!='disabled':
+                        try:
+                            from channel_latency import latency_report
+                            item['relief'] = relief_receipt(extract('FV_SPIKE'),arm,relief)
+                            item['latency'] = latency_report(extract('FV_SPIKE'))
+                            if item['relief']['queue_timeouts'] or item['relief']['queue_cancelled']:
+                                item['issues'].append('incomplete relief wait')
+                        except (ValueError, KeyError) as exc:
+                            item['issues'].append(str(exc))
                     if scheduling:
                         try:
                             item['parallelism'] = scheduler_receipt(extract('FV_SPIKE'),arm)

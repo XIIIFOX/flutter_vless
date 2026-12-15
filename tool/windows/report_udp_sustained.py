@@ -30,6 +30,70 @@ def near_wave(a, b, waves):
                  if w["started_s"] < b and w["ended_s"] > a), 0)
 
 
+def verify_cpu(samples, u, valid):
+    """Replay the original gates from cumulative samples. Never substitute ETW for a failed process gate."""
+    windows, etw = u["windows"], u["schedule"]["windows"]
+    cycle_totals = dict.fromkeys(ROLES, 0)
+    zeros = {role: [] for role in ROLES}
+    checks = dict(cpu_coverage=True, worker_cpu_coverage=True, cycle_coverage=True,
+                  scheduler_coverage=valid, scheduler_cpu=valid)
+    if valid:
+        # All ETW windows share one QPC frequency, not necessarily 10 MHz.
+        ticks = samples[-1]["scheduler_counter"] - samples[0]["scheduler_counter"]
+        check(ticks > 0, "scheduler clock")
+        ms_per_tick = sum(e["ms"] for e in etw) / ticks
+    for i, (a, b, w) in enumerate(zip(samples, samples[1:], windows)):
+        dt, qpc = b["seconds"] - a["seconds"], b["qpc_s"] - a["qpc_s"]
+        check(dt == w["seconds"] > 0 and b["seconds"] == w["end_s"] and
+              qpc == w["qpc_seconds"] > 0, "window time")
+        elapsed = []
+        for role in ROLES:
+            before, after = a["processes"][role], b["processes"][role]
+            worker = w["workers"][role]
+            for sample in (before, after):
+                check(sample["cpu_seconds"] == sample["user_seconds"] + sample["kernel_seconds"]
+                      and type(sample["cycles"]) is int, "process counters")
+            delta = {key: after[key] - before[key] for key in ("cpu_seconds", "user_seconds", "kernel_seconds", "cycles")}
+            check(delta.items() <= worker.items(), f"{role} counter deltas")
+            cpu, cycles = delta["cpu_seconds"], delta["cycles"]
+            check(math.isfinite(cpu) and worker["qpc_cpu_pct"] == cpu * 100 / qpc, "worker QPC CPU")
+            elapsed.append(cpu)
+            cycle_totals[role] += cycles
+            zero = cpu == 0 and cycles > 0
+            check(worker["zero_ticks_with_cycles"] is zero, "zero tick marker")
+            if zero:
+                zeros[role].append(b["seconds"])
+            checks["worker_cpu_coverage"] &= cpu > 0
+            checks["cycle_coverage"] &= cycles > 0
+        covered = min(elapsed) >= 0 and (not w["verified"] or sum(elapsed) > 0)
+        check(w["cpu_covered"] is covered and w["cpu_pct"] == sum(elapsed) * 100 / dt
+              and w["qpc_cpu_pct"] == sum(t * 100 / qpc for t in elapsed), "process CPU window")
+        checks["cpu_coverage"] &= covered
+        if valid:
+            e = etw[i]
+            ms = (b["scheduler_counter"] - a["scheduler_counter"]) * ms_per_tick
+            # The ETW marker is captured between the two clock reads of each sample.
+            check(math.isclose(e["ms"], ms, rel_tol=1e-12) and
+                  -a["sample_ms"] - .001 <= ms - qpc * 1000 <= b["sample_ms"] + .001,
+                  "scheduler sample boundaries")
+            checks["scheduler_cpu"] &= e["cpu_pct"] < 50 and (e["xray_ms"] + e["tun2socks_ms"]) * 2 < e["ms"]
+    peak = max(windows, key=lambda w: w["cpu_pct"])
+    duration = samples[-1]["seconds"] - samples[0]["seconds"]
+    mean = sum(w["cpu_pct"] * w["seconds"] for w in windows) / duration
+    check(u["peak_cpu_pct"] == peak["cpu_pct"] and math.isclose(u["mean_cpu_pct"], mean, rel_tol=1e-12),
+          "process CPU summary")
+    checks["cpu"] = peak["cpu_pct"] < 50
+    check(u["cycles"]["total"] == cycle_totals and u["cycles"]["zero_tick_windows"] == zeros, "cycle summary")
+    diag = u["cpu_diagnostics"]
+    check(diag["peak_end_s"] == peak["end_s"] and diag["peak_workers"] == peak["workers"] and
+          diag["qpc_peak_pct"] == max(w["qpc_cpu_pct"] for w in windows) and
+          diag["intervals_at_or_above_50"] == sum(w["cpu_pct"] >= 50 for w in windows) and
+          diag["incomplete_windows"] == sum(any(w["workers"][r]["cpu_seconds"] <= 0 for r in ROLES)
+                                            for w in windows), "CPU diagnostics")
+    for key, expected in checks.items():
+        check(u["checks"].get(key) is expected, f"inconsistent {key} gate")
+
+
 def tables(data, run, runner):
     u = data["udp"]
     concurrent = data["concurrent"]
@@ -58,20 +122,21 @@ def tables(data, run, runner):
     check(math.isclose(u["received_mbps"], data["payload_bytes"] * 8 / 1e6 / u["measured_s"]), "goodput")
     samples, raw = data["samples"]["udp"], u["windows"]
     check(len(raw) == len(samples) - 1 == seconds // 5, "process coverage")
-    check(all(len({s["processes"][role]["pid"] for s in samples}) == 1 for role in ROLES), "restart")
+    check(len({samples[0]["processes"][role]["pid"] for role in ROLES}) == len(ROLES) and
+          all(len({s["processes"][role]["pid"] for s in samples}) == 1 for role in ROLES), "worker identity")
     check(sum(w["verified"] for w in raw) == u["cycles"]["sampled_packets"] <= u["verified"], "sampled packets")
     scheduled = u["schedule"]
     valid = schedule.validate(scheduled, seconds=seconds)
-    check(valid == u["checks"]["scheduler_coverage"], "scheduler disagreement")
-    check(data["passed"] == all(u["checks"].values()), "original decision")
+    verify_cpu(samples, u, valid)
+    check(data["passed"] is all(u["checks"].values()), "original decision")
     checks = dict(u["checks"])
-    check(load.assess(data, seconds) == data["passed"] and checks == u["checks"], "recomputed gates")
+    replay = dict(data, udp=dict(u, checks=checks))
+    check(load.assess(replay, seconds) == data["passed"] and checks == u["checks"], "recomputed gates")
     common = dict(run=run, runner=runner, ip=data["transport"], duration_s=seconds,
                   worker="portable" if data.get("portable") else "instrumented")
     windows = []
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], raw)):
         dt = b["seconds"] - a["seconds"]
-        check(math.isclose(dt, w["seconds"]) and dt > 0, "window time")
         check(w["verified"]*1280 == b["payload_bytes"] - a["payload_bytes"], "sampled delivery")
         row = dict(common, start_s=a["seconds"], end_s=b["seconds"], seconds=dt,
                    wave=near_wave(a["seconds"], b["seconds"], concurrent["waves"]),

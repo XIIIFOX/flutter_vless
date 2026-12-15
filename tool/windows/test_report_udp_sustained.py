@@ -1,17 +1,26 @@
-"""Synthetic-only negative controls. Never export these rows as device evidence."""
+"""Synthetic controls. Never export these rows as device evidence."""
+from types import SimpleNamespace
 import unittest
 
 import report_udp_sustained as report
 from test_runtime_udp_sustained import receipt
 
 
-def data(seconds=180):
+def data(seconds=180, first_cpu=(1.375, 1.375), first_cycles=(100, 100)):
     d = receipt(seconds)
     count = seconds // 5
+
     def sample(i):
-        worker = dict(pid=4, rss_bytes=(5+i)*1024**2, private_bytes=1024, handles=20, threads=2)
-        return dict(seconds=i*5., payload_bytes=i*5*4096*1280,
-                    processes={"xray": worker, "tun2socks": dict(worker, pid=5)})
+        processes = {}
+        for j, role in enumerate(report.ROLES):
+            cpu = first_cpu[j] + (i-1)*1.125 if i else 0
+            cycles = first_cycles[j] + (i-1)*100 if i else 0
+            processes[role] = dict(pid=4+j, rss_bytes=(5+i)*1024**2, private_bytes=1024,
+                                   handles=20, threads=2, cpu_seconds=cpu, user_seconds=cpu/2,
+                                   kernel_seconds=cpu/2, cycles=cycles)
+        return dict(seconds=i*5., qpc_s=100.+i*5, scheduler_counter=10000+i*500, sample_ms=1.,
+                    sent=i*5*4096, payload_bytes=i*5*4096*1280, processes=processes)
+
     d.update(load_minutes=seconds//60, arm="B", transport="udp-ipv4", head="test", tun_sha256="test",
              hashes=report.ab.PINNED, gomaxprocs=dict(expected="1", inherited=True),
              cleanup=dict(policy_filters=0, workers_remaining=[], capture_routes_and_addresses_clear=True),
@@ -21,31 +30,34 @@ def data(seconds=180):
         w.update(started_s=w["offset"]+.01, flows=[dict(duration_ms=320.)]*200)
     d["receive_buffer"].update(status="ok", before=131072, requested=524288, burst=32, family=4)
     d["origin_socket"].update(requested=524288, xray_readback=None)
+    # Use the runner's socket-free summarizers to produce a real receipt shape,
+    # including distinct per-window objects and the original CPU failures.
+    packets = seconds * 4096
+    sender = SimpleNamespace(end=seconds, sent=packets, began=[0.], error=None)
+    rx = SimpleNamespace(last=seconds, received=packets, delays=[.006], gap=.008,
+                         duplicates=0, bad=0, reordered=0, highest=packets-1)
     u = d["udp"]
-    u.update(unsent=0, duplicates=0, reordered=0, bad=0, planned=seconds*4096, measured_s=seconds,
-             max_send_gap_ms=3., max_verification_gap_ms=8., first_in_group_p99_ms=6.,
-             received_mbps=41.94304, mean_cpu_pct=45., peak_cpu_pct=56.)
+    with report.load.duration(seconds):
+        u.update(report.load.udp.summarize(0., sender, rx, d["samples"]["udp"]))
+    report.load.Sustained(d["transport"], seconds, None).finish(d)
     u["origin"].update(before_counter_missing=0, after_counter_missing=0)
-    u["schedule"].update(valid=True, lost_events=0)
-    for w in u["schedule"]["windows"]:
-        w.update(ms=5000, xray_ms=1000, tun2socks_ms=500, cpu_pct=30.)
-    for w in u["windows"]:
-        w.update(seconds=5, cpu_pct=45., cpu_covered=True, sent=20480, verified=20480,
-                 workers={role: dict(cycles=1, zero_ticks_with_cycles=False, cpu_seconds=1.125)
-                          for role in report.ROLES})
-    u["checks"]["cpu"] = False
+    u["schedule"].update(valid=True, lost_events=0, windows=[
+        dict(ms=5000, xray_ms=1000, tun2socks_ms=500, cpu_pct=30.) for _ in range(count)])
+    u["checks"].update(scheduler_coverage=True, scheduler_cpu=True)
     d["passed"] = report.load.assess(d, seconds)
     return d
 
 
 class Tables(unittest.TestCase):
     def test_synthetic_hour_and_shorter_controls(self):
-        for seconds in (180,3600):
+        for seconds in (180, 3600):
             summary, windows, go, waves = report.tables(data(seconds), "1", "windows-2022")
             self.assertEqual(len(windows), seconds//5)
             self.assertEqual(len(go), len(report.load.stats_times(seconds))+3)
             self.assertEqual(len(waves), 3)
             self.assertEqual(summary[0]["etw_mean"], 30.)
+            self.assertEqual(summary[0]["peak_cpu_pct"], 55.)
+            self.assertEqual(summary[0]["raw_ge50"], 1)
             self.assertEqual(summary[0]["failures"], "cpu")
             self.assertFalse(summary[0]["passed"])
             self.assertEqual(windows[-1]["rss_mib"], 2*(seconds//5 + 5))
@@ -53,16 +65,22 @@ class Tables(unittest.TestCase):
 
     def test_portable_arm_has_no_diagnostic_queue_file(self):
         import runtime_udp_portable
-        for seconds in (180, 3600):
-            d = data(seconds)
+        for mode, cpu, passed in (("portable-ipv4", (1.375, 1.375), False),
+                                  ("portable60-ipv4", (1.375, 1.375), False),
+                                  ("portable60-ipv6", (1., 1.), True)):
+            seconds, family = report.load.profile(mode)
+            d = data(seconds, first_cpu=cpu)
+            d["transport"] = family
             del d["receive_buffer"]
             del d["udp"]["checks"]["receive_buffer"]
             d["portable"] = dict(arms={"B": dict(tun_sha256=d["tun_sha256"])}, runtime_socket_readback=False,
                                  tests=list(runtime_udp_portable.TESTS))
-            self.assertFalse(report.load.assess(d, seconds))  # Existing raw CPU failure.
+            self.assertIs(report.load.assess(d, seconds), passed)
             self.assertTrue(d["udp"]["checks"]["portable_build"])
             summary, *_ = report.tables(d, "3", "windows-2022")
             self.assertEqual(summary[0]["worker"], "portable")
+            self.assertIs(summary[0]["passed"], passed)
+            self.assertEqual(summary[0]["duration_s"], seconds)
             d["portable"]["tests"] = []
             with self.assertRaises(ValueError):
                 report.tables(d, "3", "windows-2022")
@@ -78,6 +96,79 @@ class Tables(unittest.TestCase):
         self.assertIsNone(windows[0]["schedule_cpu_pct"])
         self.assertGreater(windows[0]["process_cpu_pct"], 0)
 
+    def test_zero_ticks_do_not_hide_delivery_or_replace_cpu_with_etw(self):
+        for cpu, cycles, failures in (
+                ((0., 1.), (100, 100), "worker_cpu_coverage"),
+                ((0., 0.), (100, 100), "cpu_coverage worker_cpu_coverage"),
+                ((0., 1.), (0, 100), "cycle_coverage worker_cpu_coverage"),
+                ((1., 1.), (0, 100), "cycle_coverage")):
+            with self.subTest(cpu=cpu, cycles=cycles):
+                d = data(first_cpu=cpu, first_cycles=cycles)
+                summary, windows, *_ = report.tables(d, "2", "windows-2025")
+                self.assertEqual(summary[0]["failures"], failures)
+                self.assertFalse(summary[0]["passed"])
+                self.assertEqual(windows[0]["xray_zero_ticks"], cpu[0] == 0 and cycles[0] > 0)
+                self.assertEqual(windows[0]["process_cpu_pct"], sum(cpu)*20)
+                self.assertEqual(windows[0]["schedule_cpu_pct"], 30.)
+                self.assertEqual(windows[0]["verified"], 20480)
+
+    def test_exactly_fifty_fails_each_clock(self):
+        d = data(first_cpu=(1.25, 1.25))
+        summary, *_ = report.tables(d, "1", "windows-2022")
+        self.assertEqual(summary[0]["failures"], "cpu")
+        self.assertEqual(summary[0]["raw_ge50"], 1)
+        d = data(first_cpu=(1., 1.))
+        self.assertTrue(report.tables(d, "1", "windows-2022")[0][0]["passed"])
+        d["udp"]["schedule"]["windows"][0].update(xray_ms=2000, cpu_pct=50.)
+        with self.assertRaisesRegex(ValueError, "scheduler_cpu"):
+            report.tables(d, "1", "windows-2022")
+        d["udp"]["checks"]["scheduler_cpu"] = False
+        d["passed"] = report.load.assess(d, 180)
+        summary, *_ = report.tables(d, "1", "windows-2022")
+        self.assertEqual(summary[0]["failures"], "coverage scheduler_cpu")
+        self.assertEqual(summary[0]["etw_ge50"], 1)
+
+    def test_gates_cannot_be_overridden_even_with_matching_passed(self):
+        for gate in ("cpu", "cpu_coverage", "worker_cpu_coverage", "cycle_coverage",
+                     "scheduler_coverage", "scheduler_cpu"):
+            with self.subTest(gate=gate):
+                d = data(first_cpu=(0., 1.)) if gate == "worker_cpu_coverage" else data()
+                checks = d["udp"]["checks"]
+                checks[gate] = not checks[gate]
+                d["passed"] = report.load.assess(d, 180)
+                with self.assertRaisesRegex(ValueError, "inconsistent " + gate):
+                    report.tables(d, "1", "windows-2022")
+
+    def test_inconsistent_cpu_evidence_is_rejected(self):
+        def corruptions(d):
+            u, sample = d["udp"], d["samples"]["udp"][2]
+            w = u["windows"][1]
+            yield sample, "scheduler_counter"
+            yield sample["processes"]["xray"], "cpu_seconds"
+            yield sample["processes"]["tun2socks"], "cycles"
+            yield w, "cpu_pct"
+            yield w, "cpu_covered"
+            yield w, "qpc_cpu_pct"
+            yield w["workers"]["xray"], "cpu_seconds"
+            yield w["workers"]["tun2socks"], "zero_ticks_with_cycles"
+            yield w["workers"]["tun2socks"], "cycles"
+            yield u, "mean_cpu_pct"
+            yield u, "peak_cpu_pct"
+            yield u["cycles"]["total"], "xray"
+            yield u["cpu_diagnostics"], "incomplete_windows"
+        d = data()
+        for record, key in corruptions(d):
+            with self.subTest(key=key):
+                old = record[key]
+                record[key] = not old if type(old) is bool else old + 1
+                with self.assertRaises(ValueError):
+                    report.tables(d, "1", "windows-2022")
+                record[key] = old
+        d = data(first_cpu=(0., 1.))
+        d["udp"]["cycles"]["zero_tick_windows"]["xray"].clear()
+        with self.assertRaisesRegex(ValueError, "cycle summary"):
+            report.tables(d, "1", "windows-2022")
+
     def test_inconsistent_totals_are_rejected(self):
         for field in ("missing", "verified", "received_mbps"):
             d = data()
@@ -86,6 +177,10 @@ class Tables(unittest.TestCase):
                 report.tables(d, "1", "windows-2025")
         d = data()
         d["samples"]["udp"][5]["processes"]["xray"]["pid"] += 1
+        with self.assertRaises(ValueError):
+            report.tables(d, "1", "windows-2025")
+        for sample in d["samples"]["udp"]:
+            sample["processes"]["xray"]["pid"] = sample["processes"]["tun2socks"]["pid"]
         with self.assertRaises(ValueError):
             report.tables(d, "1", "windows-2025")
 

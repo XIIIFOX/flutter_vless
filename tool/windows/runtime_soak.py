@@ -160,7 +160,7 @@ def workers_for(psutil, pid):
     return workers
 
 
-def sample(workers, start, payload_bytes):
+def sample(workers, start, payload_bytes, *, cpu_split=False):
     row = {"seconds": time.monotonic() - start, "payload_bytes": payload_bytes, "processes": {}}
     for name, process in workers.items():
         assert process.is_running(), f"{name} exited or restarted during measurement"
@@ -170,6 +170,8 @@ def sample(workers, start, payload_bytes):
             row["processes"][name] = dict(pid=process.pid, cpu_seconds=times.user + times.system,
                 rss_bytes=memory.rss, private_bytes=memory.private,
                 handles=process.num_handles(), threads=process.num_threads())
+            if cpu_split and name in ("xray", "tun2socks"):
+                row["processes"][name].update(user_seconds=times.user, kernel_seconds=times.system)
     return row
 
 
@@ -361,6 +363,9 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
         config = load_profile(address, origin_port, dns_port, transport_outbound)
         if udp_downlink:
             endpoint = udp.prepare(servers, config, address, udp_downlink)
+            if udp_trial and udp_trial.origin_arm:
+                import runtime_udp_origin as origin_ab
+                origin_ab.configure(config, endpoint, udp_trial.origin_arm, report)
         heap_port = None
         if tcp_churn and transport == "vless-xhttp-h2-tls":
             heap_port = protocols.port_on("127.0.0.1")

@@ -23,7 +23,7 @@ FLAGS = ("-trimpath", "-mod=readonly", "-buildvcs=false", "-ldflags",
 
 def admit(directory):
     udp.admit(directory, None, False, False)
-    modes = [mode for mode in ("copy", "receive", "adaptive") if os.getenv(f"UDP_{mode.upper()}_AB") == "true"]
+    modes = [mode for mode in ("copy", "receive", "adaptive", "origin") if os.getenv(f"UDP_{mode.upper()}_AB") == "true"]
     if (len(modes) != 1 or os.getenv("VLESS_FIXTURE_TRANSPORT") != f"udp-{modes[0]}-ab"
             or any(os.getenv(key) == "true" for key in ("UDP_WORKER_AB", "UDP_RECOVERY_PAIR", "TCP_CHURN"))):
         raise SystemExit("Requires exactly one admitted UDP tun2socks comparison")
@@ -136,7 +136,7 @@ def build(source, target, arm, mode):
 
 class CopyPair:
     def __init__(self, directory, mode="copy"):
-        if mode not in ("copy", "receive", "adaptive"):
+        if mode not in ("copy", "receive", "adaptive", "origin"):
             raise ValueError("Unexpected tun2socks experiment")
         self.mode = mode
         source = directory.parent / "windows-copy-src"
@@ -144,40 +144,48 @@ class CopyPair:
         self.directory = directory
         self.shared = {name: digest(directory / name) for name in SHARED}
         arms = {}
-        for arm in ("A", "B"):
+        # Both origin trials run the very same adaptive executable.
+        origin = mode == "origin"
+        for arm in (("B",) if origin else ("A", "B")):
             target = directory / (mode + "-" + arm)
             target.mkdir()
             for name in SHARED:
                 shutil.copyfile(directory / name, target / name)
-            arms[arm] = build(source, target, arm, mode)
-        if arms["A"]["tun_sha256"] == arms["B"]["tun_sha256"]:
+            arms[arm] = build(source, target, arm, "adaptive" if origin else mode)
+        if origin:
+            arms["A"] = arms["B"]
+        elif arms["A"]["tun_sha256"] == arms["B"]["tun_sha256"]:
             raise AssertionError("Overlay did not change the test executable")
         self.receipt = dict(mode=mode, revision=REVISION, toolchain=GO, flags=FLAGS, shared=self.shared,
                             go_sum_sha256=digest(source / "go.sum"), arms=arms,
                             control_matches_release=arms["A"]["tun_sha256"] == ab.PINNED[TUN],
                             gomaxprocs_env="unset", scope="Two rebuilt tun2socks binaries, published Xray and Wintun")
+        if origin:
+            self.receipt.update(scope="One adaptive tun2socks build. B requests SO_RCVBUF on the Xray SOCKS UDP outbound.",
+                                xray_capacity_readback=False)
         ab.write(directory / (mode + "-build-results.json"), self.receipt)
 
     def probe(self, arm):
-        target = self.directory / (self.mode + "-" + arm)
+        target = self.directory / (self.mode + "-" + ("B" if self.mode == "origin" else arm))
         if (any(digest(target / name) != checksum for name, checksum in self.shared.items())
                 or digest(target / TUN) != self.receipt["arms"][arm]["tun_sha256"]):
             raise AssertionError("Rebuilt trial files changed between measurements")
         return target / "runtime_probe.exe"
 
     def receive_receipt(self, report, trial):
-        if self.mode not in ("receive", "adaptive") or report["arm"] != "B":
+        mode = "adaptive" if self.mode == "origin" else self.mode
+        if mode not in ("receive", "adaptive") or (self.mode != "origin" and report["arm"] != "B"):
             raise ValueError("Only the receive-buffer candidate produces a receipt")
         pid = report["samples"]["udp"][0]["processes"]["tun2socks"]["pid"]
         folder = self.directory / (self.mode + "-B")
-        path = folder / f"udp-{self.mode}-{pid}.json"
-        if list(folder.glob(f"udp-{self.mode}-*.json")) != [path]:
+        path = folder / f"udp-{mode}-{pid}.json"
+        if list(folder.glob(f"udp-{mode}-*.json")) != [path]:
             raise AssertionError("Expected exactly one owned SOCKS receive-buffer receipt")
         data = json.loads(path.read_text(encoding="utf-8"))
         if (data["pid"] != pid or data["status"] != "ok" or data["family"] != int(report["transport"][-1])
                 or not 0 < data["before"] < data["requested"] == data["after"] == 524288):
             raise AssertionError("The candidate receive buffer was not confirmed by Winsock")
-        if self.mode == "adaptive" and (data["burst"] != 32 or not 0 <= data["window_us"] <= 100000
+        if mode == "adaptive" and (data["burst"] != 32 or not 0 <= data["window_us"] <= 100000
                                         or data["budget"] != 8388608):
             raise AssertionError("The adaptive promotion did not match the expected workload")
         # Move the per-PID evidence away before Windows can reuse that PID.

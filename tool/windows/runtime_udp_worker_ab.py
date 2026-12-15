@@ -62,6 +62,7 @@ class Trial:
         self.name = f"udp-ab-{index:02d}-{transport}-{arm}"
         self.setting = dict(A="unset", B="1")[arm]
         self.cycles = cycles
+        self.origin_arm = None
 
     def environment(self):
         env = os.environ.copy()
@@ -78,7 +79,11 @@ class Trial:
 
     def sample(self, workers, start, payload_bytes):
         began = time.perf_counter()
-        row = soak.sample(workers, start, payload_bytes)
+        if self.origin_arm:
+            row = soak.sample(workers, start, payload_bytes, cpu_split=True)
+            row["qpc_s"] = began
+        else:
+            row = soak.sample(workers, start, payload_bytes)
         for role in ROLES:
             process = row["processes"][role]
             process["cycles"] = self.cycles(process["pid"])
@@ -100,6 +105,9 @@ class Trial:
                 totals[role] += delta
                 window["workers"][role] = dict(cpu_seconds=elapsed, cycles=delta,
                     zero_ticks_with_cycles=(elapsed == 0 and delta > 0))
+        if self.origin_arm:
+            import runtime_udp_origin as origin_ab
+            result["cpu_diagnostics"] = origin_ab.cpu_diagnostics(rows, windows, ROLES)
         covered = sum(w["verified"] for w in windows)
         result["cycles"] = dict(total=totals, sampled_packets=covered,
             per_verified=sum(totals.values()) / covered if covered else None,
@@ -135,7 +143,9 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
         summary[copy_pair.mode + "_ab"] = copy_pair.receipt
     for index, (family, arm) in enumerate(ORDER, 1):
         trial = Trial(index, family, arm, cycles)
-        if copy_pair is not None and copy_pair.mode in ("receive", "adaptive"):
+        if copy_pair is not None and copy_pair.mode == "origin":
+            trial.origin_arm = arm
+        if copy_pair is not None and copy_pair.mode in ("receive", "adaptive", "origin"):
             trial.name = f"udp-{copy_pair.mode}-ab-{index:02d}-{family}-{arm}"
         path = directory / (trial.name + "-results.json")
         print(f"Starting {trial.name}", flush=True)
@@ -150,7 +160,7 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
                 raise AssertionError("Runtime changed between trials")
             probe = directory / "runtime_probe.exe"
             if copy_pair is not None:
-                # Only the tun2socks build varies. Both Go workers retain defaults.
+                # Both Go workers retain their ordinary GOMAXPROCS setting.
                 trial.setting = "unset"
                 probe = copy_pair.probe(arm)
                 item["experiment"] = report["experiment"] = copy_pair.mode
@@ -165,7 +175,11 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
                 copy_pair.verify_cleanup()
                 report["cleanup"]["capture_routes_and_addresses_clear"] = True
                 checks["sampled_delivery"] = result["cycles"]["sampled_packets"] == result["verified"]
-                if copy_pair.mode in ("receive", "adaptive") and arm == "B":
+                if trial.origin_arm:
+                    item["origin_socket"] = report["origin_socket"]
+                    item["cpu_diagnostics"] = result["cpu_diagnostics"]
+                    checks["origin_peer"] = all(report["origin_socket"].get(k) for k in ("before", "after"))
+                if trial.origin_arm or (copy_pair.mode in ("receive", "adaptive") and arm == "B"):
                     item["receive_buffer"] = report["receive_buffer"] = copy_pair.receive_receipt(report, trial)
                     checks["receive_buffer"] = True
             checks["original_sender"] = result["limited"] is False
@@ -173,7 +187,7 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
                 result["sent"] == result["origin"]["datagrams"] == result["verified"] == udp.COUNT and
                 result["missing"] == result["timeline"]["missing_ids"] == 0)
             report["passed"] = all(checks.values())
-            if copy_pair is not None and copy_pair.mode == "adaptive":
+            if copy_pair is not None and copy_pair.mode in ("adaptive", "origin"):
                 item.update(origin=result["origin"],
                             cpu_usable=checks["cpu_coverage"] and checks["worker_cpu_coverage"],
                             pause_count=len(result["timeline"]["sender_pauses"]),

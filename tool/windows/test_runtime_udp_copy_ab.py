@@ -19,7 +19,7 @@ class CopyFixtureTest(unittest.TestCase):
                 cp.bounded(bad)
 
     def test_requires_own_dispatch_and_published_pins(self):
-        base = dict(UDP_COPY_AB="true", UDP_RECEIVE_AB="false", UDP_ADAPTIVE_AB="false",
+        base = dict(UDP_COPY_AB="true", UDP_ORIGIN_AB="false", UDP_RECEIVE_AB="false", UDP_ADAPTIVE_AB="false",
                     VLESS_FIXTURE_TRANSPORT="udp-copy-ab",
                     UDP_RECOVERY_PAIR="false", UDP_WORKER_AB="false", TCP_CHURN="false")
         with patch.object(cp.udp, "admit") as admit, patch.object(cp.ab, "hashes", return_value=cp.ab.PINNED):
@@ -36,6 +36,11 @@ class CopyFixtureTest(unittest.TestCase):
             with patch.dict(os.environ, {**base, "UDP_ADAPTIVE_AB": "true", "UDP_COPY_AB": "false",
                                           "VLESS_FIXTURE_TRANSPORT": "udp-adaptive-ab"}):
                 self.assertEqual(cp.admit(Path("fixture")), "adaptive")
+            with patch.dict(os.environ, {**base, "UDP_ORIGIN_AB": "true", "UDP_COPY_AB": "false",
+                                          "VLESS_FIXTURE_TRANSPORT": "udp-origin-ab"}):
+                self.assertEqual(cp.admit(Path("fixture")), "origin")
+            with patch.dict(os.environ, {**base, "UDP_ORIGIN_AB": "true"}), self.assertRaises(SystemExit):
+                cp.admit(Path("fixture"))
             for key, bad in dict(UDP_COPY_AB="false", VLESS_FIXTURE_TRANSPORT="udp-worker-ab",
                                  UDP_WORKER_AB="true", UDP_RECOVERY_PAIR="true", TCP_CHURN="true").items():
                 with patch.dict(os.environ, {**base, key: bad}), self.assertRaises(SystemExit):
@@ -165,6 +170,75 @@ class CopyFixtureTest(unittest.TestCase):
         for row in result["trials"]:
             self.assertTrue(row["file"].startswith("udp-receive-ab-"))
             self.assertEqual("receive_buffer" in row, row["arm"] == "B")
+
+    def test_origin_profile_has_one_udp_only_option(self):
+        from unittest.mock import Mock
+        import runtime_udp_origin as origin
+        address = "192.0.2.1"
+        endpoint = Mock(address=address)
+        endpoint.relay.getsockname.return_value = (address, 42)
+        target = dict(tag="udp-origin", protocol="socks", settings=dict(servers=[dict(address=address, port=42)]))
+        config = dict(outbounds=[dict(tag="unrelated"), target])
+        baseline = json.dumps(config)
+        with patch.object(origin, "capability", return_value={"before": 131072, "after": 524288}):
+            for arm in ("A", "B"):
+                report = {}
+                origin.configure(config, endpoint, arm, report)
+                self.assertIsNone(report["origin_socket"]["xray_readback"])
+                if arm == "B":
+                    self.assertEqual(target.pop("streamSettings"), {"sockopt": {"customSockopt": [
+                        dict(system="windows", network="udp", level="65535", opt="4098", type="int", value="524288")]}})
+                self.assertEqual(json.dumps(config), baseline)
+            target["settings"]["servers"][0]["port"] = 17
+            with self.assertRaises(AssertionError):
+                origin.configure(config, endpoint, "B", {})
+        worker = Mock()
+        worker.net_connections.return_value = [Mock(laddr=Mock(ip="::",port=77))]
+        origin.witness(report, endpoint, (address, 77), worker, "before")
+        origin.witness(report, endpoint, (address, 78), worker, "after")
+        self.assertTrue(report["origin_socket"]["before"])
+        self.assertFalse(report["origin_socket"]["after"])
+
+    @patch.dict(os.environ, {"GITHUB_SHA": "abc"})
+    def test_origin_pair_keeps_both_adaptive_and_retains_failures(self):
+        pair = self.pair(mode="origin")
+        self.assertEqual(pair.probe("A"), pair.probe("B"))
+        def run(*args, **kwargs):
+            report = args[2]
+            trial = kwargs["udp_trial"]
+            self.assertEqual(trial.origin_arm, report["arm"])
+            self.assertNotIn("GOMAXPROCS", trial.environment())
+            synthetic_run(*args, **kwargs)
+            report["origin_socket"] = dict(before=True, after=True)
+            data = report["udp"]
+            data["cycles"]["sampled_packets"] = 245760
+            data["checks"].update(cpu=False, cpu_coverage=True, worker_cpu_coverage=True)
+            data.update(cpu_diagnostics={}, peak_cpu_pct=102.5)
+            data["timeline"].update(sender_pauses=[], sent_within_100ms_of_resume=0, missing_within_100ms_of_resume=0)
+            if report["transport"] == "udp-ipv6":
+                data.update(verified=245750, missing=10)
+                data["origin"].update(datagrams=245750)
+                data["timeline"]["missing_ids"] = 10
+        with patch.object(cp.ab, "PINNED", self.original), patch.object(cp.ab.soak, "run", run), \
+                patch.object(pair, "verify_cleanup"), patch.object(pair, "receive_receipt", return_value={}) as receipts:
+            summary = cp.ab.compare(self.directory, None, None, copy_pair=pair)
+        self.assertFalse(summary["passed"])
+        self.assertEqual(receipts.call_count, 8)
+        self.assertEqual(len({t["tun_sha256"] for t in summary["trials"]}), 1)
+        self.assertEqual(sum(t["missing"] for t in summary["trials"]), 40)
+        self.assertEqual(sum(t["checks"]["exact_delivery"] for t in summary["trials"]), 4)
+
+    def test_qpc_cross_check_preserves_cpu_gate(self):
+        import runtime_udp_origin as origin
+        rows = [dict(qpc_s=i*5., processes={role: dict(user_seconds=i, kernel_seconds=i*1.5625)
+                                             for role in cp.ab.ROLES}) for i in (0, 1)]
+        windows = [dict(cpu_pct=102.5, end_s=5., verified=100,
+                        workers={role: dict(cpu_seconds=2.5625, cycles=1000) for role in cp.ab.ROLES})]
+        result = origin.cpu_diagnostics(rows, windows, cp.ab.ROLES)
+        self.assertEqual(result["qpc_peak_pct"], 102.5)
+        self.assertEqual(result["intervals_at_or_above_50"], 1)
+        self.assertEqual(windows[0]["cpu_pct"], 102.5)
+        self.assertEqual(result["peak_workers"]["xray"]["cycles_per_verified"], 10)
 
     def test_verify_each_arm_before_use(self):
         pair = self.pair()

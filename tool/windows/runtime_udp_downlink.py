@@ -336,6 +336,9 @@ def measure(report, endpoint, workers, sample, *, core=None):
         client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2 * 1024 * 1024)
         report["client_receive_capacity"] = client.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
         peer = qualify(client, endpoint, source, nonce)
+        if "origin_socket" in report:
+            import runtime_udp_origin as origin_ab
+            origin_ab.witness(report, endpoint, peer, workers["xray"], "before")
         trace = core is not None
         limited = report["transport"].endswith("-limited")
         if trace:
@@ -380,4 +383,6 @@ def measure(report, endpoint, workers, sample, *, core=None):
                           origin=report.pop("origin_setup"), timeline=timeline(start, sender, rx))
             result["checks"]["origin_counter"] = counter.finish(len(endpoint.header()), sender.sent, rx.received)
             result["checks"]["id_balance"] = result["timeline"]["missing_ids"] == result["missing"]
+        if "origin_socket" in report:
+            origin_ab.witness(report, endpoint, peer, workers["xray"], "after")
         endpoint.verify_peer(peer)

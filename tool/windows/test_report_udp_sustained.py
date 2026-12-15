@@ -53,18 +53,19 @@ class Tables(unittest.TestCase):
 
     def test_portable_arm_has_no_diagnostic_queue_file(self):
         import runtime_udp_portable
-        d = data()
-        del d["receive_buffer"]
-        del d["udp"]["checks"]["receive_buffer"]
-        d["portable"] = dict(arms={"B": dict(tun_sha256=d["tun_sha256"])}, runtime_socket_readback=False,
-                             tests=list(runtime_udp_portable.TESTS))
-        self.assertFalse(report.load.assess(d, 180))  # Existing raw CPU failure.
-        self.assertTrue(d["udp"]["checks"]["portable_build"])
-        summary, *_ = report.tables(d, "3", "windows-2022")
-        self.assertEqual(summary[0]["worker"], "portable")
-        d["portable"]["tests"] = []
-        with self.assertRaises(ValueError):
-            report.tables(d, "3", "windows-2022")
+        for seconds in (180, 3600):
+            d = data(seconds)
+            del d["receive_buffer"]
+            del d["udp"]["checks"]["receive_buffer"]
+            d["portable"] = dict(arms={"B": dict(tun_sha256=d["tun_sha256"])}, runtime_socket_readback=False,
+                                 tests=list(runtime_udp_portable.TESTS))
+            self.assertFalse(report.load.assess(d, seconds))  # Existing raw CPU failure.
+            self.assertTrue(d["udp"]["checks"]["portable_build"])
+            summary, *_ = report.tables(d, "3", "windows-2022")
+            self.assertEqual(summary[0]["worker"], "portable")
+            d["portable"]["tests"] = []
+            with self.assertRaises(ValueError):
+                report.tables(d, "3", "windows-2022")
 
     def test_incomplete_scheduler_does_not_report_cpu(self):
         d = data()

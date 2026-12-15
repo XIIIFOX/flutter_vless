@@ -13,7 +13,7 @@ import runtime_udp_copy_ab as pair
 import runtime_udp_downlink as udp
 import runtime_udp_worker_ab as ab
 
-DURATIONS = {"pilot": 180, "hour": 3600, "portable": 180}
+DURATIONS = {"pilot": 180, "hour": 3600, "portable": 180, "portable60": 3600}
 WAVES = {180: (30, 90, 150), 3600: (1200, 2400, 3300)}
 TCP = "vless-websocket-tls"
 
@@ -140,7 +140,7 @@ def assess(report, seconds):
     if report.get("portable"):
         # The uninstrumented binary performs no diagnostic writes. Its local
         # socket tests verify admission separately from the Wintun experiment.
-        checks["portable_build"] = (seconds == 180 and report["portable"]["runtime_socket_readback"] is False
+        checks["portable_build"] = (seconds in WAVES and report["portable"]["runtime_socket_readback"] is False
                                     and report["portable"]["arms"]["B"]["tun_sha256"] == report["tun_sha256"])
     else:
         checks["receive_buffer"] = report["receive_buffer"]["after"] == 524288
@@ -166,7 +166,7 @@ def main():
             or os.getenv("UDP_SCHEDULE") != "true"):
         raise SystemExit("Requires the dedicated origin candidate and scheduler")
     import psutil
-    portable = os.environ["UDP_DURATION"].startswith("portable-")
+    portable = os.environ["UDP_DURATION"].startswith(("portable-", "portable60-"))
     if portable:
         import runtime_udp_portable
         candidate = runtime_udp_portable.Portable(folder)

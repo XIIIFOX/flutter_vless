@@ -52,7 +52,7 @@ on:
       udp_duration:
         description: Dedicated parallelism candidate with scheduling and three concurrent TCP waves
         type: choice
-        options: [comparison, pilot-ipv4, pilot-ipv6, hour-ipv4, hour-ipv6, portable-ipv4, portable-ipv6]
+        options: [comparison, pilot-ipv4, pilot-ipv6, hour-ipv4, hour-ipv6, portable-ipv4, portable-ipv6, portable60-ipv4, portable60-ipv6]
         default: comparison
       udp_schedule:
         description: With udp_origin_ab only, measure both Wintun workers independently using scheduler events
@@ -83,7 +83,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}${{ startsWith(inputs.udp_duration, 'portable-') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ startsWith(inputs.udp_duration, 'portable') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -657,7 +657,7 @@ jobs:
       matrix:
         transport: ${{ fromJSON(inputs.udp_origin_ab && '["udp-origin-ab"]' || inputs.udp_adaptive_ab && '["udp-adaptive-ab"]' || inputs.udp_receive_ab && '["udp-receive-ab"]' || inputs.udp_copy_ab && '["udp-copy-ab"]' || inputs.udp_worker_ab && '["udp-worker-ab"]' || inputs.udp_recovery_pair && '["udp-ipv4","udp-ipv6","udp-ipv4-limited","udp-ipv6-limited"]' || inputs.udp_downlink && '["udp-ipv4","udp-ipv6"]' || '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]') }}
     runs-on: ${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
-    timeout-minutes: ${{ startsWith(inputs.udp_duration, 'hour-') && 88 || (inputs.udp_origin_ab || inputs.udp_adaptive_ab || inputs.udp_receive_ab || inputs.udp_copy_ab) && 32 || inputs.udp_worker_ab && 24 || inputs.soak_minutes == '45' && 55 || inputs.soak_minutes == '10' && 20 || 10 }}
+    timeout-minutes: ${{ (startsWith(inputs.udp_duration, 'hour-') || startsWith(inputs.udp_duration, 'portable60-')) && 88 || (inputs.udp_origin_ab || inputs.udp_adaptive_ab || inputs.udp_receive_ab || inputs.udp_copy_ab) && 32 || inputs.udp_worker_ab && 24 || inputs.soak_minutes == '45' && 55 || inputs.soak_minutes == '10' && 20 || 10 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -758,7 +758,7 @@ jobs:
                   if ($LASTEXITCODE) { throw 'Sustained UDP verification failed' }
                   $family = ($env:UDP_DURATION -split '-')[1]
                   $result = Get-Content "build/windows-transport/sustained-udp-$family-results.json" -Raw | ConvertFrom-Json
-                  $minutes = if ($env:UDP_DURATION.StartsWith('hour-')) { 60 } else { 3 }
+                  $minutes = if ($env:UDP_DURATION -match '^(hour|portable60)-') { 60 } else { 3 }
                   if (!$result.passed -or $result.head -ne $env:GITHUB_SHA -or $result.load_minutes -ne $minutes -or
                       $result.udp.verified -ne $minutes * 245760 -or !$result.udp.checks.concurrent_tcp -or
                       !$result.udp.checks.scheduler_cpu -or !$result.cleanup.capture_routes_and_addresses_clear) {

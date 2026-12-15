@@ -42,7 +42,7 @@ def tables(data, run, runner):
     outer = data["origin_socket"]
     if data.get("portable"):
         import runtime_udp_portable
-        check(seconds == 180 and data["portable"]["tests"] == list(runtime_udp_portable.TESTS) and
+        check(data["portable"]["tests"] == list(runtime_udp_portable.TESTS) and
               data["portable"]["runtime_socket_readback"] is False, "unverified portable worker")
     else:
         buf = data["receive_buffer"]

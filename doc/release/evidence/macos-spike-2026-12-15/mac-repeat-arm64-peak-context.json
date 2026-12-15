@@ -1,0 +1,32 @@
+{
+  "ipv4-plain": {
+    "raw_peak": 28.795251000813902,
+    "raw_peak_seconds": 5.013014124999984,
+    "raw_peak_window": 1,
+    "trailing_fragment": false,
+    "contextual_peak": 28.795251000813902
+  },
+  "ipv4-drain": {
+    "raw_peak": 18.53719874490665,
+    "raw_peak_seconds": 4.998964583333361,
+    "raw_peak_window": 5,
+    "trailing_fragment": false,
+    "contextual_peak": 18.53719874490665
+  },
+  "ipv6-drain": {
+    "raw_peak": 36.26006244543839,
+    "raw_peak_seconds": 5.015405041666668,
+    "raw_peak_window": 7,
+    "trailing_fragment": false,
+    "contextual_peak": 36.26006244543839
+  },
+  "ipv6-plain": {
+    "raw_peak": 139.58130930755092,
+    "raw_peak_seconds": 0.003130791666649202,
+    "raw_peak_window": 13,
+    "trailing_fragment": true,
+    "combined_cpu": 47.67620461736471,
+    "combined_seconds": 5.00267170833331,
+    "contextual_peak": 47.73013877899025
+  }
+}

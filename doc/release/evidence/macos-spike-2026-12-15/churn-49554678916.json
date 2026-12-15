@@ -1,0 +1,273 @@
+{
+  "run": 49554678916,
+  "sha": "07765ed320cce8854d85373710fe4fc00343ae54",
+  "conclusion": "failure",
+  "scope": "API 35 x86_64 emulator. Short TCP bursts, one core combined service + Xray + tun2socks measured only fully covered load windows. No UDP or sustained video.",
+  "cases": [
+    {
+      "name": "vless-raw-reality-vision",
+      "published": {
+        "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+        "version": "26.11.9-protect2",
+        "abi": "x86_64",
+        "aar_sha256": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+        "pom_sha256": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+        "installed_apk_sha256": "1051c3fb82a205907f8248a31bae11c2406e3e6b9b0f9ee45fccd8e82e3234ae",
+        "tun_diagnostic_overlay": true,
+        "entries": {
+          "libxray.so": {
+            "aar_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "apk_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "ndk_stripped": false
+          },
+          "libtun2socks.so": {
+            "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "apk_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "ndk_stripped": false
+          },
+          "geoip.dat": {
+            "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "ndk_stripped": false
+          },
+          "geosite.dat": {
+            "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "ndk_stripped": false
+          }
+        }
+      },
+      "underlay": "validated_emulator_wifi",
+      "guest_failures": [],
+      "origin_receipts": 800,
+      "origin_duplicate_ids": [],
+      "origin_missing_ids": [],
+      "verified": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "tun_observed": 50,
+      "tun_identity_count": 1,
+      "tun_peak_counter": {
+        "rx": {
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      "verified_direct": 200,
+      "verified_vpn": 600,
+      "gates": [],
+      "sampler_failures": 0,
+      "wire": {
+        "flow_count": 600,
+        "capture_kernel_drops": 0,
+        "host_minus_guest_median_ms": 280934.5,
+        "alignment_spread_ms": 19
+      },
+      "outer": [
+        {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 373.5,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 370.0,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 367.5,
+          "reset_before_fin": 0
+        }
+      ],
+      "rss": [
+        153.96875,
+        166.01171875,
+        169.19140625,
+        169.71875
+      ],
+      "alloc": [
+        3.0880203247070312,
+        2.1194610595703125,
+        3.3100357055664062,
+        2.4391098022460938
+      ],
+      "fd": [
+        7,
+        3,
+        7,
+        3
+      ],
+      "tun_gc_trace_cycles": 4,
+      "mean_cpu": 13.547982437800544,
+      "peak_cpu": 14.097744360902256,
+      "peak_rss": 168.64453125,
+      "windows": 9,
+      "over50": 0,
+      "sampled_seconds": 47.83
+    },
+    {
+      "name": "vless-websocket-tls",
+      "published": {
+        "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+        "version": "26.11.9-protect2",
+        "abi": "x86_64",
+        "aar_sha256": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+        "pom_sha256": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+        "installed_apk_sha256": "1df3ffaf7c6980bfd78933081d53e6c719b56f024c55774fe8c5f7c2e44e948c",
+        "tun_diagnostic_overlay": true,
+        "entries": {
+          "libxray.so": {
+            "aar_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "apk_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "ndk_stripped": false
+          },
+          "libtun2socks.so": {
+            "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "apk_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "ndk_stripped": false
+          },
+          "geoip.dat": {
+            "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "ndk_stripped": false
+          },
+          "geosite.dat": {
+            "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "ndk_stripped": false
+          }
+        }
+      },
+      "error": "Preflight: emulator Wi-Fi did not validate before any TCP connections"
+    },
+    {
+      "name": "vless-xhttp-h2-tls",
+      "published": {
+        "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+        "version": "26.11.9-protect2",
+        "abi": "x86_64",
+        "aar_sha256": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+        "pom_sha256": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+        "installed_apk_sha256": "79a605b9279a2536b0e2557638f9992a9302eb656b2d8e1a0da391777818bdb2",
+        "tun_diagnostic_overlay": true,
+        "entries": {
+          "libxray.so": {
+            "aar_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "apk_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "ndk_stripped": false
+          },
+          "libtun2socks.so": {
+            "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "apk_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "ndk_stripped": false
+          },
+          "geoip.dat": {
+            "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "ndk_stripped": false
+          },
+          "geosite.dat": {
+            "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "ndk_stripped": false
+          }
+        }
+      },
+      "underlay": "validated_emulator_wifi",
+      "guest_failures": [],
+      "origin_receipts": 800,
+      "origin_duplicate_ids": [],
+      "origin_missing_ids": [],
+      "verified": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "tun_observed": 51,
+      "tun_identity_count": 1,
+      "tun_peak_counter": {
+        "rx": {
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      "verified_direct": 200,
+      "verified_vpn": 600,
+      "gates": [],
+      "sampler_failures": 0,
+      "wire": {
+        "flow_count": 3,
+        "capture_kernel_drops": 0,
+        "host_minus_guest_median_ms": 154875.0,
+        "alignment_spread_ms": 43
+      },
+      "outer": [
+        {
+          "syn": 3,
+          "syn_ack": 3,
+          "with_fin": 3,
+          "median_syn_ack_to_first_fin_ms": 251078,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 0,
+          "syn_ack": 0,
+          "with_fin": 0,
+          "median_syn_ack_to_first_fin_ms": null,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 0,
+          "syn_ack": 0,
+          "with_fin": 0,
+          "median_syn_ack_to_first_fin_ms": null,
+          "reset_before_fin": 0
+        }
+      ],
+      "rss": [
+        155.0859375,
+        169.0,
+        170.75,
+        172.1953125
+      ],
+      "alloc": [
+        3.2648468017578125,
+        8.042259216308594,
+        9.874183654785156,
+        10.796363830566406
+      ],
+      "fd": [
+        11,
+        3,
+        29,
+        3
+      ],
+      "tun_gc_trace_cycles": 4,
+      "mean_cpu": 7.1428571428571415,
+      "peak_cpu": 7.632093933463796,
+      "peak_rss": 172.5,
+      "windows": 9,
+      "over50": 0,
+      "sampled_seconds": 46.480000000000004
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+[
+  {
+    "mode": "direct",
+    "passed": false,
+    "markers": {
+      "WifiScanRequested": [
+        " mode=direct verifiedBytes=104857600 startedAtMs=276261 finishedAtMs=276377 responseLength=0",
+        " mode=direct verifiedBytes=209715200 startedAtMs=296258 finishedAtMs=296265 responseLength=0"
+      ],
+      "WifiScanEof": [
+        " mode=direct verifiedBytes=314572800 longestBlockMs=5540 elapsedMs=60647"
+      ],
+      "WifiScanSlowBlock": [
+        " mode=direct blockMs=5540 verifiedBytes=212860928"
+      ]
+    }
+  },
+  {
+    "mode": "vpn",
+    "passed": true,
+    "markers": {
+      "WifiScanRequested": [
+        " mode=vpn verifiedBytes=104857600 startedAtMs=309882 finishedAtMs=309973 responseLength=0",
+        " mode=vpn verifiedBytes=209715200 startedAtMs=329883 finishedAtMs=329893 responseLength=0"
+      ],
+      "WifiScanEof": [
+        " mode=vpn verifiedBytes=314572800 longestBlockMs=4766 elapsedMs=62554"
+      ],
+      "WifiScanSlowBlock": [
+        " mode=vpn blockMs=4766 verifiedBytes=212860928"
+      ]
+    }
+  }
+]

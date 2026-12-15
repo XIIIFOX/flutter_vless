@@ -1,0 +1,22 @@
+{"strategy": "random", "phase": "startup", "ready_ms": 94, "first_verified_ms": 108}
+{"strategy": "random", "phase": "load", "start_s": 0.0, "end_s": 10.296932, "verified_bytes": 23068672, "completed_total": 22, "cpu_one_core": 0.005826978365983188, "memory_bytes": 34652160}
+{"strategy": "random", "phase": "load", "start_s": 10.296932, "end_s": 15.923575, "verified_bytes": 12582912, "completed_total": 34, "cpu_one_core": 0.005331775980811294, "memory_bytes": 31014912}
+{"strategy": "random", "phase": "pass", "verified_bytes": 35651584}
+{"strategy": "random", "phase": "stop", "stop_ms": 2}
+{"strategy": "roundRobin", "phase": "startup", "ready_ms": 29, "first_verified_ms": 30}
+{"strategy": "roundRobin", "phase": "load", "start_s": 0.0, "end_s": 10.310123, "verified_bytes": 23068672, "completed_total": 22, "cpu_one_core": 0.005819523200644648, "memory_bytes": 33947648}
+{"strategy": "roundRobin", "phase": "load", "start_s": 10.310123, "end_s": 15.002581, "verified_bytes": 10485760, "completed_total": 32, "cpu_one_core": 0.0063932378297259125, "memory_bytes": 34570240}
+{"strategy": "roundRobin", "phase": "pass", "verified_bytes": 33554432}
+{"strategy": "roundRobin", "phase": "stop", "stop_ms": 2}
+{"strategy": "leastPing", "phase": "startup", "ready_ms": 28, "first_verified_ms": 29}
+{"strategy": "leastPing", "phase": "load", "start_s": 0.0, "end_s": 10.282757, "verified_bytes": 23068672, "completed_total": 22, "cpu_one_core": 0.007780014640042549, "memory_bytes": 36618240}
+{"strategy": "leastPing", "phase": "load", "start_s": 10.282757, "end_s": 15.909647, "verified_bytes": 12582912, "completed_total": 34, "cpu_one_core": 0.008885903225405153, "memory_bytes": 38109184}
+{"strategy": "leastPing", "phase": "recovery", "failover_ms": 495, "recovery_ms": 616}
+{"strategy": "leastPing", "phase": "pass", "verified_bytes": 35651584}
+{"strategy": "leastPing", "phase": "stop", "stop_ms": 2}
+{"strategy": "leastLoad", "phase": "startup", "ready_ms": 28, "first_verified_ms": 29}
+{"strategy": "leastLoad", "phase": "load", "start_s": 0.0, "end_s": 10.306105, "verified_bytes": 23068672, "completed_total": 22, "cpu_one_core": 0.0067920907074010975, "memory_bytes": 34684928}
+{"strategy": "leastLoad", "phase": "load", "start_s": 10.306105, "end_s": 15.928573, "verified_bytes": 12582912, "completed_total": 34, "cpu_one_core": 0.007114313500761589, "memory_bytes": 35127296}
+{"strategy": "leastLoad", "phase": "recovery", "failover_ms": 371, "recovery_ms": 5459}
+{"strategy": "leastLoad", "phase": "pass", "verified_bytes": 35651584}
+{"strategy": "leastLoad", "phase": "stop", "stop_ms": 2}

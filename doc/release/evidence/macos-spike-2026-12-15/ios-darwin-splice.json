@@ -1,0 +1,86 @@
+[
+  {
+    "version": "upstream",
+    "bound": 1,
+    "result": [
+      "burst=1 bound=1 recvmsg=4 yields=1 ctl=4 delivered=1",
+      "burst=2 bound=1 recvmsg=5 yields=2 ctl=5 delivered=2",
+      "burst=4 bound=1 recvmsg=7 yields=4 ctl=7 delivered=4",
+      "burst=8 bound=1 recvmsg=11 yields=8 ctl=11 delivered=8",
+      "burst=16 bound=1 recvmsg=19 yields=16 ctl=19 delivered=16",
+      "burst=32 bound=1 recvmsg=35 yields=32 ctl=35 delivered=32",
+      "burst=64 bound=1 recvmsg=67 yields=64 ctl=67 delivered=64",
+      "burst=128 bound=1 recvmsg=131 yields=128 ctl=131 delivered=128",
+      "burst=256 bound=1 recvmsg=259 yields=256 ctl=259 delivered=256",
+      "burst=512 bound=1 recvmsg=515 yields=512 ctl=515 delivered=512",
+      "burst=1024 bound=1 recvmsg=1027 yields=1024 ctl=1027 delivered=1024",
+      "burst=2048 bound=1 recvmsg=2051 yields=2048 ctl=2051 delivered=2048",
+      "burst=4096 bound=1 recvmsg=4099 yields=4096 ctl=4099 delivered=4096",
+      "EINTR reads=1 waits=3 delivered=0 ready=8",
+      "ERR_WOULDBLOCK reads=1 waits=3 delivered=0 ready=7"
+    ]
+  },
+  {
+    "version": "upstream",
+    "bound": 10,
+    "result": [
+      "burst=1 bound=10 recvmsg=5 yields=1 ctl=4 delivered=1",
+      "burst=2 bound=10 recvmsg=6 yields=1 ctl=4 delivered=2",
+      "burst=4 bound=10 recvmsg=8 yields=1 ctl=4 delivered=4",
+      "burst=8 bound=10 recvmsg=12 yields=1 ctl=4 delivered=8",
+      "burst=16 bound=10 recvmsg=20 yields=2 ctl=5 delivered=16",
+      "burst=32 bound=10 recvmsg=36 yields=4 ctl=7 delivered=32",
+      "burst=64 bound=10 recvmsg=68 yields=7 ctl=10 delivered=64",
+      "burst=128 bound=10 recvmsg=132 yields=13 ctl=16 delivered=128",
+      "burst=256 bound=10 recvmsg=260 yields=26 ctl=29 delivered=256",
+      "burst=512 bound=10 recvmsg=516 yields=52 ctl=55 delivered=512",
+      "burst=1024 bound=10 recvmsg=1028 yields=103 ctl=106 delivered=1024",
+      "burst=2048 bound=10 recvmsg=2052 yields=205 ctl=208 delivered=2048",
+      "burst=4096 bound=10 recvmsg=4100 yields=410 ctl=413 delivered=4096",
+      "EINTR reads=1 waits=3 delivered=0 ready=8",
+      "ERR_WOULDBLOCK reads=1 waits=3 delivered=0 ready=7"
+    ]
+  },
+  {
+    "version": "ios-r1-churn",
+    "bound": 1,
+    "result": [
+      "burst=1 bound=1 recvmsg=4 yields=1 ctl=4 delivered=1",
+      "burst=2 bound=1 recvmsg=5 yields=2 ctl=5 delivered=2",
+      "burst=4 bound=1 recvmsg=7 yields=4 ctl=7 delivered=4",
+      "burst=8 bound=1 recvmsg=11 yields=8 ctl=11 delivered=8",
+      "burst=16 bound=1 recvmsg=19 yields=16 ctl=19 delivered=16",
+      "burst=32 bound=1 recvmsg=35 yields=32 ctl=35 delivered=32",
+      "burst=64 bound=1 recvmsg=67 yields=64 ctl=67 delivered=64",
+      "burst=128 bound=1 recvmsg=131 yields=128 ctl=131 delivered=128",
+      "burst=256 bound=1 recvmsg=259 yields=256 ctl=259 delivered=256",
+      "burst=512 bound=1 recvmsg=515 yields=512 ctl=515 delivered=512",
+      "burst=1024 bound=1 recvmsg=1027 yields=1024 ctl=1027 delivered=1024",
+      "burst=2048 bound=1 recvmsg=2051 yields=2048 ctl=2051 delivered=2048",
+      "burst=4096 bound=1 recvmsg=4099 yields=4096 ctl=4099 delivered=4096",
+      "EINTR reads=1 waits=3 delivered=0 ready=8",
+      "ERR_WOULDBLOCK reads=1 waits=3 delivered=0 ready=7"
+    ]
+  },
+  {
+    "version": "ios-r1-churn",
+    "bound": 10,
+    "result": [
+      "burst=1 bound=10 recvmsg=5 yields=1 ctl=4 delivered=1",
+      "burst=2 bound=10 recvmsg=6 yields=1 ctl=4 delivered=2",
+      "burst=4 bound=10 recvmsg=8 yields=1 ctl=4 delivered=4",
+      "burst=8 bound=10 recvmsg=12 yields=1 ctl=4 delivered=8",
+      "burst=16 bound=10 recvmsg=20 yields=2 ctl=5 delivered=16",
+      "burst=32 bound=10 recvmsg=36 yields=4 ctl=7 delivered=32",
+      "burst=64 bound=10 recvmsg=68 yields=7 ctl=10 delivered=64",
+      "burst=128 bound=10 recvmsg=132 yields=13 ctl=16 delivered=128",
+      "burst=256 bound=10 recvmsg=260 yields=26 ctl=29 delivered=256",
+      "burst=512 bound=10 recvmsg=516 yields=52 ctl=55 delivered=512",
+      "burst=1024 bound=10 recvmsg=1028 yields=103 ctl=106 delivered=1024",
+      "burst=2048 bound=10 recvmsg=2052 yields=205 ctl=208 delivered=2048",
+      "burst=4096 bound=10 recvmsg=4100 yields=410 ctl=413 delivered=4096",
+      "EINTR reads=1 waits=3 delivered=0 ready=8",
+      "ERR_WOULDBLOCK reads=1 waits=3 delivered=0 ready=7"
+    ]
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "run": 49551801884,
+  "transport": "vless-raw-reality-vision",
+  "events_utc": [
+    "12-15 13:46:39.358 Scan result ready event",
+    "12-15 13:46:48.439 SustainedReadFailure completeBytes=2555379712 startedAtMs=252680 failedAtMs=750203 failedAtEpochMs=1797342408436 receivedError=SocketTimeoutException captured=true connectedEvents=1 probeFailures=0",
+    "12-15 13:46:50.955 SustainedFreshStream result=verified finishedAtMs=752721 captured=true connectedEvents=1"
+  ]
+}

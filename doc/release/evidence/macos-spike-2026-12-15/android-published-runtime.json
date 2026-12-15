@@ -1,0 +1,31 @@
+{
+  "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+  "version": "26.11.9-protect2",
+  "abi": "x86_64",
+  "aar_sha256": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+  "pom_sha256": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+  "installed_apk_sha256": "7742e09fdf66e7c69c14916d08a6d98dd0725e4caceb69d79e98e2a2dd5d057b",
+  "tun_diagnostic_overlay": false,
+  "entries": {
+    "libxray.so": {
+      "aar_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+      "apk_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+      "ndk_stripped": false
+    },
+    "libtun2socks.so": {
+      "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+      "apk_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+      "ndk_stripped": false
+    },
+    "geoip.dat": {
+      "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+      "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+      "ndk_stripped": false
+    },
+    "geosite.dat": {
+      "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+      "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+      "ndk_stripped": false
+    }
+  }
+}

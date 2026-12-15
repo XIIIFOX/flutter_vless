@@ -1,0 +1,412 @@
+[
+  {
+    "name": "vless-raw-tls",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "WRONG_TLS_PIN_REJECTED",
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "vless-raw-tls",
+        "first_http_ms": 19.96,
+        "client_ready_ms": 14.16,
+        "client_stop_ms": 1.28,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      },
+      {
+        "case": "vless-raw-tls",
+        "first_http_ms": 16.45,
+        "client_ready_ms": 14.44,
+        "client_stop_ms": 1.28,
+        "server_stop_ms": 1.3,
+        "verified_http": true
+      },
+      {
+        "case": "vless-raw-tls",
+        "first_http_ms": 16.02,
+        "client_ready_ms": 14.04,
+        "client_stop_ms": 1.29,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "vless-raw-reality-vision",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "vless-raw-reality-vision",
+        "first_http_ms": 17.36,
+        "client_ready_ms": 14.42,
+        "client_stop_ms": 1.29,
+        "server_stop_ms": 1.08,
+        "verified_http": true
+      },
+      {
+        "case": "vless-raw-reality-vision",
+        "first_http_ms": 17.27,
+        "client_ready_ms": 14.05,
+        "client_stop_ms": 1.28,
+        "server_stop_ms": 1.29,
+        "verified_http": true
+      },
+      {
+        "case": "vless-raw-reality-vision",
+        "first_http_ms": 27.1,
+        "client_ready_ms": 24.64,
+        "client_stop_ms": 1.29,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "vless-websocket-tls",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "MANAGED_WS_TLS_BOOTSTRAP_PASS=2",
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "vless-websocket-tls",
+        "first_http_ms": 15.9,
+        "client_ready_ms": 12.36,
+        "client_stop_ms": 1.28,
+        "server_stop_ms": 1.3,
+        "verified_http": true
+      },
+      {
+        "case": "vless-websocket-tls",
+        "first_http_ms": 17.02,
+        "client_ready_ms": 14.74,
+        "client_stop_ms": 1.3,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      },
+      {
+        "case": "vless-websocket-tls",
+        "first_http_ms": 15.53,
+        "client_ready_ms": 13.24,
+        "client_stop_ms": 1.29,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "vless-grpc-tls",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "vless-grpc-tls",
+        "first_http_ms": 37.0,
+        "client_ready_ms": 28.17,
+        "client_stop_ms": 1.3,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      },
+      {
+        "case": "vless-grpc-tls",
+        "first_http_ms": 33.24,
+        "client_ready_ms": 28.29,
+        "client_stop_ms": 3.39,
+        "server_stop_ms": 3.81,
+        "verified_http": true
+      },
+      {
+        "case": "vless-grpc-tls",
+        "first_http_ms": 33.2,
+        "client_ready_ms": 28.01,
+        "client_stop_ms": 3.88,
+        "server_stop_ms": 3.67,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "vless-httpupgrade-tls",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "vless-httpupgrade-tls",
+        "first_http_ms": 27.61,
+        "client_ready_ms": 24.47,
+        "client_stop_ms": 1.29,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      },
+      {
+        "case": "vless-httpupgrade-tls",
+        "first_http_ms": 34.23,
+        "client_ready_ms": 31.33,
+        "client_stop_ms": 1.3,
+        "server_stop_ms": 1.29,
+        "verified_http": true
+      },
+      {
+        "case": "vless-httpupgrade-tls",
+        "first_http_ms": 29.41,
+        "client_ready_ms": 26.02,
+        "client_stop_ms": 3.83,
+        "server_stop_ms": 3.74,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "vless-xhttp-h2-tls",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "vless-xhttp-h2-tls",
+        "first_http_ms": 19.44,
+        "client_ready_ms": 14.0,
+        "client_stop_ms": 1.31,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      },
+      {
+        "case": "vless-xhttp-h2-tls",
+        "first_http_ms": 25.01,
+        "client_ready_ms": 22.44,
+        "client_stop_ms": 1.11,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      },
+      {
+        "case": "vless-xhttp-h2-tls",
+        "first_http_ms": 15.6,
+        "client_ready_ms": 12.77,
+        "client_stop_ms": 3.83,
+        "server_stop_ms": 1.29,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "vless-xhttp-h3-tls",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "vless-xhttp-h3-tls",
+        "first_http_ms": 32.13,
+        "client_ready_ms": 25.98,
+        "client_stop_ms": 1.28,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      },
+      {
+        "case": "vless-xhttp-h3-tls",
+        "first_http_ms": 17.32,
+        "client_ready_ms": 13.12,
+        "client_stop_ms": 1.31,
+        "server_stop_ms": 1.3,
+        "verified_http": true
+      },
+      {
+        "case": "vless-xhttp-h3-tls",
+        "first_http_ms": 27.6,
+        "client_ready_ms": 24.31,
+        "client_stop_ms": 1.2,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "vmess-aead-raw",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "vmess-aead-raw",
+        "first_http_ms": 15.32,
+        "client_ready_ms": 12.51,
+        "client_stop_ms": 1.24,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      },
+      {
+        "case": "vmess-aead-raw",
+        "first_http_ms": 24.96,
+        "client_ready_ms": 23.14,
+        "client_stop_ms": 1.3,
+        "server_stop_ms": 1.3,
+        "verified_http": true
+      },
+      {
+        "case": "vmess-aead-raw",
+        "first_http_ms": 14.54,
+        "client_ready_ms": 13.13,
+        "client_stop_ms": 1.27,
+        "server_stop_ms": 1.3,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "trojan-raw-tls",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "trojan-raw-tls",
+        "first_http_ms": 16.63,
+        "client_ready_ms": 13.63,
+        "client_stop_ms": 1.32,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      },
+      {
+        "case": "trojan-raw-tls",
+        "first_http_ms": 25.65,
+        "client_ready_ms": 23.02,
+        "client_stop_ms": 1.32,
+        "server_stop_ms": 1.14,
+        "verified_http": true
+      },
+      {
+        "case": "trojan-raw-tls",
+        "first_http_ms": 27.25,
+        "client_ready_ms": 25.15,
+        "client_stop_ms": 1.28,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "shadowsocks-aead",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "shadowsocks-aead",
+        "first_http_ms": 15.11,
+        "client_ready_ms": 13.21,
+        "client_stop_ms": 1.29,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      },
+      {
+        "case": "shadowsocks-aead",
+        "first_http_ms": 24.14,
+        "client_ready_ms": 22.84,
+        "client_stop_ms": 1.09,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      },
+      {
+        "case": "shadowsocks-aead",
+        "first_http_ms": 16.31,
+        "client_ready_ms": 14.66,
+        "client_stop_ms": 1.3,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "shadowsocks-2022",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "shadowsocks-2022",
+        "first_http_ms": 30.41,
+        "client_ready_ms": 27.0,
+        "client_stop_ms": 1.3,
+        "server_stop_ms": 1.29,
+        "verified_http": true
+      },
+      {
+        "case": "shadowsocks-2022",
+        "first_http_ms": 27.36,
+        "client_ready_ms": 25.34,
+        "client_stop_ms": 1.28,
+        "server_stop_ms": 1.28,
+        "verified_http": true
+      },
+      {
+        "case": "shadowsocks-2022",
+        "first_http_ms": 16.8,
+        "client_ready_ms": 14.38,
+        "client_stop_ms": 1.32,
+        "server_stop_ms": 1.11,
+        "verified_http": true
+      }
+    ]
+  },
+  {
+    "name": "hysteria2",
+    "exit": 0,
+    "passed": true,
+    "checks": [
+      "PROTOCOL_RUNTIME_MATRIX_PASS=1"
+    ],
+    "samples": [
+      {
+        "case": "hysteria2",
+        "first_http_ms": 17.09,
+        "client_ready_ms": 12.97,
+        "client_stop_ms": 1.31,
+        "server_stop_ms": 1.3,
+        "verified_http": true
+      },
+      {
+        "case": "hysteria2",
+        "first_http_ms": 27.95,
+        "client_ready_ms": 23.68,
+        "client_stop_ms": 3.86,
+        "server_stop_ms": 3.84,
+        "verified_http": true
+      },
+      {
+        "case": "hysteria2",
+        "first_http_ms": 29.3,
+        "client_ready_ms": 25.73,
+        "client_stop_ms": 1.29,
+        "server_stop_ms": 1.27,
+        "verified_http": true
+      }
+    ]
+  }
+]

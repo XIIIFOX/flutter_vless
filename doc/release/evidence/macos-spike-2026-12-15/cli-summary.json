@@ -1,0 +1,49 @@
+{
+  "revision": "4a08f4f3f95d3be6f3bfd26cdbb53a5c80e45015",
+  "host": "darwin/arm64",
+  "core": "Xray 26.11.9 676eaf6",
+  "archive_sha256": "233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26",
+  "binary_sha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2",
+  "limits": "Owned loopback CLI only. No HEV, system VPN, network changes, WireGuard runtime, device or hardware OS test. Android builder/preview use synthetic fixtures. Windows parser was compiled for Darwin. Swift checks use inert boundaries. 15 s per strategy, unconstrained transfer, no CPU threshold inference.",
+  "protocol_matrix": "12 x 3; verified HTTP. Includes VLESS negative TLS and managed WebSocket bootstrap controls.",
+  "proxy_soak": "4 x 15s; details in routing.jsonl",
+  "checks": {
+    "int": [
+      "00:00 +0: loading test/xray_profile_core_integration_test.dart",
+      "00:00 +0: sustained proxy routing strategies",
+      "01:10 +1: explicit new Freedom field has a Core version guard on 26.11.9",
+      "01:10 +2: generated routes and probes work on Core 26.11.9",
+      "01:11 +3: typed Freedom and GeoDAT configurations on Core 26.11.9",
+      "01:11 +4: typed split DNS and combined route conditions work on Core 26.11.9",
+      "01:11 +5: 34-node round-robin routes on Core 26.11.9",
+      "01:11 +6: All tests passed!"
+    ],
+    "library": [
+      "00:03 +137: All tests passed!"
+    ],
+    "example": [
+      "00:03 +38: All tests passed!"
+    ],
+    "swift": [
+      "NATIVE_ROUTING_SPEC_PURE_PASS=66",
+      "NATIVE_ROUTING_SPEC_PURE_PASS=66"
+    ],
+    "admission": [
+      "ios: PASS DNS-only physical branch requires binding capability before Core check/routes with no endpoint selections",
+      "PASS provider exact routing pair, capability admission and no fallback",
+      "macos: PASS DNS-only physical branch requires binding capability before Core check/routes with no endpoint selections",
+      "PASS provider exact routing pair, capability admission and no fallback"
+    ],
+    "balancer": [
+      "PASS Windows balancer reply: bounded ordinals, strict framing and privacy"
+    ],
+    "test_android_routing_builder": [
+      "Ran 23 tests in 13.247s",
+      "OK"
+    ],
+    "test_android_routing_preview": [
+      "Ran 9 tests in 0.107s",
+      "OK"
+    ]
+  }
+}

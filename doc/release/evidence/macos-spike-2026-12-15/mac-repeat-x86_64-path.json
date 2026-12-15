@@ -1,0 +1,166 @@
+{
+  "ipv4-plain": {
+    "udp_full_buffer_delta": 15943,
+    "matches_missing_ids": true,
+    "full_xray_volume": true,
+    "matched_egress": true,
+    "xray_rcvbuf": 786896,
+    "requested": 0,
+    "hev_rcvbuf": 524288,
+    "hev_packets": 229818,
+    "hev_bytes": 301519972,
+    "bridge_packets": 229818,
+    "xray": {
+      "outbound>>>loopback>>>traffic>>>uplink": 0,
+      "outbound>>>loopback>>>traffic>>>downlink": 314572800,
+      "outbound>>>dns>>>traffic>>>uplink": 0,
+      "outbound>>>dns>>>traffic>>>downlink": 0,
+      "inbound>>>hev>>>traffic>>>uplink": 0,
+      "inbound>>>hev>>>traffic>>>downlink": 317030400,
+      "outbound>>>block>>>traffic>>>uplink": 0,
+      "outbound>>>block>>>traffic>>>downlink": 0
+    },
+    "capacity_verified": true,
+    "reads": {
+      "blocked": 0,
+      "dropped": 0,
+      "packets": 229818,
+      "turns": [
+        2579,
+        229818,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "ipv4-drain": {
+    "udp_full_buffer_delta": 100,
+    "matches_missing_ids": true,
+    "full_xray_volume": true,
+    "matched_egress": true,
+    "xray_rcvbuf": 786896,
+    "requested": 0,
+    "hev_rcvbuf": 524288,
+    "hev_packets": 245661,
+    "hev_bytes": 322305988,
+    "bridge_packets": 245661,
+    "xray": {
+      "inbound>>>hev>>>traffic>>>downlink": 317030400,
+      "outbound>>>block>>>traffic>>>uplink": 0,
+      "outbound>>>block>>>traffic>>>downlink": 0,
+      "outbound>>>loopback>>>traffic>>>uplink": 0,
+      "outbound>>>loopback>>>traffic>>>downlink": 314572800,
+      "outbound>>>dns>>>traffic>>>uplink": 0,
+      "outbound>>>dns>>>traffic>>>downlink": 0,
+      "inbound>>>hev>>>traffic>>>uplink": 0
+    },
+    "capacity_verified": true,
+    "reads": {
+      "blocked": 0,
+      "dropped": 0,
+      "packets": 245661,
+      "turns": [
+        8929,
+        5657,
+        2430,
+        1718,
+        1629,
+        1368,
+        1568,
+        1137,
+        2264,
+        725,
+        17463
+      ]
+    }
+  },
+  "ipv6-drain": {
+    "udp_full_buffer_delta": 0,
+    "matches_missing_ids": true,
+    "full_xray_volume": true,
+    "matched_egress": true,
+    "xray_rcvbuf": 786896,
+    "requested": 0,
+    "hev_rcvbuf": 524288,
+    "hev_packets": 245761,
+    "hev_bytes": 327352388,
+    "bridge_packets": 245761,
+    "xray": {
+      "outbound>>>loopback>>>traffic>>>uplink": 0,
+      "outbound>>>loopback>>>traffic>>>downlink": 314572800,
+      "outbound>>>dns>>>traffic>>>uplink": 0,
+      "outbound>>>dns>>>traffic>>>downlink": 0,
+      "inbound>>>hev>>>traffic>>>uplink": 0,
+      "inbound>>>hev>>>traffic>>>downlink": 319979520,
+      "outbound>>>block>>>traffic>>>uplink": 0,
+      "outbound>>>block>>>traffic>>>downlink": 0
+    },
+    "capacity_verified": true,
+    "reads": {
+      "blocked": 0,
+      "dropped": 0,
+      "packets": 245761,
+      "turns": [
+        2732,
+        1779,
+        845,
+        692,
+        653,
+        638,
+        808,
+        590,
+        694,
+        446,
+        21587
+      ]
+    }
+  },
+  "ipv6-plain": {
+    "udp_full_buffer_delta": 16704,
+    "matches_missing_ids": true,
+    "full_xray_volume": true,
+    "matched_egress": true,
+    "xray_rcvbuf": 786896,
+    "requested": 0,
+    "hev_rcvbuf": 524288,
+    "hev_packets": 229057,
+    "hev_bytes": 305102660,
+    "bridge_packets": 229057,
+    "xray": {
+      "inbound>>>hev>>>traffic>>>uplink": 0,
+      "inbound>>>hev>>>traffic>>>downlink": 319979520,
+      "outbound>>>block>>>traffic>>>uplink": 0,
+      "outbound>>>block>>>traffic>>>downlink": 0,
+      "outbound>>>loopback>>>traffic>>>uplink": 0,
+      "outbound>>>loopback>>>traffic>>>downlink": 314572800,
+      "outbound>>>dns>>>traffic>>>uplink": 0,
+      "outbound>>>dns>>>traffic>>>downlink": 0
+    },
+    "capacity_verified": true,
+    "reads": {
+      "blocked": 0,
+      "dropped": 0,
+      "packets": 229057,
+      "turns": [
+        3171,
+        229057,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

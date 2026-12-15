@@ -1,0 +1,10 @@
+x86_64
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+Xcode 26.6
+Build version 17F113
+hw.model: Macmini6,2
+hw.ncpu: 4
+hw.memsize: 15032385536
+f5ed9874b5de238a6a839706690e39bb0b859696

@@ -1,0 +1,166 @@
+{
+  "passed": true,
+  "issues": [],
+  "sent": 245760,
+  "unsent": 0,
+  "received": 245760,
+  "lost": 0,
+  "verified_bytes": 314572800,
+  "max_gap_ms": 14.709839,
+  "mbit_s": 41.944438147938264,
+  "cpu_coverage_ms": 52090,
+  "peak_cpu_pct": 14.694656488549619,
+  "mean_cpu_pct": 13.476674985601843,
+  "intervals": [
+    {
+      "end_ms": 8453,
+      "dt_ms": 5210,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.19193857965451055,
+        "libxray.so": 6.90978886756238,
+        "libtun2socks.so": 5.566218809980806
+      },
+      "total_cpu_pct": 12.667946257197697,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 118320,
+        "libxray.so": 42624,
+        "libtun2socks.so": 19712
+      }
+    },
+    {
+      "end_ms": 13643,
+      "dt_ms": 5190,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.1926782273603083,
+        "libxray.so": 7.514450867052023,
+        "libtun2socks.so": 5.394990366088632
+      },
+      "total_cpu_pct": 13.102119460500964,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 118492,
+        "libxray.so": 42880,
+        "libtun2socks.so": 19712
+      }
+    },
+    {
+      "end_ms": 18833,
+      "dt_ms": 5190,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.3853564547206166,
+        "libxray.so": 7.321772639691715,
+        "libtun2socks.so": 5.973025048169557
+      },
+      "total_cpu_pct": 13.68015414258189,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 117248,
+        "libxray.so": 43392,
+        "libtun2socks.so": 20096
+      }
+    },
+    {
+      "end_ms": 24003,
+      "dt_ms": 5170,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.19342359767891681,
+        "libxray.so": 7.156673114119923,
+        "libtun2socks.so": 5.609284332688588
+      },
+      "total_cpu_pct": 12.959381044487428,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 117376,
+        "libxray.so": 43392,
+        "libtun2socks.so": 20096
+      }
+    },
+    {
+      "end_ms": 29213,
+      "dt_ms": 5210,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.0,
+        "libxray.so": 7.677543186180422,
+        "libtun2socks.so": 6.142034548944338
+      },
+      "total_cpu_pct": 13.81957773512476,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 117504,
+        "libxray.so": 43904,
+        "libtun2socks.so": 20096
+      }
+    },
+    {
+      "end_ms": 34443,
+      "dt_ms": 5230,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.19120458891013384,
+        "libxray.so": 7.839388145315487,
+        "libtun2socks.so": 5.927342256214149
+      },
+      "total_cpu_pct": 13.95793499043977,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 117760,
+        "libxray.so": 43904,
+        "libtun2socks.so": 20096
+      }
+    },
+    {
+      "end_ms": 39633,
+      "dt_ms": 5190,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.0,
+        "libxray.so": 7.321772639691715,
+        "libtun2socks.so": 5.973025048169557
+      },
+      "total_cpu_pct": 13.294797687861273,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 117888,
+        "libxray.so": 43904,
+        "libtun2socks.so": 20096
+      }
+    },
+    {
+      "end_ms": 44863,
+      "dt_ms": 5230,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.19120458891013384,
+        "libxray.so": 7.45697896749522,
+        "libtun2socks.so": 5.544933078393881
+      },
+      "total_cpu_pct": 13.193116634799235,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 116360,
+        "libxray.so": 43904,
+        "libtun2socks.so": 20096
+      }
+    },
+    {
+      "end_ms": 50103,
+      "dt_ms": 5240,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.3816793893129771,
+        "libxray.so": 8.01526717557252,
+        "libtun2socks.so": 6.297709923664122
+      },
+      "total_cpu_pct": 14.694656488549619,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 115992,
+        "libxray.so": 43904,
+        "libtun2socks.so": 20096
+      }
+    },
+    {
+      "end_ms": 55333,
+      "dt_ms": 5230,
+      "cpu_pct": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 0.0,
+        "libxray.so": 7.45697896749522,
+        "libtun2socks.so": 5.927342256214149
+      },
+      "total_cpu_pct": 13.38432122370937,
+      "rss_kib": {
+        "com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon": 116248,
+        "libxray.so": 43904,
+        "libtun2socks.so": 20096
+      }
+    }
+  ]
+}

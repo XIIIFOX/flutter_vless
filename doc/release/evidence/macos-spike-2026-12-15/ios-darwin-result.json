@@ -1,0 +1,74 @@
+{
+  "source": "00c7eb9ad7ca381b0f1fee880abc1077fe9b93be",
+  "task": "8d83bbbf79557138726c8ee5a5fae99cbb978d61",
+  "core": "ee0f24505d344f14b14624fa2249e6ccfaed138b",
+  "targets": {
+    "arm64-apple-ios15.0": {
+      "sdk": "27.3",
+      "MSG_WAITFORONE": false,
+      "symbol": "_recvmsg"
+    },
+    "arm64-apple-ios15.0-simulator": {
+      "sdk": "27.3",
+      "MSG_WAITFORONE": false,
+      "symbol": "_recvmsg"
+    },
+    "x86_64-apple-ios15.0-simulator": {
+      "sdk": "27.3",
+      "MSG_WAITFORONE": false,
+      "symbol": "_recvmsg"
+    },
+    "x86_64-apple-macos12.0": {
+      "sdk": "27.3",
+      "MSG_WAITFORONE": false,
+      "symbol": "_recvmsg"
+    },
+    "arm64-apple-macos12.0": {
+      "sdk": "27.3",
+      "MSG_WAITFORONE": false,
+      "symbol": "_recvmsg"
+    }
+  },
+  "host": [
+    {
+      "name": "upstream",
+      "results": [
+        "burst=1 model_limit=1 calls=1 turns=1 delivered=1",
+        "burst=1 model_limit=10 calls=2 turns=1 delivered=1",
+        "burst=2 model_limit=1 calls=2 turns=2 delivered=2",
+        "burst=2 model_limit=10 calls=3 turns=1 delivered=2",
+        "burst=4 model_limit=1 calls=4 turns=4 delivered=4",
+        "burst=4 model_limit=10 calls=5 turns=1 delivered=4",
+        "burst=8 model_limit=1 calls=8 turns=8 delivered=8",
+        "burst=8 model_limit=10 calls=9 turns=1 delivered=8",
+        "burst=16 model_limit=1 calls=16 turns=16 delivered=16",
+        "burst=16 model_limit=10 calls=17 turns=2 delivered=16",
+        "burst=32 model_limit=1 calls=32 turns=32 delivered=32",
+        "burst=32 model_limit=10 calls=33 turns=4 delivered=32",
+        "burst=64 model_limit=1 calls=64 turns=64 delivered=64",
+        "burst=64 model_limit=10 calls=65 turns=7 delivered=64",
+        "EINTR=-1 ERR_WOULDBLOCK=-1"
+      ]
+    },
+    {
+      "name": "ios-r1-churn",
+      "results": [
+        "burst=1 model_limit=1 calls=1 turns=1 delivered=1",
+        "burst=1 model_limit=10 calls=2 turns=1 delivered=1",
+        "burst=2 model_limit=1 calls=2 turns=2 delivered=2",
+        "burst=2 model_limit=10 calls=3 turns=1 delivered=2",
+        "burst=4 model_limit=1 calls=4 turns=4 delivered=4",
+        "burst=4 model_limit=10 calls=5 turns=1 delivered=4",
+        "burst=8 model_limit=1 calls=8 turns=8 delivered=8",
+        "burst=8 model_limit=10 calls=9 turns=1 delivered=8",
+        "burst=16 model_limit=1 calls=16 turns=16 delivered=16",
+        "burst=16 model_limit=10 calls=17 turns=2 delivered=16",
+        "burst=32 model_limit=1 calls=32 turns=32 delivered=32",
+        "burst=32 model_limit=10 calls=33 turns=4 delivered=32",
+        "burst=64 model_limit=1 calls=64 turns=64 delivered=64",
+        "burst=64 model_limit=10 calls=65 turns=7 delivered=64",
+        "EINTR=-1 ERR_WOULDBLOCK=-1"
+      ]
+    }
+  ]
+}

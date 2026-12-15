@@ -1,0 +1,485 @@
+{
+  "run": 49553749314,
+  "sha": "8a642d3c27f91b9de137740bc6d1f64b2aa5fc72",
+  "conclusion": "failure",
+  "scope": "API 35 x86_64 emulator. Short TCP bursts, one core combined service + Xray + tun2socks measured only fully covered load windows. No UDP or sustained video.",
+  "cases": [
+    {
+      "name": "vless-raw-reality-vision",
+      "published": {
+        "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+        "version": "26.11.9-protect2",
+        "abi": "x86_64",
+        "aar_sha256": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+        "pom_sha256": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+        "installed_apk_sha256": "0f7be971ca5a2dca9a0a1ed1a7bbe1821791f4931b404eb717931da458b0e6ab",
+        "tun_diagnostic_overlay": true,
+        "entries": {
+          "libxray.so": {
+            "aar_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "apk_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "ndk_stripped": false
+          },
+          "libtun2socks.so": {
+            "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "apk_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "ndk_stripped": false
+          },
+          "geoip.dat": {
+            "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "ndk_stripped": false
+          },
+          "geosite.dat": {
+            "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "ndk_stripped": false
+          }
+        }
+      },
+      "underlay": "validated_emulator_wifi",
+      "guest_failures": [
+        {
+          "id": 532,
+          "wave": 2,
+          "start_s": 13.2,
+          "stage": "connect",
+          "reason": "SocketTimeoutException",
+          "duration_ms": 8009,
+          "origin": 0,
+          "nearby_connected_ms": {
+            "528": 0,
+            "529": 1,
+            "530": 1,
+            "531": 1,
+            "533": 2,
+            "534": 1
+          },
+          "gc_bracket_ms": 10004,
+          "xray_gc_pause_ms_in_bracket": 1.885257
+        },
+        {
+          "id": 535,
+          "wave": 2,
+          "start_s": 13.5,
+          "stage": "connect",
+          "reason": "SocketTimeoutException",
+          "duration_ms": 8002,
+          "origin": 0,
+          "nearby_connected_ms": {
+            "531": 1,
+            "533": 2,
+            "534": 1,
+            "537": 1,
+            "538": 1,
+            "539": 1
+          },
+          "gc_bracket_ms": 10004,
+          "xray_gc_pause_ms_in_bracket": 1.885257
+        },
+        {
+          "id": 536,
+          "wave": 2,
+          "start_s": 13.6,
+          "stage": "connect",
+          "reason": "SocketTimeoutException",
+          "duration_ms": 8008,
+          "origin": 0,
+          "nearby_connected_ms": {
+            "533": 2,
+            "534": 1,
+            "537": 1,
+            "538": 1,
+            "539": 1,
+            "540": 1
+          },
+          "gc_bracket_ms": 15004,
+          "xray_gc_pause_ms_in_bracket": 1.885257
+        }
+      ],
+      "origin_receipts": 797,
+      "origin_duplicate_ids": [],
+      "origin_missing_ids": [
+        532,
+        535,
+        536
+      ],
+      "verified": [
+        200,
+        200,
+        197,
+        200
+      ],
+      "tun_observed": 49,
+      "tun_identity_count": 1,
+      "tun_peak_counter": {
+        "rx": {
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      "verified_direct": 200,
+      "verified_vpn": 597,
+      "gates": [
+        "Origin must verify and answer 200 distinct IDs per series, including direct"
+      ],
+      "sampler_failures": 0,
+      "wire": {
+        "flow_count": 597,
+        "capture_kernel_drops": 0,
+        "host_minus_guest_median_ms": 220046,
+        "alignment_spread_ms": 19
+      },
+      "outer": [
+        {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 374.5,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 197,
+          "syn_ack": 197,
+          "with_fin": 197,
+          "median_syn_ack_to_first_fin_ms": 371,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 369.0,
+          "reset_before_fin": 0
+        }
+      ],
+      "rss": [
+        155.55078125,
+        167.54296875,
+        170.53125,
+        169.953125
+      ],
+      "alloc": [
+        3.31256103515625,
+        3.60943603515625,
+        3.1804733276367188,
+        2.291748046875
+      ],
+      "fd": [
+        15,
+        11,
+        3,
+        3
+      ],
+      "tun_gc_trace_cycles": 4,
+      "mean_cpu": 13.085284280936454,
+      "peak_cpu": 13.721804511278195,
+      "peak_rss": 170.30078125,
+      "windows": 9,
+      "over50": 0,
+      "sampled_seconds": 47.84
+    },
+    {
+      "name": "vless-websocket-tls",
+      "published": {
+        "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+        "version": "26.11.9-protect2",
+        "abi": "x86_64",
+        "aar_sha256": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+        "pom_sha256": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+        "installed_apk_sha256": "8d2559575dcb293adfbe5f6aff6444a6e08f72186c85577b86aaf58958ee736f",
+        "tun_diagnostic_overlay": true,
+        "entries": {
+          "libxray.so": {
+            "aar_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "apk_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "ndk_stripped": false
+          },
+          "libtun2socks.so": {
+            "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "apk_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "ndk_stripped": false
+          },
+          "geoip.dat": {
+            "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "ndk_stripped": false
+          },
+          "geosite.dat": {
+            "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "ndk_stripped": false
+          }
+        }
+      },
+      "underlay": "validated_emulator_wifi",
+      "guest_failures": [
+        {
+          "id": 645,
+          "wave": 3,
+          "start_s": 4.5,
+          "stage": "connect",
+          "reason": "SocketTimeoutException",
+          "duration_ms": 8007,
+          "origin": 0,
+          "nearby_connected_ms": {
+            "641": 1,
+            "642": 1,
+            "643": 1,
+            "644": 1,
+            "646": 1,
+            "647": 1,
+            "648": 2,
+            "649": 1
+          },
+          "gc_bracket_ms": 10002,
+          "xray_gc_pause_ms_in_bracket": 0.516933
+        },
+        {
+          "id": 655,
+          "wave": 3,
+          "start_s": 5.5,
+          "stage": "connect",
+          "reason": "SocketTimeoutException",
+          "duration_ms": 8007,
+          "origin": 0,
+          "nearby_connected_ms": {
+            "651": 2,
+            "652": 1,
+            "653": 1,
+            "654": 1,
+            "656": 1,
+            "657": 1,
+            "659": 1
+          },
+          "gc_bracket_ms": 15003,
+          "xray_gc_pause_ms_in_bracket": 0.762583
+        },
+        {
+          "id": 658,
+          "wave": 3,
+          "start_s": 5.801,
+          "stage": "connect",
+          "reason": "SocketTimeoutException",
+          "duration_ms": 8006,
+          "origin": 0,
+          "nearby_connected_ms": {
+            "654": 1,
+            "656": 1,
+            "657": 1,
+            "659": 1,
+            "660": 1,
+            "661": 1,
+            "662": 2
+          },
+          "gc_bracket_ms": 15003,
+          "xray_gc_pause_ms_in_bracket": 0.762583
+        }
+      ],
+      "origin_receipts": 797,
+      "origin_duplicate_ids": [],
+      "origin_missing_ids": [
+        645,
+        655,
+        658
+      ],
+      "verified": [
+        200,
+        200,
+        200,
+        197
+      ],
+      "tun_observed": 51,
+      "tun_identity_count": 1,
+      "tun_peak_counter": {
+        "rx": {
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      "verified_direct": 200,
+      "verified_vpn": 597,
+      "gates": [
+        "Origin must verify and answer 200 distinct IDs per series, including direct"
+      ],
+      "sampler_failures": 0,
+      "wire": {
+        "flow_count": 597,
+        "capture_kernel_drops": 0,
+        "host_minus_guest_median_ms": 167506,
+        "alignment_spread_ms": 25
+      },
+      "outer": [
+        {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 369.0,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 368.0,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 197,
+          "syn_ack": 197,
+          "with_fin": 197,
+          "median_syn_ack_to_first_fin_ms": 369,
+          "reset_before_fin": 0
+        }
+      ],
+      "rss": [
+        155.5078125,
+        169.03515625,
+        170.8125,
+        171.84765625
+      ],
+      "alloc": [
+        3.2892227172851562,
+        4.473945617675781,
+        3.198822021484375,
+        4.235931396484375
+      ],
+      "fd": [
+        13,
+        15,
+        3,
+        3
+      ],
+      "tun_gc_trace_cycles": 4,
+      "mean_cpu": 13.262099308610935,
+      "peak_cpu": 14.124293785310735,
+      "peak_rss": 170.90625,
+      "windows": 9,
+      "over50": 0,
+      "sampled_seconds": 47.730000000000004
+    },
+    {
+      "name": "vless-xhttp-h2-tls",
+      "published": {
+        "consumer": "b7ae98ffa8b56822d889fdfdb7728025785d29f5",
+        "version": "26.11.9-protect2",
+        "abi": "x86_64",
+        "aar_sha256": "a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50",
+        "pom_sha256": "716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3",
+        "installed_apk_sha256": "34f23da99e0ba514d4b143e971b65de212a24239b2b56201f4a58144fbf8b252",
+        "tun_diagnostic_overlay": true,
+        "entries": {
+          "libxray.so": {
+            "aar_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "apk_sha256": "0d86c5e3387d0465ac47979557f0ee6aa48e91bda7e98029d0284bd09c15d1d6",
+            "ndk_stripped": false
+          },
+          "libtun2socks.so": {
+            "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "apk_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+            "ndk_stripped": false
+          },
+          "geoip.dat": {
+            "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+            "ndk_stripped": false
+          },
+          "geosite.dat": {
+            "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+            "ndk_stripped": false
+          }
+        }
+      },
+      "underlay": "validated_emulator_wifi",
+      "guest_failures": [],
+      "origin_receipts": 800,
+      "origin_duplicate_ids": [],
+      "origin_missing_ids": [],
+      "verified": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "tun_observed": 50,
+      "tun_identity_count": 1,
+      "tun_peak_counter": {
+        "rx": {
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      "verified_direct": 200,
+      "verified_vpn": 600,
+      "gates": [],
+      "sampler_failures": 0,
+      "wire": {
+        "flow_count": 3,
+        "capture_kernel_drops": 0,
+        "host_minus_guest_median_ms": 333632,
+        "alignment_spread_ms": 23
+      },
+      "outer": [
+        {
+          "syn": 3,
+          "syn_ack": 3,
+          "with_fin": 3,
+          "median_syn_ack_to_first_fin_ms": 251128,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 0,
+          "syn_ack": 0,
+          "with_fin": 0,
+          "median_syn_ack_to_first_fin_ms": null,
+          "reset_before_fin": 0
+        },
+        {
+          "syn": 0,
+          "syn_ack": 0,
+          "with_fin": 0,
+          "median_syn_ack_to_first_fin_ms": null,
+          "reset_before_fin": 0
+        }
+      ],
+      "rss": [
+        154.59375,
+        168.09765625,
+        171.96875,
+        171.0078125
+      ],
+      "alloc": [
+        3.167236328125,
+        8.075553894042969,
+        5.574272155761719,
+        6.627288818359375
+      ],
+      "fd": [
+        7,
+        3,
+        7,
+        3
+      ],
+      "tun_gc_trace_cycles": 4,
+      "mean_cpu": 10.215280709159984,
+      "peak_cpu": 11.299435028248588,
+      "peak_rss": 171.24609375,
+      "windows": 9,
+      "over50": 0,
+      "sampled_seconds": 47.379999999999995
+    }
+  ]
+}

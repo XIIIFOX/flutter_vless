@@ -1,0 +1,157 @@
+{
+  "run": 49555400551,
+  "sha": "15408867c16c69617669e2334f5aa64926da2a57",
+  "conclusion": "success",
+  "scope": "Xray + tun2socks, one CPU core, 5-second load samples. TCP bursts, no UDP or fixed-rate video.",
+  "cases": [
+    {
+      "name": "vless-raw-reality-vision",
+      "runtime": "xray-windows-v26.11.9-r2",
+      "sha256": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "passed": true,
+      "verified": [
+        200,
+        200,
+        200
+      ],
+      "upload": 3072000,
+      "download": 4915200,
+      "max_start_lag_ms": [
+        125.0,
+        15.99999999996271,
+        13.000000000033651
+      ],
+      "median_lifetime_ms": [
+        2343.9999999999372,
+        2343.9999999999372,
+        2344.000000000051
+      ],
+      "workers_consistent": true,
+      "cleanup": {
+        "policy_filters": 0,
+        "workers_remaining": []
+      },
+      "payload_bytes": 4915200,
+      "peak_cpu": 11.875,
+      "mean_cpu": 6.786356147970637,
+      "windows": 12,
+      "over50": 0,
+      "max_rss": 79.05859375,
+      "rss_at_baseline_and_cooldowns": [
+        62.96484375,
+        76.66015625,
+        65.09375,
+        48.5078125
+      ],
+      "xray_alloc_at_baseline_and_cooldowns": [
+        3.2852096557617188,
+        4.304100036621094,
+        4.002128601074219,
+        5.497261047363281
+      ],
+      "xray_collections": 32,
+      "forced_gc": {}
+    },
+    {
+      "name": "vless-websocket-tls",
+      "runtime": "xray-windows-v26.11.9-r2",
+      "sha256": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "passed": true,
+      "verified": [
+        200,
+        200,
+        200
+      ],
+      "upload": 3072000,
+      "download": 4915200,
+      "max_start_lag_ms": [
+        152.9999999999916,
+        19.000000000005457,
+        159.00000000004866
+      ],
+      "median_lifetime_ms": [
+        1343.999999999994,
+        1343.999999999994,
+        1343.999999999994
+      ],
+      "workers_consistent": true,
+      "cleanup": {
+        "policy_filters": 0,
+        "workers_remaining": []
+      },
+      "payload_bytes": 4915200,
+      "peak_cpu": 18.01331743192206,
+      "mean_cpu": 8.16429260824708,
+      "windows": 12,
+      "over50": 0,
+      "max_rss": 76.52734375,
+      "rss_at_baseline_and_cooldowns": [
+        63.5703125,
+        74.19921875,
+        58.59765625,
+        45.1953125
+      ],
+      "xray_alloc_at_baseline_and_cooldowns": [
+        3.3381423950195312,
+        3.0996170043945312,
+        5.383567810058594,
+        2.7729721069335938
+      ],
+      "xray_collections": 47,
+      "forced_gc": {}
+    },
+    {
+      "name": "vless-xhttp-h2-tls",
+      "runtime": "xray-windows-v26.11.9-r2",
+      "sha256": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "passed": true,
+      "verified": [
+        200,
+        200,
+        200
+      ],
+      "upload": 3072000,
+      "download": 4915200,
+      "max_start_lag_ms": [
+        219.00000000005093,
+        96.9999999998663,
+        12.000000000057298
+      ],
+      "median_lifetime_ms": [
+        2343.9999999999372,
+        2343.9999999999372,
+        2343.9999999999372
+      ],
+      "workers_consistent": true,
+      "cleanup": {
+        "policy_filters": 0,
+        "workers_remaining": []
+      },
+      "payload_bytes": 4915200,
+      "peak_cpu": 8.385509838998296,
+      "mean_cpu": 6.084319305077134,
+      "windows": 12,
+      "over50": 0,
+      "max_rss": 89.546875,
+      "rss_at_baseline_and_cooldowns": [
+        66.125,
+        87.1484375,
+        79.62109375,
+        57.04296875
+      ],
+      "xray_alloc_at_baseline_and_cooldowns": [
+        4.826423645019531,
+        16.415977478027344,
+        15.838851928710938,
+        16.445411682128906
+      ],
+      "xray_collections": 5,
+      "forced_gc": {
+        "baseline": 4.7088775634765625,
+        "natural_end": 17.719825744628906,
+        "after_gc_1": 12.233993530273438,
+        "after_gc_2": 4.174964904785156
+      }
+    }
+  ]
+}

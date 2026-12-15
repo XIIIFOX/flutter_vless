@@ -1,0 +1,892 @@
+{
+  "udp": {
+    "planned": 245760,
+    "sent": 245760,
+    "unsent": 0,
+    "sender_error": null,
+    "verified": 245760,
+    "missing": 0,
+    "duplicates": 0,
+    "bad": 0,
+    "reordered": 0,
+    "measured_s": 60,
+    "offered_mbps": 41.94304,
+    "received_mbps": 41.94304,
+    "max_verification_gap_ms": 199.82910000004495,
+    "max_send_gap_ms": 188.5623999999666,
+    "first_in_group_p99_ms": 0.4826999999920645,
+    "windows": [
+      {
+        "seconds": 5.0,
+        "end_s": 5.0,
+        "cpu_pct": 3.75,
+        "sent": 20488,
+        "verified": 20481
+      },
+      {
+        "seconds": 5.0,
+        "end_s": 10.0,
+        "cpu_pct": 2.8125,
+        "sent": 20480,
+        "verified": 20480
+      },
+      {
+        "seconds": 5.0,
+        "end_s": 15.0,
+        "cpu_pct": 0.0,
+        "sent": 20480,
+        "verified": 20480
+      },
+      {
+        "seconds": 5.014999999999986,
+        "end_s": 20.014999999999986,
+        "cpu_pct": 2.1809571286141636,
+        "sent": 19765,
+        "verified": 19752
+      },
+      {
+        "seconds": 4.985000000000014,
+        "end_s": 25.0,
+        "cpu_pct": 8.149448345035083,
+        "sent": 21195,
+        "verified": 21208
+      },
+      {
+        "seconds": 5.0,
+        "end_s": 30.0,
+        "cpu_pct": 0.0,
+        "sent": 20480,
+        "verified": 20480
+      },
+      {
+        "seconds": 5.0,
+        "end_s": 35.0,
+        "cpu_pct": 0.625,
+        "sent": 20480,
+        "verified": 20480
+      },
+      {
+        "seconds": 5.0,
+        "end_s": 40.0,
+        "cpu_pct": 2.8125,
+        "sent": 20480,
+        "verified": 20480
+      },
+      {
+        "seconds": 5.0,
+        "end_s": 45.0,
+        "cpu_pct": 4.0625,
+        "sent": 20480,
+        "verified": 20480
+      },
+      {
+        "seconds": 5.0,
+        "end_s": 50.0,
+        "cpu_pct": 0.0,
+        "sent": 20480,
+        "verified": 20480
+      },
+      {
+        "seconds": 5.0,
+        "end_s": 55.0,
+        "cpu_pct": 2.8125,
+        "sent": 20480,
+        "verified": 20480
+      },
+      {
+        "seconds": 5.062000000000012,
+        "end_s": 60.06200000000001,
+        "cpu_pct": 5.5561043065981695,
+        "sent": 20472,
+        "verified": 20479
+      }
+    ],
+    "peak_cpu_pct": 8.149448345035083,
+    "mean_cpu_pct": 2.731552395857613,
+    "peak_worker_rss_bytes": 71720960,
+    "checks": {
+      "sender": true,
+      "integrity": true,
+      "speed": true,
+      "progress": true,
+      "cpu": true,
+      "origin_counter": true,
+      "id_balance": true
+    },
+    "limited": true,
+    "clock_groups": 4,
+    "max_recovery_rate": 1.25,
+    "origin": {
+      "key": "outbound>>>udp-origin>>>traffic>>>downlink",
+      "datagrams": 245760,
+      "before_calibration": 1302,
+      "before_load": 2592,
+      "after_drain": 317032992,
+      "unit_bytes": 1290,
+      "delta_bytes": 317030400,
+      "before_counter_missing": 0,
+      "after_counter_missing": 0
+    },
+    "timeline": {
+      "pause_threshold_ms": 10.0,
+      "sender_clock": "sendto return",
+      "sender_pauses": [
+        {
+          "first_id_after_gap": 9296,
+          "resumed_ms": 2292.0990000000074,
+          "gap_ms": 24.293200000016668
+        },
+        {
+          "first_id_after_gap": 9298,
+          "resumed_ms": 2327.571699999993,
+          "gap_ms": 35.407300000002806
+        },
+        {
+          "first_id_after_gap": 9299,
+          "resumed_ms": 2365.4198000000124,
+          "gap_ms": 37.84810000001926
+        },
+        {
+          "first_id_after_gap": 31816,
+          "resumed_ms": 7860.611199999994,
+          "gap_ms": 94.25749999999766
+        },
+        {
+          "first_id_after_gap": 31817,
+          "resumed_ms": 7939.399299999991,
+          "gap_ms": 78.78809999999703
+        },
+        {
+          "first_id_after_gap": 31818,
+          "resumed_ms": 7965.41830000001,
+          "gap_ms": 26.019000000019332
+        },
+        {
+          "first_id_after_gap": 80672,
+          "resumed_ms": 19862.282299999977,
+          "gap_ms": 168.74129999996512
+        },
+        {
+          "first_id_after_gap": 80673,
+          "resumed_ms": 19894.511199999983,
+          "gap_ms": 32.22890000000689
+        },
+        {
+          "first_id_after_gap": 89608,
+          "resumed_ms": 22087.174999999974,
+          "gap_ms": 211.8074999999635
+        },
+        {
+          "first_id_after_gap": 167120,
+          "resumed_ms": 40842.190999999984,
+          "gap_ms": 43.02780000000439
+        },
+        {
+          "first_id_after_gap": 167121,
+          "resumed_ms": 40889.44360000002,
+          "gap_ms": 47.25260000003573
+        },
+        {
+          "first_id_after_gap": 167122,
+          "resumed_ms": 40905.384199999986,
+          "gap_ms": 15.940599999964888
+        },
+        {
+          "first_id_after_gap": 167123,
+          "resumed_ms": 40953.21540000001,
+          "gap_ms": 47.831200000018725
+        },
+        {
+          "first_id_after_gap": 167124,
+          "resumed_ms": 40999.29160000002,
+          "gap_ms": 46.07620000001589
+        },
+        {
+          "first_id_after_gap": 228440,
+          "resumed_ms": 55858.91539999997,
+          "gap_ms": 88.3101999999667
+        },
+        {
+          "first_id_after_gap": 228441,
+          "resumed_ms": 55937.374,
+          "gap_ms": 78.45860000003313
+        },
+        {
+          "first_id_after_gap": 228442,
+          "resumed_ms": 55971.83049999998,
+          "gap_ms": 34.45649999997613
+        },
+        {
+          "first_id_after_gap": 228443,
+          "resumed_ms": 55984.94279999997,
+          "gap_ms": 13.112299999988863
+        },
+        {
+          "first_id_after_gap": 228480,
+          "resumed_ms": 55998.150999999976,
+          "gap_ms": 12.576799999976629
+        },
+        {
+          "first_id_after_gap": 238112,
+          "resumed_ms": 58235.30960000002,
+          "gap_ms": 104.29260000000795
+        },
+        {
+          "first_id_after_gap": 238113,
+          "resumed_ms": 58266.728700000014,
+          "gap_ms": 31.419099999993705
+        },
+        {
+          "first_id_after_gap": 238114,
+          "resumed_ms": 58326.23290000001,
+          "gap_ms": 59.504199999992125
+        },
+        {
+          "first_id_after_gap": 238115,
+          "resumed_ms": 58337.41740000002,
+          "gap_ms": 11.184500000013031
+        }
+      ],
+      "receiver_pauses": [
+        {
+          "first_id_after_gap": 9290,
+          "resumed_ms": 2292.0614999999884,
+          "gap_ms": 24.102999999996655
+        },
+        {
+          "first_id_after_gap": 9292,
+          "resumed_ms": 2327.522899999991,
+          "gap_ms": 35.39619999997967
+        },
+        {
+          "first_id_after_gap": 9293,
+          "resumed_ms": 2358.676199999991,
+          "gap_ms": 31.153299999999717
+        },
+        {
+          "first_id_after_gap": 31816,
+          "resumed_ms": 7907.671800000003,
+          "gap_ms": 140.86750000001302
+        },
+        {
+          "first_id_after_gap": 31817,
+          "resumed_ms": 7934.202800000008,
+          "gap_ms": 26.531000000005633
+        },
+        {
+          "first_id_after_gap": 31818,
+          "resumed_ms": 7965.663000000006,
+          "gap_ms": 31.46019999999794
+        },
+        {
+          "first_id_after_gap": 80672,
+          "resumed_ms": 19893.687200000015,
+          "gap_ms": 199.82910000004495
+        },
+        {
+          "first_id_after_gap": 89608,
+          "resumed_ms": 22032.93679999999,
+          "gap_ms": 156.9513000000029
+        },
+        {
+          "first_id_after_gap": 89609,
+          "resumed_ms": 22095.014599999984,
+          "gap_ms": 62.077799999997296
+        },
+        {
+          "first_id_after_gap": 89808,
+          "resumed_ms": 22141.074299999986,
+          "gap_ms": 11.96229999999332
+        },
+        {
+          "first_id_after_gap": 167112,
+          "resumed_ms": 40825.761099999996,
+          "gap_ms": 28.296899999986636
+        },
+        {
+          "first_id_after_gap": 167113,
+          "resumed_ms": 40889.363099999995,
+          "gap_ms": 63.602000000003045
+        },
+        {
+          "first_id_after_gap": 167114,
+          "resumed_ms": 40953.247500000005,
+          "gap_ms": 63.88440000000628
+        },
+        {
+          "first_id_after_gap": 167115,
+          "resumed_ms": 40984.543100000024,
+          "gap_ms": 31.295600000021295
+        },
+        {
+          "first_id_after_gap": 167116,
+          "resumed_ms": 40999.23879999997,
+          "gap_ms": 14.695699999947465
+        },
+        {
+          "first_id_after_gap": 228436,
+          "resumed_ms": 55796.37010000002,
+          "gap_ms": 25.818800000024567
+        },
+        {
+          "first_id_after_gap": 228437,
+          "resumed_ms": 55811.79080000001,
+          "gap_ms": 15.420699999992848
+        },
+        {
+          "first_id_after_gap": 228438,
+          "resumed_ms": 55858.86239999999,
+          "gap_ms": 47.07159999998112
+        },
+        {
+          "first_id_after_gap": 228439,
+          "resumed_ms": 55891.071299999996,
+          "gap_ms": 32.20890000000054
+        },
+        {
+          "first_id_after_gap": 228440,
+          "resumed_ms": 55937.41379999997,
+          "gap_ms": 46.34249999998019
+        },
+        {
+          "first_id_after_gap": 228441,
+          "resumed_ms": 55953.224399999985,
+          "gap_ms": 15.81060000000889
+        },
+        {
+          "first_id_after_gap": 228442,
+          "resumed_ms": 55984.84640000001,
+          "gap_ms": 31.62200000002713
+        },
+        {
+          "first_id_after_gap": 228443,
+          "resumed_ms": 55998.0247,
+          "gap_ms": 13.17829999999276
+        },
+        {
+          "first_id_after_gap": 238112,
+          "resumed_ms": 58235.271100000005,
+          "gap_ms": 103.67630000001782
+        },
+        {
+          "first_id_after_gap": 238113,
+          "resumed_ms": 58266.6796,
+          "gap_ms": 31.40849999999773
+        },
+        {
+          "first_id_after_gap": 238114,
+          "resumed_ms": 58330.15350000002,
+          "gap_ms": 63.47390000001951
+        }
+      ],
+      "missing_ids": 0,
+      "missing_ranges": [],
+      "sent_within_100ms_of_resume": 3448,
+      "missing_within_100ms_of_resume": 0
+    }
+  },
+  "cleanup": {
+    "policy_filters": 0,
+    "workers_remaining": []
+  },
+  "client_receive_capacity": 2097152,
+  "samples": {
+    "idle": [
+      {
+        "seconds": 0.0,
+        "payload_bytes": 0,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.09375,
+            "rss_bytes": 8826880,
+            "private_bytes": 2174976,
+            "handles": 153,
+            "threads": 7
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.09375,
+            "rss_bytes": 24944640,
+            "private_bytes": 55898112,
+            "handles": 183,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.25,
+            "rss_bytes": 38453248,
+            "private_bytes": 37425152,
+            "handles": 264,
+            "threads": 14
+          }
+        }
+      },
+      {
+        "seconds": 5.0,
+        "payload_bytes": 0,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.09375,
+            "rss_bytes": 8851456,
+            "private_bytes": 2174976,
+            "handles": 157,
+            "threads": 7
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.09375,
+            "rss_bytes": 25448448,
+            "private_bytes": 56430592,
+            "handles": 181,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.28125,
+            "rss_bytes": 38572032,
+            "private_bytes": 37523456,
+            "handles": 264,
+            "threads": 14
+          }
+        }
+      },
+      {
+        "seconds": 10.01600000000002,
+        "payload_bytes": 0,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.09375,
+            "rss_bytes": 8867840,
+            "private_bytes": 2449408,
+            "handles": 153,
+            "threads": 7
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.125,
+            "rss_bytes": 26345472,
+            "private_bytes": 57180160,
+            "handles": 191,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.34375,
+            "rss_bytes": 38096896,
+            "private_bytes": 36933632,
+            "handles": 268,
+            "threads": 14
+          }
+        }
+      }
+    ],
+    "udp": [
+      {
+        "seconds": 0.0,
+        "payload_bytes": 0,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.109375,
+            "rss_bytes": 8863744,
+            "private_bytes": 2445312,
+            "handles": 153,
+            "threads": 7
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.140625,
+            "rss_bytes": 26730496,
+            "private_bytes": 57745408,
+            "handles": 199,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.453125,
+            "rss_bytes": 38109184,
+            "private_bytes": 36933632,
+            "handles": 272,
+            "threads": 14
+          }
+        },
+        "sent": 0
+      },
+      {
+        "seconds": 5.0,
+        "payload_bytes": 26215680,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.125,
+            "rss_bytes": 8876032,
+            "private_bytes": 2449408,
+            "handles": 153,
+            "threads": 7
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.296875,
+            "rss_bytes": 28733440,
+            "private_bytes": 59535360,
+            "handles": 197,
+            "threads": 11
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.484375,
+            "rss_bytes": 39505920,
+            "private_bytes": 38158336,
+            "handles": 268,
+            "threads": 14
+          }
+        },
+        "sent": 20488
+      },
+      {
+        "seconds": 10.0,
+        "payload_bytes": 52430080,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.125,
+            "rss_bytes": 8871936,
+            "private_bytes": 2441216,
+            "handles": 153,
+            "threads": 7
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.421875,
+            "rss_bytes": 29188096,
+            "private_bytes": 59928576,
+            "handles": 197,
+            "threads": 11
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.5,
+            "rss_bytes": 39567360,
+            "private_bytes": 38166528,
+            "handles": 268,
+            "threads": 14
+          }
+        },
+        "sent": 40968
+      },
+      {
+        "seconds": 15.0,
+        "payload_bytes": 78644480,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.125,
+            "rss_bytes": 8871936,
+            "private_bytes": 2441216,
+            "handles": 153,
+            "threads": 7
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.421875,
+            "rss_bytes": 29421568,
+            "private_bytes": 60063744,
+            "handles": 205,
+            "threads": 11
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.5,
+            "rss_bytes": 39911424,
+            "private_bytes": 38486016,
+            "handles": 272,
+            "threads": 14
+          }
+        },
+        "sent": 61448
+      },
+      {
+        "seconds": 20.014999999999986,
+        "payload_bytes": 103927040,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.171875,
+            "rss_bytes": 8839168,
+            "private_bytes": 2379776,
+            "handles": 153,
+            "threads": 5
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.46875,
+            "rss_bytes": 29667328,
+            "private_bytes": 60280832,
+            "handles": 213,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.5625,
+            "rss_bytes": 40148992,
+            "private_bytes": 38690816,
+            "handles": 275,
+            "threads": 14
+          }
+        },
+        "sent": 81213
+      },
+      {
+        "seconds": 25.0,
+        "payload_bytes": 131073280,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.21875,
+            "rss_bytes": 8839168,
+            "private_bytes": 2379776,
+            "handles": 153,
+            "threads": 5
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.8125,
+            "rss_bytes": 30085120,
+            "private_bytes": 60686336,
+            "handles": 213,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.625,
+            "rss_bytes": 40644608,
+            "private_bytes": 39452672,
+            "handles": 283,
+            "threads": 15
+          }
+        },
+        "sent": 102408
+      },
+      {
+        "seconds": 30.0,
+        "payload_bytes": 157287680,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.21875,
+            "rss_bytes": 8839168,
+            "private_bytes": 2113536,
+            "handles": 153,
+            "threads": 5
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.8125,
+            "rss_bytes": 30162944,
+            "private_bytes": 60751872,
+            "handles": 213,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.625,
+            "rss_bytes": 40714240,
+            "private_bytes": 39567360,
+            "handles": 283,
+            "threads": 15
+          }
+        },
+        "sent": 122888
+      },
+      {
+        "seconds": 35.0,
+        "payload_bytes": 183502080,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.25,
+            "rss_bytes": 8839168,
+            "private_bytes": 2113536,
+            "handles": 153,
+            "threads": 5
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.828125,
+            "rss_bytes": 30089216,
+            "private_bytes": 60665856,
+            "handles": 215,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.640625,
+            "rss_bytes": 40665088,
+            "private_bytes": 39510016,
+            "handles": 284,
+            "threads": 15
+          }
+        },
+        "sent": 143368
+      },
+      {
+        "seconds": 40.0,
+        "payload_bytes": 209716480,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.28125,
+            "rss_bytes": 8839168,
+            "private_bytes": 2113536,
+            "handles": 154,
+            "threads": 5
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.875,
+            "rss_bytes": 30375936,
+            "private_bytes": 60936192,
+            "handles": 216,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.734375,
+            "rss_bytes": 41103360,
+            "private_bytes": 39952384,
+            "handles": 285,
+            "threads": 15
+          }
+        },
+        "sent": 163848
+      },
+      {
+        "seconds": 45.0,
+        "payload_bytes": 235930880,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.28125,
+            "rss_bytes": 8839168,
+            "private_bytes": 2113536,
+            "handles": 153,
+            "threads": 5
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.984375,
+            "rss_bytes": 30494720,
+            "private_bytes": 61046784,
+            "handles": 217,
+            "threads": 10
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.828125,
+            "rss_bytes": 41226240,
+            "private_bytes": 40058880,
+            "handles": 286,
+            "threads": 15
+          }
+        },
+        "sent": 184328
+      },
+      {
+        "seconds": 50.0,
+        "payload_bytes": 262145280,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.28125,
+            "rss_bytes": 8822784,
+            "private_bytes": 2084864,
+            "handles": 153,
+            "threads": 4
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 0.984375,
+            "rss_bytes": 30355456,
+            "private_bytes": 60882944,
+            "handles": 209,
+            "threads": 9
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.828125,
+            "rss_bytes": 40194048,
+            "private_bytes": 38961152,
+            "handles": 280,
+            "threads": 12
+          }
+        },
+        "sent": 204808
+      },
+      {
+        "seconds": 55.0,
+        "payload_bytes": 288359680,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.3125,
+            "rss_bytes": 8822784,
+            "private_bytes": 2084864,
+            "handles": 153,
+            "threads": 4
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 1.046875,
+            "rss_bytes": 30593024,
+            "private_bytes": 61128704,
+            "handles": 210,
+            "threads": 9
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 0.90625,
+            "rss_bytes": 40181760,
+            "private_bytes": 38944768,
+            "handles": 280,
+            "threads": 12
+          }
+        },
+        "sent": 225288
+      },
+      {
+        "seconds": 60.06200000000001,
+        "payload_bytes": 314572800,
+        "processes": {
+          "runtime_probe": {
+            "pid": 1348,
+            "cpu_seconds": 0.34375,
+            "rss_bytes": 8822784,
+            "private_bytes": 2084864,
+            "handles": 153,
+            "threads": 4
+          },
+          "xray": {
+            "pid": 6652,
+            "cpu_seconds": 1.21875,
+            "rss_bytes": 30502912,
+            "private_bytes": 61018112,
+            "handles": 210,
+            "threads": 9
+          },
+          "tun2socks": {
+            "pid": 7480,
+            "cpu_seconds": 1.015625,
+            "rss_bytes": 40501248,
+            "private_bytes": 39215104,
+            "handles": 280,
+            "threads": 12
+          }
+        },
+        "sent": 245760
+      }
+    ]
+  }
+}

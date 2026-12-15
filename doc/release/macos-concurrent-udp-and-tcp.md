@@ -253,6 +253,8 @@ The [raw sender and ID reports](evidence/macos-concurrent-2026-12-15/video-recov
 
 ## What remains open
 
+The [next investigation](macos-spike-and-protocols.md) aligns independent clocks with the measured CPU windows and examines which symptoms also occur on iOS, Android and Windows.
+
 Keep the published defaults. The separate TCP control signals point to a shared runner delay during the observed stall. The UDP tests found an independently reproducible scheduling cost in the Darwin HEV path. Under severe bursts packet loss can also precede the first measured Xray counter. Neither result identifies the cause of the earlier hour-scale incident in an installed extension.
 
 A useful follow-up would pair the 45–55 s interval with a separate fixed-work process, per-window Go heap and GC counters, and direct measurement of socket occupancy. Apply the same arrival trace to both variants, include a low-rate second flow and check tail latency, shutdown and memory after draining. The candidate has yet to clear the short throughput, integrity and CPU checks required for an hour-long comparison. These measurements do not certify another operating system.

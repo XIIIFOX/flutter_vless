@@ -1,0 +1,51 @@
+{
+  "capture": "fixed 34-byte IPv4/TCP prefix on tun0, 10.0.2.2:18083 only; no payload stored",
+  "coverage_errors": [],
+  "observer_tun_ifindex": 18,
+  "sampled_tun_indices": [
+    18
+  ],
+  "ready_at_guest_ms": 240592,
+  "end_at_guest_ms": 507790,
+  "socket_packets": 2595,
+  "socket_drops": 0,
+  "malformed_records": 0,
+  "series": [
+    {
+      "series": 1,
+      "app_attempts": 200,
+      "app_connect_timeouts": 0,
+      "distinct_guest_syn": 200,
+      "guest_syn_ack_received": 200,
+      "guest_no_syn_ack": 0,
+      "guest_rst_acked_initial_syn": 0,
+      "all_syn_retransmits": 0,
+      "unanswered_syn_retransmits": 0,
+      "uniquely_matched_failures_within_30ms": []
+    },
+    {
+      "series": 2,
+      "app_attempts": 200,
+      "app_connect_timeouts": 0,
+      "distinct_guest_syn": 200,
+      "guest_syn_ack_received": 200,
+      "guest_no_syn_ack": 0,
+      "guest_rst_acked_initial_syn": 0,
+      "all_syn_retransmits": 0,
+      "unanswered_syn_retransmits": 0,
+      "uniquely_matched_failures_within_30ms": []
+    },
+    {
+      "series": 3,
+      "app_attempts": 200,
+      "app_connect_timeouts": 0,
+      "distinct_guest_syn": 200,
+      "guest_syn_ack_received": 200,
+      "guest_no_syn_ack": 0,
+      "guest_rst_acked_initial_syn": 0,
+      "all_syn_retransmits": 0,
+      "unanswered_syn_retransmits": 0,
+      "uniquely_matched_failures_within_30ms": []
+    }
+  ]
+}

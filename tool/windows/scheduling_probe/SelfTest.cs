@@ -9,6 +9,7 @@ static class SelfTest
 
     public static int Run()
     {
+        Check(KernelSession.LayoutValid);
         // Parallel slices start before the first boundary, straddle 11 windows and
         // end after the last. One logical core is 100%, two busy cores are 200%.
         var bounds = Enumerable.Range(1, 13).Select(i => i * 5000L).ToArray();
@@ -45,6 +46,23 @@ static class SelfTest
         Check(!s.Finish(bounds, 5500, 65000, 1000, 0, 0).valid);
         bounds[3] = bounds[2];
         Check(!Finish(s).valid);
+        // Typical low utilization, variable QPC window lengths, one CPU.
+        var low = new Scheduler(1);
+        low.Start(11, 1);
+        low.Start(22, 2);
+        bounds[3] = 20000;
+        bounds[^1] += 1000;
+        for (int i = 0; i < 12; i++)
+        {
+            long start = bounds[i];
+            low.Switch(0, start, 0, 11);
+            low.Switch(0, start + 1250, 11, 22);
+            low.Switch(0, start + 1750, 22, 0);
+        }
+        low.Switch(0, 67000, 0, 11);
+        Report result = low.Finish(bounds, 5000, 66000, 1000, 0, 0);
+        Check(result.valid && result.windows[0].cpu_pct == 35 && result.windows[^1].ms == 6000);
+        Check(Math.Abs(result.windows[^1].cpu_pct - 175000.0 / 6000) < 1e-8);
         Console.WriteLine("Scheduling probe selftest passed");
         return 0;
     }

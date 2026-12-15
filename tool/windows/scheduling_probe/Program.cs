@@ -34,9 +34,10 @@ static class Program
     {
         using var session = new KernelSession();
         using var source = new ETWTraceEventSource(session.Name, TraceEventSourceType.Session);
-        if (source.NumberOfProcessors is < 1 or > 64 || !Stopwatch.IsHighResolution)
+        int processors = KernelSession.ProcessorCount;
+        if (processors is < 1 or > 64 || !Stopwatch.IsHighResolution)
             throw new InvalidOperationException();
-        var scheduler = new Scheduler(source.NumberOfProcessors);
+        var scheduler = new Scheduler(processors);
         int Owner(int pid) => pid == xray.Id ? 1 : pid == tun.Id ? 2 : 0;
         foreach (Process process in new[] { xray, tun })
         {

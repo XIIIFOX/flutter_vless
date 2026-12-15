@@ -24,6 +24,13 @@ sealed class KernelSession : IDisposable
     [DllImport("advapi32.dll", ExactSpelling = true)]
     static extern uint ControlTraceW(ulong handle, IntPtr name, ref Properties properties, uint code);
 
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    static extern uint GetActiveProcessorCount(ushort group);
+    public static int ProcessorCount => checked((int)GetActiveProcessorCount(0xffff));
+
+    public static bool LayoutValid => Marshal.SizeOf<Properties>() == Total &&
+        Marshal.OffsetOf<Properties>(nameof(Properties.NameOffset)).ToInt32() == Header - sizeof(uint);
+
     readonly Guid id = Guid.NewGuid();
     ulong handle;
     public string Name => "FlutterVlessScheduler-" + id.ToString("N");
@@ -37,7 +44,7 @@ sealed class KernelSession : IDisposable
 
     public KernelSession()
     {
-        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64 || !LayoutValid)
             throw new PlatformNotSupportedException();
         var props = NewProperties();
         props.Clock = 1; // QPC

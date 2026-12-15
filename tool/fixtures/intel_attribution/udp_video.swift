@@ -2,6 +2,33 @@
 // threads. Only the sender invokes the original nonblocking reply callback.
 private let videoSize = 1280, videoRate = 4096, videoBurst = 8
 
+// Keep absolute deadlines when a VM coalesces timer wakeups. No more than
+// four groups may start in any half-length four-group period.
+private struct VideoClock {
+    private var recent = [Double](repeating: -.infinity, count: 4)
+    private var slot = 0
+    func deadline(_ ideal: Double) -> Double {
+        max(ideal, recent[slot] + 2 * Double(videoBurst) / Double(videoRate))
+    }
+    mutating func record(_ began: Double) {
+        recent[slot] = began
+        slot = (slot + 1) % recent.count
+    }
+}
+
+private func isSolicitation(_ packet: Data) -> Bool {
+    guard packet.count >= 64, packet.count <= 65575, packet[0] >> 4 == 6,
+          packet[6] == 58, packet[7] == 255, packet[40] == 135, packet[41] == 0,
+          packet[48] != 255, packet[4..<6].elementsEqual(bytes16(packet.count - 40)) else { return false }
+    var offset = 64
+    while offset < packet.count {
+        guard offset + 2 <= packet.count, packet[offset + 1] > 0 else { return false }
+        offset += Int(packet[offset + 1]) * 8
+    }
+    let pseudo = Array(packet[8..<40]) + [0, 0] + bytes16(packet.count - 40) + [0, 0, 0, 58]
+    return offset == packet.count && checksum(pseudo + packet.dropFirst(40)) == 0
+}
+
 private func videoBody(_ id: Int) -> [UInt8] {
     var bytes = bytes16(id >> 16) + bytes16(id)
     bytes.reserveCapacity(videoSize)
@@ -47,13 +74,12 @@ private final class VideoOrigin: @unchecked Sendable {
                 return
             }
             let scale = 1e9 * Double(info.denom) / Double(info.numer)
-            let period = Double(videoBurst) / Double(videoRate)
+            var clock = VideoClock()
             var last = start
             for base in stride(from: 0, to: count, by: videoBurst) {
                 if self.lock.withLock({ self.cancelled }) { return }
                 let ideal = start + Double(base) / Double(videoRate)
-                // Bound recovery to 4/3 speed. Never drop scheduled IDs.
-                let due = base == 0 ? start : max(ideal, last + period * 0.75)
+                let due = clock.deadline(ideal)
                 let ticks = UInt64((due * scale).rounded(.up))
                 while mach_absolute_time() < ticks {
                     let result = mach_wait_until(ticks)
@@ -63,6 +89,7 @@ private final class VideoOrigin: @unchecked Sendable {
                     }
                 }
                 let began = ProcessInfo.processInfo.systemUptime
+                clock.record(began)
                 var sent = 0
                 do {
                     for id in base..<(base + videoBurst) {
@@ -128,7 +155,7 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
     var prior = first, priorFlow = firstFlow, peak = first.rssBytes
     var last = first.uptime, gap = 0.0, maxGap = 0.0
     var highest = -1, windows = 0
-    let plannedWindows = (duration + 4) / 5
+    var timedOut = false
 
     func report(_ end: Sample, _ flowEnd: FlowSample, total: Bool) throws {
         let start = total ? first : prior
@@ -166,12 +193,28 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
             row["planned_seconds"] = duration
             row["planned_packets"] = planned
             row["lost"] = sent.sent - received
+            row["clock_groups"] = 4
+            row["timed_out"] = timedOut
+            row["drain_ms"] = (end.uptime - (status.end ?? end.uptime)) * 1000
+            var holes = 0, longest = 0, missing = 0, firstMissing = -1, lastMissing = -1
+            for id in 0..<sent.sent {
+                if seen[id / 64] & (UInt64(1) << (id & 63)) != 0 { missing = 0; continue }
+                if missing == 0 { holes += 1 }
+                if firstMissing == -1 { firstMissing = id }
+                lastMissing = id
+                missing += 1
+                longest = max(longest, missing)
+            }
+            row["missing_ranges"] = holes
+            row["longest_missing"] = longest
+            row["first_missing"] = firstMissing
+            row["last_missing"] = lastMissing
             row["unsent"] = planned - sent.sent
             row["sender_failed"] = status.failed
             row["sender_seconds"] = (status.end ?? end.uptime) - first.uptime
             row["tail_ms"] = (end.uptime - last) * 1000
             row["sent_by_100ms"] = sender.profile()
-            row["passed"] = !status.failed && sent.sent == planned && received == planned &&
+            row["passed"] = !timedOut && !status.failed && sent.sent == planned && received == planned &&
                 current.duplicates == 0 && current.bad == 0
         } else {
             windows += 1
@@ -194,12 +237,16 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
             let status = sender.status()
             if let ended = status.end, (current.received == status.sent || now >= ended + 2),
                flow.pendingPackets().isEmpty { break }
-            if now - first.uptime > Double(duration) * 1.5 + 10 { break }
+            if status.end == nil && now - first.uptime > Double(duration) * 1.5 + 10 {
+                timedOut = true
+                sender.finish()
+                continue  // allow the same drain after a cancelled send
+            }
             if now >= nextRSS {
                 let snapshot = try Sample(origin: sender.cpu, hev: worker)
                 peak = max(peak, snapshot.rssBytes)
                 nextRSS += 1
-                if windows + 1 < plannedWindows && now - first.uptime >= Double(windows + 1) * 5 {
+                if status.end == nil && now - first.uptime >= Double(windows + 1) * 5 {
                     try report(snapshot, flow.fanoutCPU(), total: false)
                 }
             }
@@ -207,11 +254,7 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
         }
         guard let packet = flow.receive(until: Date().addingTimeInterval(0.01), where: { _ in true }) else { continue }
         guard let payload = parseUDP(packet, from: target, to: source), payload.count == videoSize else {
-            // Diagnostic subset of rejected packets. The existing strict gate
-            // still counts IPv6 neighbour solicitations as unexpected input.
-            if packet.count >= 64, packet[0] >> 4 == 6, packet[6] == 58,
-               packet[40] == 135, packet[41] == 0 { current.control += 1 }
-            current.bad += 1
+            if isSolicitation(packet) { current.control += 1 } else { current.bad += 1 }
             continue
         }
         let id = (Int(payload[0]) << 24) | (Int(payload[1]) << 16) | (Int(payload[2]) << 8) | Int(payload[3])
@@ -232,6 +275,6 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
     let finalFlow = flow.fanoutCPU()
     try report(end, finalFlow, total: false)
     try report(end, finalFlow, total: true)
-    guard !sender.status().failed, sender.status().sent == planned, current.received == planned,
+    guard !timedOut, !sender.status().failed, sender.status().sent == planned, current.received == planned,
           current.duplicates == 0, current.bad == 0 else { throw ProbeError("incomplete UDP video") }
 }

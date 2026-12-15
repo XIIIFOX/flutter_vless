@@ -1,4 +1,6 @@
 """Verify the download generator and the receiver-side accounting."""
+import shutil
+import subprocess
 import unittest
 from udp_video import PAYLOAD, PPS, SECONDS, TARGET, generate, validate
 
@@ -15,6 +17,39 @@ def receipts():
 
 
 class VideoTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('swift'), 'requires Swift')
+    def test_deadlines_and_solicitation(self):
+        source = generate()
+        def part(start, end):
+            return source[source.index(start):source.index(end)]
+        fixture = ('import Foundation\n' + part('private func bytes16(', 'private struct UDPEndpoint')
+                   + part('private let videoSize', 'private func videoBody'))
+        subprocess.run(['swift', '-'], text=True, check=True, input=fixture + """
+private var clock = VideoClock()
+let period = 8.0 / 4096
+for i in 0..<4 {
+    let ideal = Double(i) * period
+    precondition(clock.deadline(ideal) == ideal)
+    clock.record(7.0 / 1000)
+}
+precondition(clock.deadline(4 * period) == 7.0 / 1000 + 2 * period)
+precondition(clock.deadline(1) == 1)
+var packet = Data(repeating: 0, count: 64)
+packet[0] = 96
+packet[5] = 24
+packet[6] = 58
+packet[7] = 255
+packet[40] = 135
+let sum = checksum([0,24,0,58,135,0])
+packet.replaceSubrange(42..<44, with: bytes16(Int(sum)))
+precondition(isSolicitation(packet))
+packet[7] = 64
+precondition(!isSolicitation(packet))
+packet[7] = 255
+packet[63] = 1
+precondition(!isSolicitation(packet))
+""")
+
     def test_isolated_reply(self):
         text = generate()
         self.assertNotIn('print("ORIGIN reply=', text)
@@ -39,6 +74,23 @@ class VideoTest(unittest.TestCase):
         end['lost'] = 1
         self.assertEqual(validate(rows,end),['inexact delivery'])
         end['lost'] = 0
+        with self.assertRaises(ValueError):
+            validate(rows,end)
+
+    def test_overtime_and_drain(self):
+        rows,end = receipts()
+        rows.append(dict(rows[0],window=13))
+        for r in rows:
+            r['control_packets'] = 0
+        rows[0]['control_packets'] = 1
+        end.update(control_packets=1,clock_groups=4,drain_ms=2001,timed_out=True,missing_ranges=0,
+                   longest_missing=0,first_missing=-1,last_missing=-1,sender_seconds=65,seconds=65)
+        rows[-1].update(received=0,sent=0)
+        for r in (rows[-1],end):
+            r['bytes'] = r['received']*PAYLOAD
+            r['mbit_s'] = r['offered_mbit_s'] = 8*r['bytes']/r['seconds']/1e6
+        self.assertIn('origin timeout',validate(rows,end))
+        end['missing_ranges'] = 1
         with self.assertRaises(ValueError):
             validate(rows,end)
 

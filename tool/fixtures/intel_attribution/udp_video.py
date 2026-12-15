@@ -41,7 +41,21 @@ def generate():
 def validate(rows, end):
     issues = []
     n = SECONDS*PPS
-    require([w['window'] for w in rows] == list(range(1,SECONDS//5+1)), 'incomplete five-second coverage')
+    require(len(rows) >= SECONDS//5 and [w['window'] for w in rows] == list(range(1,len(rows)+1)),
+            'incomplete five-second coverage')
+    if 'clock_groups' in end:
+        require(end['clock_groups'] == 4 and 0 <= end['drain_ms'] and
+                sum(r['control_packets'] for r in rows) == end['control_packets'], 'bad sender receipt')
+        require(0 <= end['missing_ranges'] <= end['lost'] and 0 <= end['longest_missing'] <= end['lost']
+                and ((end['lost'] == end['longest_missing'] == end['missing_ranges'] == 0
+                      and end['first_missing'] == end['last_missing'] == -1)
+                     or (0 <= end['first_missing'] <= end['last_missing'] < end['sent']
+                         and end['longest_missing'] * end['missing_ranges'] >= end['lost'] > 0)),
+                'bad missing packet receipt')
+        if end['timed_out']:
+            issues.append('origin timeout')
+        if end['lost'] > 0 and end['drain_ms'] < 2000:
+            issues.append('short drain')
     require(end['planned_seconds'] == SECONDS and end['planned_packets'] == n, 'wrong target')
     require(sum(end['sent_by_100ms']) == end['sent'] and end['sent'] + end['unsent'] == n and
             end['sent'] - end['received'] == end['lost'], 'unknown delivery balance')
@@ -83,11 +97,17 @@ def measure(folder, run):
         path = folder / f'fanout-video-{mode}.log'
         if run:
             env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(SECONDS))
+            def udp_stats(stage):
+                with (folder / f'fanout-video-{mode}-{stage}.txt').open('x') as out:
+                    subprocess.run(['/usr/sbin/netstat','-s','-p','udp'],stdout=out,stderr=subprocess.STDOUT,
+                                   check=True,timeout=10)
+            udp_stats('before')
             with path.open('x') as out:
                 status = subprocess.run([sys.executable,'tool/run_apple_runtime_probe.py','--timeout',
                     str(SECONDS+60),'--',folder/'cost',mode,bound,bound],
                     env=env,stdout=out,stderr=subprocess.STDOUT).returncode
             path.with_suffix('.txt').write_text(str(status)+'\n')
+            udp_stats('after')
         item = dict(mode=mode, issues=[])
         try:
             item['status'] = int(path.with_suffix('.txt').read_text())

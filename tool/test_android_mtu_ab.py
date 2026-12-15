@@ -1,5 +1,6 @@
 """Offline regressions for the API 35 same-emulator MTU trials."""
 import contextlib
+from datetime import datetime, timedelta
 import io
 import json
 from pathlib import Path
@@ -28,8 +29,12 @@ def fixture(root, trial):
     dump(folder / "vless-receipt.json", dict(transport=transport, seconds=180, requested_underlay="wifi",
                                             verified_bytes=900 * ab.MIB, started_ms=start, elapsed_ms=180000,
                                             head="a"*40))
-    (folder / "vless-device.log").write_text(f"MtuTrial id={trial} name=tun0 index=18 mtu={mtu} "
-                                            f"longestBlockMs=260 startedAtMs={start}\n")
+    (folder / "vless-device.log").write_text(
+        f"MtuTrial id={trial} name=tun0 index=18 mtu={mtu} longestBlockMs=260 startedAtMs={start}\n"
+        f"MtuTransfer id={trial} startedAtMs={start} bodyAtMs={start} verifiedAtMs={start+180000} "
+        f"eofStartMs={start+180000} eofAtMs={start+180000} bytes={ab.BYTES} peakMiB=80 "
+        f"peakStartMs={start+15800} gapMs=201 gapEndMs={start+15999} gapWaitMs=190 "
+        f"gapOffset={79*ab.MIB} gapBytes=8192\n")
     (folder / "vless-peer.log").write_text("".join(f"SUSTAINED SENT bytes={m * ab.MIB}\n" for m in range(50,901,50)))
     dump(folder / "vless-resource-coverage.json", dict(samples=37, failed_samples=0, transport=transport,
                                                       tun=dict(load_normalized_cpu_intervals=36)))
@@ -127,8 +132,7 @@ class AndroidMtu(unittest.TestCase):
         folder = fixture(self.root, ab.TRIALS[0])
         path = folder / "vless-resources.jsonl"
         rows = [json.loads(line) for line in path.read_text().splitlines()]
-        with self.assertRaisesRegex(ValueError, "coverage"):
-            ab.measure(rows[10:], 300000, 180000, "tun0", 18)
+        self.assertFalse(ab.measure(rows[10:], 300000, 180000, "tun0", 18)["coverage_passed"])
         rows[-1]["workers"][ab.WORKERS[0]]["start_ticks"] += 1
         with self.assertRaisesRegex(ValueError, "worker restarted"):
             ab.measure(rows, 300000, 180000, "tun0", 18)
@@ -136,6 +140,105 @@ class AndroidMtu(unittest.TestCase):
         rows[-1]["tun"]["rx"]["dropped"] = 1
         path.write_text("".join(json.dumps(s)+"\n" for s in rows))
         self.assertFalse(ab.trial_result(folder)["gates"]["tun"])
+
+    def test_slow_eof_keeps_both_speed_measurements_and_complete_cpu(self):
+        folder = fixture(self.root, ab.TRIALS[0])
+        receipt = folder / "vless-receipt.json"
+        dump(receipt, {**ab.read(receipt), "elapsed_ms": 182075})
+        log = folder / "vless-device.log"
+        log.write_text(log.read_text().replace("eofAtMs=480000", "eofAtMs=482070"))
+        path = folder / "vless-resources.jsonl"
+        end = json.loads(path.read_text().splitlines()[-1])
+        end["guest_uptime_ms"] = 482021
+        end.pop("tun")
+        del end["workers"][ab.WORKERS[-1]]
+        with path.open("a") as output:
+            print(json.dumps(end), file=output)
+        coverage = folder / "vless-resource-coverage.json"
+        dump(coverage, {**ab.read(coverage), "samples": 38})
+        r = ab.trial_result(folder)
+        self.assertEqual(r["timing"]["eof_wait_ms"], 2070)
+        self.assertEqual(r["timing"]["body_mbit_s"], 41.94304)
+        self.assertFalse(r["full_elapsed_speed_passed"])
+        self.assertTrue(all(r["gates"].values()))
+        self.assertEqual(r["cpu_covered_ms"], 180000)
+        self.assertEqual(r["full_operation"]["excluded_cpu_intervals"], 1)
+        self.assertEqual(r["full_operation"]["cpu_incomplete_samples"][0]["offset_ms"], 182021)
+
+    def test_slow_payload_fails_original_threshold_and_cannot_hide_behind_setup(self):
+        folder = fixture(self.root, ab.TRIALS[0])
+        receipt = folder / "vless-receipt.json"
+        dump(receipt, {**ab.read(receipt), "elapsed_ms": 182000})
+        log = folder / "vless-device.log"
+        log.write_text(log.read_text().replace("480000", "482000"))
+        self.assertFalse(ab.trial_result(folder)["gates"]["speed"])
+        log.write_text(log.read_text().replace("bodyAtMs=300000", "bodyAtMs=301000"))
+        r = ab.trial_result(folder)
+        self.assertGreater(r["timing"]["body_mbit_s"], ab.MIN_MBIT_S)
+        self.assertFalse(r["gates"]["speed"])
+
+    def test_one_mib_and_read_gap_are_separate_and_progress_is_strict(self):
+        folder = fixture(self.root, ab.TRIALS[0])
+        log = folder / "vless-device.log"
+        baseline = log.read_text()
+        for duration in (999, 1000, 1780):
+            with self.subTest(duration=duration):
+                log.write_text(baseline.replace("longestBlockMs=260", f"longestBlockMs={duration}"))
+                r = ab.trial_result(folder)
+                self.assertEqual(r["gates"]["progress"], duration < 1000)
+                self.assertEqual(r["timing"]["slowest_block"],
+                                 dict(mib_number=80, offset_bytes=79*ab.MIB, duration_ms=duration,
+                                      start_from_body_ms=15800, end_from_body_ms=15800+duration))
+                self.assertEqual(r["timing"]["longest_read_gap"],
+                                 dict(duration_ms=201, end_from_body_ms=15999, read_wait_ms=190,
+                                      offset_bytes=79*ab.MIB, read_bytes=8192))
+        log.write_text(log.read_text().replace("gapWaitMs=190", "gapWaitMs=202"))
+        with self.assertRaisesRegex(ValueError, "read timings"):
+            ab.trial_result(folder)
+
+    def test_interior_missing_observation_keeps_independent_windows_and_fails_coverage(self):
+        folder = fixture(self.root, ab.TRIALS[0])
+        path = folder / "vless-resources.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        rows[7]["workers"] = {}
+        rows[7].pop("tun")
+        rows[-1]["workers"][ab.WORKERS[2]]["cpu_ticks"] += 150
+        path.write_text("".join(json.dumps(s)+"\n" for s in rows))
+        r = ab.trial_result(folder)
+        self.assertFalse(r["gates"]["coverage"])
+        self.assertFalse(r["gates"]["cpu"])
+        self.assertEqual(r["excluded_cpu_intervals"], 2)
+        self.assertEqual(r["cpu_covered_ms"], 170000)
+        self.assertEqual([row["end_ms"] for row in r["windows"]][5:7], [30000, 45000])
+
+    def test_historical_replay_does_not_invent_body_start_or_overwrite_original(self):
+        original = self.root / "comparison.json"
+        original.write_text("old evidence")
+        for key in ab.TRIALS:
+            folder = fixture(self.root, key)
+            log = folder / "vless-device.log"
+            obs = log.read_text().splitlines()[0]
+            started = ab.read(folder / "vless-receipt.json")["started_ms"]
+            stamp = datetime(2026, 12, 15, 15, 0)
+            def at(delta):
+                return (stamp + timedelta(seconds=delta)).strftime("%m-%d %H:%M:%S.%f")[:18]
+            log.write_text(f"{at(0)} SustainedStart seconds=180 startAt={started} transport={ab.TRANSPORTS[0]}\n"
+                           + "".join(f"{at(i*10-.01)} SustainedProgress verifiedBytes={i*50*ab.MIB}\n"
+                                     for i in range(1, 19))
+                           + obs + "\n" + f"{at(180)} OwnedVlessDone transport={ab.TRANSPORTS[0]} seconds=180 "
+                           f"bytes={ab.BYTES} elapsedMs=180000 startedAtMs={started}\n")
+            with self.assertRaisesRegex(ValueError, "monotonic"):
+                ab.trial_result(folder)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(ab.report(self.root, replay=True))
+        data = ab.read(self.root / "comparison-replay.json")
+        self.assertEqual(data["errors"], [])
+        self.assertFalse(data["passed"])
+        self.assertEqual(original.read_text(), "old evidence")
+        timing = data["trials"][0]["timing"]
+        self.assertIsNone(timing["body_ms"])
+        self.assertIsNone(timing["eof_wait_ms"])
+        self.assertEqual(timing["last_850_mib_ms"], 170000)
 
 
 if __name__ == "__main__":

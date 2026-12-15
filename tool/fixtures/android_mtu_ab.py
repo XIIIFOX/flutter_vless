@@ -1,4 +1,5 @@
-"""Hosted API 35 ABBA replay. The report subcommand only reads saved trial receipts."""
+"""Hosted API 35 ABBA test, report from monotonic receipts, and retrospective logcat replay."""
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ ROLES = ("daemon", "xray", "tun2socks")
 MIB = 1024 ** 2
 SECONDS = 180
 BYTES = SECONDS * 5 * MIB
+MIN_MBIT_S = .99 * 5 * MIB * 8 / 1e6
 
 
 def require(condition, reason):
@@ -75,24 +77,40 @@ def measure(samples, start, duration, name, index):
     end = start + duration
     rows = [s for s in samples if start <= s["guest_uptime_ms"] <= end]
     require(len(rows) >= 2, "no complete CPU window")
-    identity = None
+    identity = {}
     iface = None
     tun = []
     windows = []
+    incomplete = []
+    complete = []
     previous = None
-    for s in rows:
-        workers = [s["workers"][w] for w in WORKERS]
-        current = [(worker["pid"], worker["start_ticks"]) for worker in workers]
-        require(identity is None or current == identity, "worker restarted")
-        identity = current
+    for pos, s in enumerate(rows):
+        if pos:
+            require(rows[pos-1]["guest_uptime_ms"] < s["guest_uptime_ms"], "CPU timestamps out of order")
+        for w in WORKERS:
+            if w in s["workers"]:
+                worker = s["workers"][w]
+                current = (worker["pid"], worker["start_ticks"])
+                require(identity.setdefault(w, current) == current, "worker restarted")
         if "tun" in s:
             t = s["tun"]
             require((t["ifname"], t["ifindex"]) == (name, index) and
-                    (t["worker_pid"], t["worker_start_ticks"]) == identity[-1], "wrong guest interface")
+                    (t["worker_pid"], t["worker_start_ticks"]) == identity.get(WORKERS[-1]), "wrong guest interface")
             require(iface is None or iface == t["sysfs_identity"], "TUN generation changed")
             iface = t["sysfs_identity"]
             if start <= t["guest_uptime_ms"] <= end:
                 tun.append(t)
+        missing = [w for w in WORKERS if w not in s["workers"] or
+                   any(s["workers"][w].get(k) is None for k in ("cpu_ticks", "rss_kib"))]
+        if missing:
+            # Never turn an unavailable process into a zero or join the two
+            # neighbouring intervals into a long window that hides a peak.
+            incomplete.append(dict(offset_ms=s["guest_uptime_ms"] - start, missing=missing,
+                                   boundary=pos in (0, len(rows)-1)))
+            previous = None
+            continue
+        workers = [s["workers"][w] for w in WORKERS]
+        complete.append(s)
         if previous is not None:
             dt = s["guest_uptime_ms"] - previous["guest_uptime_ms"]
             hz = s["ticks_per_second"]
@@ -105,10 +123,9 @@ def measure(samples, start, duration, name, index):
                                 rss_mib=sum(w["rss_kib"] for w in workers) / 1024))
         previous = s
     covered = sum(w["dt_ms"] for w in windows)
-    require(covered >= 0.90 * duration, "insufficient CPU coverage")
+    require(covered > 0, "no complete CPU window")
     require(len(tun) >= 2, "no owned TUN counters")
     sampled = tun[-1]["guest_uptime_ms"] - tun[0]["guest_uptime_ms"]
-    require(sampled >= 0.90 * duration, "insufficient TUN coverage")
     counters = {}
     for direction in ("rx", "tx"):
         for a, b in zip(tun, tun[1:]):
@@ -124,11 +141,73 @@ def measure(samples, start, duration, name, index):
     means = {k: sum(w["cpu_pct"][k] * w["dt_ms"] for w in windows) / covered for k in roles}
     peaks = {k: max(w["cpu_pct"][k] for w in windows) for k in roles}
     return dict(cpu_mean_pct=means, cpu_peak_pct=peaks, windows=windows, cpu_covered_ms=covered,
-                peak_summed_rss_mib=max(sum(s["workers"][w]["rss_kib"] for w in WORKERS) for s in rows) / 1024,
-                tun=counters, tun_covered_ms=sampled, tun_observations=len(tun), cpu_observations=len(rows))
+                peak_summed_rss_mib=max(sum(s["workers"][w]["rss_kib"] for w in WORKERS) for s in complete) / 1024,
+                cpu_incomplete_samples=incomplete, excluded_cpu_intervals=len(rows)-1-len(windows),
+                coverage_passed=(covered >= .90*duration and sampled >= .90*duration and
+                                 all(x["boundary"] for x in incomplete)),
+                tun=counters, tun_covered_ms=sampled, tun_observations=len(tun), cpu_observations=len(complete))
 
 
-def trial_result(folder):
+def rate(duration_ms, size=BYTES):
+    return size * 8 / duration_ms / 1000
+
+
+def timing(text, trial, r, replay, longest):
+    start = r["started_ms"]
+    end = start + r["elapsed_ms"]
+    if not replay:
+        # All timestamps share Android's SystemClock.elapsedRealtime time base.
+        markers = re.findall(rf"MtuTransfer id={trial} startedAtMs=(\d+) bodyAtMs=(\d+) verifiedAtMs=(\d+) "
+                             r"eofStartMs=(\d+) eofAtMs=(\d+) bytes=(\d+) peakMiB=(\d+) peakStartMs=(\d+) "
+                             r"gapMs=(\d+) gapEndMs=(\d+) gapWaitMs=(\d+) gapOffset=(\d+) gapBytes=(\d+)", text)
+        require(len(markers) == 1, "missing or duplicate monotonic MTU transfer")
+        (observed_start, body, verified, wait, eof, size, number, peak_start,
+         gap, gap_end, gap_wait, offset, count) = map(int, markers[0])
+        require(size == BYTES and observed_start == start <= body < verified <= wait <= eof <= end,
+                "inconsistent MTU timestamps")
+        require(1 <= number <= BYTES // MIB and body <= peak_start < peak_start + longest <= verified and
+                body <= gap_end - gap < gap_end <= verified and 0 <= gap_wait <= gap and
+                0 < offset < offset + count <= BYTES and count <= MIB - offset % MIB, "invalid read timings")
+        return dict(clock="elapsedRealtime", body_started_ms=body, setup_ms=body-start,
+                    body_ms=verified-body, body_mbit_s=rate(verified-body),
+                    to_verified_ms=verified-start, to_verified_mbit_s=rate(verified-start),
+                    slowest_block=dict(mib_number=number, offset_bytes=(number-1)*MIB, duration_ms=longest,
+                                       start_from_body_ms=peak_start-body, end_from_body_ms=peak_start-body+longest),
+                    longest_read_gap=dict(duration_ms=gap, end_from_body_ms=gap_end-body,
+                                          read_wait_ms=gap_wait, offset_bytes=offset, read_bytes=count),
+                    final_check_ms=wait-verified, eof_wait_ms=eof-wait, after_eof_ms=end-eof,
+                    after_verified_ms=end-verified)
+
+    # Historical logcat records have only wall-clock timestamps for body
+    # progress. They cannot establish exact monotonic body start or EOF time.
+    lines = text.splitlines()
+    starts = [i for i, line in enumerate(lines) if
+              f"SustainedStart seconds={SECONDS} startAt={start} transport={r['transport']}" in line]
+    stop = [i for i, line in enumerate(lines) if
+            f"OwnedVlessDone transport={r['transport']} seconds={SECONDS} bytes={BYTES} "
+            f"elapsedMs={r['elapsed_ms']} startedAtMs={start}" in line]
+    require(len(starts) == len(stop) == 1 and starts[0] < stop[0], "unmatched logcat boundaries")
+    group = lines[starts[0]:stop[0]+1]
+    checkpoints = [line for line in group if "SustainedProgress verifiedBytes=" in line]
+    require([int(line.rsplit("=", 1)[1]) for line in checkpoints] == list(range(50*MIB, BYTES+1, 50*MIB)),
+            "incomplete logcat checkpoints")
+
+    def stamp(line):
+        return datetime.strptime("2000-" + line[:18], "%Y-%m-%d %H:%M:%S.%f")
+
+    ref = stamp(group[0])
+    offsets = [round((stamp(line)-ref).total_seconds()*1000) for line in checkpoints + [group[-1]]]
+    require(offsets[0] > 0 and all(b > a for a, b in zip(offsets, offsets[1:])) and
+            abs(offsets[-1] - r["elapsed_ms"]) <= 50, "unreliable logcat timeline")
+    last = offsets[-2]
+    observed = last - offsets[0]
+    return dict(clock="logcat_estimate", body_started_ms=None, body_ms=None, body_mbit_s=None, eof_wait_ms=None,
+                to_verified_ms=last, to_verified_mbit_s=rate(last), after_verified_ms=offsets[-1]-last,
+                first_50_mib_ms=offsets[0], last_850_mib_ms=observed, last_850_mib_mbit_s=rate(observed, 850*MIB),
+                clock_residual_ms=offsets[-1]-r["elapsed_ms"])
+
+
+def trial_result(folder, replay=False):
     trial = folder.name
     summary = read(folder / "summary.json")
     require(summary["passed"] is True and summary["emulator"] == "emulator-5554" and summary["checks"] ==
@@ -142,8 +221,9 @@ def trial_result(folder):
             r["verified_bytes"] == BYTES and 179000 <= r["elapsed_ms"] <= 185000, "invalid transfer receipt")
     sent = re.findall(r"^SUSTAINED SENT bytes=(\d+)$", (folder / "vless-peer.log").read_text(), re.M)
     require(list(map(int, sent)) == list(range(50*MIB, BYTES+1, 50*MIB)), "incomplete peer progress")
+    text = (folder / "vless-device.log").read_text()
     observations = re.findall(rf"MtuTrial id={trial} name=(tun\d+) index=(\d+) mtu=(\d+) "
-                              r"longestBlockMs=(\d+) startedAtMs=(\d+)", (folder / "vless-device.log").read_text())
+                              r"longestBlockMs=(\d+) startedAtMs=(\d+)", text)
     require(len(observations) == 1, "missing or duplicate MTU observation")
     name, index, mtu, longest, started = observations[0]
     require(int(started) == r["started_ms"] and int(mtu) == int(trial[-4:]), "wrong MTU trial")
@@ -152,14 +232,24 @@ def trial_result(folder):
     require(coverage["samples"] == len(samples) and coverage["failed_samples"] == 0 and
             coverage["transport"] == r["transport"] and coverage["tun"]["load_normalized_cpu_intervals"] > 0,
             "invalid worker/TUN coverage")
-    result = measure(samples, r["started_ms"], r["elapsed_ms"], name, int(index))
+    times = timing(text, trial, r, replay, int(longest))
+    full = measure(samples, r["started_ms"], r["elapsed_ms"], name, int(index))
+    # Replay can align only from request start through the final observed
+    # checkpoint. Do not invent the unobserved historical header timestamp.
+    result = measure(samples, times["body_started_ms"] or r["started_ms"],
+                     times["body_ms"] or times["to_verified_ms"], name, int(index))
     result.update(r, trial=trial, mtu=int(mtu), longest_mib_read_ms=int(longest),
+                  timing=times, full_operation=full,
                   runtime={k: rt[k] for k in ("consumer", "aar_sha256", "version", "entries")})
-    result["mbit_s"] = BYTES * 8 / r["elapsed_ms"] / 1000
-    result["gates"] = dict(speed=result["mbit_s"] >= .99 * 5 * MIB * 8 / 1e6,
+    result["mbit_s"] = rate(r["elapsed_ms"])
+    result["full_elapsed_speed_passed"] = result["mbit_s"] >= MIN_MBIT_S
+    result["gates"] = dict(speed=None if replay else
+                           min(times["to_verified_mbit_s"], times["body_mbit_s"]) >= MIN_MBIT_S,
                            progress=0 < int(longest) < 1000,
-                           cpu=result["cpu_peak_pct"]["combined"] < 50,
-                           tun=all(not (v["errors"] or v["dropped"]) for v in result["tun"].values()))
+                           coverage=all(m["coverage_passed"] for m in (full, result)),
+                           cpu=max(m["cpu_peak_pct"]["combined"] for m in (full, result)) < 50,
+                           tun=all(not (v["errors"] or v["dropped"]) for m in (full, result)
+                                   for v in m["tun"].values()))
     return result
 
 
@@ -176,16 +266,18 @@ def compare(rows):
                           tun2socks_change_pct=pct("tun2socks"), xray_change_pct=pct("xray"),
                           rx_packets_per_sec_change_pct=100*(b["tun"]["rx"]["packets_per_sec"] /
                                                              a["tun"]["rx"]["packets_per_sec"] - 1),
+                          to_verified_speed_change_pct=100*(b["timing"]["to_verified_mbit_s"] /
+                                                           a["timing"]["to_verified_mbit_s"] - 1),
                           speed_change_pct=100*(b["mbit_s"] / a["mbit_s"] - 1)))
     return dict(pairs=pairs, candidate_passed=all(all(row["gates"].values()) for row in rows[1:3]),
                 passed=all(all(row["gates"].values()) for row in rows))
 
 
-def report(root):
-    data = {"trials": [], "errors": [], "passed": False}
+def report(root, replay=False):
+    data = {"trials": [], "errors": [], "passed": False, "historical_logcat_replay": replay}
     for trial in TRIALS:
         try:
-            row = trial_result(root / trial)
+            row = trial_result(root / trial, replay)
             data["trials"].append(row)
             print(trial, row["cpu_mean_pct"], row["cpu_peak_pct"], row["gates"])
         except (ValueError, KeyError, TypeError, OSError) as exc:
@@ -195,7 +287,8 @@ def report(root):
             data.update(compare(data["trials"]))
         except (ValueError, ZeroDivisionError) as exc:
             data["errors"].append(str(exc))
-    (root / "comparison.json").write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+    output = "comparison-replay.json" if replay else "comparison.json"
+    (root / output).write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
     for err in data["errors"]:
         print(err, file=sys.stderr)
     return data["passed"]
@@ -204,7 +297,7 @@ def report(root):
 if __name__ == "__main__":
     if sys.argv[1:] == ["run"]:
         run()
-    elif len(sys.argv) == 3 and sys.argv[1] == "report":
-        sys.exit(0 if report(Path(sys.argv[2])) else 1)
+    elif len(sys.argv) == 3 and sys.argv[1] in ("report", "replay"):
+        sys.exit(0 if report(Path(sys.argv[2]), replay=sys.argv[1] == "replay") else 1)
     else:
-        sys.exit("usage: android_mtu_ab.py run | report ARTIFACT_ROOT")
+        sys.exit("usage: android_mtu_ab.py run | report ARTIFACT_ROOT | replay ARTIFACT_ROOT")

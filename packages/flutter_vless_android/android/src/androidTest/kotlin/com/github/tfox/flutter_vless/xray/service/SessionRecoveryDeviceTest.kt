@@ -324,6 +324,41 @@ class SessionRecoveryDeviceTest {
         return "name=$name index=${device.index} mtu=$mtu"
     }
 
+    // Measure positive reads of the buffered application stream. The gap
+    // includes app processing/scheduling. Wait measures just the read call.
+    private class MtuReads(input: java.io.InputStream) : java.io.FilterInputStream(input) {
+        private var received = 0L
+        private var previousAt = 0L
+        private var gapMs = 0L
+        private var gapEnd = 0L
+        private var gapWait = 0L
+        private var gapOffset = 0L
+        private var gapBytes = 0
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val before = android.os.SystemClock.elapsedRealtime()
+            val n = super.read(buffer, offset, length)
+            if (n > 0) {
+                val after = android.os.SystemClock.elapsedRealtime()
+                if (previousAt > 0 && after - previousAt > gapMs) {
+                    gapMs = after - previousAt
+                    gapEnd = after
+                    gapWait = after - before
+                    gapOffset = received
+                    gapBytes = n
+                }
+                previousAt = after
+                received += n
+            }
+            return n
+        }
+
+        fun summary(total: Long): String {
+            check(total == received && gapBytes > 0)
+            return "gapMs=$gapMs gapEndMs=$gapEnd gapWaitMs=$gapWait gapOffset=$gapOffset gapBytes=$gapBytes"
+        }
+    }
+
     @Test fun positiveSustainedControlledVpnTraffic() {
         val requestedDuration = InstrumentationRegistry.getArguments().getString("durationSeconds")
         assumeNotNull(requestedDuration)
@@ -397,11 +432,18 @@ class SessionRecoveryDeviceTest {
                     }
                 }
                 val response = ByteArray(payload.size)
-                val body = DataInputStream(incoming)
+                val reads = if (mtuTrial != null) MtuReads(incoming) else null
+                val body = DataInputStream(reads ?: incoming)
                 // Keep the original stream open long enough to observe recovery.
                 // A block that takes five seconds still fails the scan control.
                 if (scanMode != null) socket.soTimeout = 20000
                 var longestBlockMs = 0L
+                // Peer pacing starts when it sends the HTTP header. Keep handshake
+                // and EOF latency separate from the verified payload interval.
+                val bodyAt = if (mtuTrial != null) android.os.SystemClock.elapsedRealtime() else 0L
+                var verifiedAt = 0L
+                var peakBlock = 0
+                var peakStart = 0L
                 repeat(5 * duration) { index ->
                     val blockStarted = if (scanMode != null || mtuTrial != null)
                         android.os.SystemClock.elapsedRealtime() else 0L
@@ -439,8 +481,13 @@ class SessionRecoveryDeviceTest {
                     val verifiedBytes = (index + 1).toLong() * payload.size
                     assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))
                     if (scanMode != null || mtuTrial != null) {
-                        val blockMs = android.os.SystemClock.elapsedRealtime() - blockStarted
-                        longestBlockMs = maxOf(longestBlockMs, blockMs)
+                        verifiedAt = android.os.SystemClock.elapsedRealtime()
+                        val blockMs = verifiedAt - blockStarted
+                        if (blockMs > longestBlockMs) {
+                            peakBlock = index + 1
+                            peakStart = blockStarted
+                            longestBlockMs = blockMs
+                        }
                         if (scanMode != null && blockMs >= 1000) android.util.Log.i("FlutterVlessRecoveryTest",
                             "WifiScanSlowBlock mode=$scanMode blockMs=$blockMs verifiedBytes=$verifiedBytes")
                     }
@@ -458,9 +505,15 @@ class SessionRecoveryDeviceTest {
                         "SustainedProgress verifiedBytes=$verifiedBytes")
                 }
                 if (scanMode != null) socket.soTimeout = 5000
+                val eofStart = if (mtuTrial != null) android.os.SystemClock.elapsedRealtime() else 0L
                 check(incoming.read() == -1) { "Excess fixture data" }
                 if (mtuTrial != null) {
+                    val eofAt = android.os.SystemClock.elapsedRealtime()
                     check(initialMtu == observedMtu(mtuTrial)) { "VPN interface changed during MTU trial" }
+                    android.util.Log.i("FlutterVlessRecoveryTest",
+                        "MtuTransfer id=$mtuTrial startedAtMs=$now bodyAtMs=$bodyAt verifiedAtMs=$verifiedAt " +
+                            "eofStartMs=$eofStart eofAtMs=$eofAt bytes=$total peakMiB=$peakBlock " +
+                            "peakStartMs=$peakStart ${requireNotNull(reads).summary(total)}")
                     android.util.Log.i("FlutterVlessRecoveryTest",
                         "MtuTrial id=$mtuTrial $initialMtu longestBlockMs=$longestBlockMs startedAtMs=$now")
                 }

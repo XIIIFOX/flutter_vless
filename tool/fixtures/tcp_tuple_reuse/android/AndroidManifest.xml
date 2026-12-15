@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="test.vless.tuple">
+
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="30" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="false"
+        android:debuggable="true"
+        android:extractNativeLibs="true">
+        <!-- Invoked by the emulator shell. Ordinary apps cannot launch the fixture. -->
+        <activity
+            android:name=".Launch"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <service
+            android:name=".TupleVpn"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

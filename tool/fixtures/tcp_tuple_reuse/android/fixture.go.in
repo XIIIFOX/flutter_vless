@@ -1,0 +1,52 @@
+// Test-only adapter for the private FD of an isolated emulator fixture.
+package main
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+func fixtureTUN(path string) string {
+	bad := func() { os.Exit(3) }
+	info, err := os.Stat(filepath.Dir(path))
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 || filepath.Base(path) != "tuple.sock" {
+		bad()
+	}
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		bad()
+	}
+	defer l.Close()
+	l.SetDeadline(time.Now().Add(8 * time.Second))
+	c, err := l.AcceptUnix()
+	if err != nil {
+		bad()
+	}
+	defer c.Close()
+	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	data := make([]byte, 2)
+	oob := make([]byte, unix.CmsgSpace(4))
+	n, nc, flags, _, err := c.ReadMsgUnix(data, oob)
+	if err != nil || n != 1 || data[0] != 32 || flags&unix.MSG_CTRUNC != 0 {
+		bad()
+	}
+	control, err := unix.ParseSocketControlMessage(oob[:nc])
+	if err != nil || len(control) != 1 {
+		bad()
+	}
+	fds, err := unix.ParseUnixRights(&control[0])
+	if err != nil || len(fds) != 1 {
+		bad()
+	}
+	fd := fds[0]
+	req, err := unix.NewIfreq("")
+	if err != nil || unix.IoctlIfreq(fd, unix.TUNGETIFF, req) != nil || req.Uint16()&(unix.IFF_TUN|unix.IFF_NO_PI) != unix.IFF_TUN|unix.IFF_NO_PI {
+		bad()
+	}
+	return fmt.Sprintf("fd://%d", fd)
+}

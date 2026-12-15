@@ -1,0 +1,13 @@
+trial,arm,kind,verified,attempts,repeats,timeouts,repeat_timeouts,timeout_min_ms,timeout_max_ms,connect_max_ms,verified_mib,payload_mbit_s,max_block_ms,window_count,observed_s,cpu_mean,cpu_peak,peak_rss_mib
+published1,published,churn,180,200,20,20,20,8001,8009,4,,,,,,,,
+stock,stock,churn,180,200,20,20,20,8001,8010,8,,,,9,18.87,0.9539,1.42857,14.0
+patched,patched,churn,600,600,60,0,0,,,62,,,,28,58.55,1.00769,2.88462,16.625
+published,published,churn,180,200,20,20,20,8001,8009,3,,,,9,18.82,1.0627,1.90476,13.375
+published-bulk,published,bulk,1,1,,,,,,,300,41.90742,201,27,56.49,3.52275,15.65217,16.875
+patched-bulk,patched,bulk,1,1,,,,,,,300,41.94094,187,27,56.75,3.84141,17.75701,17.375
+stock-bulk,stock,bulk,1,1,,,,,,,300,41.94024,17,28,58.08,2.30716,3.38164,15.5
+patched2,patched,churn,600,600,60,0,0,,,5,,,,27,56.76,1.35659,1.90476,20.125
+stock2-bulk,stock,bulk,1,1,,,,,,,300,41.94024,18,28,58.33,2.81159,3.36538,19.625
+patched3-bulk,patched,bulk,1,1,,,,,,,300,41.94094,31,28,58.36,2.7416,3.36538,19.625
+patched4-bulk,patched,bulk,1,1,,,,,,,300,41.93955,18,28,58.25,2.55794,3.31754,19.625
+stock5-bulk,stock,bulk,1,1,,,,,,,300,41.94094,17,28,58.13,2.56322,2.89855,19.375

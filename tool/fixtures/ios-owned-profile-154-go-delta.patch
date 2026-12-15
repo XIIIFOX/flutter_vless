@@ -36,13 +36,29 @@ diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelega
          } else {
            try manager.connection.startVPNTunnel()
          }
-@@ -611,7 +631,29 @@
+@@ -611,7 +631,45 @@
            guard peer?.session.transport == .webSocketTLSUDP, UIApplication.shared.applicationState == .active else {
              throw Failure.start
            }
 +#if FLUTTER_VLESS_IOS_UDP_GO_AB
-+          guard let arm = udpArm, let ticket = peer?.session.id,
-+                let first = await goReading(manager, ticket, arm) else { throw Failure.start }
++          guard let arm = udpArm, let ticket = peer?.session.id else { throw Failure.input }
++          // NE may report connected while the provider still starts its workers.
++          // Wait only before the workload, within the original startup deadline.
++          let readyDeadline = min(deadline, readyAt + 5)
++          var reading: [String: Any]?
++          var checks = 0
++          while ProcessInfo.processInfo.systemUptime < readyDeadline,
++                manager.connection.status == .connected, UIApplication.shared.applicationState == .active,
++                lastAppBackground == nil {
++            checks += 1
++            reading = await goReading(manager, ticket, arm)
++            if reading != nil { break }
++            try await Task.sleep(nanoseconds: 100_000_000)
++          }
++          startDiagnostics["readinessChecks"] = checks
++          guard let first = reading, ProcessInfo.processInfo.systemUptime <= readyDeadline,
++                lastAppBackground == nil, UIApplication.shared.applicationState == .active,
++                manager.connection.status == .connected else { throw Failure.start }
 +          startDiagnostics["goBefore"] = first
 +          do {
 +            receipt = try await OwnedPerformanceUDP.run()
@@ -66,7 +82,7 @@ diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelega
            guard manager.connection.status == .connected, lastAppBackground == nil,
                  UIApplication.shared.applicationState == .active else {
              throw OwnedPerformanceTransfer.Incomplete(cause: Failure.transport, receipt: receipt)
-@@ -695,6 +737,19 @@
+@@ -695,6 +753,19 @@
    }
 
  #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE

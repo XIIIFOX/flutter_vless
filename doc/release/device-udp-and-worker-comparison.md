@@ -1,5 +1,7 @@
 # Cross-platform CPU and delivery checks, 15 December 2026
 
+The [follow-up investigation](adaptive-queues-and-device-delivery.md) reproduces rapid TCP port reuse on Android, tests a bounded UDP queue on two Windows runners and measures the installed iPhone VPN extension.
+
 These experiments use the test branch `fr/macos-connected-progress-cpu`. All production packages and platform defaults are unchanged. The earlier [Mac and cross-platform investigation](macos-spike-and-protocols.md) contains the Intel, Apple Silicon, simulator and desktop baseline. The [run manifest](evidence/device-ab-2026-12-15/manifest.json) identifies commits, conclusions and artifact digests.
 
 The release target is below 50% of one logical CPU in every measured load interval, at the same offered rate and exact delivery. Nominal 5 MiB/s is 41.94304 Mbit/s. A successful transfer can still fail CPU, sampler coverage or progress. A missing sample stays missing. The following tables use MiB and percentages of one logical CPU. Peak values are maxima of the sampled intervals, generally about five seconds. Faster spikes can escape those windows. RSS, iOS physical footprint and Go runtime memory cover different allocations.

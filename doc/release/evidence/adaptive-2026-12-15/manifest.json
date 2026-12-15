@@ -1,0 +1,138 @@
+[
+  {
+    "conclusion": "success",
+    "created_at": "2026-12-15T18:20:01Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "35058457d0a1c9000e279ed399bf068f11c3d2d0",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49613538505",
+    "id": 49613538505,
+    "name": "Wintun short TCP regression",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T18:30:20Z",
+    "artifacts": [
+      {
+        "name": "windows-wintun-vless-xhttp-h2-tls",
+        "sha256": "5e680dfc7f3cf73e4302269ffca3d1d337e758831d034e0c8c518d97eef09ca0"
+      },
+      {
+        "name": "windows-wintun-vless-websocket-tls",
+        "sha256": "131e5d8c6735518d01757812b9eb8485e64bf1176b64c883ac17067cf2cefbcd"
+      },
+      {
+        "name": "windows-wintun-vless-raw-reality-vision",
+        "sha256": "a847b5e6baf3c697276bda9cbeed92c05fe5b96144b36f27f2821c55794736ba"
+      }
+    ]
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T18:20:01Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "35058457d0a1c9000e279ed399bf068f11c3d2d0",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49613539008",
+    "id": 49613539008,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T18:36:43Z",
+    "artifacts": [
+      {
+        "name": "windows-wintun-udp-adaptive-ab",
+        "sha256": "2a337562693e927f4a33629912e58d31656b9ebca89ca53058e487f0c491184b"
+      }
+    ]
+  },
+  {
+    "conclusion": "success",
+    "created_at": "2026-12-15T18:20:33Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "02afc3f25400b94bebd653ad9d6a1785e1047461",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49613651033",
+    "id": 49613651033,
+    "name": "Android short TCP regression",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T18:32:08Z",
+    "artifacts": [
+      {
+        "name": "android-vless-vless-raw-reality-vision",
+        "sha256": "3bcc44f84bb53b031bd97dda0d6287ff9c0047581985d5fbcb765fe6f01edf64"
+      },
+      {
+        "name": "android-vless-vless-websocket-tls",
+        "sha256": "978929641ffcb7d4414cdd4f5eb8734d27a40d5367c8b9b490441610656a35aa"
+      },
+      {
+        "name": "android-vless-vless-xhttp-h2-tls",
+        "sha256": "ea68a6430319cf022938ecf2bae017c3debc41d8754daa8d1ec3d54955f9e84b"
+      }
+    ]
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T18:27:35Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "02afc3f25400b94bebd653ad9d6a1785e1047461",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49615101106",
+    "id": 49615101106,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T18:53:49Z",
+    "artifacts": [
+      {
+        "name": "windows-wintun-udp-adaptive-ab",
+        "sha256": "c8e4b7d34c6da249bc3083b814e3080726b001b9a0d49437120c1bc2adba3869"
+      }
+    ]
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T18:32:22Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "4672bfbf59c34bb792b926cdea1f6394aba2ef81",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49616098409",
+    "id": 49616098409,
+    "name": "CI",
+    "run_attempt": 2,
+    "status": "completed",
+    "updated_at": "2026-12-15T18:47:50Z",
+    "artifacts": [
+      {
+        "name": "android-vless-vless-xhttp-h2-tls",
+        "sha256": "708dc22371322359e07a881fce76679a685360d874df6d8d455e8f132b7af18f"
+      },
+      {
+        "name": "android-vless-vless-websocket-tls",
+        "sha256": "09643d7e7f385c6c40c2074f8394171268e16027f4a159e2e39ecce6a8488be0"
+      }
+    ]
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T18:35:16Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "a83a879c9ac538c6c94eac97311a480e4edadb41",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49616696144",
+    "id": 49616696144,
+    "name": "Android short TCP regression",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T18:48:00Z",
+    "artifacts": [
+      {
+        "name": "android-vless-vless-websocket-tls",
+        "sha256": "18caffd50d514d0c4e2c59e77d4c9f03201d56a7581b2a18b6adc8cb4e13eb8a"
+      },
+      {
+        "name": "android-vless-vless-raw-reality-vision",
+        "sha256": "1d3ad23e3dea8315951c8228f929033cc89ba8dfcf07ef221730a4334b9981c2"
+      },
+      {
+        "name": "android-vless-vless-xhttp-h2-tls",
+        "sha256": "66fc34ccb0cc1b2f8dc045fa748d6fb8f3f57313a1503d1ad87014684a5ac6d3"
+      }
+    ]
+  }
+]

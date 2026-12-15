@@ -1,6 +1,6 @@
 """Arithmetic checks for the released-archive UDP comparison."""
 import unittest
-from udp_cost import LEGS, verify
+from udp_cost import LEGS, PROCS, runtime_trial, verify
 
 
 def fixture(leg):
@@ -20,6 +20,18 @@ def fixture(leg):
 
 
 class CostTest(unittest.TestCase):
+    def test_scheduling_limits_must_take_effect(self):
+        self.assertEqual(PROCS,PROCS[::-1])
+        self.assertEqual(sorted(PROCS),sorted([(n,k) for k in (0,1,2) for n in (1,16)]*2))
+        before = dict(gc_cycles=5,gc_cpu_seconds=.1,gomaxprocs=2,gogc=100,memory_limit_bytes=192*1024**2)
+        end = dict(before,gc_cycles=7,gc_cpu_seconds=.11,heap_live_bytes=2048)
+        self.assertAlmostEqual(runtime_trial(before,end,2)['gc_cpu_ms'],10)
+        self.assertEqual(runtime_trial(before,end,0)['gc_cycles'],2)
+        with self.assertRaises(ValueError):
+            runtime_trial(before,end,1)
+        with self.assertRaises(ValueError):
+            runtime_trial(before,dict(end,gomaxprocs=1),0)
+
     def test_components(self):
         for leg in LEGS:
             result = verify(leg,*fixture(leg))

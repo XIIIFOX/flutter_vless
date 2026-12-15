@@ -58,6 +58,8 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
 
     typealias Sample = PacketBridgeProbe.ProcessSample
     #if FV_UDP_COST
+    let runtimeStudy = env["FV_UDP_RUNTIME_STUDY"] == "1"
+    if runtimeStudy { print("FV_GO_BEFORE=" + XRayGetDesktopVPNRuntimeMetrics()) }
     let adapterStart = flow.fanoutCPU()
     #endif
     let first = try Sample(hev: worker)
@@ -207,6 +209,7 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
     row["unique_peers"] = ports.count
     #if FV_UDP_COST
     let adapterEnd = flow.fanoutCPU()
+    if runtimeStudy { print("FV_GO_AFTER=" + XRayGetDesktopVPNRuntimeMetrics()) }
     row["flow_read_s"] = adapterEnd.readSeconds - adapterStart.readSeconds
     row["flow_write_s"] = adapterEnd.writeSeconds - adapterStart.writeSeconds
     row["flow_reads"] = adapterEnd.readBatches - adapterStart.readBatches

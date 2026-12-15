@@ -76,6 +76,7 @@ The following `validation` inputs run on both hosted Mac architectures on the sa
 | `macos-udp-fanout-smoke` | Four 15 s targets, IPv4 then IPv6 in reverse configuration order | `python3 tool/fixtures/intel_attribution/fanout_report.py ARTIFACT_DIR --seconds 15` |
 | `macos-udp-fanout` | Four 300 s targets, with separate congestion and allocator checks | Same command with `--seconds 300` |
 | `macos-udp-fanout-cost` | Shipped r2 archives. Ten 10 s targets, one or 16 sessions, embedded or separate Xray | `python3 tool/fixtures/intel_attribution/udp_cost.py ARTIFACT_DIR` |
+| `macos-udp-fanout-procs` | Twelve embedded runs on the released archives. Default scheduling, GOMAXPROCS 1 and 2, at one and 16 sessions in mirrored order. Check actual Go metrics at both ends | Same command with `--procs` |
 | `macos-udp-fanout-video` | Shipped r2 archives. One 60 s unidirectional download for each IP family | `python3 tool/fixtures/intel_attribution/udp_video.py ARTIFACT_DIR` |
 
 Use a copy of the input directory when reanalysing. These commands regenerate the CSV and JSON files. No command above starts a local traffic test. A nonzero report exit can indicate a performance breach even if every byte matched.

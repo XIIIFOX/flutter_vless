@@ -19,6 +19,22 @@ LEGS = [(16,4096,False), (16,4096,True), (1,4096,True), (1,4096,False),
         (16,2048,False), (16,2048,True), (1,4096,False), (1,4096,True),
         (16,4096,True), (16,4096,False)]
 DURATION = 10
+PROCS = [(16,0), (1,1), (16,2), (1,0), (16,1), (1,2)]
+PROCS += PROCS[::-1]
+
+
+def runtime_trial(before, after, requested):
+    observed = before['gomaxprocs']
+    require(observed == after['gomaxprocs'] and observed > 0 and
+            (not requested or requested == observed), 'unexpected Go scheduling limit')
+    for data in (before,after):
+        require(data['gogc'] == 100 and data['memory_limit_bytes'] == 192*1024**2,
+                'unexpected Go memory policy')
+    require(after['gc_cycles'] >= before['gc_cycles'] and
+            after['gc_cpu_seconds'] >= before['gc_cpu_seconds'], 'reversed Go counters')
+    return dict(gomaxprocs=observed, gc_cycles=after['gc_cycles']-before['gc_cycles'],
+                gc_cpu_ms=1000*(after['gc_cpu_seconds']-before['gc_cpu_seconds']),
+                live_bytes=after['heap_live_bytes'], before=before, after=after)
 
 
 def verify(leg, windows, total):
@@ -67,20 +83,28 @@ def verify(leg, windows, total):
                 issues=issues, passed=not issues)
 
 
-def measure(root, run):
+def measure(root, run, procs=False):
     if run:
         require(os.getenv('GITHUB_JOB') == 'macos-released-default' and
                 os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted' and
                 os.getenv('GITHUB_REF') == 'refs/heads/fr/macos-connected-progress-cpu',
                 'requires an isolated runner')
     results = []
-    for i, leg in enumerate(LEGS,1):
+    legs = [(n,4096,False) for n,_ in PROCS] if procs else LEGS
+    stem = 'fanout-procs' if procs else 'fanout-cost'
+    for i, leg in enumerate(legs,1):
         sessions, pps, split = leg
-        path = root/f'fanout-cost-{i:02}.log'
+        path = root/f'{stem}-{i:02}.log'
+        requested = PROCS[i-1][1] if procs else 0
         if run:
             env = dict(os.environ, FV_UDP_SESSIONS=str(sessions), FV_UDP_STREAMS='16', FV_UDP_PPS=str(pps),
                        FV_UDP_SECONDS=str(DURATION), FV_UDP_SPLIT=str(int(split)), FV_UDP_DESKTOP='1',
                        FV_UDP_MTU='4000', FV_UDP_WALL_LIMIT='0')
+            if procs:
+                env['FV_UDP_RUNTIME_STUDY'] = '1'
+                env.pop('GOMAXPROCS',None)
+                if requested:
+                    env['GOMAXPROCS'] = str(requested)
             with path.open('x') as out:
                 status = subprocess.run([sys.executable,'tool/run_apple_runtime_probe.py','--timeout',
                     '90','--',root/'cost','ipv4','3972','3972'], env=env, stdout=out, stderr=subprocess.STDOUT).returncode
@@ -97,6 +121,11 @@ def measure(root, run):
             item['windows'] = windows
             total, = totals
             item['total'] = total
+            if procs:
+                item['requested'] = requested
+                before, = rows('FV_GO_BEFORE')
+                after, = rows('FV_GO_AFTER')
+                item.update(runtime_trial(before,after,requested))
             require(item['status'] == 0 and 'PASS embedded UDP mode=ipv4' in log and
                     'UDP_POLICY=gogc=100 gomemlimit_bytes=201326592' in log and
                     'CORE=26.11.9 MODE=ipv4 MTU=4000 REQUEST=3972 REPLY=3972' in log, 'probe or policy failure')
@@ -104,7 +133,7 @@ def measure(root, run):
         except (ValueError, KeyError, TypeError, ArithmeticError, OSError) as exc:
             item['issues'] = [str(exc)]
         results.append(item)
-        (root/'fanout-cost.json').write_text(json.dumps(results,indent=2,allow_nan=False)+'\n')
+        (root/f'{stem}.json').write_text(json.dumps(results,indent=2,allow_nan=False)+'\n')
         print(i, leg, item.get('issues') or 'PASS', flush=True)
     records = []
     for result in results:
@@ -112,7 +141,7 @@ def measure(root, run):
             records.append({k:v for k,v in {**result,**result['total']}.items()
                             if isinstance(v,(int,float,str)) and k != 'passed'})
     if records:
-        with (root/'fanout-cost.csv').open('w',newline='') as stream:
+        with (root/f'{stem}.csv').open('w',newline='') as stream:
             writer = csv.DictWriter(stream,sorted(records[0]),lineterminator='\n')
             writer.writeheader()
             writer.writerows(records)
@@ -123,5 +152,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('--run', action='store_true')
+    parser.add_argument('--procs', action='store_true', help='Compare the default with one and two Go execution slots')
     args = parser.parse_args()
-    raise SystemExit(0 if measure(args.folder,args.run) else 1)
+    raise SystemExit(0 if measure(args.folder,args.run,args.procs) else 1)

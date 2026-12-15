@@ -80,8 +80,13 @@ class Trial:
     def sample(self, workers, start, payload_bytes):
         began = time.perf_counter()
         if self.origin_arm:
+            if os.getenv("UDP_SCHEDULE") == "true":
+                import runtime_udp_schedule
+                stamp = runtime_udp_schedule.counter()
             row = soak.sample(workers, start, payload_bytes, cpu_split=True)
             row["qpc_s"] = began
+            if os.getenv("UDP_SCHEDULE") == "true":
+                row["scheduler_counter"] = stamp
         else:
             row = soak.sample(workers, start, payload_bytes)
         for role in ROLES:
@@ -183,6 +188,8 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
                         item["phase"] = result["phase"]
                     item["origin_socket"] = report["origin_socket"]
                     item["cpu_diagnostics"] = result["cpu_diagnostics"]
+                    if "schedule" in result:
+                        item["schedule"] = result["schedule"]
                     checks["origin_peer"] = all(report["origin_socket"].get(k) for k in ("before", "after"))
                 if trial.origin_arm or (copy_pair.mode in ("receive", "adaptive") and arm == "B"):
                     item["receive_buffer"] = report["receive_buffer"] = copy_pair.receive_receipt(report, trial)

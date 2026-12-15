@@ -399,7 +399,18 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                     readiness=lambda: smoke.read_traffic_state(state), origins=origin.transfer_observations)
 
                 # Qualify the exact path and counters before starting the timed workload.
-                transfer(0)
+                if udp_trial and udp_trial.origin_arm:
+                    check = report["http_preflight"] = {"received_bytes": 0, "started_at": time.monotonic()}
+                    try:
+                        transfer("0", receipt=check)
+                    except Exception as error:
+                        check["failed"] = type(error).__name__
+                        raise
+                    finally:
+                        check["ended_at"] = time.monotonic()
+                        check["origin"] = origin.transfer_observations({"0"})
+                else:
+                    transfer(0)
                 smoke.await_traffic_baseline(state, True)
                 start = time.monotonic()
                 run_phase(report, "idle", 10, workers, start)
@@ -410,7 +421,12 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                     core = probe.with_name("xray.exe") if udp_trial or os.environ.get("UDP_RECOVERY_PAIR") == "true" else None
                     if udp_trial:
                         udp_trial.record(workers, report)
-                    udp.measure(report, endpoint, workers, udp_trial.sample if udp_trial else sample, core=core)
+                    if udp_trial and udp_trial.origin_arm and os.getenv("UDP_SCHEDULE") == "true":
+                        import runtime_udp_schedule
+                        with runtime_udp_schedule.observe(report, workers):
+                            udp.measure(report, endpoint, workers, udp_trial.sample, core=core)
+                    else:
+                        udp.measure(report, endpoint, workers, udp_trial.sample if udp_trial else sample, core=core)
                     if udp_trial:
                         udp_trial.finish(report)
                 elif tcp_churn:

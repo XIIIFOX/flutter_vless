@@ -1,0 +1,51 @@
+using System.Text.Json;
+
+static class SelfTest
+{
+    static void Check(bool ok)
+    {
+        if (!ok) throw new InvalidOperationException("selftest");
+    }
+
+    public static int Run()
+    {
+        // Parallel slices start before the first boundary, straddle 11 windows and
+        // end after the last. One logical core is 100%, two busy cores are 200%.
+        var bounds = Enumerable.Range(1, 13).Select(i => i * 5000L).ToArray();
+        Scheduler Trace(bool mismatch = false, bool shortTail = false)
+        {
+            var s = new Scheduler(2);
+            s.Start(11, 1);
+            s.Start(22, 2);
+            s.Switch(0, 1000, 0, 11);
+            s.Switch(1, 2000, 0, 22);
+            Check(s.Covered(1000) && !s.Covered(2000));
+            s.Switch(0, 6750, mismatch ? 9 : 11, 0);
+            s.Start(11, 0);
+            s.Switch(0, 7250, 0, 11);
+            s.Start(33, 1);
+            s.Switch(0, 8500, 11, 33);
+            s.Switch(0, 66000, 33, 0);
+            if (!shortTail) s.Switch(1, 67000, 22, 0);
+            return s;
+        }
+
+        var s = Trace();
+        Report Finish(Scheduler input, uint lost = 0, uint buffers = 0) =>
+            input.Finish(bounds, 3000, 65000, 1000, lost, buffers);
+        Report r = Finish(s);
+        Check(r.valid && r.windows.Length == 12);
+        Check(r.windows[0] == new Window(3250, 5000, 5000, 165));
+        Check(r.windows.Skip(1).All(w => w == new Window(5000, 5000, 5000, 200)));
+        Check(!Finish(Trace(mismatch: true)).valid && !Finish(Trace(shortTail: true)).valid);
+        Check(!Finish(s, buffers: 1).valid && !Finish(s, lost: 1).valid);
+        Check(JsonSerializer.Serialize(Finish(s, lost: 7)) ==
+              "{\"valid\":false,\"lost_events\":7,\"windows\":[]}");
+        Check(!s.Finish(bounds[..12], 3000, 65000, 1000, 0, 0).valid);
+        Check(!s.Finish(bounds, 5500, 65000, 1000, 0, 0).valid);
+        bounds[3] = bounds[2];
+        Check(!Finish(s).valid);
+        Console.WriteLine("Scheduling probe selftest passed");
+        return 0;
+    }
+}

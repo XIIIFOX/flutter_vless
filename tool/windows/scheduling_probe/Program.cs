@@ -1,0 +1,88 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Diagnostics.Tracing;
+
+static class Program
+{
+    static int Main(string[] args)
+    {
+        if (args is ["selftest"]) return SelfTest.Run();
+        if (args is not ["observe", _, _, _]) return 2;
+        Report report = new(false, 0, []);
+        int status = 0;
+        try
+        {
+            using var xray = Process.GetProcessById(int.Parse(args[1], CultureInfo.InvariantCulture));
+            using var tun = Process.GetProcessById(int.Parse(args[2], CultureInfo.InvariantCulture));
+            if (xray.Id == tun.Id || xray.Id <= 0 || tun.Id <= 0) throw new InvalidDataException();
+            // Keep handles to the original processes so restarts cannot substitute a new PID owner.
+            _ = xray.Handle;
+            _ = tun.Handle;
+            report = Observe(xray, tun, args[3] + ".bounds");
+        }
+        catch (Exception ex)
+        {
+            status = 1;
+            Console.Error.WriteLine($"Scheduler unavailable ({ex.GetType().Name}, 0x{ex.HResult:X})");
+        }
+        File.WriteAllText(args[3], JsonSerializer.Serialize(report));
+        return status;
+    }
+
+    static Report Observe(Process xray, Process tun, string path)
+    {
+        using var session = new KernelSession();
+        using var source = new ETWTraceEventSource(session.Name, TraceEventSourceType.Session);
+        if (source.NumberOfProcessors is < 1 or > 64 || !Stopwatch.IsHighResolution)
+            throw new InvalidOperationException();
+        var scheduler = new Scheduler(source.NumberOfProcessors);
+        int Owner(int pid) => pid == xray.Id ? 1 : pid == tun.Id ? 2 : 0;
+        foreach (Process process in new[] { xray, tun })
+        {
+            process.Refresh();
+            if (process.Threads.Count == 0) throw new InvalidOperationException();
+            foreach (ProcessThread thread in process.Threads)
+                scheduler.Start(thread.Id, Owner(process.Id));
+        }
+        var kernel = source.Kernel;
+        kernel.ThreadStart += e => scheduler.Start(e.ThreadID, Owner(e.ProcessID));
+        kernel.ThreadDCStart += e => scheduler.Start(e.ThreadID, Owner(e.ProcessID));
+        kernel.ThreadStop += e => scheduler.Start(e.ThreadID, 0);
+        // Match raw QueryPerformanceCounter ticks from Python, with no conversion
+        // through session-relative double milliseconds.
+#pragma warning disable CS0618
+        kernel.ThreadCSwitch += e => scheduler.Switch(e.ProcessorNumber, e.TimeStampQPC,
+                                                       e.OldThreadID, e.NewThreadID);
+#pragma warning restore CS0618
+        var consumer = Task.Factory.StartNew(() => source.Process(), TaskCreationOptions.LongRunning);
+        bool WaitForCoverage(long until)
+        {
+            long deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 5;
+            while (!scheduler.Covered(until))
+            {
+                if (consumer.IsCompleted || Stopwatch.GetTimestamp() > deadline) return false;
+                Thread.Sleep(100);
+                session.Flush();
+            }
+            return !consumer.IsCompleted && session.Lost == 0 && session.BuffersLost == 0 &&
+                   !xray.HasExited && !tun.HasExited;
+        }
+
+        if (!WaitForCoverage(Stopwatch.GetTimestamp())) throw new InvalidOperationException();
+        long ready = Stopwatch.GetTimestamp();
+        Console.WriteLine("READY");
+        Console.Out.Flush();
+        string? command;
+        do { command = Console.ReadLine(); } while (command != null && command != "STOP");
+        long stop = Stopwatch.GetTimestamp();
+        if (command == null) throw new EndOfStreamException();
+        long[] bounds = File.ReadLines(path).Take(14)
+            .Select(s => long.Parse(s, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
+        bool complete = WaitForCoverage(stop);
+        session.Dispose();
+        if (!consumer.Wait(TimeSpan.FromSeconds(4)) || !consumer.Result || !complete)
+            return new(false, session.Lost, []);
+        return scheduler.Finish(bounds, ready, stop, Stopwatch.Frequency, session.Lost, session.BuffersLost);
+    }
+}

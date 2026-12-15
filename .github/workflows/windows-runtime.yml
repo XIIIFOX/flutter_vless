@@ -49,6 +49,10 @@ on:
         type: choice
         options: [queue, parallelism, phase]
         default: queue
+      udp_schedule:
+        description: With udp_origin_ab only, measure both Wintun workers independently using scheduler events
+        type: boolean
+        default: false
       udp_origin_ab:
         description: With UDP downlink, run one adaptive tun2socks build and request a 512 KiB Xray SOCKS UDP buffer in B
         type: boolean
@@ -595,6 +599,7 @@ jobs:
       UDP_RECEIVE_AB: ${{ inputs.udp_receive_ab }}
       UDP_ORIGIN_AB: ${{ inputs.udp_origin_ab }}
       UDP_ORIGIN_FACTOR: ${{ inputs.origin_factor }}
+      UDP_SCHEDULE: ${{ inputs.udp_schedule }}
       UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
       TCP_CHURN: ${{ inputs.tcp_churn }}
     steps:
@@ -615,7 +620,7 @@ jobs:
             test "$UDP_WORKER_AB" != true
             test "$UDP_COPY_AB" != "$UDP_RECEIVE_AB"
           fi
-          if [[ "$UDP_ORIGIN_FACTOR" == phase || "$UDP_ORIGIN_FACTOR" == parallelism ]]; then
+          if [[ "$UDP_ORIGIN_FACTOR" == phase || "$UDP_ORIGIN_FACTOR" == parallelism || "$UDP_SCHEDULE" == true ]]; then
             test "$UDP_ORIGIN_AB" = true
           fi
           if [[ "$UDP_ADAPTIVE_AB" == true || "$UDP_ORIGIN_AB" == true ]]; then
@@ -672,6 +677,16 @@ jobs:
         with:
           name: windows-runtime-${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
           path: build/windows-transport
+      - name: Build and verify the scheduler observer
+        if: inputs.udp_schedule && inputs.udp_origin_ab && matrix.transport == 'udp-origin-ab'
+        shell: pwsh
+        run: |
+          python tool/windows/test_runtime_udp_schedule.py
+          if ($LASTEXITCODE) { throw 'Offline schedule checks failed' }
+          dotnet build tool/windows/scheduling_probe/SchedulingProbe.csproj -c Release -o build/scheduling-probe
+          if ($LASTEXITCODE) { throw 'Observer build failed' }
+          dotnet build/scheduling-probe/SchedulingProbe.dll selftest
+          if ($LASTEXITCODE) { throw 'Observer selftest failed' }
       - name: Measure exact payload through Wintun and the owned VLESS peer
         shell: pwsh
         env:
@@ -687,6 +702,7 @@ jobs:
           UDP_RECEIVE_AB: ${{ inputs.udp_receive_ab }}
           UDP_ORIGIN_AB: ${{ inputs.udp_origin_ab }}
           UDP_ORIGIN_FACTOR: ${{ inputs.origin_factor }}
+          UDP_SCHEDULE: ${{ inputs.udp_schedule }}
           UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
         run: |
           if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
@@ -773,6 +789,10 @@ jobs:
                   @($ab.origin_ab.arms.B.loopback_waves).Count -ne 2 -or
                   @($ab.trials | Where-Object { $_.arm -eq 'B' -and $_.origin_socket.requested -eq 524288 }).Count -ne 4 -or
                   $ab.origin_ab.factor -ne $env:UDP_ORIGIN_FACTOR -or
+                  ($env:UDP_SCHEDULE -eq 'true' -and @($ab.trials | Where-Object {
+                    $_.checks.scheduler_coverage -and $_.checks.scheduler_cpu -and $_.schedule.valid -and
+                    $_.schedule.lost_events -eq 0 -and @($_.schedule.windows).Count -eq 12
+                  }).Count -ne 8) -or
                   @($ab.trials | Where-Object { $_.arm -eq 'A' -and (
                     ($env:UDP_ORIGIN_FACTOR -eq 'queue' -and $null -eq $_.origin_socket.requested) -or
                     ($env:UDP_ORIGIN_FACTOR -ne 'queue' -and $_.origin_socket.requested -eq 524288)

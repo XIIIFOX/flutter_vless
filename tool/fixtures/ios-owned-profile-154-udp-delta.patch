@@ -1,0 +1,423 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -234,20 +234,22 @@
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+     case loopbackSmoke = "loopback-smoke", loopbackFirst = "loopback-first", loopbackReconnect = "loopback-reconnect"
+     case loopbackReplace = "loopback-replace", loopbackBalancer = "loopback-balancer"
++    case loopbackUDP = "loopback-udp"
+ #endif
+     var seconds: Int {
+       switch self {
+       case .first: return 2700
+       case .direct: return 30
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+-      case .loopbackFirst: return 2700
++      case .loopbackFirst: return 180
++      case .loopbackUDP: return 60
+ #endif
+       default: return 10
+       }
+     }
+     var bytes: Int { seconds * 5 * 1024 * 1024 }
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+-    var localPeer: Bool { [.loopbackSmoke, .loopbackFirst, .loopbackReconnect, .loopbackReplace, .loopbackBalancer].contains(self) }
++    var localPeer: Bool { [.loopbackSmoke, .loopbackFirst, .loopbackReconnect, .loopbackReplace, .loopbackBalancer, .loopbackUDP].contains(self) }
+ #endif
+   }
+   enum Failure: String, Error {
+@@ -565,7 +567,23 @@
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+         if let peer { bearer = peer.bearer }
+ #endif
+-        var receipt = try await OwnedPerformanceTransfer(phase: phase, bearer: bearer).run()
++        var receipt: [String: Any]
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++        if phase == .loopbackUDP {
++          guard peer?.session.transport == .webSocketTLSUDP, UIApplication.shared.applicationState == .active else {
++            throw Failure.start
++          }
++          receipt = try await OwnedPerformanceUDP.run()
++          guard manager.connection.status == .connected, lastAppBackground == nil,
++                UIApplication.shared.applicationState == .active else {
++            throw OwnedPerformanceTransfer.Incomplete(cause: Failure.transport, receipt: receipt)
++          }
++        } else {
++          receipt = try await OwnedPerformanceTransfer(phase: phase, bearer: bearer).run()
++        }
++#else
++        receipt = try await OwnedPerformanceTransfer(phase: phase, bearer: bearer).run()
++#endif
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+         if let peer, phase == .loopbackBalancer {
+           guard receipt["verifiedBytes"] as? Int == phase.bytes, let first = receipt["verifiedOriginNode"] as? String else { throw Failure.payload }
+@@ -965,16 +983,21 @@
+     let prefix = "--flutter-vless-owned-loopback-transport="
+     let args = ProcessInfo.processInfo.arguments.filter { $0.hasPrefix(prefix) }
+     guard args.count <= 1,
+-          let transport = OwnedPerformanceLoopback.Transport(rawValue: args.first.map { String($0.dropFirst(prefix.count)) } ?? "raw"),
+-          transport.balancing == (phase == .loopbackBalancer) else { throw OwnedPerformanceRunner.Failure.input }
++          let selected = OwnedPerformanceLoopback.Transport(rawValue: args.first.map { String($0.dropFirst(prefix.count)) } ?? "raw"),
++          selected != .webSocketTLSUDP, selected.balancing == (phase == .loopbackBalancer),
++          phase != .loopbackUDP || selected == .webSocketTLS else { throw OwnedPerformanceRunner.Failure.input }
++    let transport: OwnedPerformanceLoopback.Transport = phase == .loopbackUDP ? .webSocketTLSUDP : selected
+     let tls = try transport.tls ? Self.credentials() : nil
+     guard let session = OwnedPerformanceLoopback.Session(id: UUID(), transport: transport, replaceHEV: phase == .loopbackReplace,
+         pin: tls?.pin, secondID: transport.balancing ? UUID() : nil) else { throw OwnedPerformanceRunner.Failure.input }
+     self.session = session
+     bearer = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
+     let config = try session.configuration(peer: true, credentials: tls)
+-    let first = try OwnedPerformanceLoopbackOrigin(phase: phase, bearer: bearer, node: "a", port: OwnedPerformanceLoopback.originPort)
+-    if transport.balancing {
++    if phase == .loopbackUDP {
++      origins = [] // The UDP origin is bound for the duration of the transfer only.
++    } else {
++      let first = try OwnedPerformanceLoopbackOrigin(phase: phase, bearer: bearer, node: "a", port: OwnedPerformanceLoopback.originPort)
++      if transport.balancing {
+       do {
+         let second = try OwnedPerformanceLoopbackOrigin(phase: phase, bearer: bearer, node: "b", port: OwnedPerformanceLoopback.secondOriginPort)
+         origins = [first, second]
+@@ -982,7 +1005,8 @@
+         first.stop()
+         throw error
+       }
+-    } else { origins = [first] }
++      } else { origins = [first] }
++    }
+     var error: NSError?
+     XRaySetMemoryLimit()
+     guard XRayStartPrivate(config, logger, &error) else {
+@@ -995,6 +1019,266 @@
+   func stop() {
+     XRayStop()
+     origins.forEach { $0.stop() }
++  }
++}
++
++
++/// A single real IPv4 UDP association over the owned VPN. Only the challenge
++/// travels upstream. Timed replies are emitted by an authenticated local peer.
++private enum OwnedPerformanceUDP {
++  typealias Failure = OwnedPerformanceRunner.Failure
++  static let size = 1280, rate = 4096, burst = 8, count = 60 * rate
++  static let size4 = socklen_t(MemoryLayout<sockaddr_in>.size)
++  static var now: Double { ProcessInfo.processInfo.systemUptime }
++
++  static func run() async throws -> [String: Any] {
++    try await withCheckedThrowingContinuation { continuation in
++      DispatchQueue(label: "owned-ios-udp-client", qos: .userInitiated).async {
++        var receipt: [String: Any] = ["udpStep": "sockets", "planned": count, "payloadSize": size,
++                                    "rate": rate, "burst": burst, "recoveryGroups": 32]
++        do {
++          try exercise(&receipt)
++          continuation.resume(returning: receipt)
++        } catch {
++          continuation.resume(throwing: OwnedPerformanceTransfer.Incomplete(cause: error, receipt: receipt))
++        }
++      }
++    }
++  }
++
++  static func address(_ host: String, _ port: Int) -> sockaddr_in {
++    var addr = sockaddr_in()
++    addr.sin_len = UInt8(size4)
++    addr.sin_family = sa_family_t(AF_INET)
++    addr.sin_port = UInt16(port).bigEndian
++    addr.sin_addr.s_addr = inet_addr(host)
++    return addr
++  }
++
++  static func openSocket(_ endpoint: sockaddr_in, bind: Bool) throws -> Int32 {
++    let fd = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
++    guard fd >= 0 else { throw Failure.transport }
++    var addr = endpoint
++    let status = withUnsafePointer(to: &addr) {
++      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
++        bind ? Darwin.bind(fd, $0, size4) : Darwin.connect(fd, $0, size4)
++      }
++    }
++    guard status == 0 else { Darwin.close(fd); throw Failure.transport }
++    return fd
++  }
++
++  // A UDP connect selects a route without sending a datagram. Check that
++  // route, then scope a fresh socket to the same utun before emitting data.
++  static func scopedClient() throws -> Int32 {
++    let target = address(OwnedPerformanceProfile.destination, 18080)
++    let probe = try openSocket(target, bind: false)
++    defer { Darwin.close(probe) }
++    func source(_ fd: Int32) throws -> in_addr_t {
++      var addr = sockaddr_in(), length = size4
++      let rc = withUnsafeMutablePointer(to: &addr) {
++        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.getsockname(fd, $0, &length) }
++      }
++      guard rc == 0, addr.sin_family == AF_INET, addr.sin_addr.s_addr != 0 else { throw Failure.transport }
++      return addr.sin_addr.s_addr
++    }
++    let selected = try source(probe)
++    var list: UnsafeMutablePointer<ifaddrs>?
++    guard getifaddrs(&list) == 0, let head = list else { throw Failure.transport }
++    defer { freeifaddrs(head) }
++    var node: UnsafeMutablePointer<ifaddrs>? = head, index: UInt32 = 0
++    while let item = node?.pointee {
++      node = item.ifa_next
++      guard let addr = item.ifa_addr, addr.pointee.sa_family == AF_INET,
++            String(cString: item.ifa_name).hasPrefix("utun"),
++            addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1, { $0.pointee.sin_addr.s_addr }) == selected else { continue }
++      guard index == 0 else { throw Failure.transport }
++      index = if_nametoindex(item.ifa_name)
++    }
++    guard index != 0 else { throw Failure.transport }
++    let fd = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
++    guard fd >= 0 else { throw Failure.transport }
++    do {
++      var dst = target
++      guard setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &index, socklen_t(MemoryLayout<UInt32>.size)) == 0,
++            withUnsafePointer(to: &dst, { addr in
++              addr.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, size4) }
++            }) == 0, try source(fd) == selected else { throw Failure.transport }
++      return fd
++    } catch { Darwin.close(fd); throw error }
++  }
++
++  static func exchange(origin: Int32, client: Int32, challenge: [UInt8], receipt: inout [String: Any]) throws {
++    let start = now
++    var scratch = [UInt8](repeating: 0, count: challenge.count + 1)
++    func send(_ fd: Int32, _ bytes: [UInt8]) throws {
++      guard bytes.withUnsafeBytes({ Darwin.send(fd, $0.baseAddress, $0.count, MSG_DONTWAIT) }) == bytes.count else {
++        throw Failure.transport
++      }
++    }
++    func receive(_ fd: Int32, _ bytes: [UInt8]) throws -> sockaddr_in {
++      var event = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
++      guard poll(&event, 1, 6000) > 0 else { throw Failure.timeout }
++      var peer = sockaddr_in(), length = size4
++      let n = withUnsafeMutablePointer(to: &peer) { addr in
++        addr.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
++          scratch.withUnsafeMutableBytes { Darwin.recvfrom(fd, $0.baseAddress, $0.count, MSG_DONTWAIT, pointer, &length) }
++        }
++      }
++      guard n == bytes.count, scratch.prefix(n).elementsEqual(bytes), peer.sin_family == AF_INET else { throw Failure.payload }
++      return peer
++    }
++    receipt["udpStep"] = "request"
++    try send(client, challenge)
++    var peer = try receive(origin, challenge)
++    guard peer.sin_addr.s_addr == inet_addr(OwnedPerformanceLoopback.address), peer.sin_port != 0,
++          withUnsafePointer(to: &peer, { p in p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
++            Darwin.connect(origin, $0, size4)
++          } }) == 0 else { throw Failure.response }
++    receipt["udpStep"] = "reply"
++    let echo = Array(challenge.reversed())
++    try send(origin, echo)
++    let source = try receive(client, echo)
++    guard source.sin_addr.s_addr == inet_addr(OwnedPerformanceProfile.destination),
++          source.sin_port == UInt16(18080).bigEndian else { throw Failure.response }
++    receipt["setupRTTMs"] = (now - start) * 1000
++  }
++
++  // Only the origin queue mutates these counters. The client reads them
++  // strictly after the dispatch group has finished.
++  final class Sender: @unchecked Sendable {
++    var sent = 0, end = 0.0, maxLag = 0.0, maxGap = 0.0
++    var bins = [Int](repeating: 0, count: 700)
++    var code: Int32 = 0
++    func send(fd: Int32, start: Double, templates: [UInt8]) {
++      defer { end = now }
++      var clock = mach_timebase_info_data_t()
++      guard mach_timebase_info(&clock) == KERN_SUCCESS, clock.numer > 0 else { code = EINVAL; return }
++      let scale = 1e9 * Double(clock.denom) / Double(clock.numer)
++      var history = [Double](repeating: -.infinity, count: 32), last = start
++      var body = templates
++      body.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
++        for base in stride(from: 0, to: count, by: burst) {
++          let ideal = start + Double(base) / Double(rate)
++          let slot = base / burst % history.count
++          let due = max(ideal, history[slot] + Double(burst * history.count) / Double(2 * rate))
++          let ticks = UInt64((due * scale).rounded(.up))
++          while mach_absolute_time() < ticks {
++            let status = mach_wait_until(ticks)
++            if status != KERN_SUCCESS && status != KERN_ABORTED { code = EIO; return }
++          }
++          let wake = now
++          if wake - start >= 65 { code = ETIMEDOUT; return }
++          history[slot] = wake
++          maxLag = max(maxLag, wake - ideal)
++          maxGap = max(maxGap, wake - last)
++          last = wake
++          for id in base..<(base + burst) {
++            let offset = (id & 255) * size
++            buffer.storeBytes(of: UInt32(id).bigEndian, toByteOffset: offset, as: UInt32.self)
++            let n = Darwin.send(fd, buffer.baseAddress!.advanced(by: offset), size, MSG_DONTWAIT)
++            if n != size { code = n < 0 ? errno : EIO; return }
++            sent += 1
++          }
++          bins[min(bins.count - 1, max(0, Int((now - start) * 10)))] += burst
++        }
++      }
++    }
++  }
++
++  static func exercise(_ receipt: inout [String: Any]) throws {
++    let origin = try openSocket(address(OwnedPerformanceLoopback.address, OwnedPerformanceLoopback.originPort), bind: true)
++    defer { Darwin.close(origin) }
++    receipt["udpStep"] = "utun"
++    let client = try scopedClient()
++    defer { Darwin.close(client) }
++    var requested: Int32 = 512 * 1024, actual: Int32 = 0
++    var length = socklen_t(MemoryLayout<Int32>.size)
++    _ = setsockopt(client, SOL_SOCKET, SO_RCVBUF, &requested, length)
++    guard getsockopt(client, SOL_SOCKET, SO_RCVBUF, &actual, &length) == 0 else { throw Failure.transport }
++    receipt["socketReceiveBytes"] = actual
++    let nonce = Array(UUID().uuidString.utf8)
++    try exchange(origin: origin, client: client, challenge: nonce, receipt: &receipt)
++    let templates: [UInt8] = (0..<(256 * size)).map { i in
++      let offset = i % size
++      return offset >= 4 && offset < nonce.count + 4 ? nonce[offset - 4] : UInt8(truncatingIfNeeded: i / size + offset * 31)
++    }
++    var packet = [UInt8](repeating: 0, count: size + 1)
++    var seen = [Bool](repeating: false, count: count), bins = [Int](repeating: 0, count: 700)
++    var received = 0, highest = -1, reordered = 0, duplicates = 0, bad = 0
++    var receiveError: Int32 = 0
++    let sender = Sender(), done = DispatchGroup()
++    let start = now + 0.05
++    var last = start, gap = 0.0, nextProgress = start + 10
++    receipt["udpStep"] = "stream"
++    receipt["transferStartedAt"] = start
++    DispatchQueue(label: "owned-ios-udp-origin", qos: .userInitiated).async(group: done) {
++      sender.send(fd: origin, start: start, templates: templates)
++    }
++    var stop = start + 70, ended = false
++    while true {
++      let time = now
++      if !ended, done.wait(timeout: .now()) == .success {
++        ended = true
++        stop = sender.end + 2
++      }
++      if time >= stop { break }
++      if time >= nextProgress {
++        OwnedPerformanceRunner.progress(phase: .loopbackUDP, bytes: received * size)
++        nextProgress += 10
++      }
++      let n = packet.withUnsafeMutableBytes { Darwin.recv(client, $0.baseAddress, $0.count, MSG_DONTWAIT) }
++      if n < 0 {
++        if errno == EINTR { continue }
++        if errno == EAGAIN {
++          var event = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
++          if poll(&event, 1, 20) >= 0 || errno == EINTR { continue }
++        }
++        receiveError = errno
++        break
++      }
++      guard n == size else { bad += 1; continue }
++      let id = Int(packet[0]) << 24 | Int(packet[1]) << 16 | Int(packet[2]) << 8 | Int(packet[3])
++      guard id < count, packet.withUnsafeBytes({ p in templates.withUnsafeBytes { t in
++        memcmp(p.baseAddress!.advanced(by: 4), t.baseAddress!.advanced(by: (id & 255) * size + 4), size - 4) == 0
++      } }) else { bad += 1; continue }
++      if seen[id] { duplicates += 1; continue }
++      seen[id] = true
++      received += 1
++      if id < highest { reordered += 1 }
++      highest = max(highest, id)
++      let verified = now
++      gap = max(gap, verified - last)
++      last = verified
++      bins[min(bins.count - 1, max(0, Int((verified - start) * 10)))] += 1
++    }
++    done.wait()
++    let finish = max(last, sender.end), elapsed = max(0.000001, finish - start)
++    var i = 0, holes = 0, longest = 0, ranges = [[Int]]()
++    while i < sender.sent {
++      if seen[i] { i += 1; continue }
++      let first = i
++      while i < sender.sent && !seen[i] { i += 1 }
++      holes += 1
++      longest = max(longest, i - first)
++      if holes <= 20 { ranges.append([first, i - 1]) }
++    }
++    let senderSeconds = max(0.000001, sender.end - start)
++    let exact = sender.sent == count && received == count && bad == 0 && duplicates == 0 && reordered == 0
++    let offered = Double(sender.sent * size * 8) / senderSeconds / 1e6
++    let rateOK = abs(offered / 41.94304 - 1) <= 0.01 && abs(60 / elapsed - 1) <= 0.01
++    receipt.merge(["udpStep": "verified", "transferEndedAt": finish, "lastBodyAt": last,
++      "sent": sender.sent, "received": received, "lost": sender.sent - received, "unsent": count - sender.sent,
++      "verifiedBytes": received * size, "duplicates": duplicates, "badPackets": bad, "reordered": reordered,
++      "missingRanges": holes, "longestMissing": longest, "firstMissingRanges": ranges,
++      "maxGapMs": gap * 1000, "maxSenderLagMs": sender.maxLag * 1000, "maxSendGapMs": sender.maxGap * 1000,
++      "sentBy100ms": sender.bins, "receivedBy100ms": bins, "drainLimitMs": 2000, "tailSeconds": now - sender.end,
++      "senderSeconds": senderSeconds, "seconds": elapsed, "offeredMbps": offered,
++      "mbps": Double(received * size * 8) / elapsed / 1e6, "exact": exact, "rateOK": rateOK,
++      "sendErrno": sender.code, "receiveErrno": receiveError] as [String: Any]) { _, b in b }
++    guard receiveError == 0 && sender.code == 0 && ended else { throw Failure.transport }
++    guard exact else { throw Failure.payload }
++    guard gap < 1, rateOK else { throw Failure.timeout }
+   }
+ }
+
+diff --git a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+--- a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+@@ -28,14 +28,15 @@
+         case raw, ws, xhttp
+         case visionTLS = "vision-tls", webSocketTLS = "ws-tls", xhttpH2TLS = "xhttp-h2-tls"
+         case visionTLSBalancer = "vision-tls-balancer"
++        case webSocketTLSUDP = "ws-tls-udp"
+
+-        public var tls: Bool { [.visionTLS, .webSocketTLS, .xhttpH2TLS, .visionTLSBalancer].contains(self) }
++        public var tls: Bool { [.visionTLS, .webSocketTLS, .xhttpH2TLS, .visionTLSBalancer, .webSocketTLSUDP].contains(self) }
+         public var balancing: Bool { self == .visionTLSBalancer }
+         fileprivate var vision: Bool { self == .visionTLS || self == .visionTLSBalancer }
+         fileprivate var alpn: [String] {
+             switch self {
+             case .visionTLS, .visionTLSBalancer: return ["h2", "http/1.1"]
+-            case .webSocketTLS: return ["http/1.1"]
++            case .webSocketTLS, .webSocketTLSUDP: return ["http/1.1"]
+             case .xhttpH2TLS: return ["h2"]
+             default: return []
+             }
+@@ -43,7 +44,7 @@
+         fileprivate var network: String {
+             switch self {
+             case .raw, .visionTLS, .visionTLSBalancer: return "raw"
+-            case .ws, .webSocketTLS: return "ws"
++            case .ws, .webSocketTLS, .webSocketTLSUDP: return "ws"
+             case .xhttp, .xhttpH2TLS: return "xhttp"
+             }
+         }
+@@ -72,7 +73,7 @@
+         public let secondID: UUID?
+
+         public init?(id: UUID, transport: Transport, replaceHEV: Bool = false, pin: String? = nil, secondID: UUID? = nil) {
+-            guard transport.tls == (pin != nil), transport.balancing == (secondID != nil), secondID != id,
++            guard !(replaceHEV && transport == .webSocketTLSUDP), transport.tls == (pin != nil), transport.balancing == (secondID != nil), secondID != id,
+                   pin.map({ $0.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil }) ?? true else { return nil }
+             self.id = id
+             self.transport = transport
+@@ -127,10 +128,12 @@
+             let blocked = ["protocol": "blackhole", "tag": "blocked"]
+             var inbounds: [[String: Any]] = []
+             var outbounds: [[String: Any]] = [blocked]
+-            let fixtureRoute: [String: Any] = ["type": "field", "network": "tcp", "ip": [OwnedPerformanceProfile.destination + "/32"], "port": "18080"]
++            let datagram = transport == .webSocketTLSUDP
++            let service = datagram ? "udp" : "tcp"
++            let fixtureRoute: [String: Any] = ["type": "field", "network": service, "ip": [OwnedPerformanceProfile.destination + "/32"], "port": "18080"]
+             var routing: [String: Any] = ["domainStrategy": "AsIs"]
+             var rules: [[String: Any]] = []
+-            if !peer { inbounds.append(["listen": address, "port": 10808, "protocol": "socks", "settings": ["udp": false]]) }
++            if !peer { inbounds.append(["listen": address, "port": 10808, "protocol": "socks", "settings": ["udp": datagram]]) }
+             for (node, id, inboundPort, originPort) in nodes {
+                 var client = ["id": id.uuidString]
+                 if transport.vision { client["flow"] = "xtls-rprx-vision" }
+@@ -139,8 +142,10 @@
+                     let outbound = "owned-origin-" + node
+                     inbounds.append(["listen": address, "port": inboundPort, "protocol": "vless", "tag": inbound,
+                         "settings": ["clients": [client], "decryption": "none"], "streamSettings": wire])
+-                    let finalRules: [[String: Any]] = [["action": "allow", "ip": [address + "/32"], "port": String(originPort), "network": "tcp"], ["action": "block", "delay": 0]]
+-                    outbounds.append(["protocol": "freedom", "tag": outbound, "settings": ["redirect": "\(address):\(originPort)", "finalRules": finalRules]])
++                    let finalRules: [[String: Any]] = [["action": "allow", "ip": [address + "/32"], "port": String(originPort), "network": service], ["action": "block", "delay": 0]]
++                    var destination: [String: Any] = ["protocol": "freedom", "tag": outbound, "settings": ["redirect": "\(address):\(originPort)", "finalRules": finalRules]]
++                    if datagram { destination["sendThrough"] = address }
++                    outbounds.append(destination)
+                     rules.append(fixtureRoute.merging(["inboundTag": [inbound], "outboundTag": outbound]) { first, _ in first })
+                 } else {
+                     client["encryption"] = "none"

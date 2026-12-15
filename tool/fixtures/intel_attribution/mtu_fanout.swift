@@ -1,6 +1,10 @@
 // Inserted into the owned loopback UDP fixture. The first MTU boundary exchange
 // opens the first of these source ports. Its bytes stay outside all timed windows.
 private func queueSnapshot() -> [String: UInt64] {
+    #if FV_UDP_COST
+    // Both unmodified release archives lack the experimental counters.
+    return [:]
+    #else
     let q = fv_udp_queue_snapshot()
     return [
         "sessions": q.sessions, "peak_sessions": q.peak_sessions,
@@ -12,6 +16,7 @@ private func queueSnapshot() -> [String: UInt64] {
         "alloc_drops": q.alloc_drops, "byte_errors": q.byte_errors,
         "compact_attempts": q.compact_attempts, "compacted": q.compacted
     ]
+    #endif
 }
 
 private struct FanoutCounts {
@@ -27,13 +32,16 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
           let streams = Int(env["FV_UDP_STREAMS"] ?? "16"), [16, 32, 64].contains(streams) else {
         throw ProbeError("invalid fanout duration or stream count")
     }
-    let size = 1280, rate = 4096
+    // Keep round width fixed when comparing one busy association to many.
+    let size = 1280
+    let sessions = env["FV_UDP_SESSIONS"] == "1" ? 1 : streams
+    let rate = env["FV_UDP_PPS"] == "2048" ? 2048 : 4096
     let planned = duration * rate
     // On slow guests an absolute schedule can accumulate minutes of debt.
     // Stop only between complete windows. The report still fails the original
     // byte and goodput targets and preserves every completed exchange.
     let bounded = env["FV_UDP_WALL_LIMIT"] == "1"
-    let clients = (0..<streams).map { UDPEndpoint(address: source.address, port: source.port + $0) }
+    let clients = (0..<streams).map { UDPEndpoint(address: source.address, port: source.port + $0 % sessions) }
     var ports = [firstPort: 0]
     var peers = [sockaddr_storage](repeating: sockaddr_storage(), count: streams)
     var lengths = [socklen_t](repeating: 0, count: streams)
@@ -49,6 +57,9 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
     }
 
     typealias Sample = PacketBridgeProbe.ProcessSample
+    #if FV_UDP_COST
+    let adapterStart = flow.fanoutCPU()
+    #endif
     let first = try Sample(hev: worker)
     var previous = first, lastDelivery = first.uptime
     var total = FanoutCounts(), prior = FanoutCounts()
@@ -62,7 +73,8 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
         let client = end.clientCPU - begin.clientCPU
         let bytes = (total.received - counts.received) * size
         return [
-            "streams": streams, "mtu": mtu, "batch": batch, "mode": mode,
+            "streams": sessions, "mtu": mtu, "batch": batch, "mode": mode,
+            "round_width": streams, "target_pps": rate,
             "seconds": seconds, "elapsed_s": end.uptime - first.uptime,
             "sent": total.sent - counts.sent, "origin_received": total.accepted - counts.accepted,
             "origin_sent": total.replied - counts.replied, "received": total.received - counts.received,
@@ -111,13 +123,14 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
                 if n < 0 && errno == EINTR { continue }
                 guard n == size else { throw ProbeError("missing or malformed UDP request") }
                 let index = Int(buffer[3]) % streams
+                let owner = index % sessions
                 let route = UDPAddress(peer)
                 guard up.remove(index) != nil, buffer.prefix(n).elementsEqual(requests[index]),
                       route.loopback, route.family == source.family,
-                      (ports[route.port] == index || (base == 0 && index != 0 && ports[route.port] == nil)) else {
+                      (ports[route.port] == owner || (base == 0 && owner != 0 && ports[route.port] == nil)) else {
                     throw ProbeError("duplicate, changed or misrouted UDP request")
                 }
-                ports[route.port] = index
+                ports[route.port] = owner
                 peers[index] = peer
                 lengths[index] = length
                 total.accepted += 1
@@ -142,8 +155,9 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
                 }), packet.count == size + (source.v6 ? 48 : 28) else {
                     throw ProbeError("missing or malformed UDP reply")
                 }
-                let offset = source.v6 ? 42 : 22
-                let index = (Int(packet[offset]) * 256 + Int(packet[offset + 1])) - source.port
+                // Identify the exact member independently of port sharing.
+                // parseUDP below still verifies the full reverse tuple.
+                let index = Int(packet[(source.v6 ? 48 : 28) + 3]) % streams
                 guard down.remove(index) != nil,
                       parseUDP(packet, from: target, to: clients[index]) == replies[index] else {
                     throw ProbeError("duplicate, changed or misrouted UDP reply")
@@ -173,7 +187,7 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
             }
         }
         stage = "drain"
-        guard ports.count == streams, total.received == total.sent, total.received == planned || bounded,
+        guard ports.count == sessions, total.received == total.sent, total.received == planned || bounded,
               recv(fd, &buffer, buffer.count, MSG_DONTWAIT) < 0, errno == EAGAIN,
               !flow.pendingPackets().contains(where: { $0.count >= 20 && ($0[0] >> 4 == 6 ? $0[6] : $0[9]) == 17 }) else {
             throw ProbeError("unexpected additional datagrams or missing sessions")
@@ -191,6 +205,13 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
     row["planned_packets"] = planned
     row["wall_limited"] = bounded && total.received < planned
     row["unique_peers"] = ports.count
+    #if FV_UDP_COST
+    let adapterEnd = flow.fanoutCPU()
+    row["flow_read_s"] = adapterEnd.readSeconds - adapterStart.readSeconds
+    row["flow_write_s"] = adapterEnd.writeSeconds - adapterStart.writeSeconds
+    row["flow_reads"] = adapterEnd.readBatches - adapterStart.readBatches
+    row["flow_writes"] = adapterEnd.writeBatches - adapterStart.writeBatches
+    #endif
     row["stage"] = stage
     row["passed"] = failure == nil
     stop()

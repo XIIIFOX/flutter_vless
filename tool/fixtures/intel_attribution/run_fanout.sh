@@ -7,6 +7,7 @@ set -euo pipefail
 [[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
 case "$SCOPE" in
   macos-udp-fanout-smoke) duration=15 ;;
+  macos-udp-fanout-cost) duration=10 ;;
   macos-udp-fanout) duration=300 ;;
   *) exit 2 ;;
 esac
@@ -15,6 +16,22 @@ stages=tool/fixtures/intel_attribution
 source tool/fetch_macos_probe_r2.sh
 { uname -m; sw_vers; xcodebuild -version; sysctl hw.model hw.ncpu hw.memsize; echo "$CONSUMER"; } > "$out/runner.txt"
 python3 "$stages/test_fanout_report.py"
+if [[ "$SCOPE" == macos-udp-fanout-cost ]]; then
+  # Directly link the verified release archives. No HEV rebuild or queue hooks.
+  python3 "$stages/test_udp_cost.py"
+  python3 "$stages/mtu_fanout.py" tool/fixtures/macos_embedded_udp_probe.swift "$out/Fanout.swift" 10
+  python3 "$stages/udp_split.py" "$out/Fanout.swift" "$out/Cost.swift"
+  python3 "$stages/udp_flow_clock.py" tool/fixtures/macos_packet_bridge_probe.swift "$out/BridgeProbe.swift"
+  xcrun swiftc -O -parse-as-library \
+    -I "$hev/Headers" -L "$hev" -lhev-socks5-tunnel \
+    -D MACOS_HEV_XRAY -D MACOS_HEV_DESKTOP_MEMORY -D MACOS_HEV_EMBEDDED_UDP_PROBE -D FV_UDP_COST \
+    -I packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/CXRay/include \
+    -lresolv "$xray/libXRay.a" "$bridge" "$out/BridgeProbe.swift" "$out/Cost.swift" -o "$out/cost"
+  shasum -a 256 "$hev/libhev-socks5-tunnel.a" "$xray/libXRay.a" "$bridge" "$out/BridgeProbe.swift" \
+    "$out/Cost.swift" "$out/cost" >> "$out/inputs.txt"
+  python3 "$stages/udp_cost.py" "$out" --run
+  exit 0
+fi
 build_r2
 bash tool/apply_macos_hev_udp.sh "$out/base"
 cp "$out/base/udp-build-info.txt" "$out/udp-build-info.txt"

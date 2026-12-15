@@ -7,7 +7,7 @@ set -euo pipefail
 [[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
 case "$SCOPE" in
   macos-udp-fanout-smoke) duration=15 ;;
-  macos-udp-fanout-cost|macos-udp-fanout-video|macos-udp-fanout-procs) duration=0 ;;
+  macos-udp-fanout-cost|macos-udp-fanout-video|macos-udp-fanout-procs|macos-udp-fanout-buffer) duration=0 ;;
   macos-udp-fanout) duration=300 ;;
   *) exit 2 ;;
 esac
@@ -18,13 +18,17 @@ source tool/fetch_macos_probe_r2.sh
 python3 "$stages/test_fanout_report.py"
 if [[ "$duration" == 0 ]]; then
   # Directly link the verified release archives. No HEV rebuild or queue hooks.
-  if [[ "$SCOPE" != macos-udp-fanout-video ]]; then
+  if [[ "$SCOPE" != macos-udp-fanout-video && "$SCOPE" != macos-udp-fanout-buffer ]]; then
     report=udp_cost
     python3 "$stages/mtu_fanout.py" tool/fixtures/macos_embedded_udp_probe.swift "$out/Fanout.swift" 10
     python3 "$stages/udp_split.py" "$out/Fanout.swift" "$out/Cost.swift"
   else
     report=udp_video
-    python3 "$stages/udp_video.py" "$out" --generate
+    if [[ "$SCOPE" == macos-udp-fanout-buffer ]]; then
+      python3 "$stages/udp_video.py" "$out" --generate --buffers
+    else
+      python3 "$stages/udp_video.py" "$out" --generate
+    fi
   fi
   python3 "$stages/test_$report.py"
   python3 "$stages/udp_flow_clock.py" tool/fixtures/macos_packet_bridge_probe.swift "$out/BridgeProbe.swift"
@@ -37,6 +41,8 @@ if [[ "$duration" == 0 ]]; then
     "$out/Cost.swift" "$out/cost" >> "$out/inputs.txt"
   if [[ "$SCOPE" == macos-udp-fanout-procs ]]; then
     python3 "$stages/$report.py" "$out" --run --procs
+  elif [[ "$SCOPE" == macos-udp-fanout-buffer ]]; then
+    python3 "$stages/$report.py" "$out" --run --buffers
   else
     python3 "$stages/$report.py" "$out" --run
   fi

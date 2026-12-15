@@ -2,7 +2,7 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import PAYLOAD, PPS, SECONDS, TARGET, generate, validate
+from udp_video import PAYLOAD, PPS, SECONDS, TARGET, buffer_path, generate, validate
 
 
 def receipts():
@@ -55,6 +55,20 @@ precondition(!isSolicitation(packet))
         self.assertNotIn('print("ORIGIN reply=', text)
         self.assertIn('MSG_DONTWAIT, $0, senderLength',text)
         self.assertEqual(text.count('try runVideo('),1)
+        self.assertNotIn('udp-recv-buffer-size:',text)
+        self.assertIn(r'"\n  udp-recv-buffer-size: \(requested)\n"',generate(True))
+
+    def test_capacity_and_counters(self):
+        data = """FV_UDP_PEER=786896,2097152,2097152
+FV_UDP_PATH_BEFORE=2,60,2
+FV_UDP_XRAY_BEFORE=outbound>>>loopback>>>traffic>>>downlink>>>1280
+FV_UDP_PATH_AFTER=11,12000,11
+FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
+        result = buffer_path(data,2097152)
+        self.assertEqual(result['bridge_packets'],9)
+        self.assertEqual(list(result['xray'].values()),[12800])
+        with self.assertRaises(ValueError):
+            buffer_path(data.replace(',2097152,2097152',',2097152,524288'),2097152)
 
     def test_windows(self):
         rows,end = receipts()

@@ -17,7 +17,7 @@ PAYLOAD = 1280
 TARGET = PPS*PAYLOAD*8/1e6
 
 
-def generate():
+def generate(buffers=False):
     src = Path(__file__).resolve().parents[1]/'macos_embedded_udp_probe.swift'
     code = src.read_text()
     code = replace(code, r'        print("ORIGIN reply=\(sent)")', '')
@@ -31,9 +31,27 @@ def generate():
             workerCPU.stop()''')
     anchor = '@main\nprivate struct EmbeddedUDPProbe'
     video = Path(__file__).with_suffix('.swift').read_text()
+    diagnostics = ''
+    if buffers:
+        code = replace(code, 'private struct UDPSocket {', '''private struct UDPSocket {
+    let peer: UDPAddress?
+    let capacity: Int32''')
+        code = replace(code, '        result.append(UDPSocket(local: UDPAddress(local)', '''        var capacity: Int32 = -1
+        guard getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &capacity, &length) == 0 else { continue }
+        result.append(UDPSocket(peer: connected ? UDPAddress(remote) : nil, capacity: capacity, local: UDPAddress(local)''')
+        code = replace(code, '        let configuration = """', '''        guard diagnose, let requested = Int32(env["FV_VIDEO_RCVBUF"] ?? ""),
+              [0, 2097152].contains(requested) else { throw ProbeError("unexpected receive buffer") }
+        let baseConfiguration = """''')
+        code = replace(code, '        let stopped = DispatchSemaphore(value: 0)', r'''        let configuration = baseConfiguration + (requested > 0 ? "\n  udp-recv-buffer-size: \(requested)\n" : "")
+        let stopped = DispatchSemaphore(value: 0)''')
+        video += '\n'+Path(__file__).with_name('udp_buffer.swift').read_text()
+        diagnostics = '''        videoCapacity(origin.fd, peerPort, reservation.port, requested)
+        videoCounters("BEFORE", bridge: bridge)
+        defer { videoCounters("AFTER", bridge: bridge) }
+'''
     code = replace(code, anchor, video + '\n' + anchor)
     anchor = '        print("PASS embedded UDP mode='
-    return replace(code, anchor, '''        try runVideo(flow: flow, source: source, target: target,
+    return replace(code, anchor, diagnostics + '''        try runVideo(flow: flow, source: source, target: target,
                      worker: workerCPU, sendReply: sendAgain)
 ''' + anchor)
 
@@ -86,19 +104,45 @@ def validate(rows, end):
     return issues
 
 
-def measure(folder, run):
+def buffer_path(log, requested):
+    def fields(tag):
+        return [s[len(tag)+1:] for s in log.splitlines() if s.startswith(tag+'=')]
+    def numbers(tag):
+        line, = fields(tag)
+        return tuple(map(int,line.split(',')))
+    outbound, request, granted = numbers('FV_UDP_PEER')
+    require(request==requested and outbound>0 and granted==(requested or 524288), 'buffer mismatch')
+    start = numbers('FV_UDP_PATH_BEFORE')
+    end = numbers('FV_UDP_PATH_AFTER')
+    require(len(start)==len(end)==3 and all(b>=a for a,b in zip(start,end)), 'path counters')
+    def stats(phase):
+        pairs = [s.rsplit('>>>',1) for s in fields('FV_UDP_XRAY_'+phase)]
+        return {k:int(v) for k,v in pairs}
+    prior, last = stats('BEFORE'),stats('AFTER')
+    require(last and all(v>=prior.get(k,0) for k,v in last.items()), 'missing or reversed Xray counters')
+    return dict(xray_rcvbuf=outbound, requested=requested, hev_rcvbuf=granted,
+                hev_packets=end[0]-start[0], hev_bytes=end[1]-start[1], bridge_packets=end[2]-start[2],
+                xray={k:v-prior.get(k,0) for k,v in last.items()})
+
+
+def measure(folder, run, buffers=False):
     if run:
         require(os.getenv('GITHUB_JOB') == 'macos-released-default' and
                 os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted' and
                 os.getenv('GITHUB_REF') == 'refs/heads/fr/macos-connected-progress-cpu',
                 'requires an isolated runner')
     results, rows = [], []
-    for mode, bound in [('ipv4','3972'),('ipv6','3952')]:
-        path = folder / f'fanout-video-{mode}.log'
+    cases = [('ipv4',0),('ipv4',2097152),('ipv6',2097152),('ipv6',0)] if buffers else [('ipv4',None),('ipv6',None)]
+    for mode, capacity in cases:
+        bound = '3972' if mode=='ipv4' else '3952'
+        name = f'{mode}-{capacity}' if buffers else mode
+        path = folder / f'fanout-video-{name}.log'
         if run:
             env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(SECONDS))
+            if buffers:
+                env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
-                with (folder / f'fanout-video-{mode}-{stage}.txt').open('x') as out:
+                with (folder / f'fanout-video-{name}-{stage}.txt').open('x') as out:
                     subprocess.run(['/usr/sbin/netstat','-s','-p','udp'],stdout=out,stderr=subprocess.STDOUT,
                                    check=True,timeout=10)
             udp_stats('before')
@@ -108,7 +152,7 @@ def measure(folder, run):
                     env=env,stdout=out,stderr=subprocess.STDOUT).returncode
             path.with_suffix('.txt').write_text(str(status)+'\n')
             udp_stats('after')
-        item = dict(mode=mode, issues=[])
+        item = dict(mode=name, issues=[])
         try:
             item['status'] = int(path.with_suffix('.txt').read_text())
             log = path.read_text()
@@ -117,7 +161,7 @@ def measure(folder, run):
                 return [json.loads(v.split('=',1)[1]) for v in log.splitlines() if v.startswith(tag+'=')]
             windows, totals = extract('FV_UDP_VIDEO_WINDOW'),extract('FV_UDP_VIDEO')
             json.dumps([windows,totals],allow_nan=False)
-            rows.extend(dict(r,mode=mode) for r in windows)
+            rows.extend(dict(r,mode=name) for r in windows)
             if (item['status'] != 0 or f'PASS embedded UDP mode={mode}' not in log or
                 f'CORE=26.11.9 MODE={mode} MTU=4000 REQUEST={bound} REPLY={bound}' not in log or
                 'UDP_POLICY=gogc=100 gomemlimit_bytes=201326592' not in log):
@@ -126,12 +170,14 @@ def measure(folder, run):
             item['total'] = total
             item['issues'].extend(validate(windows,total))
             item['peak_cpu_pct'] = max(r['remaining_cpu_pct'] for r in windows)
+            if buffers:
+                item['path'] = buffer_path(log,capacity)
         except (ValueError, KeyError, TypeError, ArithmeticError, OSError) as exc:
             item['issues'].append(str(exc))
         item['passed'] = not item['issues']
         results.append(item)
         (folder/'fanout-video.json').write_text(json.dumps(results,indent=2,allow_nan=False)+'\n')
-        print(mode,item['issues'] or 'PASS',flush=True)
+        print(name,item['issues'] or 'PASS',flush=True)
     if rows:
         with (folder/'fanout-video.csv').open('w',newline='') as stream:
             writer = csv.DictWriter(stream, sorted(set().union(*(r.keys() for r in rows))),lineterminator='\n')
@@ -143,11 +189,12 @@ def measure(folder, run):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder',type=Path)
+    parser.add_argument('--buffers',action='store_true')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--generate',action='store_true')
     group.add_argument('--run',action='store_true')
     args = parser.parse_args()
     if args.generate:
-        (args.folder/'Cost.swift').write_text(generate())
+        (args.folder/'Cost.swift').write_text(generate(args.buffers))
     else:
-        raise SystemExit(0 if measure(args.folder,args.run) else 1)
+        raise SystemExit(0 if measure(args.folder,args.run,args.buffers) else 1)

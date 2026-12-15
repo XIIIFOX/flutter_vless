@@ -1,0 +1,134 @@
+package proxy
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	M "github.com/xjasonlyu/tun2socks/v2/metadata"
+)
+
+func TestAdaptiveAdmission(t *testing.T) {
+	m := &M.Metadata{DstIP: netip.MustParseAddr("203.0.113.10"), DstPort: 45678}
+	if fixtureAdaptiveSocket(nil, "192.0.2.1:1080", m) != nil {
+		t.Fatal("non-loopback SOCKS endpoint")
+	}
+	m.DstPort = 53
+	if fixtureAdaptiveSocket(nil, "127.0.0.1:1080", m) != nil {
+		t.Fatal("unrelated port")
+	}
+	m.DstPort = 45678
+	c := fixtureAdaptiveSocket(nil, "127.0.0.1:1080", m).(*adaptiveUDP)
+	c.family = 0
+	now := time.Now()
+	for i := 0; i < 100; i++ {
+		c.observe(now)
+		now = now.Add(time.Second)
+	}
+	if c.done.Load() || c.extra != 0 || c.status != "" {
+		t.Fatal("sparse traffic must not change socket")
+	}
+	for i := 0; i < fixtureBurst; i++ {
+		c.observe(now)
+	}
+	if c.status != "unsupported_socket" || fixtureHeld.Load() != 0 {
+		t.Fatal("unsupported socket falsely credited")
+	}
+}
+
+// Separate Winsock stress check. No Wintun or proxy, no non-loopback address.
+func TestAdaptiveLoopback(t *testing.T) {
+	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("UDP_ADAPTIVE_AB") != "true" {
+		t.Fatal("requires adaptive runner")
+	}
+	for wave := 1; wave <= 2; wave++ {
+		t.Run(fmt.Sprintf("wave%d", wave), func(t *testing.T) { runAdaptiveWave(t, wave) })
+	}
+}
+
+func runAdaptiveWave(t *testing.T, wave int) {
+	const streams, packets = 64, 256
+	flows := make([]*adaptiveUDP, streams)
+	senders := make([]*net.UDPConn, streams)
+	verified := make([]int, streams)
+	for i := range flows {
+		sock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		flows[i] = &adaptiveUDP{PacketConn: sock}
+		defer flows[i].Close()
+		tx, err := net.DialUDP("udp4", nil, sock.LocalAddr().(*net.UDPAddr))
+		if err != nil {
+			t.Fatal(err)
+		}
+		senders[i] = tx
+		defer tx.Close()
+	}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	begin := time.Now()
+	for i, rx := range flows {
+		wg.Add(1)
+		go func(i int, rx *adaptiveUDP) {
+			defer wg.Done()
+			tx := senders[i]
+			<-start
+			if rx.SetDeadline(begin.Add(15*time.Second)) != nil || tx.SetDeadline(begin.Add(15*time.Second)) != nil {
+				t.Error("deadline")
+				return
+			}
+			var buf, out [1280]byte
+			for base := 0; base < packets; base += 8 {
+				for j := base; j < base+8; j++ {
+					binary.BigEndian.PutUint32(out[:], uint32(i*packets+j))
+					if n, err := tx.Write(out[:]); n != len(out) || err != nil {
+						t.Errorf("write stream %d: %v", i, err)
+						return
+					}
+				}
+				for j := base; j < base+8; j++ {
+					binary.BigEndian.PutUint32(out[:], uint32(i*packets+j))
+					n, _, err := rx.ReadFrom(buf[:])
+					if err != nil || n != len(out) || !bytes.Equal(out[:], buf[:]) {
+						t.Errorf("read stream %d packet %d: %v", i, j, err)
+						return
+					}
+					verified[i]++
+				}
+			}
+		}(i, rx)
+	}
+	close(start)
+	wg.Wait()
+	peak := fixtureHeld.Load()
+	var promoted, denied, total int
+	var charged int64
+	for i, rx := range flows {
+		total += verified[i]
+		switch rx.status {
+		case "ok":
+			promoted++
+			charged += rx.extra
+		case "budget":
+			denied++
+		default:
+			t.Errorf("unexpected status %q", rx.status)
+		}
+		if err := rx.Close(); err != nil || rx.Close() != net.ErrClosed {
+			t.Error("close semantics")
+		}
+	}
+	left := fixtureHeld.Load()
+	fmt.Printf("ADAPTIVE_WAVE={\"wave\":%d,\"sockets\":%d,\"verified\":%d,\"promoted\":%d,\"denied\":%d,\"peak_extra\":%d,\"after_close\":%d,\"elapsed_ms\":%d}\n",
+		wave, streams, total, promoted, denied, peak, left, time.Since(begin).Milliseconds())
+	if peak > fixtureBudget || peak != charged || left != 0 || promoted == 0 || denied == 0 || total != packets*streams {
+		t.Fatal("budget or delivery failure")
+	}
+}

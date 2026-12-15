@@ -19,7 +19,8 @@ class CopyFixtureTest(unittest.TestCase):
                 cp.bounded(bad)
 
     def test_requires_own_dispatch_and_published_pins(self):
-        base = dict(UDP_COPY_AB="true", UDP_RECEIVE_AB="false", VLESS_FIXTURE_TRANSPORT="udp-copy-ab",
+        base = dict(UDP_COPY_AB="true", UDP_RECEIVE_AB="false", UDP_ADAPTIVE_AB="false",
+                    VLESS_FIXTURE_TRANSPORT="udp-copy-ab",
                     UDP_RECOVERY_PAIR="false", UDP_WORKER_AB="false", TCP_CHURN="false")
         with patch.object(cp.udp, "admit") as admit, patch.object(cp.ab, "hashes", return_value=cp.ab.PINNED):
             with patch.dict(os.environ, base):
@@ -30,6 +31,11 @@ class CopyFixtureTest(unittest.TestCase):
                 self.assertEqual(cp.admit(Path("fixture")), "receive")
             with patch.dict(os.environ, {**base, "UDP_RECEIVE_AB": "true"}), self.assertRaises(SystemExit):
                 cp.admit(Path("fixture"))
+            with patch.dict(os.environ, {**base, "UDP_ADAPTIVE_AB": "true"}), self.assertRaises(SystemExit):
+                cp.admit(Path("fixture"))
+            with patch.dict(os.environ, {**base, "UDP_ADAPTIVE_AB": "true", "UDP_COPY_AB": "false",
+                                          "VLESS_FIXTURE_TRANSPORT": "udp-adaptive-ab"}):
+                self.assertEqual(cp.admit(Path("fixture")), "adaptive")
             for key, bad in dict(UDP_COPY_AB="false", VLESS_FIXTURE_TRANSPORT="udp-worker-ab",
                                  UDP_WORKER_AB="true", UDP_RECOVERY_PAIR="true", TCP_CHURN="true").items():
                 with patch.dict(os.environ, {**base, key: bad}), self.assertRaises(SystemExit):
@@ -77,6 +83,10 @@ class CopyFixtureTest(unittest.TestCase):
             self.assertEqual(result.split(b"go func()")[1], source.split(b"go func()")[1])
             self.assertEqual(result.count(b"fixtureReceiveBuffer("), 1)
             self.assertLess(result.index(b"fixtureReceiveBuffer("), result.index(b"go func()"))
+            adaptive = cp.receive_buffer(source, adaptive=True)
+            self.assertNotIn(b"fixtureReceiveBuffer(", adaptive)
+            self.assertEqual(adaptive.count(b"pc = fixtureAdaptiveSocket("), 1)
+            self.assertEqual(adaptive.split(b"go func()")[1], source.split(b"go func()")[1])
             with self.assertRaises(ValueError):
                 cp.receive_buffer(cp.bounded(source))
 
@@ -95,6 +105,41 @@ class CopyFixtureTest(unittest.TestCase):
         path.write_text(json.dumps(receipt))
         self.assertEqual(pair.receive_receipt(report, trial), receipt)
         self.assertFalse(path.exists())
+
+    def test_adaptive_requires_active_window_and_separate_receipt(self):
+        pair = self.pair(mode="adaptive")
+        trial = cp.ab.Trial(4, "udp-ipv6", "B", None)
+        report = dict(transport="udp-ipv6", arm="B", samples=dict(udp=[dict(processes=dict(tun2socks=dict(pid=7)))]))
+        path = self.directory / "adaptive-B" / "udp-adaptive-7.json"
+        receipt = dict(pid=7, family=6, before=131072, requested=524288, after=524288, status="ok",
+                       budget=8388608, burst=32, window_us=7500)
+        for key, bad in dict(budget=9999, burst=2, window_us=100001, status="budget").items():
+            path.write_text(json.dumps({**receipt, key: bad}))
+            with self.assertRaises(AssertionError):
+                pair.receive_receipt(report, trial)
+        path.write_text(json.dumps(receipt))
+        self.assertEqual(pair.receive_receipt(report, trial), receipt)
+
+    @patch.dict(os.environ, {"GITHUB_SHA": "abc"})
+    def test_adaptive_keeps_delivery_and_cpu_verdicts_separate(self):
+        pair = self.pair(mode="adaptive")
+        def run(*args, **kwargs):
+            synthetic_run(*args, **kwargs)
+            udp = args[2]["udp"]
+            udp["cycles"]["sampled_packets"] = 245760
+            udp["checks"].update(cpu_coverage=True, worker_cpu_coverage=False)
+            udp["timeline"].update(sender_pauses=[], sent_within_100ms_of_resume=0,
+                                   missing_within_100ms_of_resume=0)
+        with patch.object(cp.ab, "PINNED", self.original), patch.object(cp.ab.soak, "run", run), \
+                patch.object(pair, "verify_cleanup"), patch.object(pair, "receive_receipt", return_value={}) as receipt:
+            result = cp.ab.compare(self.directory, None, None, copy_pair=pair)
+        self.assertFalse(result["passed"])
+        self.assertEqual(receipt.call_count, 4)
+        self.assertEqual(result["adaptive_ab"]["mode"], "adaptive")
+        for row in result["trials"]:
+            self.assertTrue(row["file"].startswith("udp-adaptive-ab-"))
+            self.assertTrue(row["checks"]["exact_delivery"])
+            self.assertFalse(row["cpu_usable"])
 
     @patch.dict(os.environ, {"GITHUB_SHA": "abc"})
     def test_receive_sequence_keeps_copy_mode_out(self):

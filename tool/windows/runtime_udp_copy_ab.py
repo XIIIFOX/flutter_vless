@@ -23,7 +23,7 @@ FLAGS = ("-trimpath", "-mod=readonly", "-buildvcs=false", "-ldflags",
 
 def admit(directory):
     udp.admit(directory, None, False, False)
-    modes = [mode for mode in ("copy", "receive") if os.getenv(f"UDP_{mode.upper()}_AB") == "true"]
+    modes = [mode for mode in ("copy", "receive", "adaptive") if os.getenv(f"UDP_{mode.upper()}_AB") == "true"]
     if (len(modes) != 1 or os.getenv("VLESS_FIXTURE_TRANSPORT") != f"udp-{modes[0]}-ab"
             or any(os.getenv(key) == "true" for key in ("UDP_WORKER_AB", "UDP_RECOVERY_PAIR", "TCP_CHURN"))):
         raise SystemExit("Requires exactly one admitted UDP tun2socks comparison")
@@ -43,7 +43,7 @@ def bounded(original):
     return original.replace(anchor, anchor.replace(b"(b)", b"(b[:n])"))
 
 
-def receive_buffer(original):
+def receive_buffer(original, *, adaptive=False):
     # Insert once, after socket creation and before the goroutine takes
     # ownership of it. The named error also triggers upstream TCP cleanup.
     signature = b"func (ss *Socks5) DialUDP(*M.Metadata)"
@@ -56,6 +56,8 @@ def receive_buffer(original):
         raise ValueError("Expected upstream UDP receiver and association lifetime")
     check = (b"\tif err = fixtureReceiveBuffer(pc, ss.Addr(), fixtureMetadata); err != nil {\n"
              b"\t\tpc.Close()\n\t\treturn nil, err\n\t}\n")
+    if adaptive:
+        check = b"\tpc = fixtureAdaptiveSocket(pc, ss.Addr(), fixtureMetadata)\n"
     if b"\r\n" in original:
         check = check.replace(b"\n", b"\r\n")
     return (head.replace(signature, signature.replace(b"*M.Metadata", b"fixtureMetadata *M.Metadata"))
@@ -76,30 +78,50 @@ def build(source, target, arm, mode):
     decoder = source / "proxy" / "socks5.go"
     original = decoder.read_bytes()
     backing = target / "socks5.go"
-    patch = {"copy": bounded, "receive": receive_buffer}[mode]
+    patch = {"copy": bounded, "receive": receive_buffer,
+             "adaptive": lambda raw: receive_buffer(raw, adaptive=True)}[mode]
     backing.write_bytes(original if arm == "A" else patch(original))
     overlay = target / "overlay.json"
     files = {str(decoder): str(backing)}
-    if mode == "receive" and arm == "B":
-        helper = target / "fixture_receive_windows.go"
-        shutil.copyfile(Path(__file__).resolve().with_name("udp_receive_fixture_windows.go.in"), helper)
+    adaptive = mode == "adaptive" and arm == "B"
+    if mode in ("receive", "adaptive") and arm == "B":
+        helper = target / f"fixture_{mode}_windows.go"
+        shutil.copyfile(Path(__file__).resolve().with_name(f"udp_{mode}_fixture_windows.go.in"), helper)
         files[str(decoder.with_name(helper.name))] = str(helper)
     test = target / "fixture_test.go"
     shutil.copyfile(Path(__file__).resolve().with_name("udp_copy_fixture_test.go.in"), test)
     test_path = source / "proxy" / "flutter_vless_copy_test.go"
-    overlay.write_text(json.dumps({"Replace": {**files, str(test_path): str(test)}}), encoding="utf-8")
+    tests = {str(test_path): str(test)}
+    pattern = "^TestFlutterVlessCopy$"
+    if adaptive:
+        traffic = target / "fixture_adaptive_test.go"
+        shutil.copyfile(Path(__file__).resolve().with_name("udp_adaptive_fixture_test.go.in"), traffic)
+        tests[str(decoder.with_name(traffic.name))] = str(traffic)
+        pattern = "^Test(FlutterVlessCopy|AdaptiveAdmission|AdaptiveLoopback)$"
+    overlay.write_text(json.dumps({"Replace": {**files, **tests}}), encoding="utf-8")
     env = dict(os.environ, GOTOOLCHAIN="local", GOOS="windows", GOARCH="amd64", GOAMD64="v1",
                CGO_ENABLED="0", GOWORK="off", GOFLAGS="")
     if subprocess.check_output(["go", "env", "GOVERSION"], cwd=source, env=env,
                                timeout=15, text=True).strip() != GO:
         raise RuntimeError("Need the published tun2socks Go toolchain")
     output = subprocess.run(["go", "test", "-mod=readonly", "-vet=off", "-count=1", "-v",
-                             "-overlay", str(overlay), "-run", "^TestFlutterVlessCopy$", "./proxy"],
+                             "-overlay", str(overlay), "-run", pattern, "./proxy"],
                             cwd=source, env=dict(env, VLESS_COPY_ARM=arm if mode == "copy" else "A"),
                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
     print(output.stdout, flush=True)
     if output.returncode or "--- PASS: TestFlutterVlessCopy " not in output.stdout:
         raise AssertionError("Real SOCKS decoder copy check failed or missing")
+    waves = []
+    if adaptive:
+        waves = [json.loads(line.split("=", 1)[1]) for line in output.stdout.splitlines()
+                 if line.startswith("ADAPTIVE_WAVE=")]
+        if ("--- PASS: TestAdaptiveAdmission " not in output.stdout or
+                "--- PASS: TestAdaptiveLoopback " not in output.stdout or
+                [row["wave"] for row in waves] != [1, 2] or
+                any(row["verified"] != 16384 or row["promoted"] + row["denied"] != row["sockets"] or
+                    row["sockets"] != 64 or not 0 < row["peak_extra"] <= 8388608 or
+                    row["after_close"] != 0 or min(row["promoted"], row["denied"]) < 1 for row in waves)):
+            raise AssertionError("Missing or invalid adaptive loopback budget evidence")
     overlay.write_text(json.dumps({"Replace": files}), encoding="utf-8")
     binary = target / TUN
     subprocess.run(["go", "build", *FLAGS, "-overlay", str(overlay), "-o", str(binary), "."],
@@ -108,12 +130,13 @@ def build(source, target, arm, mode):
     require_clean(source)
     return dict(tun_sha256=digest(binary), source_sha256=digest(backing), read_from_test=True,
                 bounded_copy=mode == "copy" and arm == "B",
-                helper_sha256=digest(helper) if mode == "receive" and arm == "B" else None)
+                loopback_waves=waves,
+                helper_sha256=digest(helper) if mode in ("receive", "adaptive") and arm == "B" else None)
 
 
 class CopyPair:
     def __init__(self, directory, mode="copy"):
-        if mode not in ("copy", "receive"):
+        if mode not in ("copy", "receive", "adaptive"):
             raise ValueError("Unexpected tun2socks experiment")
         self.mode = mode
         source = directory.parent / "windows-copy-src"
@@ -143,17 +166,20 @@ class CopyPair:
         return target / "runtime_probe.exe"
 
     def receive_receipt(self, report, trial):
-        if self.mode != "receive" or report["arm"] != "B":
+        if self.mode not in ("receive", "adaptive") or report["arm"] != "B":
             raise ValueError("Only the receive-buffer candidate produces a receipt")
         pid = report["samples"]["udp"][0]["processes"]["tun2socks"]["pid"]
-        folder = self.directory / "receive-B"
-        path = folder / f"udp-receive-{pid}.json"
-        if list(folder.glob("udp-receive-*.json")) != [path]:
+        folder = self.directory / (self.mode + "-B")
+        path = folder / f"udp-{self.mode}-{pid}.json"
+        if list(folder.glob(f"udp-{self.mode}-*.json")) != [path]:
             raise AssertionError("Expected exactly one owned SOCKS receive-buffer receipt")
         data = json.loads(path.read_text(encoding="utf-8"))
         if (data["pid"] != pid or data["status"] != "ok" or data["family"] != int(report["transport"][-1])
                 or not 0 < data["before"] < data["requested"] == data["after"] == 524288):
             raise AssertionError("The candidate receive buffer was not confirmed by Winsock")
+        if self.mode == "adaptive" and (data["burst"] != 32 or not 0 <= data["window_us"] <= 100000
+                                        or data["budget"] != 8388608):
+            raise AssertionError("The adaptive promotion did not match the expected workload")
         # Move the per-PID evidence away before Windows can reuse that PID.
         path.rename(self.directory / (trial.name + "-buffer.json"))
         return data

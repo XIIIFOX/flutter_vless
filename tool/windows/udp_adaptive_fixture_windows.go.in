@@ -1,0 +1,155 @@
+package proxy
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	M "github.com/xjasonlyu/tun2socks/v2/metadata"
+)
+
+const (
+	fixtureCap    = 512 << 10
+	fixtureBudget = 8 << 20 // additional bytes across the process
+	fixtureBurst  = 32
+	fixtureWindow = 100 * time.Millisecond
+)
+
+var fixtureHeld atomic.Int64
+
+func reserveExtra(extra int64) bool {
+	for {
+		current := fixtureHeld.Load()
+		if extra <= 0 || extra > fixtureBudget-current {
+			return false
+		}
+		if fixtureHeld.CompareAndSwap(current, current+extra) {
+			return true
+		}
+	}
+}
+
+type adaptiveUDP struct {
+	net.PacketConn
+	done          atomic.Bool
+	mu            sync.Mutex
+	closed        bool
+	start, retry  time.Time
+	count, family int
+	extra         int64
+	status        string
+}
+
+func fixtureAdaptiveSocket(pc net.PacketConn, proxy string, m *M.Metadata) net.PacketConn {
+	host, _, err := net.SplitHostPort(proxy)
+	if err != nil || host != "127.0.0.1" || m == nil || m.DstPort != 45678 {
+		return pc
+	}
+	switch m.DstIP.Unmap().String() {
+	case "203.0.113.10":
+		return &adaptiveUDP{PacketConn: pc, family: 4}
+	case "2001:db8:85::7":
+		return &adaptiveUDP{PacketConn: pc, family: 6}
+	}
+	return pc
+}
+
+func (c *adaptiveUDP) ReadFrom(buf []byte) (int, net.Addr, error) {
+	n, addr, err := c.PacketConn.ReadFrom(buf)
+	if err == nil && n > 0 && !c.done.Load() {
+		c.observe(time.Now())
+	}
+	return n, addr, err
+}
+
+func (c *adaptiveUDP) observe(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.done.Load() || now.Before(c.retry) {
+		return
+	}
+	if c.count == 0 || now.Sub(c.start) > fixtureWindow {
+		c.count, c.start = 0, now
+	}
+	c.count++
+	if c.count < fixtureBurst {
+		return
+	}
+	before, after, status := c.promote()
+	c.status = status
+	if status == "budget" {
+		c.count, c.retry = 0, now.Add(time.Second)
+		return
+	}
+	// No further locks, time reads or logging on the active path.
+	c.done.Store(true)
+	if c.family != 0 {
+		go fixtureAdaptiveReceipt(c.family, before, after, now.Sub(c.start), status)
+	}
+}
+
+func (c *adaptiveUDP) promote() (before, after int, status string) {
+	sock, ok := c.PacketConn.(*net.UDPConn)
+	if !ok {
+		return 0, 0, "unsupported_socket"
+	}
+	raw, err := sock.SyscallConn()
+	if err != nil {
+		return 0, 0, "unavailable_handle"
+	}
+	read := func(value *int) bool {
+		var queryErr error
+		controlErr := raw.Control(func(fd uintptr) {
+			*value, queryErr = syscall.GetsockoptInt(syscall.Handle(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+		})
+		return queryErr == nil && controlErr == nil && *value > 0
+	}
+	if !read(&before) || before >= fixtureCap {
+		return before, 0, "unknown_or_large_default"
+	}
+	extra := int64(fixtureCap - before)
+	if !reserveExtra(extra) {
+		return before, before, "budget"
+	}
+	// Keep credit until the socket actually closes, even if readback fails.
+	c.extra = extra
+	if err := sock.SetReadBuffer(fixtureCap); err != nil {
+		return before, 0, "set_failed"
+	}
+	if !read(&after) || after != fixtureCap {
+		return before, after, "readback_mismatch"
+	}
+	return before, after, "ok"
+}
+
+func (c *adaptiveUDP) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return net.ErrClosed
+	}
+	c.closed = true
+	c.done.Store(true)
+	err := c.PacketConn.Close()
+	if err == nil && c.extra != 0 {
+		fixtureHeld.Add(-c.extra)
+		c.extra = 0
+	}
+	return err
+}
+
+// One receipt on the single Wintun flow, outside the receiver lock.
+func fixtureAdaptiveReceipt(family, before, after int, elapsed time.Duration, status string) {
+	pid := os.Getpid()
+	f, err := os.OpenFile(fmt.Sprintf("udp-adaptive-%d.json", pid), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "{\"pid\":%d,\"family\":%d,\"before\":%d,\"requested\":%d,\"after\":%d,\"status\":\"%s\",\"burst\":%d,\"window_us\":%d,\"budget\":%d}\n",
+		pid, family, before, fixtureCap, after, status, fixtureBurst, elapsed.Microseconds(), fixtureBudget)
+}

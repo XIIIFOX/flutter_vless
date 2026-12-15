@@ -105,7 +105,14 @@ def validate(rows, end):
     return issues
 
 
-def buffer_path(log, requested, *, verify_capacity=True):
+def valid_roles(roles, channels=False):
+    # The channel owns a dup of the connected relay. Both descriptors must
+    # name the HEV client. An ordinary unconnected relay has only one fd.
+    count = 2 if channels else 1
+    return len(roles)==1 and roles[0] in (f'1,1,{count},true,true', f'1,1,{count},false,true')
+
+
+def buffer_path(log, requested, *, verify_capacity=True, channels=False):
     def fields(tag):
         return [s[len(tag)+1:] for s in log.splitlines() if s.startswith(tag+'=')]
     def numbers(tag):
@@ -115,7 +122,7 @@ def buffer_path(log, requested, *, verify_capacity=True):
     require(request==requested, 'unexpected requested capacity')
     roles = fields('FV_UDP_ROLES')
     if roles and verify_capacity:
-        require(len(roles)==1 and roles[0] in ('1,1,1,true,true','1,1,1,false,true'), 'ambiguous UDP roles')
+        require(valid_roles(roles,channels), 'ambiguous UDP roles')
     if verify_capacity:
         require(outbound>0 and granted==(requested or 524288), 'buffer mismatch')
     start = numbers('FV_UDP_PATH_BEFORE')
@@ -142,6 +149,31 @@ def wait_receipt(log, binary):
     return dict(enabled=bool(enabled), eligible=eligible, direct=direct, watch_errors=failures)
 
 
+def channel_receipt(samples, binary, total):
+    """Check the selected path through the entire transfer, including its initial proof."""
+    require(binary in ('control','channels') and len(samples)>=5 and
+            samples[0]['state']=='start' and samples[-4]['state']=='end', 'missing channel samples')
+    keys = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
+            'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
+    before = None
+    for sample in samples[:-3]:
+        m = {k:sample['go'][k] for k in keys}
+        require(all(type(v) is int and v>=0 and (before is None or before[k]<=v)
+                    for k,v in m.items()), 'invalid channel telemetry')
+        if binary=='control':
+            require(not any(m.values()), 'non-native control')
+        else:
+            require(m['peer_attempts']==m['peer_success']==m['queue_active']==1 and
+                    m['queue_errors']==m['queue_stale']==m['queue_disposed']==0,
+                    'inactive or invalid channel')
+        before = m
+    if binary=='channels':
+        require(m['peer_writes']==m['queue_heads']+m['queue_queued']==total['sent']+1 and
+                m['queue_queued']==m['queue_popped']>0 and m['queue_empty']>0 and
+                m['queue_heads']>0 and 0<m['queue_peak']<=256, 'unreconciled channel')
+    return m
+
+
 def measure(folder, run, buffers=False, drain=False, recovery=False):
     if run:
         require(os.getenv('GITHUB_JOB') == 'macos-released-default' and
@@ -150,7 +182,11 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 'requires an isolated runner')
     results, rows = [], []
     native_wait = os.getenv('FV_UDP_NATIVE_WAIT') == 'true'
-    if native_wait:
+    channels = os.getenv('FV_UDP_CHANNELS') == 'true'
+    if channels:
+        require(drain and recovery and not buffers and not native_wait, 'channels require bounded recovery')
+        cases = [('ipv4',0,'control'),('ipv4',0,'channels'),('ipv6',0,'channels'),('ipv6',0,'control')]
+    elif native_wait:
         require(drain and recovery and not buffers, 'native wait requires bounded recovery')
         cases = [('ipv4',0,'drain'),('ipv4',0,'wait'),('ipv6',0,'wait'),('ipv6',0,'drain')]
     elif drain:
@@ -165,6 +201,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
         path = folder / f'fanout-video-{name}.log'
         if run:
             env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(SECONDS))
+            env['FV_MAC_CHANNELS'] = '1' if binary=='channels' else '0'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -198,7 +235,11 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             item['peak_cpu_pct'] = max(r['remaining_cpu_pct'] for r in windows)
             if drain:
                 from udp_drain_stats import counters
-                item['reads'] = counters(log, binary in ('drain','wait'),total)
+                item['reads'] = counters(log, binary in ('drain','wait','control','channels'),total)
+                if channels:
+                    item['channels'] = channel_receipt(extract('FV_SPIKE'),binary,total)
+                    if total['mbit_s'] < 41.93 or total['reordered']:
+                        item['issues'].append('channel delivery target')
                 if native_wait:
                     item['native_wait'] = wait_receipt(log, binary)
                     if total['mbit_s'] < 41.93 or total['reordered']:
@@ -215,8 +256,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 item['path'] = buffer_path(log,capacity,verify_capacity=False)
                 if item['path']['xray_rcvbuf'] <= 0 or item['path']['hev_rcvbuf'] != (capacity or 524288):
                     item['issues'].append('buffer mismatch')
-                elif not any(line in ('FV_UDP_ROLES=1,1,1,false,true','FV_UDP_ROLES=1,1,1,true,true')
-                             for line in log.splitlines()):
+                elif not valid_roles([line.split('=',1)[1] for line in log.splitlines()
+                                      if line.startswith('FV_UDP_ROLES=')], binary=='channels'):
                     item['issues'].append('unverified UDP listener')
         except (ValueError, KeyError, TypeError, ArithmeticError, OSError) as exc:
             item['issues'].append(str(exc))

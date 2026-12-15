@@ -2,7 +2,7 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import PAYLOAD, PPS, SECONDS, TARGET, buffer_path, generate, validate, wait_receipt
+from udp_video import PAYLOAD, PPS, SECONDS, TARGET, buffer_path, channel_receipt, generate, validate, wait_receipt
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -19,6 +19,26 @@ def receipts():
 
 
 class VideoTest(unittest.TestCase):
+    def test_channel_switch_and_packet_balance(self):
+        full = dict(peer_attempts=1, peer_success=1, peer_writes=101, queue_heads=11,
+                    queue_queued=90, queue_popped=90, queue_errors=0, queue_empty=9,
+                    queue_stale=0, queue_active=1, queue_peak=17, queue_disposed=0)
+        empty = dict.fromkeys(full,0)
+        def trial(arm, values):
+            samples = [dict(state=state,go=values) for state in ('start','end','idle','idle','idle')]
+            return channel_receipt(samples,arm,dict(sent=100))
+        self.assertEqual(full,trial('channels',full))
+        self.assertEqual(empty,trial('control',empty))
+        with self.assertRaises(ValueError):
+            trial('control',full)
+        with self.assertRaises(ValueError):
+            trial('channels',empty)
+        for k, v in (('peer_attempts',2), ('peer_writes',100), ('queue_heads',10), ('queue_popped',89),
+                     ('queue_errors',1), ('queue_peak',257), ('queue_stale',1), ('queue_active',0),
+                     ('queue_empty',0), ('queue_disposed',1), ('queue_peak',True)):
+            with self.subTest(key=k), self.assertRaises(ValueError):
+                trial('channels',dict(full,**{k:v}))
+
     def test_native_wait_identifies_both_binaries(self):
         tag = "FV_HEV_NATIVE_WAIT="
         self.assertEqual(wait_receipt(tag+"1,321,320,0", "wait")["direct"], 320)
@@ -103,6 +123,14 @@ FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
         with self.assertRaises(ValueError):
             buffer_path('FV_UDP_ROLES=1,2,1,true,true\n'+data,2097152)
         self.assertEqual(buffer_path('FV_UDP_ROLES=1,1,1,false,true\n'+data,2097152),result)
+        dup = 'FV_UDP_ROLES=1,1,2,true,true\n'
+        self.assertEqual(buffer_path(dup+data,2097152,channels=True),result)
+        with self.assertRaises(ValueError):
+            buffer_path(dup+data,2097152)
+        with self.assertRaises(ValueError):
+            buffer_path(dup+dup+data,2097152,channels=True)
+        with self.assertRaises(ValueError):
+            buffer_path('FV_UDP_ROLES=1,1,1,false,true\n'+data,2097152,channels=True)
         with self.assertRaises(ValueError):
             buffer_path('FV_UDP_ROLES=1,1,0,false,true\n'+data,2097152)
         with self.assertRaises(ValueError):

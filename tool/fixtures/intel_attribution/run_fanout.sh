@@ -8,6 +8,9 @@ set -euo pipefail
 if [[ "${FV_UDP_NATIVE_WAIT:-false}" == true ]]; then
   [[ "$SCOPE" == macos-udp-fanout-spike ]]
 fi
+if [[ "${FV_UDP_CHANNELS:-false}" == true ]]; then
+  [[ "$SCOPE" == macos-udp-fanout-spike && "${FV_UDP_NATIVE_WAIT:-false}" == false ]]
+fi
 case "$SCOPE" in
   macos-udp-fanout-smoke) duration=15 ;;
   macos-udp-fanout-cost|macos-udp-fanout-video|macos-udp-fanout-procs|macos-udp-fanout-buffer|macos-udp-fanout-drain|macos-udp-fanout-recovery|macos-udp-fanout-spike) duration=0 ;;
@@ -65,6 +68,19 @@ if [[ "$duration" == 0 ]]; then
     build_r2
     bash tool/apply_macos_hev_udp.sh "$out/base"
     cp "$out/base/udp-build-info.txt" "$out/udp-build-info.txt"
+    if [[ "${FV_UDP_CHANNELS:-false}" == true ]]; then
+      xray="$PWD/build/mac-channel-sdk"
+      registry="$xray/routing/Core/proxy/socks/fixture_channels_darwin.c"
+      python3 -B "$stages/prepare_channel_hev.py" "$src" "$registry"
+      FV_HEV_CHANNELS=1 rebuild_hev
+      shasum -a 256 "$registry" "$src/src/core/src/hev-socks5-udp.c" "$src/src/core/src/hev-socks5.h" \
+        "$src/src/hev-socks5-session-udp.c" >> "$out/inputs.txt"
+      compile_probe "$slice" channels "${flags[@]}"
+      ln "$out/channels" "$out/control"
+      python3 -B "$stages/test_udp_video.py"
+      python3 -B "$stages/udp_spike.py" "$out" --run
+      exit 0
+    fi
     python3 "$stages/udp_drain_stats.py" "$src"
     arms=(plain drain)
     if [[ "${FV_UDP_NATIVE_WAIT:-false}" == true ]]; then

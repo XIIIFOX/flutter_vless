@@ -122,6 +122,10 @@ on:
         description: Compare two bounded Darwin HEV builds in macos-udp-fanout-spike
         type: boolean
         default: false
+      macos_udp_channels:
+        description: Compare macOS local UDP channels in macos-udp-fanout-spike
+        type: boolean
+        default: false
       macos_tunnel_probe_seconds:
         description: Seconds per build in the matched macOS tunnel comparison
         type: choice
@@ -338,11 +342,27 @@ jobs:
         env:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
         run: bash tool/check_released_macos_example.sh
+      - uses: actions/checkout@v4
+        if: inputs.validation == 'macos-udp-fanout-spike' && inputs.macos_udp_channels && !inputs.macos_udp_native_wait
+        with:
+          ref: 369900f8f02dfcf28a0e7bec67778673638c6387
+          path: build/mac-channel-producer
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        if: inputs.validation == 'macos-udp-fanout-spike' && inputs.macos_udp_channels && !inputs.macos_udp_native_wait
+        with:
+          go-version: '1.27.3'
+          cache: false
+      - name: Build isolated macOS Xray with a runtime switch for the local queue
+        if: inputs.validation == 'macos-udp-fanout-spike' && inputs.macos_udp_channels && !inputs.macos_udp_native_wait
+        timeout-minutes: 40
+        run: bash tool/fixtures/intel_attribution/build_channel_xray.sh build/mac-channel-producer build/mac-channel-sdk
       - name: Measure simultaneous UDP sessions or one-way delivery
         if: startsWith(inputs.validation, 'macos-udp-fanout')
         timeout-minutes: 40
         env:
           SCOPE: ${{ inputs.validation }}
+          FV_UDP_CHANNELS: ${{ inputs.macos_udp_channels }}
           FV_UDP_NATIVE_WAIT: ${{ inputs.macos_udp_native_wait }}
         run: bash tool/fixtures/intel_attribution/run_fanout.sh
       - name: Build the corrected HEV slice without diagnostics and retain the ordinary Swift bridge

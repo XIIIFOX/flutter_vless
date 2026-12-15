@@ -1,11 +1,11 @@
 // Sample the owned relay and outbound sockets after the boundary exchange.
-// The candidate changes only HEV's documented configuration before startup.
+// Raw descriptor counts include the channel sender's owned dup of the relay.
 private func videoCapacity(_ origin: Int32, _ peerPort: Int, _ relayPort: Int, _ requested: Int32) {
     let sockets = ownedUDP(origin)
     let outbound = sockets.filter { $0.local.port == peerPort && $0.local.loopback }
     // Exactly one connected dual-stack UDP client exists in this isolated
-    // process. Both Xray sockets use unconnected UDP. Record the advertised
-    // peer relationship separately from the local socket classification.
+    // process. A channel can pin the IPv4 SOCKS socket to this client.
+    // In that arm verify both ends of the association.
     let hev = sockets.filter {
         $0.connected && $0.local.family == AF_INET6 && $0.local.loopback &&
         $0.local.mapped && $0.v6Only == 0
@@ -14,10 +14,16 @@ private func videoCapacity(_ origin: Int32, _ peerPort: Int, _ relayPort: Int, _
     // Verify the actual peer against the process's own bound UDP listener.
     let remote = hev.first?.peer
     let listeners = sockets.filter {
-        !$0.connected && $0.local.loopback && $0.local.port == remote?.port && $0.local.port != peerPort
+        guard $0.local.loopback && $0.local.port == remote?.port && $0.local.port != peerPort else { return false }
+        if ProcessInfo.processInfo.environment["FV_MAC_CHANNELS"] == "1" {
+            return $0.connected && $0.local.family == AF_INET &&
+                $0.peer?.loopback == true && $0.peer?.port == hev.first?.local.port
+        }
+        return !$0.connected
     }
     print("FV_UDP_ROLES=\(outbound.count),\(hev.count),\(listeners.count),\(remote?.port == relayPort),\(remote?.loopback == true)")
-    let xr = outbound.count == 1 ? outbound[0].capacity : -1
+    let consistent = Set(listeners.map { $0.capacity }).count == 1
+    let xr = outbound.count == 1 && consistent ? outbound[0].capacity : -1
     let rx = hev.count == 1 ? hev[0].capacity : -1
     print("FV_UDP_PEER=\(xr),\(requested),\(rx)")
 }

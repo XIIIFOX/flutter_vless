@@ -14,6 +14,11 @@ if [[ "${FV_HEV_NATIVE_WAIT:-0}" == 1 ]]; then
   grep -Fq 'FV_HEV_NATIVE_WAIT=' "$src/src/hev-socks5-session-udp.c"
   extra=" -DFV_HEV_NATIVE_WAIT=1"
 fi
+if [[ "${FV_HEV_CHANNELS:-0}" == 1 ]]; then
+  [[ -z "$extra" && "${FV_UDP_CHANNELS:-}" == true && "${SCOPE:-}" == macos-udp-fanout-spike ]]
+  [[ "${GITHUB_REF:-}" == refs/heads/fr/macos-connected-progress-cpu && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+  extra=" -DFV_HEV_CHANNELS=1"
+fi
 # Upstream uses ar csq, which appends same-named objects on Darwin.
 make -C "$src" clean
 make -C "$src" -j4 PP='xcrun --sdk macosx clang' CC='xcrun --sdk macosx clang' \

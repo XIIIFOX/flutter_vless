@@ -172,7 +172,7 @@ def batch_receipt(samples, total):
     return current
 
 
-CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2}
+CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2}
 CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
                 'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
 
@@ -181,7 +181,7 @@ def channel_receipt(samples, binary, total, *, check_mode=False):
     """Check the selected path through the entire transfer, including its initial proof."""
     require(binary in CHANNEL_MODES and len(samples)>=5 and
             samples[0]['state']=='start' and samples[-4]['state']=='end', 'missing channel samples')
-    check_mode = check_mode or binary=='borrow' or any('queue_mode' in s['go'] for s in samples[:-3])
+    check_mode = check_mode or CHANNEL_MODES[binary]==2 or any('queue_mode' in s['go'] for s in samples[:-3])
     before = None
     for sample in samples[:-3]:
         m = {k:sample['go'][k] for k in CHANNEL_KEYS}
@@ -200,11 +200,27 @@ def channel_receipt(samples, binary, total, *, check_mode=False):
     if binary!='control':
         require(m['peer_writes']==m['queue_heads']+m['queue_queued']==total['sent']+1 and
                 m['queue_queued']==m['queue_popped']>0 and m['queue_empty']>0 and
-                m['queue_heads']>0 and 0<m['queue_peak']<=(256 if binary=='borrow' else 128),
+                m['queue_heads']>0 and 0<m['queue_peak']<=(256 if CHANNEL_MODES[binary]==2 else 128),
                 'unreconciled channel')
     if check_mode:
         m['queue_mode'] = CHANNEL_MODES[binary]
     return m
+
+
+def scheduler_receipt(samples, arm):
+    """Confirm effective parallelism, including the idle samples, independently of queue success."""
+    require(arm in ('borrow','single') and len(samples)>=5 and
+            samples[0]['state']=='start' and samples[-4]['state']=='end' and
+            all(s['state']=='idle' for s in samples[-3:]), 'missing scheduler samples')
+    actual = samples[0]['go']['gomaxprocs']
+    require(type(actual) is int and (actual==1 if arm=='single' else actual>1),
+            'wrong effective parallelism')
+    for s in samples:
+        g = s['go']
+        require(g['gomaxprocs']==actual and g['gogc']==100 and
+                g['memory_limit_bytes']==201326592 and g['queue_mode']==2,
+                'Go or queue policy changed')
+    return actual
 
 
 def measure(folder, run, buffers=False, drain=False, recovery=False):
@@ -239,6 +255,10 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
     elif slices:
         require(native_wait and tracing, 'sender comparison requires traced HEV wait')
         cases = [('ipv6',0,'whole'),('ipv6',0,'sliced'),('ipv4',0,'sliced'),('ipv4',0,'whole')]
+    scheduling = os.getenv('FV_CHANNEL_PROCS') == 'true'
+    if scheduling:
+        require(channels and slices and tracing, 'scheduler comparison requires traced channel slices')
+        cases = [('ipv6',0,'borrow'),('ipv6',0,'single'),('ipv4',0,'single'),('ipv4',0,'borrow')]
     for mode, capacity, arm in cases:
         binary = ('channels' if channels else 'wait') if slices else arm
         bound = '3972' if mode=='ipv4' else '3952'
@@ -250,6 +270,10 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             if tracing:
                 env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
             env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if channels else '0'
+            if scheduling:
+                env.pop('GOMAXPROCS',None)
+                if arm=='single':
+                    env['GOMAXPROCS'] = '1'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -285,6 +309,11 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 from udp_drain_stats import counters
                 item['reads'] = counters(log, binary in ('drain','wait','control','channels'),total)
                 if channels:
+                    if scheduling:
+                        try:
+                            item['parallelism'] = scheduler_receipt(extract('FV_SPIKE'),arm)
+                        except (ValueError, KeyError) as exc:
+                            item['issues'].append(str(exc))
                     try:
                         item['dispatch'] = batch_receipt(extract('FV_SPIKE'),total)
                     except (ValueError, KeyError) as exc:

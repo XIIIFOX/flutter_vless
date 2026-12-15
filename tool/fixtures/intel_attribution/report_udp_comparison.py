@@ -8,7 +8,7 @@ from intel_history import require
 from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
-from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, batch_receipt, channel_receipt, validate, wait_receipt
+from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, batch_receipt, channel_receipt, scheduler_receipt, validate, wait_receipt
 
 
 def observe_channel(trial, frames, arm):
@@ -39,7 +39,10 @@ def extract(folder, run):
     controls = records((folder/'fanout-spike-control.log').read_text(), '')
     trials = json.loads((folder/'fanout-video.json').read_bytes())
     variants = {v['mode'].split('-')[1] for v in trials}
-    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'}), 'unexpected builds')
+    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'}, {'borrow','single'}), 'unexpected builds')
+    if 'single' in variants:
+        require([v['mode'] for v in trials] == ['ipv6-borrow','ipv6-single','ipv4-single','ipv4-borrow'],
+                'scheduler order')
     require(set(paths) == {f'ipv{v}-{arm}' for v in [4,6] for arm in variants}, 'pairing')
     totals, samples, idle = [], [], []
     for trial in trials:
@@ -60,6 +63,10 @@ def extract(folder, run):
         require(peak == trial['peak_cpu_pct'] and counters(log, True, total) == trial['reads'], 'worker mismatch')
         if arm in CHANNEL_MODES:
             extra = observe_channel(trial, frames, arm)
+            if 'single' in variants:
+                actual = scheduler_receipt(frames, arm)
+                require(trial['parallelism']==actual, 'scheduler receipt')
+                extra['parallelism'] = actual
             if 'mb_packets' in frames[-1]['go']:
                 try:
                     dispatcher = batch_receipt(frames,total)

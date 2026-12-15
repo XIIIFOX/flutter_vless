@@ -97,7 +97,7 @@ def export(folder):
     result, gaps = [], []
     for case in cases:
         mode = case['mode']
-        require(mode in {f'ipv{n}-{arm}' for n in (4,6) for arm in ('control','channels','drain','wait','whole','sliced','borrow')}
+        require(mode in {f'ipv{n}-{arm}' for n in (4,6) for arm in ('control','channels','drain','wait','whole','sliced','borrow','single')}
                 and all(r['mode']!=mode for r in result), 'mode')
         log = (folder/f'fanout-video-{mode}.log').read_text().splitlines()
         first = next(json.loads(v.split('=',1)[1]) for v in log if v.startswith('FV_SPIKE='))

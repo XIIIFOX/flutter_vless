@@ -2,7 +2,7 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import PAYLOAD, PPS, SECONDS, TARGET, batch_receipt, buffer_path, channel_receipt, generate, validate, wait_receipt
+from udp_video import PAYLOAD, PPS, SECONDS, TARGET, batch_receipt, buffer_path, channel_receipt, generate, scheduler_receipt, validate, wait_receipt
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -19,6 +19,21 @@ def receipts():
 
 
 class VideoTest(unittest.TestCase):
+    def test_scheduler_uses_one_queue_and_fixed_policy(self):
+        for arm, observed in [('single',1),('borrow',4),('borrow',3)]:
+            samples = [dict(state=state,go=dict(gomaxprocs=observed,gogc=100,
+                       memory_limit_bytes=201326592,queue_mode=2))
+                       for state in ('start','load','end','idle','idle','idle')]
+            self.assertEqual(scheduler_receipt(samples,arm), observed)
+            with self.assertRaises(ValueError):
+                scheduler_receipt(samples, 'borrow' if arm=='single' else 'single')
+            for pos in (0,1,-1):
+                for key in samples[pos]['go']:
+                    with self.subTest(key=key,pos=pos), self.assertRaises(ValueError):
+                        altered = list(samples)
+                        altered[pos] = dict(samples[pos],go=dict(samples[pos]['go'],**{key:0}))
+                        scheduler_receipt(altered,arm)
+
     def test_udp_dispatch_counters_at_idle(self):
         r = dict(mb_empty=0,mb_one=3,mb_two_three=1,mb_four_seven=1,mb_eight_plus=1,
                  mb_packets=27,mb_chunks8=7,mb_max=16,queue_overflow=1,queue_errors=1)

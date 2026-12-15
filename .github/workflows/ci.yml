@@ -130,6 +130,10 @@ on:
         description: Run IPv6 first and trace every group deadline during the bounded UDP comparison
         type: boolean
         default: false
+      macos_udp_channel_procs:
+        description: Compare default Go scheduling and one P on the same single-association queue
+        type: boolean
+        default: false
       macos_udp_sender_slices:
         description: Trace waits on one HEV build or compare queue limits with short waits on both arms
         type: boolean
@@ -373,6 +377,7 @@ jobs:
         timeout-minutes: 40
         env:
           SCOPE: ${{ inputs.validation }}
+          FV_CHANNEL_PROCS: ${{ inputs.macos_udp_channel_procs }}
           FV_SENDER_SLICES: ${{ inputs.macos_udp_sender_slices }}
           FV_SENDER_TRACE: ${{ inputs.macos_udp_sender_trace }}
           FV_UDP_CHANNELS: ${{ inputs.macos_udp_channels }}

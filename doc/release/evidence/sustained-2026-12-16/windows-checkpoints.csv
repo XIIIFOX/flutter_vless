@@ -1,0 +1,4 @@
+run,runner,seconds,stage,sent,xray_outbound,sink,valid,verified,ring_overflow,bad_checksum,write_errors,tun_errors,challenge,calibrated,count,missing,gaps,order_errors,bad,first_gaps
+49671757017,windows-2025,180,read,737280,737280,737280,True,True,0,0,0,0,True,True,737280,0,0,0,0,[]
+49671757017,windows-2025,180,written,737280,737280,737280,True,True,0,0,0,0,True,True,737280,0,0,0,0,[]
+49671757017,windows-2025,180,tun,737280,737280,737280,True,True,0,0,0,0,True,True,737280,0,0,0,0,[]

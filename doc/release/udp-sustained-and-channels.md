@@ -121,6 +121,38 @@ the replies. Its shared inbound byte count also includes TCP and cannot
 reconstruct individual datagrams. The aggregate speed and CPU gates
 passed while delivery failed. Preserve that distinction.
 
+### Following an IPv6 gap through the worker
+
+The [checkpoint variant](../../tool/windows/runtime_udp_checkpoint.py)
+copies the pinned worker and Wintun adapter inputs into a private
+build overlay. The published Xray binary and the delivery limit are
+unchanged. Select `checkpoint-ipv6` for 180 s or `checkpoint60-ipv6`
+for one hour. All three counters check the challenge, calibration,
+sequence, nonce and deterministic payload. Only the fixture's single
+IPv6 flow is eligible. No packet data is saved.
+
+* `read` counts SOCKS replies decoded by tun2socks before forwarding.
+* `written` counts successful full writes to the user-space IP stack.
+* `tun` counts frames reported written by the adapter. The probe also
+  checks lengths, IPv6 UDP checksum and a separate Wintun ring overflow
+  counter. A successful return alone could hide a dropped frame.
+
+The controller collects one bounded response after drain and idle.
+[Stage counts](evidence/sustained-2026-12-16/windows-checkpoints.csv)
+keep the first eight missing ranges per stage. The exporter replays
+the validation, checks continuity across stages and compares missing
+IDs with the final sink. A missing or malformed response cannot pass.
+A synthetic regression removes 507 consecutive IDs and tests inconsistent
+ranges, invalid checksums and hidden overflow separately.
+
+[Windows Server 2025 pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49671757017)
+on `aec81efd` delivered 737,280 of 737,280 packets at every stage with no
+overflow, checksum, ordering or write errors. The three TCP waves delivered
+600 exchanges. Throughput was 41.943 Mbit/s, maximum gap 140.56 ms and
+peak RSS 79.53 MiB. Process mean / peak were 12.18 / 25.94% and scheduled
+mean / peak were 15.99 / 20.58%. These 36 five-second samples confirm that
+the counters work on a live runner. They cannot explain a loss at minute 42.
+
 ## Mac UDP forwarding
 
 [First comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49660063744)

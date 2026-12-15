@@ -651,6 +651,7 @@ class SessionRecoveryDeviceTest {
                 while (collecting.get()) {
                     val now = android.os.SystemClock.elapsedRealtime()
                     val due = now + 1000
+                    workload.samplePending(now)
                     // Count only this TUN worker's socket FDs. Its other sockets and readiness
                     // probes are included; this is not a count of internal gVisor endpoints.
                     val fds = java.io.File("/proc/${tun.pid}/fd").listFiles()

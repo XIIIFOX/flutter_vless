@@ -81,6 +81,57 @@ class TestShortConnections(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Missing observation'):
             report.timeseries_pick([{'time':50,'rss':None}],'time',7000)
 
+    def test_assigned_port_overrides_a_nearby_syn_and_preserves_retransmissions(self):
+        waves = [{}, dict(series=1, start_ms=100, end_ms=9500, connections=[
+            dict(id=200, start_ms=100, lifetime_ms=8000, error_stage='connect', local_port=58132,
+                 pending_sample_ms=605, source_is_tun=True),
+            dict(id=201, start_ms=105, lifetime_ms=1400, eof_ms=1399, local_port=58134, source_is_tun=True),
+            dict(id=202, start_ms=200, lifetime_ms=8001, error_stage='connect', local_port=58140,
+                 pending_sample_ms=500, source_is_tun=False),
+        ])]
+        # A neighbouring socket got an immediate SYN-ACK. The failed socket's
+        # first header was read late. Its kernel-selected port is unambiguous.
+        events = ['ready 95 18', '106 1 58134 2 100', '107 0 58134 18 101',
+                  '156 1 58132 2 5', '1156 1 58132 2 5', '3156 1 58132 2 5', 'capture 5 0 9700']
+        result = summarize_guest_syn(events, waves, {18}, require_ports=True)
+        self.assertEqual(result['coverage_errors'], [])
+        wave = result['series'][0]
+        self.assertEqual(wave['uniquely_matched_failures_within_30ms'], [])
+        measured = wave['local_port_observations']
+        self.assertEqual(measured['connects_with_matching_guest_handshake'], 1)
+        unanswered, missing = measured['connect_failures']
+        self.assertEqual((unanswered['status'], unanswered['first_syn_offset_ms'], unanswered['last_syn_offset_ms'],
+                          unanswered['syn_packets'], unanswered['syn_ack_packets']), ('no_syn_ack', 56, 3056, 3, 0))
+        self.assertEqual((missing['status'], missing['source_is_tun']), ('no_matching_syn', False))
+        waves[1]['connections'][1]['local_port'] = 58145
+        self.assertTrue(summarize_guest_syn(events, waves, {18})['coverage_errors'])
+        waves[1]['connections'][1].update(local_port=58134, source_is_tun=False)
+        self.assertTrue(summarize_guest_syn(events, waves, {18})['coverage_errors'])
+
+    def test_reused_port_and_missing_sample_never_guess_by_start_time(self):
+        waves = [{}, dict(series=1, start_ms=100, end_ms=19500, connections=[
+            dict(id=200, start_ms=100, lifetime_ms=1500, eof_ms=1499, local_port=41200, source_is_tun=True),
+            dict(id=201, start_ms=2000, lifetime_ms=8000, error_stage='connect', local_port=41200,
+                 source_is_tun=True),
+            dict(id=202, start_ms=2300, lifetime_ms=8000, error_stage='connect', pending_sample_error='unassigned'),
+            dict(id=203, start_ms=10300, lifetime_ms=8000, error_stage='connect', local_port=41300,
+                 source_is_tun=True),
+        ])]
+        events = ['ready 95 18', '100 1 41200 2 4294967295', '102 0 41200 18 0',
+                  '2001 1 41200 2 650', '2003 0 41200 20 651', '2301 1 41600 2 2',
+                  '10301 1 41300 2 100', '10304 0 41300 18 101', 'capture 7 0 20000']
+        report = summarize_guest_syn(events, waves, {18}, require_ports=True)
+        self.assertEqual(report['coverage_errors'], [])
+        series = report['series'][0]
+        self.assertEqual(series['uniquely_matched_failures_within_30ms'], [])
+        rows = series['local_port_observations']['connect_failures']
+        self.assertEqual([r['status'] for r in rows], ['rst_seen', 'missing_local_port', 'syn_ack_seen'])
+        self.assertEqual(rows[1]['sample_error'], 'unassigned')
+        duplicate = events[:-1]+['11000 1 41300 2 101', 'capture 8 0 20000']
+        row = summarize_guest_syn(duplicate, waves, {18})['series'][0]['local_port_observations']['connect_failures'][-1]
+        self.assertEqual(row['status'], 'ambiguous_port_reuse')
+        self.assertNotIn('syn_packets', row)
+
 
 if __name__=='__main__':
     unittest.main()

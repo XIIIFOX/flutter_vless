@@ -785,7 +785,8 @@ if [ -n "$VLESS_TRANSPORT" ]; then
     [[ "$VLESS_SCAN" == none ]] || exit 2
     use_emulator_cellular
   fi
-  if [[ "${ANDROID_VLESS_GUEST_SYN:-false}" == true ]]; then
+  if [[ "${ANDROID_VLESS_CHURN_PIN_WIFI:-false}" == true ]]; then
+    [[ "${ANDROID_VLESS_GUEST_SYN:-false}" == true && "$VLESS_TRANSPORT" == vless-websocket-tls ]]
     [[ "$VLESS_CHURN" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux ]]
     # Select the dedicated AVD's built-in Wi-Fi as its default underlay
     # and keep the system validation service enabled with its original endpoints.
@@ -840,7 +841,11 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   if [[ "$VLESS_CHURN" == true ]]; then
     [[ "$VLESS_TUN_DIAGNOSTICS" == true && "$VLESS_SCAN" == none ]]
     if [[ "${ANDROID_VLESS_GUEST_SYN:-false}" == true ]]; then
-      [[ "$VLESS_TRANSPORT" == vless-websocket-tls && "$RUNNER_OS" == Linux && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+      [[ "$RUNNER_OS" == Linux && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+      case "$VLESS_TRANSPORT" in
+        vless-raw-reality-vision|vless-websocket-tls|vless-xhttp-h2-tls) ;;
+        *) echo 'Unexpected short-connection fixture' >&2; exit 2 ;;
+      esac
       # A separate passive observer on the disposable userdebug guest. It opens only
       # tun0, captures a fixed IPv4/TCP header prefix and exits on our own stop file.
       cc="$ANDROID_SDK_ROOT/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android35-clang"

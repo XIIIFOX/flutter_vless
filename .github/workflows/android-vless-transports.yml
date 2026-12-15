@@ -164,7 +164,10 @@ jobs:
           FIXTURE_TRANSPORT: ${{ matrix.transport }}
           ANDROID_VLESS_SOAK_SECONDS: ${{ inputs.android_vless_soak_seconds }}
           ANDROID_VLESS_TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics || inputs.validation == 'android-tcp-session-churn' }}
-          ANDROID_VLESS_GUEST_SYN: ${{ inputs.observe_guest_syn }}
+          # Observe all three short-connection fixtures without moving the default
+          # emulator off its normal underlay. Only the legacy Wi-Fi control pins it.
+          ANDROID_VLESS_GUEST_SYN: ${{ inputs.validation == 'android-tcp-session-churn' }}
+          ANDROID_VLESS_CHURN_PIN_WIFI: ${{ inputs.observe_guest_syn }}
           ANDROID_VLESS_TCP_CHURN: ${{ inputs.validation == 'android-tcp-session-churn' }}
           ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
           ANDROID_VLESS_SCAN: ${{ matrix.scan }}

@@ -1,11 +1,15 @@
 package com.github.tfox.flutter_vless.xray.service
 
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.system.Os
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
@@ -14,6 +18,38 @@ import javax.net.ssl.SSLSocket
 internal class OwnedTcpChurn(private val secure: (Socket) -> SSLSocket, private val token: String) {
     private val up = 5120
     private val down = 8192
+    private class Pending(val socket: Socket, val startedMs: Long) {
+        @Volatile var sample: Pair<Long, InetSocketAddress>? = null
+        @Volatile var error: String? = null
+    }
+    private val connecting = ConcurrentHashMap<Int, Pending>()
+
+    // Socket.localPort remains -1 until connect returns. Sample only pending
+    // connects from the existing device sampler. Never pre-bind the socket,
+    // alter its options or consume SO_ERROR (which clears the pending error).
+    fun samplePending(now: Long) {
+        if (Build.VERSION.SDK_INT < 29) return // fromSocket must duplicate the descriptor
+        for (pending in connecting.values) {
+            if (now - pending.startedMs !in 250L..6500L || pending.sample != null) continue
+            try {
+                val local = ParcelFileDescriptor.fromSocket(pending.socket).use {
+                    Os.getsockname(it.fileDescriptor) as InetSocketAddress
+                }
+                if (local.port > 0) pending.sample = SystemClock.elapsedRealtime() to local
+                else pending.error = "unassigned"
+            } catch (e: Exception) {
+                // A connect can finish between reading the map and duplicating
+                // the descriptor. This observation must not affect its result.
+                pending.error = e.javaClass.simpleName
+            }
+        }
+    }
+
+    private fun recordLocal(row: JSONObject, endpoint: InetSocketAddress) {
+        row.put("local_port", endpoint.port)
+        row.put("source_is_tun", endpoint.address.hostAddress == "26.26.26.1")
+    }
+
     private fun body(id: Int, size: Int) = ByteArray(size) { i ->
         if (i < 4) (id ushr (8 * (3 - i))).toByte() else (id * 31 + i * 17 + i / 257).toByte()
     }
@@ -24,8 +60,28 @@ internal class OwnedTcpChurn(private val secure: (Socket) -> SSLSocket, private 
         var stage = "connect"
         try {
             Socket().use { raw ->
-                raw.connect(InetSocketAddress("10.0.2.2", port), 8000)
-                row.put("connected_ms", SystemClock.elapsedRealtime() - started)
+                val pending = Pending(raw, started)
+                connecting[id] = pending
+                try {
+                    raw.connect(InetSocketAddress("10.0.2.2", port), 8000)
+                    row.put("connected_ms", SystemClock.elapsedRealtime() - started)
+                } catch (e: Exception) {
+                    val observed = pending.sample
+                    if (observed != null) {
+                        recordLocal(row, observed.second)
+                        row.put("pending_sample_ms", observed.first - started)
+                    } else {
+                        row.put("pending_sample_error", pending.error ?: "not_observed")
+                    }
+                    throw e
+                } finally {
+                    connecting.remove(id)
+                }
+                try {
+                    recordLocal(row, raw.localSocketAddress as InetSocketAddress)
+                } catch (e: Exception) {
+                    row.put("local_sample_error", e.javaClass.simpleName)
+                }
                 stage = "tls"
                 secure(raw).use { tls ->
                     tls.soTimeout = 8000

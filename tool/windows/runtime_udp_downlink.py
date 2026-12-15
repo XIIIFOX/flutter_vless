@@ -296,10 +296,15 @@ def summarize(start, sender, rx, rows):
         seconds = b["seconds"] - a["seconds"]
         if seconds <= 0:
             raise AssertionError("Invalid worker sample duration")
-        cpu = sum(b["processes"][name]["cpu_seconds"] - a["processes"][name]["cpu_seconds"]
-                  for name in roles)
-        windows.append(dict(seconds=seconds, end_s=b["seconds"], cpu_pct=cpu * 100 / seconds,
-                            sent=b["sent"] - a["sent"], verified=(b["payload_bytes"] - a["payload_bytes"]) // SIZE))
+        deltas = [b["processes"][name]["cpu_seconds"] - a["processes"][name]["cpu_seconds"]
+                  for name in roles]
+        delivered = (b["payload_bytes"] - a["payload_bytes"]) // SIZE
+        # A hosted runner reported unchanged process times for both workers
+        # while 25 MiB crossed Wintun. Keep the receipt and flag the CPU sample.
+        covered = (all(math.isfinite(dt) and dt >= 0 for dt in deltas)
+                   and (not delivered or sum(deltas) > 0))
+        windows.append(dict(seconds=seconds, end_s=b["seconds"], cpu_pct=sum(deltas) * 100 / seconds,
+                            cpu_covered=covered, sent=b["sent"] - a["sent"], verified=delivered))
     verified = rx.received
     missing = sender.sent - verified
     peak = max(row["cpu_pct"] for row in windows)
@@ -309,7 +314,7 @@ def summarize(start, sender, rx, rows):
                   integrity=not (missing or rx.duplicates or rx.bad or rx.reordered) and rx.highest < sender.sent,
                   speed=mbps >= 0.99 * RATE * SIZE * 8 / 1e6,
                   progress=gap < 1 and len(windows) == SECONDS // 5 and all(w["verified"] for w in windows),
-                  cpu=peak < 50)
+                  cpu_coverage=all(w["cpu_covered"] for w in windows), cpu=peak < 50)
     return dict(planned=COUNT, sent=sender.sent, unsent=COUNT - sender.sent, sender_error=sender.error,
                 verified=verified, missing=missing, duplicates=rx.duplicates, bad=rx.bad, reordered=rx.reordered,
                 measured_s=duration, offered_mbps=sender.sent * SIZE * 8 / duration / 1e6, received_mbps=mbps,

@@ -198,6 +198,22 @@ class Downlink(unittest.TestCase):
         samples[-1]["processes"]["xray"]["cpu_seconds"] += 2
         self.assertFalse(udp.summarize(0, sender, receiver, samples)["checks"]["cpu"])
 
+    def test_worker_clocks_must_cover_delivered_traffic(self):
+        sender = udp.Sender()
+        sender.sent, sender.end = udp.COUNT, udp.SECONDS
+        rx = udp.Receiver(0)
+        rx.received, rx.last, rx.highest = udp.COUNT, udp.SECONDS, udp.COUNT - 1
+        samples = rows()
+        for i in (3, 6, 10):  # replay the three flat intervals in 49558725791
+            samples[i]["processes"] = samples[i - 1]["processes"]
+        report = udp.summarize(0, sender, rx, samples)
+        self.assertTrue(report["checks"]["integrity"])
+        self.assertFalse(report["checks"]["cpu_coverage"])
+        self.assertEqual([w["end_s"] for w in report["windows"] if not w["cpu_covered"]], [15,30,50])
+        samples = rows()
+        samples[2]["processes"]["xray"]["cpu_seconds"] = 0.125
+        self.assertFalse(udp.summarize(0, sender, rx, samples)["checks"]["cpu_coverage"])
+
     def test_stalled_clock_never_runs_unbounded_catchup(self):
         clock = [0.0]
 

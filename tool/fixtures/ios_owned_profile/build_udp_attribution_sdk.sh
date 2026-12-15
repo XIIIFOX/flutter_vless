@@ -3,7 +3,7 @@
 set -euo pipefail
 out="${1:?specify a new output directory}"
 fixture="$(cd "$(dirname "$0")" && pwd -P)"
-[[ $# == 1 || ( $# == 2 && ( "$2" == --with-peer || "$2" == --with-queue ) ) ]] || exit 2
+[[ $# == 1 || ( $# == 2 && ( "$2" == --with-peer || "$2" == --with-queue || "$2" == --until-empty ) ) ]] || exit 2
 mkdir -m 700 "$out"
 out="$(cd "$out" && pwd -P)"
 producer="$out/producer"
@@ -83,18 +83,24 @@ if [[ $# == 2 ]]; then
     shasum -a256 "$peer"
 fi
 
-if [[ ${2:-} == --with-queue ]]; then
-    mkdir "$out/queue"
-    cp -R "$out/peer/routing" "$out/queue/"
-    cd "$out/queue/routing/mobile"
-    go mod edit -replace "github.com/xtls/xray-core=$out/queue/routing/Core"
-    test "$(go list -m -f '{{.Replace.Dir}}' github.com/xtls/xray-core)" = "$out/queue/routing/Core"
-    python3 -B "$fixture/queue_sdk.py" "$out/queue/routing"
+if [[ ${2:-} == --with-queue || ${2:-} == --until-empty ]]; then
+    variant="$out/queue"
+    if [[ "$2" == --until-empty ]]; then variant="$out/until"; fi
+    mkdir "$variant"
+    cp -R "$out/peer/routing" "$variant/"
+    cd "$variant/routing/mobile"
+    go mod edit -replace "github.com/xtls/xray-core=$variant/routing/Core"
+    test "$(go list -m -f '{{.Replace.Dir}}' github.com/xtls/xray-core)" = "$variant/routing/Core"
+    if [[ "$2" == --until-empty ]]; then
+        python3 -B "$fixture/queue_sdk.py" "$variant/routing" --until-empty
+    else
+        python3 -B "$fixture/queue_sdk.py" "$variant/routing"
+    fi
     gomobile bind -tags=flutter_vless_vpn_routing,flutter_vless_darwin_interface_binding,flutter_vless_managed_service_lifetimes,flutter_vless_balancer_diagnostics \
         -target=ios -iosversion=15.0 -ldflags='-s -w -extldflags -lresolv' \
-        -o "$out/queue/XRay.xcframework" github.com/EbrahimTahernejad/xray-mobile
-    library="$out/queue/XRay.xcframework/ios-arm64/XRay.framework/XRay"
-    /usr/bin/strings "$library" | grep 'queue_heads' > "$out/queue/marker.txt"
-    test -s "$out/queue/marker.txt"
+        -o "$variant/XRay.xcframework" github.com/EbrahimTahernejad/xray-mobile
+    library="$variant/XRay.xcframework/ios-arm64/XRay.framework/XRay"
+    /usr/bin/strings "$library" | grep 'queue_heads' > "$variant/marker.txt"
+    test -s "$variant/marker.txt"
     shasum -a256 "$library"
 fi

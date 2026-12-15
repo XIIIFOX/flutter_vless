@@ -149,7 +149,11 @@ void fv_udp_seen(int fd, struct msghdr *msg, size_t actual)
         } else {
             fv.receiver = fd;
             fv.paired = 1;
+#ifdef FV_UNTIL_EMPTY
+            fv.phase = FV_DRAIN;
+#else
             fv.phase = fv.count ? FV_DRAIN : FV_IDLE;
+#endif
         }
     } else if (fv.phase == FV_DRAIN || (fv.phase == FV_IDLE && fv.registered && !fv.disabled)) {
         fv_fail();
@@ -161,6 +165,15 @@ int fv_udp_pop(int fd, struct msghdr *msg)
 {
     int result = 0;
     pthread_mutex_lock(&fv_lock);
+#ifdef FV_UNTIL_EMPTY
+    /* A successful HEV receive guarantees another nonblocking poll before
+     * WAITIO. Only that poll may rearm the native wakeup. A producer racing
+     * the final poll either fills this batch or sends a real head. */
+    if (fv.phase == FV_DRAIN && !fv.count) {
+        if (fd == fv.receiver) fv.phase = FV_IDLE;
+        else fv_fail();
+    }
+#endif
     if (fv.phase == FV_DRAIN) {
         const struct fv_frame *frame = &fv.frames[fv.first];
         if (fd != fv.receiver || !fv_transfer(msg, frame, 1)) {
@@ -172,9 +185,13 @@ int fv_udp_pop(int fd, struct msghdr *msg)
             msg->msg_namelen = 0;
             fv.first = (fv.first + 1) % FV_CAPACITY;
             fv.stats[2]++;
+#ifdef FV_UNTIL_EMPTY
+            --fv.count;
+#else
             /* Last pop and transition are atomic. A concurrent new batch
              * needs its own real head before ANY subsequent pop succeeds. */
             if (!--fv.count) fv.phase = FV_IDLE;
+#endif
         }
     }
     pthread_mutex_unlock(&fv_lock);

@@ -4,6 +4,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <poll.h>
+#include <sched.h>
+#include <stdatomic.h>
 #include <unistd.h>
 #include "udp_queue.c"
 
@@ -74,9 +76,50 @@ static void pop(unsigned char n)
     assert(bytes[11] == n && !memcmp(packet, bytes, 11));
 }
 
+/* Use one real sender thread and one reader. Bound outstanding packets below
+ * the ring capacity. A lost wake during a transition must time out in poll. */
+enum { RACE_PACKETS = 8192 };
+static atomic_uint consumed;
+
+static void *producer(void *unused)
+{
+    (void)unused;
+    unsigned char body[sizeof(packet)] = {0, 0, 0, 1, 127, 0, 0, 1, 31, 144};
+    for (unsigned i = 0; i < RACE_PACKETS; i++) {
+        while (i >= atomic_load(&consumed) + 32) sched_yield();
+        body[10] = (unsigned char)(i >> 8);
+        body[11] = (unsigned char)i;
+        assert(fv_udp_push(sender, body, sizeof(body)) == 1);
+        if (i % 23 == 0) sched_yield();
+    }
+    return NULL;
+}
+
+static void race(void)
+{
+    pthread_t thread;
+    reset();
+    atomic_store(&consumed, 0);
+    assert(!pthread_create(&thread, NULL, producer, NULL));
+    for (unsigned i = 0; i < RACE_PACKETS; i++) {
+        int n = fv_udp_pop(receiver, &msg);
+        if (!n) {
+            receive();
+            fv_udp_seen(receiver, &msg, sizeof(packet));
+        } else assert(n == (int)sizeof(packet));
+        assert(bytes[10] * 256u + bytes[11] == i);
+        atomic_store(&consumed, i + 1);
+    }
+    assert(!pthread_join(thread, NULL));
+    assert(!fv_udp_pop(receiver, &msg));
+    assert(!fv_udp_stat(3) && fv_udp_stat(1) == fv_udp_stat(2));
+    assert(fv_udp_stat(0) + fv_udp_stat(2) == RACE_PACKETS);
+}
+
 int main(void)
 {
     pair(&sender, &receiver);
+    race();
     reset();
     /* The startup exchange may precede registration. */
     assert(send(sender, packet, sizeof(packet), 0) == sizeof(packet));
@@ -90,13 +133,32 @@ int main(void)
         pop(3);
         push(4);
         push(5);
+#ifdef FV_UNTIL_EMPTY
+        pop(4);
+#else
         assert(fv_udp_pop(receiver, &msg) == 0);
         native(4);
+#endif
         pop(5);
         assert(fv_udp_pop(receiver, &msg) == 0);
     }
+#ifdef FV_UNTIL_EMPTY
+    assert(fv_udp_stat(0) == 140 && fv_udp_stat(1) == 560 &&
+           fv_udp_stat(2) == 560 && fv_udp_stat(3) == 0);
+    reset();
+    push(1);
+    native(1);
+    push(2);
+    pop(2);
+    assert(fv_udp_pop(receiver, &msg) == 0);
+    push(3);
+    native(3);
+    assert(fv_udp_pop(receiver, &msg) == 0);
+    assert(fv_udp_stat(0) == 2 && fv_udp_stat(1) == 1 && !fv_udp_stat(3));
+#else
     assert(fv_udp_stat(0) == 280 && fv_udp_stat(1) == 420 &&
            fv_udp_stat(2) == 420 && fv_udp_stat(3) == 0);
+#endif
 
     reset();
     push(0);
@@ -175,6 +237,7 @@ int main(void)
     native(1);
     pop(2);
     assert(!fv_udp_stat(3));
+    race();
     close(sender);
     close(receiver);
     puts("udp_queue tests passed");

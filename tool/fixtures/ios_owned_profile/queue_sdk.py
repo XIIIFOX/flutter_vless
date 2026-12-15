@@ -56,7 +56,7 @@ func probeReply(udp *net.UDPConn, payload []byte) (int, error) {
 """
 
 
-def patch(root):
+def patch(root, until_empty=False):
     root = root.resolve(strict=True)
     socks = root / "Core/proxy/socks"
     mobile = root / "mobile"
@@ -80,12 +80,14 @@ def patch(root):
     anchor = "encoded, err := json.Marshal(snapshot)"
     data[metrics] = replace(current, anchor, targets + " = socks.ProbeQueueMetrics()\n" + anchor)
     source = Path(__file__).with_name("udp_queue.c").read_bytes()
+    if until_empty:
+        source = b"#define FV_UNTIL_EMPTY 1\n" + source
     for path, contents in data.items():
         path.write_text(subprocess.check_output(["gofmt"], input=contents, text=True))
     ring.write_bytes(source)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] == "--until-empty"):
         raise SystemExit(__doc__)
-    patch(Path(sys.argv[1]))
+    patch(Path(sys.argv[1]), len(sys.argv) == 3)

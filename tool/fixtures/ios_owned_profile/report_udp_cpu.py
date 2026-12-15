@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import math
 import re
 from pathlib import Path
 
@@ -14,7 +15,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def series(samples, start, end):
+def series(samples, start, end, *, keep_incomplete=False):
     rows = []
     for a, b in zip(samples, samples[1:]):
         left, right = (s["uptime_ns"] / 1e9 - start for s in (a, b))
@@ -24,8 +25,9 @@ def series(samples, start, end):
         dt = right - left
         require(4 <= dt <= 6, "missing watchdog interval")
         for sample in (a, b):
-            require(sample["hev"] == 1 and sample["go"] > 0 and not sample["missed"],
-                    "incomplete thread observation")
+            require(sample["hev"] == 1 and sample["go"] > 0, "missing worker")
+        missed = a["missed"] + b["missed"]
+        require(keep_incomplete or not missed, "incomplete thread observation")
         rates = {k: (b[k + "_us"] - a[k + "_us"]) / (dt * 10000) for k in ROLES}
         require(min(rates.values()) >= 0, "counter regression")
         for role in ("go", "hev"):
@@ -37,7 +39,7 @@ def series(samples, start, end):
         cpu = rates["user"] + rates["system"]
         rows.append(dict(start_s=left, end_s=right, dt=dt, cpu=cpu, **rates,
                          other=cpu - rates["go"] - rates["hev"], added=b["added"],
-                         left=b["left"], go_threads=b["go"]))
+                         left=b["left"], go_threads=b["go"], missed_at_edges=missed))
     require(sum(w["dt"] for w in rows) >= 49, "insufficient active coverage")
     return rows
 
@@ -45,7 +47,7 @@ def series(samples, start, end):
 def summary(directory):
     require(re.fullmatch(r"s[0-9]+", directory.name), "expected numbered trial")
     r = json.loads((directory / "receipt.json").read_bytes())
-    require(r["phase"] == "loopback-udp" and r["disconnected"] and r["udpStep"] == "verified",
+    require(r.get("phase") == "loopback-udp" and r.get("disconnected") and r.get("udpStep") == "verified",
             "expected verified UDP and teardown")
     before, after = r["goBefore"], r["goAfter"]
     with (directory / "provider.csv").open() as f:
@@ -66,7 +68,21 @@ def summary(directory):
     require(r["planned"] == 245760 and r["payloadSize"] == 1280 and
             r["sent"] + r["unsent"] == r["planned"] and r["received"] + r["lost"] == r["sent"]
             and r["received"] * 1280 == r["verifiedBytes"], "invalid packet accounting")
-    rows = series(after["cpu"], r["transferStartedAt"], r["lastBodyAt"])
+    # Keep process CPU in full even when a thread disappears during a poll.
+    # Mark both adjacent windows and fail the trial's attribution check.
+    rows = series(after["cpu"], r["transferStartedAt"], r["lastBodyAt"], keep_incomplete=True)
+    for k in ("sent", "received"):
+        counts = r[k + "By100ms"]
+        require(len(counts) >= 600 and all(type(n) is int and n >= 0 for n in counts)
+                and sum(counts) == r[k], "invalid bin accounting")
+        for w in rows:
+            # Use only whole 100 ms bins contained in this CPU interval.
+            left = math.ceil(w["start_s"] * 10)
+            right = int(w["end_s"] * 10)
+            w["first_bin"] = left
+            w["bins"] = right - left
+            w[k + "_in_bins"] = sum(counts[left:right])
+            w[k + "_mbps"] = w[k + "_in_bins"] * 1280 * 8 / (w["bins"] * 100000)
     duration = sum(w["dt"] for w in rows)
     result = dict(trial=directory.name, arm=arm, port=port, p=b["gomaxprocs"], gogc=b["gogc"],
                   windows=len(rows), active_s=duration)
@@ -96,7 +112,7 @@ def summary(directory):
         require(not b.get("peer_attempts") and not b.get("peer_writes"), "unexpected peer path")
     variant = directory / "hev.txt"
     result["hev_build"] = variant.read_text().strip() if variant.exists() else "unrecorded"
-    require(result["hev_build"] in ("kit515", "r2", "drain", "queue-adapter", "unrecorded"),
+    require(result["hev_build"] in ("kit515", "r2", "drain", "queue-adapter", "until-empty", "unrecorded"),
             "unknown HEV variant")
     for k in ("queue_heads", "queue_queued", "queue_popped", "queue_errors"):
         result[k] = b.get(k)
@@ -107,7 +123,9 @@ def summary(directory):
                     b["queue_errors"] == 0)
     else:
         queue_ok = not any(result[k] for k in result if k.startswith("queue_"))
-    result["passed"] = (queue_ok and r["stage"] == "complete" and r["exact"] and r["rateOK"]
+    result["partial_attribution"] = sum(bool(w["missed_at_edges"]) for w in rows)
+    result["passed"] = (queue_ok and not result["partial_attribution"] and
+                        r["stage"] == "complete" and r["exact"] and r["rateOK"]
                         and not any(r[k] for k in ("lost", "duplicates", "reordered", "unsent", "badPackets"))
                         and r["mbps"] >= 41.93 and not result["at_least_50"])
     return result, [dict(trial=directory.name, **w) for w in rows]

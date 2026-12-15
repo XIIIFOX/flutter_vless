@@ -42,6 +42,13 @@ class Attribution(unittest.TestCase):
         with self.assertRaises(ValueError):
             series(samples(), 1, 41)
 
+    def test_partial_attribution_preserves_process_peak(self):
+        data = samples()
+        data[4]["missed"] = 1
+        rows = series(data, 1, 61, keep_incomplete=True)
+        self.assertEqual(sum(bool(r["missed_at_edges"]) for r in rows), 2)
+        self.assertEqual(max(r["cpu"] for r in rows), 51)
+
 
 if __name__ == "__main__":
     unittest.main()

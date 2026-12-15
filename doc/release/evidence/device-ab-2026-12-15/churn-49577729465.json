@@ -1,0 +1,334 @@
+[
+  {
+    "transport": "vless-raw-reality-vision",
+    "completed": true,
+    "phase": "complete",
+    "direct": 200,
+    "verified": 600,
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 13.197969543147208,
+        "cpu_peak": 13.523809523809524,
+        "peak_rss_mib": 165.50390625,
+        "seconds": 15.76,
+        "median_lifetime_ms": 1398.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 389.5,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 13.788741302972802,
+        "cpu_peak": 13.962264150943396,
+        "peak_rss_mib": 168.2578125,
+        "seconds": 15.81,
+        "median_lifetime_ms": 1391.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 379.5,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 13.627760252365931,
+        "cpu_peak": 13.904761904761905,
+        "peak_rss_mib": 169.96875,
+        "seconds": 15.85,
+        "median_lifetime_ms": 1378.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 367.5,
+          "reset_before_fin": 0
+        }
+      }
+    ],
+    "integrity_gate_errors": []
+  },
+  {
+    "transport": "vless-websocket-tls",
+    "completed": true,
+    "phase": "complete",
+    "direct": 200,
+    "verified": 597,
+    "phases": [
+      {
+        "connections": 197,
+        "cpu_mean": 13.605442176870747,
+        "cpu_peak": 13.94927536231884,
+        "peak_rss_mib": 170.6953125,
+        "seconds": 16.17,
+        "median_lifetime_ms": 1381.0,
+        "failures": [
+          {
+            "id": 342,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8008,
+            "offset_ms": 14200
+          },
+          {
+            "id": 343,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8002,
+            "offset_ms": 14300
+          },
+          {
+            "id": 345,
+            "start_lateness_ms": 1,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 14501
+          }
+        ],
+        "peer": {
+          "syn": 197,
+          "syn_ack": 197,
+          "with_fin": 197,
+          "median_syn_ack_to_first_fin_ms": 371,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 13.676286072772898,
+        "cpu_peak": 14.339622641509434,
+        "peak_rss_mib": 171.62109375,
+        "seconds": 15.94,
+        "median_lifetime_ms": 1380.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 371.5,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 13.39622641509434,
+        "cpu_peak": 14.444444444444445,
+        "peak_rss_mib": 172.65625,
+        "seconds": 15.9,
+        "median_lifetime_ms": 1379.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 370.0,
+          "reset_before_fin": 0
+        }
+      }
+    ],
+    "integrity_gate_errors": [
+      "Origin must verify and answer 200 distinct IDs per series, including direct"
+    ]
+  },
+  {
+    "transport": "vless-xhttp-h2-tls",
+    "completed": true,
+    "phase": "complete",
+    "direct": 200,
+    "verified": 584,
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 6.326662362814719,
+        "cpu_peak": 6.74373795761079,
+        "peak_rss_mib": 165.00390625,
+        "seconds": 15.49,
+        "median_lifetime_ms": 1328.0,
+        "failures": [],
+        "peer": {
+          "syn": 3,
+          "syn_ack": 3,
+          "with_fin": 3,
+          "median_syn_ack_to_first_fin_ms": 257082,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 184,
+        "cpu_mean": 5.082284607938044,
+        "cpu_peak": 6.007751937984496,
+        "peak_rss_mib": 169.21484375,
+        "seconds": 20.66,
+        "median_lifetime_ms": 1327.0,
+        "failures": [
+          {
+            "id": 528,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 12800
+          },
+          {
+            "id": 540,
+            "start_lateness_ms": 1,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8002,
+            "offset_ms": 14001
+          },
+          {
+            "id": 544,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8000,
+            "offset_ms": 14400
+          },
+          {
+            "id": 548,
+            "start_lateness_ms": 1,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 14801
+          },
+          {
+            "id": 552,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8008,
+            "offset_ms": 15200
+          },
+          {
+            "id": 559,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8004,
+            "offset_ms": 15900
+          },
+          {
+            "id": 571,
+            "start_lateness_ms": 1,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 17101
+          },
+          {
+            "id": 573,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 17300
+          },
+          {
+            "id": 579,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8008,
+            "offset_ms": 17900
+          },
+          {
+            "id": 582,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 18200
+          },
+          {
+            "id": 583,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8008,
+            "offset_ms": 18300
+          },
+          {
+            "id": 584,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8001,
+            "offset_ms": 18400
+          },
+          {
+            "id": 588,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 18800
+          },
+          {
+            "id": 592,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8002,
+            "offset_ms": 19200
+          },
+          {
+            "id": 594,
+            "start_lateness_ms": 1,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 19401
+          },
+          {
+            "id": 595,
+            "start_lateness_ms": 0,
+            "error_stage": "connect",
+            "error_class": "SocketTimeoutException",
+            "lifetime_ms": 8007,
+            "offset_ms": 19500
+          }
+        ],
+        "peer": {
+          "syn": 0,
+          "syn_ack": 0,
+          "with_fin": 0,
+          "median_syn_ack_to_first_fin_ms": null,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 5.86340206185567,
+        "cpu_peak": 6.177606177606178,
+        "peak_rss_mib": 171.6640625,
+        "seconds": 15.52,
+        "median_lifetime_ms": 1327.0,
+        "failures": [],
+        "peer": {
+          "syn": 0,
+          "syn_ack": 0,
+          "with_fin": 0,
+          "median_syn_ack_to_first_fin_ms": null,
+          "reset_before_fin": 0
+        }
+      }
+    ],
+    "integrity_gate_errors": [
+      "Origin must verify and answer 200 distinct IDs per series, including direct"
+    ]
+  }
+]

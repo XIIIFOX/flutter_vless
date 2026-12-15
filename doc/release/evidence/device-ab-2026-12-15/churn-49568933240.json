@@ -1,0 +1,89 @@
+[
+  {
+    "transport": "vless-raw-reality-vision",
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 10.678031625679639,
+        "cpu_peak": 13.4375,
+        "peak_rss_mib": 86.0234375,
+        "seconds": 20.047000000000025,
+        "median_lifetime_ms": 2343.9999999998236
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 12.158926522671706,
+        "cpu_peak": 13.4375,
+        "peak_rss_mib": 87.9140625,
+        "seconds": 20.047000000000025,
+        "median_lifetime_ms": 2343.9999999998236
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 11.223624482466317,
+        "cpu_peak": 13.125,
+        "peak_rss_mib": 70.35546875,
+        "seconds": 20.046999999999798,
+        "median_lifetime_ms": 2343.9999999998236
+      }
+    ]
+  },
+  {
+    "transport": "vless-websocket-tls",
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 12.69438767881175,
+        "cpu_peak": 18.125,
+        "peak_rss_mib": 83.8828125,
+        "seconds": 20.062999999999988,
+        "median_lifetime_ms": 1343.999999999994
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 12.158926522671706,
+        "cpu_peak": 15.3125,
+        "peak_rss_mib": 83.890625,
+        "seconds": 20.047000000000025,
+        "median_lifetime_ms": 1343.999999999994
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 14.029530603082737,
+        "cpu_peak": 19.0625,
+        "peak_rss_mib": 67.05859375,
+        "seconds": 20.047000000000025,
+        "median_lifetime_ms": 1343.999999999994
+      }
+    ]
+  },
+  {
+    "transport": "vless-xhttp-h2-tls",
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 10.530552643402753,
+        "cpu_peak": 12.540128410914834,
+        "peak_rss_mib": 89.875,
+        "seconds": 20.03099999999995,
+        "median_lifetime_ms": 2343.9999999999372
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 8.261834688482057,
+        "cpu_peak": 10.343530591775298,
+        "peak_rss_mib": 95.87109375,
+        "seconds": 20.047000000000025,
+        "median_lifetime_ms": 2343.0000000000746
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 8.885369381952401,
+        "cpu_peak": 11.454824648305866,
+        "peak_rss_mib": 80.4609375,
+        "seconds": 20.047000000000025,
+        "median_lifetime_ms": 2343.9999999999372
+      }
+    ]
+  }
+]

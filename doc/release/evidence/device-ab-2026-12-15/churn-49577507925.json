@@ -1,0 +1,60 @@
+[
+  {
+    "transport": "vless-websocket-tls",
+    "completed": true,
+    "phase": "complete",
+    "direct": 200,
+    "verified": 600,
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 13.182674199623353,
+        "cpu_peak": 13.799621928166351,
+        "peak_rss_mib": 168.328125,
+        "seconds": 15.93,
+        "median_lifetime_ms": 1377.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 367.5,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 13.758599124452783,
+        "cpu_peak": 14.124293785310735,
+        "peak_rss_mib": 171.9609375,
+        "seconds": 15.99,
+        "median_lifetime_ms": 1381.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 371.0,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 13.0,
+        "cpu_peak": 14.656771799628942,
+        "peak_rss_mib": 172.6796875,
+        "seconds": 16.0,
+        "median_lifetime_ms": 1376.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 367.0,
+          "reset_before_fin": 0
+        }
+      }
+    ],
+    "integrity_gate_errors": []
+  }
+]

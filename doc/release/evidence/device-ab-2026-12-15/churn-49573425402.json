@@ -1,0 +1,176 @@
+[
+  {
+    "transport": "vless-raw-reality-vision",
+    "completed": true,
+    "phase": "complete",
+    "direct": 200,
+    "verified": 600,
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 10.884786760025461,
+        "cpu_peak": 11.089866156787762,
+        "peak_rss_mib": 166.95703125,
+        "seconds": 15.71,
+        "median_lifetime_ms": 1390.5,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 382.5,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 11.38676844783715,
+        "cpu_peak": 12.547528517110266,
+        "peak_rss_mib": 168.76953125,
+        "seconds": 15.72,
+        "median_lifetime_ms": 1393.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 383.0,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 10.693825588796944,
+        "cpu_peak": 10.815939278937382,
+        "peak_rss_mib": 169.98046875,
+        "seconds": 15.71,
+        "median_lifetime_ms": 1384.5,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 374.0,
+          "reset_before_fin": 0
+        }
+      }
+    ],
+    "integrity_gate_errors": []
+  },
+  {
+    "transport": "vless-websocket-tls",
+    "completed": true,
+    "phase": "complete",
+    "direct": 200,
+    "verified": 600,
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 13.231552162849873,
+        "cpu_peak": 13.636363636363637,
+        "peak_rss_mib": 166.59765625,
+        "seconds": 15.72,
+        "median_lifetime_ms": 1380.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 372.0,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 12.950094756790904,
+        "cpu_peak": 13.257575757575758,
+        "peak_rss_mib": 169.73046875,
+        "seconds": 15.83,
+        "median_lifetime_ms": 1375.5,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 368.0,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 12.828535669586984,
+        "cpu_peak": 13.068181818181818,
+        "peak_rss_mib": 170.65234375,
+        "seconds": 15.98,
+        "median_lifetime_ms": 1380.0,
+        "failures": [],
+        "peer": {
+          "syn": 200,
+          "syn_ack": 200,
+          "with_fin": 200,
+          "median_syn_ack_to_first_fin_ms": 370.0,
+          "reset_before_fin": 0
+        }
+      }
+    ],
+    "integrity_gate_errors": []
+  },
+  {
+    "transport": "vless-xhttp-h2-tls",
+    "completed": true,
+    "phase": "complete",
+    "direct": 200,
+    "verified": 600,
+    "phases": [
+      {
+        "connections": 200,
+        "cpu_mean": 7.354838709677419,
+        "cpu_peak": 7.558139534883721,
+        "peak_rss_mib": 166.83203125,
+        "seconds": 15.5,
+        "median_lifetime_ms": 1330.0,
+        "failures": [],
+        "peer": {
+          "syn": 3,
+          "syn_ack": 3,
+          "with_fin": 3,
+          "median_syn_ack_to_first_fin_ms": 251093,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 6.838709677419355,
+        "cpu_peak": 7.543520309477756,
+        "peak_rss_mib": 170.69140625,
+        "seconds": 15.5,
+        "median_lifetime_ms": 1329.0,
+        "failures": [],
+        "peer": {
+          "syn": 0,
+          "syn_ack": 0,
+          "with_fin": 0,
+          "median_syn_ack_to_first_fin_ms": null,
+          "reset_before_fin": 0
+        }
+      },
+      {
+        "connections": 200,
+        "cpu_mean": 7.142857142857143,
+        "cpu_peak": 7.528957528957529,
+        "peak_rss_mib": 171.4765625,
+        "seconds": 15.54,
+        "median_lifetime_ms": 1329.0,
+        "failures": [],
+        "peer": {
+          "syn": 0,
+          "syn_ack": 0,
+          "with_fin": 0,
+          "median_syn_ack_to_first_fin_ms": null,
+          "reset_before_fin": 0
+        }
+      }
+    ],
+    "integrity_gate_errors": []
+  }
+]

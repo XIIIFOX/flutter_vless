@@ -1,0 +1,310 @@
+[
+  {
+    "id": "49574588113",
+    "transport": "vless-websocket-tls",
+    "series": 1,
+    "error_count": 20,
+    "from_ms": 10201,
+    "last_failed_start_ms": 17200,
+    "end_ms": 25209,
+    "successful_during": 51,
+    "min_connect_ms": 0,
+    "max_connect_ms": 2,
+    "timeout_min_ms": 8001,
+    "timeout_max_ms": 8009,
+    "tun_coverage": false,
+    "logged_tun_collections": 1,
+    "largest_logged_pause_pair_ms": 0.158,
+    "tun_gc_missing": 0,
+    "tun_windows": [
+      {
+        "start_ms": 18899,
+        "end_ms": 24189,
+        "rx": {
+          "bytes": 134674,
+          "packets": 231,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 81081,
+          "packets": 291,
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      {
+        "start_ms": 24189,
+        "end_ms": 29429,
+        "rx": {
+          "bytes": 0,
+          "packets": 0,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 60,
+          "packets": 1,
+          "errors": 0,
+          "dropped": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "49577729465",
+    "transport": "vless-websocket-tls",
+    "series": 1,
+    "error_count": 3,
+    "from_ms": 14200,
+    "last_failed_start_ms": 14501,
+    "end_ms": 22508,
+    "successful_during": 1,
+    "min_connect_ms": 1,
+    "max_connect_ms": 1,
+    "timeout_min_ms": 8002,
+    "timeout_max_ms": 8008,
+    "tun_coverage": true,
+    "logged_tun_collections": 1,
+    "largest_logged_pause_pair_ms": 0.022,
+    "tun_gc_missing": 0,
+    "tun_windows": [
+      {
+        "start_ms": 14158,
+        "end_ms": 19458,
+        "rx": {
+          "bytes": 493740,
+          "packets": 795,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 352257,
+          "packets": 985,
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      {
+        "start_ms": 19458,
+        "end_ms": 24728,
+        "rx": {
+          "bytes": 76022,
+          "packets": 128,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 37220,
+          "packets": 143,
+          "errors": 0,
+          "dropped": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "49577729465",
+    "transport": "vless-xhttp-h2-tls",
+    "series": 2,
+    "error_count": 16,
+    "from_ms": 12800,
+    "last_failed_start_ms": 19500,
+    "end_ms": 27507,
+    "successful_during": 52,
+    "min_connect_ms": 0,
+    "max_connect_ms": 2,
+    "timeout_min_ms": 8000,
+    "timeout_max_ms": 8008,
+    "tun_coverage": true,
+    "logged_tun_collections": 0,
+    "largest_logged_pause_pair_ms": null,
+    "tun_gc_missing": 0,
+    "tun_windows": [
+      {
+        "start_ms": 12391,
+        "end_ms": 17561,
+        "rx": {
+          "bytes": 434258,
+          "packets": 687,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 303920,
+          "packets": 858,
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      {
+        "start_ms": 17561,
+        "end_ms": 22721,
+        "rx": {
+          "bytes": 173808,
+          "packets": 293,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 116008,
+          "packets": 404,
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      {
+        "start_ms": 22721,
+        "end_ms": 27861,
+        "rx": {
+          "bytes": 252,
+          "packets": 4,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 1696,
+          "packets": 29,
+          "errors": 0,
+          "dropped": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "49580984481",
+    "transport": "vless-raw-reality-vision",
+    "series": 1,
+    "error_count": 11,
+    "from_ms": 4500,
+    "last_failed_start_ms": 7400,
+    "end_ms": 15408,
+    "successful_during": 19,
+    "min_connect_ms": 0,
+    "max_connect_ms": 3,
+    "timeout_min_ms": 8001,
+    "timeout_max_ms": 8008,
+    "tun_coverage": true,
+    "logged_tun_collections": 0,
+    "largest_logged_pause_pair_ms": null,
+    "tun_gc_missing": 0,
+    "tun_windows": [
+      {
+        "start_ms": 3049,
+        "end_ms": 8289,
+        "rx": {
+          "bytes": 398898,
+          "packets": 689,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 280761,
+          "packets": 853,
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      {
+        "start_ms": 8289,
+        "end_ms": 13559,
+        "rx": {
+          "bytes": 517738,
+          "packets": 908,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 375799,
+          "packets": 1119,
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      {
+        "start_ms": 13559,
+        "end_ms": 18809,
+        "rx": {
+          "bytes": 508862,
+          "packets": 905,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 370110,
+          "packets": 1094,
+          "errors": 0,
+          "dropped": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "49580984481",
+    "transport": "vless-xhttp-h2-tls",
+    "series": 3,
+    "error_count": 7,
+    "from_ms": 16200,
+    "last_failed_start_ms": 19900,
+    "end_ms": 27902,
+    "successful_during": 31,
+    "min_connect_ms": 0,
+    "max_connect_ms": 2,
+    "timeout_min_ms": 8001,
+    "timeout_max_ms": 8008,
+    "tun_coverage": true,
+    "logged_tun_collections": 0,
+    "largest_logged_pause_pair_ms": null,
+    "tun_gc_missing": 0,
+    "tun_windows": [
+      {
+        "start_ms": 13334,
+        "end_ms": 18544,
+        "rx": {
+          "bytes": 484584,
+          "packets": 792,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 344072,
+          "packets": 954,
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      {
+        "start_ms": 18544,
+        "end_ms": 23734,
+        "rx": {
+          "bytes": 114978,
+          "packets": 195,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 65688,
+          "packets": 234,
+          "errors": 0,
+          "dropped": 0
+        }
+      },
+      {
+        "start_ms": 23734,
+        "end_ms": 28904,
+        "rx": {
+          "bytes": 0,
+          "packets": 0,
+          "errors": 0,
+          "dropped": 0
+        },
+        "tx": {
+          "bytes": 840,
+          "packets": 14,
+          "errors": 0,
+          "dropped": 0
+        }
+      }
+    ]
+  }
+]

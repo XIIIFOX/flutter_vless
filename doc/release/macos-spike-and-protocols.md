@@ -4,6 +4,8 @@
 
 [Cross-platform UDP comparison](evidence/macos-spike-2026-12-15/udp-cross-platform.csv) contains 31 trials, including 12 with missing datagrams. The mix of targeted stress experiments cannot estimate a user-facing failure rate. The tables below distinguish repeated trials and the scope of each CPU measurement. [Proxy and balancer results](evidence/macos-spike-2026-12-15/proxy.csv) list all 24 desktop strategy runs.
 
+For the physical iPhone results and subsequent Android and Windows comparisons, see [device CPU, loss and timing checks](device-udp-and-worker-comparison.md).
+
 ## Mac UDP spike
 
 | Run | Case | Verified | Lost | Unsent | Mbit/s | Mean / raw peak CPU | Peak RSS MiB | Max gap ms | Pass |
@@ -23,7 +25,7 @@
 
 [Mac rates and packet totals by case](evidence/macos-spike-2026-12-15/mac-udp.csv). The raw peak of 139.58% is a 3.13 ms fragment. See [the time-weighted check](#apple-silicon-repeat).
 
-The first Intel job remained in the measurement step for over 45 minutes, past its configured 40-minute step timeout, with no uploaded Intel results. We requested cancellation of that outstanding job after obtaining all four Intel cases on a second runner. No Intel measurement is inferred from the missing artifact. The first Apple Silicon artifact was already archived and verified. GitHub accepted cancellation and force-cancellation requests for the redundant run. At the manifest snapshot the original Intel job still appeared in progress.
+The first Intel job remained in the measurement step for over 45 minutes, past its configured 40-minute step timeout, with no uploaded Intel results. We requested cancellation of that outstanding job after obtaining all four Intel cases on a second runner. No Intel measurement is inferred from the missing artifact. The first Apple Silicon artifact was already archived and verified. GitHub accepted cancellation and force-cancellation requests for the redundant run. After the manifest snapshot, GitHub confirmed [cancellation](https://github.com/XIIIFOX/flutter_vless/actions/runs/49552489293) at 14:32:55 UTC.
 
 ### Methods and limitations
 

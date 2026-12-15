@@ -38,8 +38,17 @@ def tls_contexts(directory, cert):
     return server, client
 
 
+def isolate_tcp_eof(peer, transport):
+    """Positive control on the test peer only. Never change client or socket deadlines."""
+    if (transport != 'vless-websocket-tls' or 'policy' in peer or
+            [r['protocol'] for r in peer['inbounds']] != ['vless'] or
+            [r['protocol'] for r in peer['outbounds']] != ['freedom']):
+        raise ValueError('EOF timing control requires the isolated VLESS origin')
+    peer['policy'] = {'levels': {'0': {'uplinkOnly': 2}}}
+
+
 @contextmanager
-def start(core, underlay, transport, payload_server):
+def start(core, underlay, transport, payload_server, *, tcp_eof_control=False):
     case = next(case for case in protocol.CASES if case.name == transport and case.name in TRANSPORTS)
     with TemporaryDirectory(prefix='wintun-fixture-') as name, ExitStack() as owned:
         directory = Path(name)
@@ -61,6 +70,9 @@ def start(core, underlay, transport, payload_server):
         # local VLESS peer listens on that address. Its restricted Freedom
         # inbound path still forwards solely to the private loopback origin.
         peer['inbounds'][0]['listen'] = underlay
+        if tcp_eof_control:
+            isolate_tcp_eof(peer, transport)
+            origin.eof_control = peer['policy']['levels']['0']['uplinkOnly']
         outbound = client['outbounds'][0]
         outbound['settings']['address'] = underlay
         outbound['tag'] = 'payload'

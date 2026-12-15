@@ -42,6 +42,28 @@ class SustainedTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             load.profile("portable60-ipv6-limited")
 
+    def test_peer_eof_probe_only_on_diagnostic_profile(self):
+        import runtime_transport_fixture as fixture
+        self.assertEqual(load.profile("portablepeer2-ipv6"),(180,"udp-ipv6"))
+        with self.assertRaises(ValueError):
+            load.profile("portablepeer2-ipv4")
+        outbound = dict(protocol="freedom",settings={"redirect":"127.0.0.1:12345"})
+        peer = dict(inbounds=[dict(protocol="vless")], outbounds=[outbound])
+        with self.assertRaises(ValueError):
+            fixture.isolate_tcp_eof(peer,fixture.VISION)
+        fixture.isolate_tcp_eof(peer,load.TCP)
+        self.assertEqual(peer["policy"], {"levels":{"0":{"uplinkOnly":2}}})
+        self.assertEqual(peer["outbounds"][0]["settings"]["redirect"],"127.0.0.1:12345")
+        with self.assertRaises(ValueError):
+            fixture.isolate_tcp_eof(peer,load.TCP)
+        r = receipt(180)
+        r.update(udp_duration="portablepeer2-ipv6", tun_sha256="abc", peer_uplink_only_s=2,
+                 portable=dict(runtime_socket_readback=False,arms={"B":{"tun_sha256":"abc"}}))
+        r["concurrent"]["tcp_phases"] = True
+        self.assertTrue(load.assess(r,180))
+        r["peer_uplink_only_s"] = 1
+        self.assertFalse(load.assess(r,180))
+
     def test_checkpoints_are_additive_and_only_for_ipv6(self):
         for mode, seconds in (("checkpoint",180),("checkpoint60",3600)):
             self.assertEqual(load.profile(mode+"-ipv6"),(seconds,"udp-ipv6"))

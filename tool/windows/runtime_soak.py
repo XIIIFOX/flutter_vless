@@ -360,8 +360,13 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
             origin = smoke.start_profile_server(servers, PayloadServer((address, 0)))
             origin_tls, transport_outbound = None, None
         else:
+            eof_control = sustained and report.get("udp_duration") == "portablepeer2-ipv6"
             origin, origin_tls, transport_outbound = servers.enter_context(
-                protocols.start(probe.with_name("xray.exe"), address, transport, churn.ChurnOrigin if tcp_churn or sustained else TlsPayloadServer))
+                protocols.start(probe.with_name("xray.exe"), address, transport,
+                                churn.ChurnOrigin if tcp_churn or sustained else TlsPayloadServer,
+                                tcp_eof_control=eof_control))
+            if eof_control:
+                report["peer_uplink_only_s"] = origin.eof_control
         dns = smoke.Server((address, 0), smoke.DirectDns)
         dns.questions, dns.questions_lock = [], threading.Lock()
         smoke.start_profile_server(servers, dns)

@@ -330,13 +330,19 @@ def stop_owned(child, stop_path, timeout):
 
 
 def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport, tcp_churn=False,
-        *, udp_downlink=None, udp_trial=None):
+        *, udp_downlink=None, udp_trial=None, sustained=False):
     if udp_trial and udp_downlink not in ("udp-ipv4", "udp-ipv6"):
         raise ValueError("Worker A/B requires the original UDP sender")
     if udp_downlink:
         import runtime_udp_downlink as udp
         udp.admit(directory, transport, tcp_churn, inject_stalls)
-    if tcp_churn:
+    if sustained:
+        if not (udp_downlink and udp_trial and udp_trial.origin_arm == "B" and udp_trial.setting == "1"
+                and udp_trial.seconds == udp.SECONDS and os.getenv("UDP_SCHEDULE") == "true"
+                and os.getenv("UDP_ORIGIN_AB") == "true" and os.getenv("UDP_ORIGIN_FACTOR") == "parallelism"):
+            raise ValueError("Sustained UDP needs the dedicated scheduler trial")
+        transport = udp_trial.tcp_transport
+    if tcp_churn or sustained:
         import runtime_tcp_churn as churn
     # Select the same underlay as the native fixture without sending a packet.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
@@ -355,7 +361,7 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
             origin_tls, transport_outbound = None, None
         else:
             origin, origin_tls, transport_outbound = servers.enter_context(
-                protocols.start(probe.with_name("xray.exe"), address, transport, churn.ChurnOrigin if tcp_churn else TlsPayloadServer))
+                protocols.start(probe.with_name("xray.exe"), address, transport, churn.ChurnOrigin if tcp_churn or sustained else TlsPayloadServer))
         dns = smoke.Server((address, 0), smoke.DirectDns)
         dns.questions, dns.questions_lock = [], threading.Lock()
         smoke.start_profile_server(servers, dns)
@@ -421,7 +427,9 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                     core = probe.with_name("xray.exe") if udp_trial or os.environ.get("UDP_RECOVERY_PAIR") == "true" else None
                     if udp_trial:
                         udp_trial.record(workers, report)
-                    if udp_trial and udp_trial.origin_arm and os.getenv("UDP_SCHEDULE") == "true":
+                    if sustained:
+                        udp_trial.measure(report, endpoint, workers, core, target, origin_tls, origin, start)
+                    elif udp_trial and udp_trial.origin_arm and os.getenv("UDP_SCHEDULE") == "true":
                         import runtime_udp_schedule
                         with runtime_udp_schedule.observe(report, workers):
                             udp.measure(report, endpoint, workers, udp_trial.sample, core=core)

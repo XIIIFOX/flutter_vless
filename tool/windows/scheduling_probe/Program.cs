@@ -9,7 +9,7 @@ static class Program
     {
         if (args is ["selftest"]) return SelfTest.Run();
         if (args is not ["observe", _, _, _]) return 2;
-        Report report = new(false, 0, []);
+        Report report = Report.Invalid("observer_error");
         int status = 0;
         try
         {
@@ -66,24 +66,35 @@ static class Program
                 Thread.Sleep(100);
                 session.Flush();
             }
-            return !consumer.IsCompleted && session.Lost == 0 && session.BuffersLost == 0 &&
-                   !xray.HasExited && !tun.HasExited;
+            return !consumer.IsCompleted;
         }
 
-        if (!WaitForCoverage(Stopwatch.GetTimestamp())) throw new InvalidOperationException();
+        if (!WaitForCoverage(Stopwatch.GetTimestamp()) || session.Lost != 0 || session.BuffersLost != 0 ||
+            xray.HasExited || tun.HasExited) throw new InvalidOperationException();
         long ready = Stopwatch.GetTimestamp();
         Console.WriteLine("READY");
         Console.Out.Flush();
         string? command;
-        do { command = Console.ReadLine(); } while (command != null && command != "STOP");
+        bool markersValid = true;
+        while ((command = Console.ReadLine()) != null && command != "STOP")
+        {
+            if (!long.TryParse(command, NumberStyles.None, CultureInfo.InvariantCulture, out long stamp) ||
+                !scheduler.Publish(stamp)) markersValid = false;
+        }
         long stop = Stopwatch.GetTimestamp();
         if (command == null) throw new EndOfStreamException();
-        long[] bounds = File.ReadLines(path).Take(14)
-            .Select(s => long.Parse(s, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
+        long[] bounds = File.ReadLines(path).Take(Scheduler.MaxWindows + 2)
+            .Select(s => long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out long stamp)
+                ? stamp : 0L).ToArray();
         bool complete = WaitForCoverage(stop);
         session.Dispose();
-        if (!consumer.Wait(TimeSpan.FromSeconds(4)) || !consumer.Result || !complete)
-            return new(false, session.Lost, []);
+        if (!consumer.Wait(TimeSpan.FromSeconds(4)) || !consumer.Result)
+            return Report.Invalid("consumer_stopped", session.Lost);
+        if (session.Lost > 0) return Report.Invalid("events_lost", session.Lost);
+        if (session.BuffersLost > 0) return Report.Invalid("buffers_lost");
+        if (!complete) return Report.Invalid("coverage");
+        if (xray.HasExited || tun.HasExited) return Report.Invalid("worker_exited");
+        if (!markersValid) return Report.Invalid("bounds_order");
         return scheduler.Finish(bounds, ready, stop, Stopwatch.Frequency, session.Lost, session.BuffersLost);
     }
 }

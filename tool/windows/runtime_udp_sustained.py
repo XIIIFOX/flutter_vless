@@ -1,0 +1,188 @@
+"""Dedicated runner experiment. One UDP association across three independent TCP waves."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import threading
+import time
+
+import runtime_soak as soak
+import runtime_tcp_churn as churn
+import runtime_udp_copy_ab as pair
+import runtime_udp_downlink as udp
+import runtime_udp_worker_ab as ab
+
+DURATIONS = {"pilot": 180, "hour": 3600}
+WAVES = {180: (30, 90, 150), 3600: (1200, 2400, 3300)}
+TCP = "vless-websocket-tls"
+
+
+def profile(mode):
+    length, _, family = mode.partition("-")
+    if length not in DURATIONS or family not in ("ipv4", "ipv6"):
+        raise ValueError("Invalid sustained UDP measurement")
+    return DURATIONS[length], "udp-" + family
+
+
+@contextmanager
+def duration(seconds):
+    # The runner starts this fixture in a dedicated interpreter. Both the
+    # receiver's ID bounds and sender's deadline must use the same duration.
+    original = udp.SECONDS, udp.COUNT
+    if seconds not in WAVES or original != (60, 60 * udp.RATE):
+        raise ValueError("Unsupported UDP duration or nested measurement")
+    try:
+        udp.SECONDS, udp.COUNT = seconds, seconds * udp.RATE
+        yield
+    finally:
+        udp.SECONDS, udp.COUNT = original
+
+
+def stats_times(seconds):
+    # Avoid firing a StatsService helper at a sample boundary. Capture the
+    # heap before, during and after each wave, including the last one.
+    times = set(range(13, seconds, 60))
+    for due in WAVES[seconds]:
+        times.update((due - 3, due + 9, due + 23))
+    return sorted(times)
+
+
+class Sustained(ab.Trial):
+    tcp_transport = TCP
+
+    def __init__(self, family, seconds, cycles):
+        super().__init__(1, family, "B", cycles)
+        self.origin_arm = "B"
+        self.name = "sustained-" + family
+        self.seconds = seconds
+        self.epoch = None
+        self.ready, self.stop = threading.Event(), threading.Event()
+
+    def sample(self, workers, start, payload_bytes):
+        row = super().sample(workers, start, payload_bytes)
+        if self.epoch is None:
+            self.epoch = start
+            self.ready.set()
+        return row
+
+    def wait(self, offset):
+        self.ready.wait()
+        return self.epoch is not None and not self.stop.wait(max(0, self.epoch + offset - time.monotonic()))
+
+    def waves(self, data, target, tls, origin):
+        for number, due in enumerate(WAVES[self.seconds], 1):
+            if not self.wait(due):
+                return
+            row = dict(offset=due, started_s=time.monotonic() - self.epoch)
+            data["waves"].append(row)
+            try:
+                row.update(churn.burst(number, self.epoch + due, target, tls, origin))
+            except Exception as error:
+                # A failed TCP wave must not discard an hour of UDP observations.
+                row["error"] = type(error).__name__
+            row["ended_s"] = time.monotonic() - self.epoch
+            print("TCP wave", number, row.get("connections", 0), row.get("error", ""), flush=True)
+
+    def counters(self, data, core, port):
+        for due in stats_times(self.seconds):
+            if not self.wait(due):
+                return
+            row = dict(offset=due, started_s=time.monotonic() - self.epoch)
+            data["go"].append(row)
+            try:
+                row.update(churn.go_stats(core, port))
+            except Exception as error:
+                row["error"] = type(error).__name__
+            if due % 60 == 13:
+                print("UDP elapsed", round(row["started_s"]), "Go alloc", row.get("alloc"),
+                      "collections", row.get("numgc"), flush=True)
+
+    def measure(self, report, endpoint, workers, core, target, tls, origin, start):
+        import runtime_udp_schedule as schedule
+        port = churn.owned_stats_port(workers["xray"], core)
+        data = report["concurrent"] = dict(transport=TCP, waves=[], go=[],
+                                           before=churn.go_stats(core, port))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(self.waves, data, target, tls, origin),
+                    pool.submit(self.counters, data, core, port)]
+            try:
+                with schedule.observe(report, workers, seconds=self.seconds):
+                    udp.measure(report, endpoint, workers, self.sample, core=core)
+            finally:
+                self.stop.set()
+                self.ready.set()
+            for future in jobs:
+                future.result()
+        data["after"] = churn.go_stats(core, port)
+        soak.run_phase(report, "post_load_idle", 15, workers, start)
+        data["idle"] = churn.go_stats(core, port)
+
+
+def valid_load(data, seconds):
+    rows = data["waves"]
+    waves = ([r["offset"] for r in rows] == list(WAVES[seconds]) and all(
+        "error" not in r and r["connections"] == len(r["flows"]) == churn.RATE * churn.SECONDS
+        and r["ended_s"] < seconds and r["start_lag_max_ms"] < 750 for r in rows))
+    stats = [data["before"], *data["go"], data["after"], data["idle"]]
+    counters = ([r["offset"] for r in data["go"]] == stats_times(seconds) and
+                all("error" not in r and r["alloc"] > 0 for r in stats) and
+                all(a["numgc"] <= b["numgc"] and a["totalalloc"] <= b["totalalloc"]
+                    for a, b in zip(stats, stats[1:])) and stats[-1]["totalalloc"] > stats[0]["totalalloc"])
+    return dict(concurrent_tcp=waves, go_coverage=counters)
+
+
+def assess(report, seconds):
+    result = report["udp"]
+    checks = result["checks"]
+    expected = seconds * udp.RATE
+    checks.update(valid_load(report["concurrent"], seconds))
+    checks.update(
+        origin_peer=all(report["origin_socket"].get(k) for k in ("before", "after")),
+        receive_buffer=report["receive_buffer"]["after"] == 524288,
+        original_sender=result["limited"] is False,
+        target_speed=result["received_mbps"] >= 41.93,
+        sampled_delivery=result["cycles"]["sampled_packets"] == result["verified"],
+        exact_delivery=(report["payload_bytes"] == udp.SIZE * expected and
+            result["sent"] == result["origin"]["datagrams"] == result["verified"] == expected and
+            result["missing"] == result["timeline"]["missing_ids"] == 0),
+        coverage=(len(result["windows"]) == len(result["schedule"]["windows"]) == seconds // 5 and
+                  checks.get("scheduler_coverage") is True and checks.get("scheduler_cpu") is True))
+    return all(checks.values())
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--directory", required=True, type=Path)
+    folder = parser.parse_args().directory.resolve()
+    seconds, family = profile(os.environ["UDP_DURATION"])
+    if (pair.admit(folder) != "origin" or os.getenv("UDP_ORIGIN_FACTOR") != "parallelism"
+            or os.getenv("UDP_SCHEDULE") != "true"):
+        raise SystemExit("Requires the dedicated origin candidate and scheduler")
+    import psutil
+    candidate = pair.CopyPair(folder, "origin", factor="parallelism")
+    trial = Sustained(family, seconds, ab.ProcessCycles())
+    path = folder / (trial.name + "-results.json")
+    if path.exists():
+        raise FileExistsError("Sustained trial needs fresh outputs")
+    report = dict(head=os.environ["GITHUB_SHA"], hashes=ab.hashes(folder), arm="B", transport=family,
+                  load_minutes=seconds // 60, transfers_per_second=udp.RATE, payload_bytes=0, samples={},
+                  phases={}, recovery=[], planned_worker_stalls=False, passed=False,
+                  tun_sha256=candidate.receipt["arms"]["B"]["tun_sha256"])
+    try:
+        with duration(seconds):
+            soak.run(candidate.probe("B"), folder, report, psutil, seconds // 60, udp.RATE, False, None,
+                     udp_downlink=family, udp_trial=trial, sustained=True)
+        candidate.verify_cleanup()
+        report["cleanup"]["capture_routes_and_addresses_clear"] = True
+        report["receive_buffer"] = candidate.receive_receipt(report, trial)
+        report["passed"] = assess(report, seconds)
+        print("Gates", report["udp"]["checks"], flush=True)
+    finally:
+        ab.write(path, report)
+    if not report["passed"]:
+        raise SystemExit("Sustained UDP gates failed, see measurement artifact")
+
+
+if __name__ == "__main__":
+    main()

@@ -8,6 +8,7 @@ from array import array
 from bisect import bisect_right
 from collections import deque
 from dataclasses import dataclass
+from itertools import chain
 import ipaddress
 import json
 import math
@@ -179,7 +180,7 @@ class Sender:
         self.groups, self.multiplier = (4, 1.25) if limited else (GROUPS, 2)
         self.completed = array("d") if trace else None
         self.sent = 0
-        self.began = []
+        self.began = array("d")
         self.end = None
         self.error = None
         self.cancel = threading.Event()
@@ -221,7 +222,7 @@ class Receiver:
         self.last = start
         self.gap = 0
         self.highest = -1
-        self.delays = []
+        self.delays = array("d")
 
     def accept(self, packet, nonce, now, begins):
         if len(packet) != SIZE:
@@ -321,7 +322,7 @@ def summarize(start, sender, rx, rows):
                 verified=verified, missing=missing, duplicates=rx.duplicates, bad=rx.bad, reordered=rx.reordered,
                 measured_s=duration, offered_mbps=sender.sent * SIZE * 8 / duration / 1e6, received_mbps=mbps,
                 max_verification_gap_ms=gap * 1000,
-                max_send_gap_ms=max((b - a for a, b in zip([start] + sender.began, sender.began)), default=0) * 1000,
+                max_send_gap_ms=max((b - a for a, b in zip(chain((start,), sender.began), sender.began)), default=0) * 1000,
                 first_in_group_p99_ms=delays[math.ceil(0.99 * len(delays)) - 1] if delays else None,
                 windows=windows, peak_cpu_pct=peak,
                 mean_cpu_pct=sum(w["cpu_pct"] * w["seconds"] for w in windows) / (rows[-1]["seconds"] - rows[0]["seconds"]),

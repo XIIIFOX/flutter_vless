@@ -1,0 +1,85 @@
+"""Socket-free negative controls for long hosted Wintun trials."""
+import unittest
+from unittest.mock import patch
+
+import runtime_udp_downlink as udp
+import runtime_udp_sustained as load
+
+
+def receipt(seconds):
+    def stats(offset):
+        return dict(offset=offset, alloc=350000, totalalloc=offset + 1, numgc=offset // 2)
+    windows = seconds // 5
+    packets = seconds * udp.RATE
+    return dict(concurrent=dict(before=stats(0), after=stats(seconds), idle=stats(seconds + 15),
+        go=[stats(offset) for offset in load.stats_times(seconds)],
+        waves=[dict(offset=n, ended_s=n + 21, connections=200, flows=[None]*200, start_lag_max_ms=10)
+               for n in load.WAVES[seconds]]),
+        origin_socket=dict(before=True, after=True), receive_buffer=dict(after=524288),
+        payload_bytes=packets * udp.SIZE, udp=dict(verified=packets, sent=packets, missing=0,
+        origin=dict(datagrams=packets), timeline=dict(missing_ids=0), cycles=dict(sampled_packets=packets),
+        checks=dict(cpu=True, scheduler_coverage=True, scheduler_cpu=True),
+        limited=False, received_mbps=41.94, windows=[{}]*windows, schedule=dict(windows=[{}]*windows)))
+
+
+class SustainedTests(unittest.TestCase):
+    def test_isolated_durations(self):
+        for size in (180, 3600):
+            with self.assertRaises(TimeoutError), load.duration(size):
+                self.assertEqual(udp.COUNT, size * 4096)
+                with self.assertRaises(ValueError), load.duration(size):
+                    pass
+                raise TimeoutError
+            self.assertEqual((udp.COUNT, udp.SECONDS), (245760, 60))
+        for mode in ("", "hour", "test-ipv4", "hour-ipv6-limited", "comparison"):
+            with self.assertRaises(ValueError):
+                load.profile(mode)
+        self.assertEqual(load.profile("hour-ipv6"), (3600, "udp-ipv6"))
+        self.assertEqual(load.profile("pilot-ipv4"), (180, "udp-ipv4"))
+
+    def test_missing_data_or_failed_original_gate_stay_red(self):
+        for seconds in (180, 3600):
+            self.assertTrue(load.assess(receipt(seconds), seconds))
+            for key, value in (("verified", 0), ("sent", 0), ("missing", 1), ("received_mbps", 41.92),
+                               ("schedule", {"windows": [{}]*12}), ("limited", True)):
+                report = receipt(seconds)
+                report["udp"][key] = value
+                self.assertFalse(load.assess(report, seconds))
+            for key in ("cpu", "scheduler_cpu", "scheduler_coverage", "cycle_coverage", "progress"):
+                report = receipt(seconds)
+                report["udp"]["checks"][key] = False
+                self.assertFalse(load.assess(report, seconds))
+
+    def test_wave_and_heap_evidence(self):
+        for seconds in (180, 3600):
+            for due in load.WAVES[seconds]:
+                self.assertTrue({due-3, due+9, due+23}.issubset(load.stats_times(seconds)))
+            for key in ("waves", "go"):
+                for broken in ("remove", "error"):
+                    report = receipt(seconds)
+                    rows = report["concurrent"][key]
+                    if broken == "remove":
+                        rows.pop()
+                    else:
+                        rows[0]["error"] = "TimeoutError"
+                    self.assertFalse(load.assess(report, seconds))
+            report = receipt(seconds)
+            report["concurrent"]["go"][-1]["numgc"] = 0
+            self.assertFalse(load.assess(report, seconds))
+
+    def test_early_exit_and_wave_failure(self):
+        t = load.Sustained("udp-ipv4", 180, None)
+        data = {"waves": []}
+        t.stop.set()
+        t.ready.set()
+        t.waves(data, None, None, None)
+        self.assertEqual(data["waves"], [])
+        t.stop.clear()
+        t.epoch = 0
+        with patch.object(load.churn, "burst", side_effect=TimeoutError), patch.object(load.time, "monotonic", return_value=200):
+            t.waves(data, None, None, None)
+        self.assertEqual([r["error"] for r in data["waves"]], ["TimeoutError"] * 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

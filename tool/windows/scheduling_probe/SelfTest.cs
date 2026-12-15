@@ -16,6 +16,7 @@ static class SelfTest
         Scheduler Trace(bool mismatch = false, bool shortTail = false)
         {
             var s = new Scheduler(2);
+            foreach (long boundary in bounds) Check(s.Publish(boundary));
             s.Start(11, 1);
             s.Start(22, 2);
             s.Switch(0, 1000, 0, 11);
@@ -41,7 +42,7 @@ static class SelfTest
         Check(!Finish(Trace(mismatch: true)).valid && !Finish(Trace(shortTail: true)).valid);
         Check(!Finish(s, buffers: 1).valid && !Finish(s, lost: 1).valid);
         Check(JsonSerializer.Serialize(Finish(s, lost: 7)) ==
-              "{\"valid\":false,\"lost_events\":7,\"windows\":[]}");
+              "{\"valid\":false,\"lost_events\":7,\"windows\":[],\"reason\":\"events_lost\"}");
         Check(!s.Finish(bounds[..12], 3000, 65000, 1000, 0, 0).valid);
         Check(!s.Finish(bounds, 5500, 65000, 1000, 0, 0).valid);
         bounds[3] = bounds[2];
@@ -60,10 +61,74 @@ static class SelfTest
             low.Switch(0, start + 1750, 22, 0);
         }
         low.Switch(0, 67000, 0, 11);
+        foreach (long boundary in bounds) Check(low.Publish(boundary));
         Report result = low.Finish(bounds, 5000, 66000, 1000, 0, 0);
         Check(result.valid && result.windows[0].cpu_pct == 35 && result.windows[^1].ms == 6000);
         Check(Math.Abs(result.windows[^1].cpu_pct - 175000.0 / 6000) < 1e-8);
+        StreamedHour();
+        LateMarker();
         Console.WriteLine("Scheduling probe selftest passed");
         return 0;
+    }
+
+    static void StreamedHour()
+    {
+        const long frequency = 10_000_000;
+        long[] bounds = Enumerable.Range(1, 721).Select(i => i * 5 * frequency).ToArray();
+        var trace = new Scheduler(1);
+        trace.Start(11, 1);
+        trace.Start(22, 2);
+        // 21.6M switches. The controller publishes each marker only after
+        // some events have crossed it, exercising the delayed accounting.
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 720; i++)
+        {
+            for (int j = 0; j < 10_000; j++)
+            {
+                long t = bounds[i] + j * 5000L;
+                trace.Switch(0, t, 0, 11);
+                trace.Switch(0, t + 1250, 11, 22);
+                trace.Switch(0, t + 1750, 22, 0);
+                if (j == 9) Check(trace.Publish(bounds[i]));
+            }
+        }
+        Check(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+        trace.Switch(0, bounds[^1] + 1, 0, 11);
+        Check(trace.Publish(bounds[^1]));
+        Check(!trace.Publish(bounds[^1] + 1));
+        var result = trace.Finish(bounds, 1, bounds[^1], frequency, 0, 0);
+        Check(result.valid && result.windows.Length == 720);
+        Check(result.windows.All(w => w == new Window(1250, 500, 5000, 35)));
+        Check(trace.Finish([.. bounds, bounds[^1] + 1], 1, bounds[^1], frequency, 0, 0).reason == "bounds_count");
+    }
+
+    static void LateMarker()
+    {
+        var trace = new Scheduler(1);
+        trace.Start(11, 1);
+        trace.Start(22, 2);
+        Check(trace.Publish(1000));
+        Check(!trace.Publish(1000) && !trace.Publish(999));
+        trace.Switch(0, 1000, 0, 11);
+        trace.Switch(0, 2000, 11, 22);
+        trace.Switch(0, 6100, 22, 0);
+        for (int i = 0; i < Scheduler.Capacity; ++i)
+        {
+            trace.Switch(0, 6200 + i * 2, 0, 11);
+            trace.Switch(0, 6201 + i * 2, 11, 0);
+        }
+        Check(trace.Publish(6000));
+        Check(trace.Finish([1000, 6000], 900, 6000, 1000, 0, 0).reason == "late_boundary");
+
+        var one = new Scheduler(1);
+        one.Start(11, 1);
+        one.Start(22, 2);
+        one.Switch(0, 500, 0, 11);
+        one.Switch(0, 2000, 11, 22);
+        one.Switch(0, 6100, 22, 0);
+        Check(one.Finish([1000, 6000], 900, 6000, 1000, 0, 0).reason == "bounds_mismatch");
+        Check(one.Publish(1000) && one.Publish(6000));
+        Check(one.Finish([1000, 6000], 900, 6000, 1000, 0, 0).valid);
+        Check(one.Finish([1000, 5900], 900, 6000, 1000, 0, 0).reason == "bounds_mismatch");
     }
 }

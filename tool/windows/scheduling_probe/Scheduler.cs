@@ -1,15 +1,41 @@
+using System.Text.Json.Serialization;
+
 record Window(double xray_ms, double tun2socks_ms, double ms, double cpu_pct);
-record Report(bool valid, uint lost_events, Window[] windows);
+record Report(bool valid, uint lost_events, Window[] windows,
+              [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? reason = null)
+{
+    public static Report Invalid(string reason, uint lost = 0) => new(false, lost, [], reason);
+}
 
 sealed class Scheduler(int processors)
 {
-    // One writer, the ETW callback. The controller polls only the last timestamp per CPU.
+    internal const int MaxWindows = 720;
+    // 768 KiB. Delay accounting briefly so a QPC sample can arrive over the
+    // control pipe even if ETW has already delivered a switch after that sample.
+    internal const int Capacity = 32768;
+    readonly record struct Slice(long Begin, long End, int Cpu, int Owner);
+    readonly Slice[] recent = new Slice[Capacity];
+    int head, pending;
     readonly long[] last = new long[processors];
     readonly int[] running = new int[processors];
     readonly int[] owner = new int[processors];
+    readonly int[] cursor = new int[processors];
     readonly Dictionary<int, int> targets = new();
-    readonly List<(long Start, long End, int Owner)> slices = new();
-    bool broken;
+    readonly long[] xray = new long[MaxWindows], tun = new long[MaxWindows];
+    readonly long[] bounds = new long[MaxWindows + 1], through = new long[MaxWindows + 1];
+    int published;
+    string? broken;
+
+    // Single control thread writes each boundary once. The ETW callback never
+    // blocks on the controller. Finish runs only after the consumer has stopped.
+    public bool Publish(long qpc)
+    {
+        int i = published;
+        if (i == bounds.Length || qpc <= 0 || (i > 0 && qpc <= bounds[i - 1])) return false;
+        bounds[i] = qpc;
+        Volatile.Write(ref published, i + 1);
+        return true;
+    }
 
     public void Start(int tid, int process)
     {
@@ -21,18 +47,51 @@ sealed class Scheduler(int processors)
     {
         if ((uint)cpu >= (uint)last.Length || qpc <= 0)
         {
-            broken = true;
+            broken = "bad_switch";
             return;
         }
         long begin = last[cpu];
         if (begin != 0)
         {
-            if (running[cpu] != outgoing || begin > qpc) broken = true;
-            if (owner[cpu] != 0 && qpc > begin) slices.Add((begin, qpc, owner[cpu]));
+            if (running[cpu] != outgoing || begin > qpc) broken = "switch_gap";
+            if (owner[cpu] != 0 && qpc > begin)
+            {
+                if (pending == Capacity) Consume();
+                recent[(head + pending++) % Capacity] = new(begin, qpc, cpu, owner[cpu]);
+            }
         }
         running[cpu] = incoming;
         owner[cpu] = targets.GetValueOrDefault(incoming);
         Volatile.Write(ref last[cpu], qpc);
+    }
+
+    // One pass over target slices. Use a cursor per processor because cross-CPU
+    // delivery order is immaterial. A long slice can span many windows.
+    void Consume()
+    {
+        var slice = recent[head];
+        head = (head + 1) % Capacity;
+        pending--;
+        var ticks = slice.Owner == 1 ? xray : tun;
+        int n = Volatile.Read(ref published);
+        int next = cursor[slice.Cpu];
+        long begin = slice.Begin;
+        while (next < n && bounds[next] <= begin) next++;
+        while (begin < slice.End)
+        {
+            long end = next < n ? Math.Min(slice.End, bounds[next]) : slice.End;
+            if (next > 0 && next <= MaxWindows) ticks[next - 1] += end - begin;
+            if (next == n)
+            {
+                // A later marker cannot split a slice that has already been
+                // summed. Remember the high-water mark to reject such a run.
+                if (next <= MaxWindows) through[next] = Math.Max(through[next], end);
+                break;
+            }
+            if (end == bounds[next]) next++;
+            begin = end;
+        }
+        cursor[slice.Cpu] = next;
     }
 
     public bool Covered(long until)
@@ -42,29 +101,30 @@ sealed class Scheduler(int processors)
         return true;
     }
 
-    public Report Finish(long[] bounds, long ready, long stop, long frequency, uint lost, uint droppedBuffers)
+    public Report Finish(long[] expected, long ready, long stop, long frequency, uint lost, uint droppedBuffers)
     {
-        Report invalid = new(false, lost, []);
-        if (broken || lost != 0 || droppedBuffers != 0 || frequency <= 0 || bounds.Length != 13 ||
-            ready <= 0 || bounds[0] < ready || bounds[^1] > stop || !Covered(bounds[^1]))
-            return invalid;
-        Window[] windows = new Window[12];
+        if (lost != 0) return Report.Invalid("events_lost", lost);
+        if (droppedBuffers != 0) return Report.Invalid("buffers_lost");
+        if (broken != null) return Report.Invalid(broken);
+        if (frequency <= 0 || expected.Length is < 2 or > MaxWindows + 1)
+            return Report.Invalid("bounds_count");
+        if (!bounds.AsSpan(0, published).SequenceEqual(expected))
+            return Report.Invalid("bounds_mismatch");
+        if (ready <= 0 || expected[0] < ready || expected[^1] > stop || !Covered(expected[^1]))
+            return Report.Invalid("coverage");
+        while (pending != 0) Consume();
+        for (int i = 0; i < published; ++i)
+            if (through[i] > bounds[i]) return Report.Invalid("late_boundary");
+
+        Window[] windows = new Window[published - 1];
         for (int i = 0; i < windows.Length; ++i)
         {
-            long left = bounds[i], right = bounds[i + 1];
-            if (left >= right) return invalid;
-            long x = 0, t = 0;
-            foreach (var slice in slices)
-            {
-                long part = Math.Min(slice.End, right) - Math.Max(slice.Start, left);
-                if (part <= 0) continue;
-                if (slice.Owner == 1) x += part;
-                else t += part;
-            }
-            // This probe is only for the continuously loaded two-process test.
-            if (x == 0 || t == 0) return invalid;
+            long elapsed = bounds[i + 1] - bounds[i];
             double ms = 1000.0 / frequency;
-            windows[i] = new(x * ms, t * ms, (right - left) * ms, 100.0 * (x + t) / (right - left));
+            if (elapsed * ms < 4000 || elapsed * ms > 6000)
+                return Report.Invalid("window_duration");
+            if (xray[i] == 0 || tun[i] == 0) return Report.Invalid("zero_worker");
+            windows[i] = new(xray[i] * ms, tun[i] * ms, elapsed * ms, 100.0 * (xray[i] + tun[i]) / elapsed);
         }
         return new(true, 0, windows);
     }

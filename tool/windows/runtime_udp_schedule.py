@@ -1,5 +1,6 @@
 """Second, scheduler-based CPU measurement for isolated Actions Wintun runs."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 import ctypes
 import json
 import math
@@ -10,29 +11,82 @@ import subprocess
 import tempfile
 import threading
 
+_publisher = ContextVar("scheduler_publisher", default=None)
 
-def counter():
+
+def _windows(seconds):
+    if type(seconds) is not int or seconds % 5 or not 5 <= seconds <= 3600:
+        raise ValueError("Expected 1 to 720 five-second scheduler windows")
+    return seconds // 5
+
+
+def _qpc():
     value = ctypes.c_longlong()
     if not ctypes.windll.kernel32.QueryPerformanceCounter(ctypes.byref(value)):
         raise ctypes.WinError()
     return value.value
 
 
-def validate(record):
-    if (record.get("valid") is not True or record.get("lost_events") != 0 or
-            len(record.get("windows", [])) != 12):
+def counter():
+    value = _qpc()
+    publish = _publisher.get()
+    if publish is not None:
+        publish(value)
+    return value
+
+
+@contextmanager
+def _stream(pipe, count):
+    # Trial.sample runs in the observer's context. Each marker precedes that
+    # sample's process queries, exactly as it does in the saved UDP report.
+    sent = []
+
+    def publish(value):
+        if (type(value) is not int or value <= 0 or value >= 1 << 63 or
+                len(sent) >= count + 1 or (sent and value <= sent[-1])):
+            raise ValueError("Invalid scheduler observation boundary")
+        pipe.write(f"{value}\n")
+        pipe.flush()
+        sent.append(value)
+
+    token = _publisher.set(publish)
+    try:
+        yield sent
+    finally:
+        _publisher.reset(token)
+
+
+def _bounds(report, sent, count):
+    samples = report["samples"]["udp"]
+    values = [s.get("scheduler_counter") for s in samples]
+    if (len(values) != count + 1 or any(type(n) is not int for n in values)
+            or values != sent):
+        raise ValueError("Scheduler observation boundaries do not match samples")
+    return "".join(f"{n}\n" for n in values)
+
+
+def validate(record, *, seconds=60):
+    count = _windows(seconds)
+    if (not isinstance(record, dict) or record.get("valid") is not True or
+            type(record.get("lost_events")) is not int or record["lost_events"] != 0 or
+            record.get("reason") is not None or not isinstance(record.get("windows"), list) or
+            len(record["windows"]) != count):
         return False
     for row in record["windows"]:
-        xray, tun, ms, pct = (row[k] for k in ("xray_ms", "tun2socks_ms", "ms", "cpu_pct"))
-        if not all(math.isfinite(x) and x > 0 for x in (xray, tun, ms, pct)):
+        if not isinstance(row, dict):
             return False
-        if not (4000 <= ms <= 6000) or abs((xray + tun) * 100 / ms - pct) > .01:
+        xray, tun, ms, pct = (row.get(k) for k in ("xray_ms", "tun2socks_ms", "ms", "cpu_pct"))
+        if not all(type(x) in (float, int) and 0 < x <= 64 * 6000 for x in (xray, tun, ms, pct)):
+            return False
+        if not (4000 <= ms <= 6000) or pct > 6400 or not math.isclose(
+                (xray + tun) * 100 / ms, pct, rel_tol=1e-12):
             return False
     return True
 
 
 @contextmanager
-def observe(report, workers):
+def observe(report, workers, *, seconds=60):
+    count = _windows(seconds)
     if (os.name != "nt" or os.getenv("UDP_ORIGIN_AB") != "true" or
             os.getenv("VLESS_FIXTURE_RUNNER_ENVIRONMENT") != "github-hosted"):
         raise RuntimeError("The scheduler probe requires the hosted origin fixture")
@@ -50,13 +104,10 @@ def observe(report, workers):
                 if ready.get(timeout=25) != "READY":
                     raise RuntimeError("Scheduler observer unavailable")
                 reader.join()
-                yield
-                samples = report["samples"]["udp"]
-                bounds = [s["scheduler_counter"] for s in samples]
-                if len(bounds) != 13 or any(b <= a for a, b in zip(bounds, bounds[1:])):
-                    raise ValueError("Invalid scheduler observation boundaries")
+                with _stream(process.stdin, count) as sent:
+                    yield
                 Path(str(output) + ".bounds").write_text(
-                    "".join(f"{n}\n" for n in bounds), encoding="ascii")
+                    _bounds(report, sent, count), encoding="ascii")
             finally:
                 # The child owns one private ETW session. It also stops on EOF.
                 try:
@@ -77,8 +128,13 @@ def observe(report, workers):
                 raise RuntimeError("Scheduler observer failed")
             record = json.loads(output.read_text(encoding="utf-8-sig"))
             result = report["udp"]
+            valid = validate(record, seconds=seconds)
+            if not valid and (not isinstance(record, dict) or record.get("valid") is not False):
+                lost = record.get("lost_events") if isinstance(record, dict) else None
+                record = dict(valid=False, lost_events=lost if type(lost) is int and lost >= 0 else None,
+                              windows=[], reason="invalid_record")
             result["schedule"] = record
-            valid = validate(record)
             result["checks"]["scheduler_coverage"] = valid
             result["checks"]["scheduler_cpu"] = valid and all(
-                w["cpu_pct"] < 50 for w in record["windows"])
+                w["cpu_pct"] < 50 and (w["xray_ms"] + w["tun2socks_ms"]) * 2 < w["ms"]
+                for w in record["windows"])

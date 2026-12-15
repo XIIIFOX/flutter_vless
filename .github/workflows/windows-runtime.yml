@@ -49,6 +49,11 @@ on:
         type: choice
         options: [queue, parallelism, phase]
         default: queue
+      udp_duration:
+        description: Dedicated parallelism candidate with scheduling and three concurrent TCP waves
+        type: choice
+        options: [comparison, pilot-ipv4, pilot-ipv6, hour-ipv4, hour-ipv6]
+        default: comparison
       udp_schedule:
         description: With udp_origin_ab only, measure both Wintun workers independently using scheduler events
         type: boolean
@@ -600,6 +605,7 @@ jobs:
       UDP_ORIGIN_AB: ${{ inputs.udp_origin_ab }}
       UDP_ORIGIN_FACTOR: ${{ inputs.origin_factor }}
       UDP_SCHEDULE: ${{ inputs.udp_schedule }}
+      UDP_DURATION: ${{ inputs.udp_duration }}
       UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
       TCP_CHURN: ${{ inputs.tcp_churn }}
     steps:
@@ -619,6 +625,10 @@ jobs:
             test "$UDP_RECOVERY_PAIR" != true
             test "$UDP_WORKER_AB" != true
             test "$UDP_COPY_AB" != "$UDP_RECEIVE_AB"
+          fi
+          if [[ -n "$UDP_DURATION" && "$UDP_DURATION" != comparison ]]; then
+            test "$UDP_SCHEDULE" = true
+            test "$UDP_ORIGIN_FACTOR" = parallelism
           fi
           if [[ "$UDP_ORIGIN_FACTOR" == phase || "$UDP_ORIGIN_FACTOR" == parallelism || "$UDP_SCHEDULE" == true ]]; then
             test "$UDP_ORIGIN_AB" = true
@@ -647,7 +657,7 @@ jobs:
       matrix:
         transport: ${{ fromJSON(inputs.udp_origin_ab && '["udp-origin-ab"]' || inputs.udp_adaptive_ab && '["udp-adaptive-ab"]' || inputs.udp_receive_ab && '["udp-receive-ab"]' || inputs.udp_copy_ab && '["udp-copy-ab"]' || inputs.udp_worker_ab && '["udp-worker-ab"]' || inputs.udp_recovery_pair && '["udp-ipv4","udp-ipv6","udp-ipv4-limited","udp-ipv6-limited"]' || inputs.udp_downlink && '["udp-ipv4","udp-ipv6"]' || '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]') }}
     runs-on: ${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
-    timeout-minutes: ${{ (inputs.udp_origin_ab || inputs.udp_adaptive_ab || inputs.udp_receive_ab || inputs.udp_copy_ab) && 32 || inputs.udp_worker_ab && 24 || inputs.soak_minutes == '45' && 55 || inputs.soak_minutes == '10' && 20 || 10 }}
+    timeout-minutes: ${{ startsWith(inputs.udp_duration, 'hour-') && 88 || (inputs.udp_origin_ab || inputs.udp_adaptive_ab || inputs.udp_receive_ab || inputs.udp_copy_ab) && 32 || inputs.udp_worker_ab && 24 || inputs.soak_minutes == '45' && 55 || inputs.soak_minutes == '10' && 20 || 10 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -703,6 +713,7 @@ jobs:
           UDP_ORIGIN_AB: ${{ inputs.udp_origin_ab }}
           UDP_ORIGIN_FACTOR: ${{ inputs.origin_factor }}
           UDP_SCHEDULE: ${{ inputs.udp_schedule }}
+          UDP_DURATION: ${{ inputs.udp_duration }}
           UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
         run: |
           if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
@@ -737,6 +748,21 @@ jobs:
                 if ($env:UDP_ORIGIN_FACTOR -eq 'phase') {
                   python tool/windows/test_runtime_udp_phase.py
                   if ($LASTEXITCODE) { throw 'Phase timing tests failed' }
+                }
+                if ($env:UDP_DURATION -and $env:UDP_DURATION -ne 'comparison') {
+                  python tool/windows/test_runtime_udp_sustained.py
+                  if ($LASTEXITCODE) { throw 'Sustained UDP regression failed' }
+                  python tool/windows/runtime_udp_sustained.py --directory build/windows-transport
+                  if ($LASTEXITCODE) { throw 'Sustained UDP verification failed' }
+                  $family = ($env:UDP_DURATION -split '-')[1]
+                  $result = Get-Content "build/windows-transport/sustained-udp-$family-results.json" -Raw | ConvertFrom-Json
+                  $minutes = if ($env:UDP_DURATION.StartsWith('hour-')) { 60 } else { 3 }
+                  if (!$result.passed -or $result.head -ne $env:GITHUB_SHA -or $result.load_minutes -ne $minutes -or
+                      $result.udp.verified -ne $minutes * 245760 -or !$result.udp.checks.concurrent_tcp -or
+                      !$result.udp.checks.scheduler_cpu -or !$result.cleanup.capture_routes_and_addresses_clear) {
+                    throw 'Missing sustained UDP receipt'
+                  }
+                  exit 0
                 }
                 python tool/windows/runtime_udp_copy_ab.py --directory build/windows-transport
               } else {

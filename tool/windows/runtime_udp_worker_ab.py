@@ -132,9 +132,11 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
     if summary_path.exists():
         raise FileExistsError("Worker A/B needs fresh outputs")
     if copy_pair is not None:
-        summary["copy_ab"] = copy_pair.receipt
+        summary[copy_pair.mode + "_ab"] = copy_pair.receipt
     for index, (family, arm) in enumerate(ORDER, 1):
         trial = Trial(index, family, arm, cycles)
+        if copy_pair is not None and copy_pair.mode == "receive":
+            trial.name = f"udp-receive-ab-{index:02d}-{family}-{arm}"
         path = directory / (trial.name + "-results.json")
         print(f"Starting {trial.name}", flush=True)
         report = dict(head=summary["head"], arm=arm, transport=family, load_minutes=1,
@@ -151,6 +153,7 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
                 # Only the tun2socks build varies. Both Go workers retain defaults.
                 trial.setting = "unset"
                 probe = copy_pair.probe(arm)
+                item["experiment"] = report["experiment"] = copy_pair.mode
                 item["tun_sha256"] = report["tun_sha256"] = copy_pair.receipt["arms"][arm]["tun_sha256"]
             soak.run(probe, directory, report, psutil,
                      1, udp.RATE, False, None, udp_downlink=family, udp_trial=trial)
@@ -162,6 +165,9 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
                 copy_pair.verify_cleanup()
                 report["cleanup"]["capture_routes_and_addresses_clear"] = True
                 checks["sampled_delivery"] = result["cycles"]["sampled_packets"] == result["verified"]
+                if copy_pair.mode == "receive" and arm == "B":
+                    item["receive_buffer"] = report["receive_buffer"] = copy_pair.receive_receipt(report, trial)
+                    checks["receive_buffer"] = True
             checks["original_sender"] = result["limited"] is False
             checks["exact_delivery"] = (report["payload_bytes"] == udp.SIZE * udp.COUNT and
                 result["sent"] == result["origin"]["datagrams"] == result["verified"] == udp.COUNT and

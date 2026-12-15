@@ -19,12 +19,17 @@ class CopyFixtureTest(unittest.TestCase):
                 cp.bounded(bad)
 
     def test_requires_own_dispatch_and_published_pins(self):
-        base = dict(UDP_COPY_AB="true", VLESS_FIXTURE_TRANSPORT="udp-copy-ab",
+        base = dict(UDP_COPY_AB="true", UDP_RECEIVE_AB="false", VLESS_FIXTURE_TRANSPORT="udp-copy-ab",
                     UDP_RECOVERY_PAIR="false", UDP_WORKER_AB="false", TCP_CHURN="false")
         with patch.object(cp.udp, "admit") as admit, patch.object(cp.ab, "hashes", return_value=cp.ab.PINNED):
             with patch.dict(os.environ, base):
-                cp.admit(Path("fixture"))
+                self.assertEqual(cp.admit(Path("fixture")), "copy")
                 admit.assert_called_once_with(Path("fixture"), None, False, False)
+            with patch.dict(os.environ, {**base, "UDP_COPY_AB": "false", "UDP_RECEIVE_AB": "true",
+                                          "VLESS_FIXTURE_TRANSPORT": "udp-receive-ab"}):
+                self.assertEqual(cp.admit(Path("fixture")), "receive")
+            with patch.dict(os.environ, {**base, "UDP_RECEIVE_AB": "true"}), self.assertRaises(SystemExit):
+                cp.admit(Path("fixture"))
             for key, bad in dict(UDP_COPY_AB="false", VLESS_FIXTURE_TRANSPORT="udp-worker-ab",
                                  UDP_WORKER_AB="true", UDP_RECOVERY_PAIR="true", TCP_CHURN="true").items():
                 with patch.dict(os.environ, {**base, key: bad}), self.assertRaises(SystemExit):
@@ -51,16 +56,70 @@ class CopyFixtureTest(unittest.TestCase):
         source.mkdir()
         (source / "go.sum").write_text("test data")
 
-    def pair(self, identical=False):
-        def fake_build(source, target, arm):
+    def pair(self, identical=False, mode="copy"):
+        def fake_build(source, target, arm, mode):
             (target / cp.TUN).write_bytes(b"same" if identical else arm.encode())
             return dict(tun_sha256=cp.digest(target / cp.TUN))
         with patch.object(cp, "require_clean"), patch.object(cp, "build", fake_build):
-            return cp.CopyPair(self.directory)
+            return cp.CopyPair(self.directory, mode)
 
     def test_refuse_identical_rebuilds(self):
         with self.assertRaises(AssertionError):
             self.pair(identical=True)
+
+    def test_receive_changes_only_socket_setup(self):
+        raw = (b"func (ss *Socks5) DialUDP(*M.Metadata) (_ net.PacketConn, err error) {\n"
+               b'\tpc, err := dialer.ListenPacket("udp", "")\n\tif err != nil { return }\n'
+               b"\tgo func() { pc.Close() }()\n}\n"
+               b"func ReadFrom() {\n\taddr, payload, err := socks5.DecodeUDPPacket(b)\n\tcopy(b, payload)\n}\n")
+        for source in (raw, raw.replace(b"\n", b"\r\n")):
+            result = cp.receive_buffer(source)
+            self.assertEqual(result.split(b"go func()")[1], source.split(b"go func()")[1])
+            self.assertEqual(result.count(b"fixtureReceiveBuffer("), 1)
+            self.assertLess(result.index(b"fixtureReceiveBuffer("), result.index(b"go func()"))
+            with self.assertRaises(ValueError):
+                cp.receive_buffer(cp.bounded(source))
+
+    def test_missing_or_unverified_capacity_is_not_accepted(self):
+        pair = self.pair(mode="receive")
+        trial = cp.ab.Trial(4, "udp-ipv4", "B", None)
+        report = dict(transport="udp-ipv4", arm="B", samples=dict(udp=[dict(processes=dict(tun2socks=dict(pid=9)))]))
+        path = self.directory / "receive-B" / "udp-receive-9.json"
+        with self.assertRaises(AssertionError):
+            pair.receive_receipt(report, trial)
+        receipt = dict(pid=9, family=4, before=65536, requested=524288, after=524288, status="ok")
+        for key, bad in dict(pid=10, family=6, before=524288, after=65536, status="set_failed").items():
+            path.write_text(json.dumps({**receipt, key: bad}))
+            with self.assertRaises(AssertionError):
+                pair.receive_receipt(report, trial)
+        path.write_text(json.dumps(receipt))
+        self.assertEqual(pair.receive_receipt(report, trial), receipt)
+        self.assertFalse(path.exists())
+
+    @patch.dict(os.environ, {"GITHUB_SHA": "abc"})
+    def test_receive_sequence_keeps_copy_mode_out(self):
+        pair = self.pair(mode="receive")
+        def run(*args, **kwargs):
+            report = args[2]
+            self.assertNotIn("GOMAXPROCS", kwargs["udp_trial"].environment())
+            synthetic_run(*args, **kwargs)
+            report["udp"]["cycles"]["sampled_packets"] = 245760
+            if report["arm"] == "B":
+                report["samples"]["udp"] = [dict(processes=dict(tun2socks=dict(pid=9)))]
+                path = args[0].parent / "udp-receive-9.json"
+                self.assertFalse(path.exists())
+                path.write_text(json.dumps(dict(pid=9, family=int(report["transport"][-1]),
+                                                before=65536, requested=524288, after=524288, status="ok")))
+
+        with patch.object(cp.ab, "PINNED", self.original), patch.object(cp.ab.soak, "run", run), \
+                patch.object(pair, "verify_cleanup"):
+            result = cp.ab.compare(self.directory, None, None, copy_pair=pair)
+        self.assertTrue(result["passed"])
+        self.assertNotIn("copy_ab", result)
+        self.assertEqual(result["receive_ab"]["mode"], "receive")
+        for row in result["trials"]:
+            self.assertTrue(row["file"].startswith("udp-receive-ab-"))
+            self.assertEqual("receive_buffer" in row, row["arm"] == "B")
 
     def test_verify_each_arm_before_use(self):
         pair = self.pair()

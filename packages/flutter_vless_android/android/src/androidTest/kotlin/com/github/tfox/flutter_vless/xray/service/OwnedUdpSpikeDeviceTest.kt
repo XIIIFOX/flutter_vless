@@ -139,8 +139,8 @@ class OwnedUdpSpikeDeviceTest {
                             if (mtu == null) {
                                 stream(relay, client, header, request.port)
                             } else {
-                                check(mtu == "4000")
-                                verifyMtuAndStream(relay, client, header, request.port)
+                                check(mtu == "1500" || mtu == "4000")
+                                verifyMtuAndStream(relay, client, header, request.port, mtu.toInt())
                             }
                             check(captured())
                         }
@@ -155,7 +155,7 @@ class OwnedUdpSpikeDeviceTest {
         val name = requireNotNull(link.interfaceName)
         check(captured() && name.matches(Regex("tun[0-9]+")))
         val iface = requireNotNull(NetworkInterface.getByName(name))
-        check(iface.index > 0 && iface.getMTU() == 4000)
+        check(iface.index > 0)
         return JSONObject().put("name", name).put("index", iface.index).put("mtu", iface.getMTU())
     }
 
@@ -173,8 +173,9 @@ class OwnedUdpSpikeDeviceTest {
         }
     }
 
-    private fun verifyMtuAndStream(relay: DatagramSocket, client: DatagramSocket, header: ByteArray, port: Int) {
+    private fun verifyMtuAndStream(relay: DatagramSocket, client: DatagramSocket, header: ByteArray, port: Int, mtu: Int) {
         val initial = linkIdentity()
+        check(initial.getInt("mtu") == mtu) { "Wrong initial TUN MTU" }
         val name = initial.getString("name")
         val batches = JSONArray()
         val proof = JSONObject().put("before", initial).put("batches", batches)
@@ -183,7 +184,7 @@ class OwnedUdpSpikeDeviceTest {
         val trials = runCatching {
             client.soTimeout = 2000
             relay.soTimeout = 2000
-            for (size in listOf(SIZE, 3952)) {
+            for (size in listOf(SIZE, mtu - 48)) {
                 val batch = JSONObject().put("size", size).put("requests", 0).put("replies", 0)
                 batches.put(batch)
                 // Let API 35 finish its initial connectivity probes. Only the
@@ -222,17 +223,23 @@ class OwnedUdpSpikeDeviceTest {
         relay.soTimeout = 8000
         // Preserve the boundary evidence even if the transfer fails, and
         // still run the original speed test if a boundary datagram failed.
-        try {
-            stream(relay, client, header, port)
+        val delivery = runCatching { stream(relay, client, header, port, recordRanges = true) }
+        // stream writes the receipt before checking for loss. Read the live TUN
+        // even on failure, before stop(), without hiding the original error.
+        val identity = runCatching {
             val lastLink = linkIdentity()
             proof.put("after", lastLink)
             check(initial.getString("name") == lastLink.getString("name") &&
-                initial.getInt("index") == lastLink.getInt("index")) { "TUN changed during UDP transfer" }
-            trials.getOrThrow()
-        } finally {
-            val receipt = if (file.isFile) JSONObject(file.readText()) else JSONObject()
-            file.writeText(receipt.put("mtu_probe", proof).toString())
+                initial.getInt("index") == lastLink.getInt("index") && lastLink.getInt("mtu") == mtu) {
+                "TUN changed during UDP transfer"
+            }
         }
+        val receipt = if (file.isFile) JSONObject(file.readText()) else JSONObject()
+        proof.put("delivery_check_failed", delivery.isFailure)
+        file.writeText(receipt.put("mtu_probe", proof).toString())
+        delivery.getOrThrow()
+        identity.getOrThrow()
+        trials.getOrThrow()
     }
 
     private fun associate(control: Socket, relayPort: Int) {
@@ -260,7 +267,8 @@ class OwnedUdpSpikeDeviceTest {
     private fun body(id: Int) = ByteArray(SIZE) { (id + 31 * it).toByte() }
     private fun now() = SystemClock.elapsedRealtimeNanos()
 
-    private fun stream(relay: DatagramSocket, client: DatagramSocket, header: ByteArray, port: Int) {
+    private fun stream(relay: DatagramSocket, client: DatagramSocket, header: ByteArray, port: Int,
+                       recordRanges: Boolean = false) {
         val frames = Array(256) { ByteBuffer.wrap(header + body(it)) }
         val payloads = Array(256) { ByteBuffer.wrap(body(it) + 0.toByte()) }
         val incoming = DatagramPacket(ByteArray(SIZE + 1), SIZE + 1)
@@ -360,6 +368,18 @@ class OwnedUdpSpikeDeviceTest {
             .put("reordered", reordered).put("missing_ranges", holes).put("longest_missing", longest)
             .put("max_sender_lag_ms", maxLag / 1e6).put("max_gap_ms", gap / 1e6)
             .put("sent_by_100ms", JSONArray(tx)).put("received_by_100ms", JSONArray(rx))
+        if (recordRanges) {
+            // Inclusive IDs, zero-based. Scan only after both load threads have stopped.
+            val ranges = JSONArray()
+            var i = 0
+            while (i < sent && ranges.length() < 20) {
+                if (seen[i]) { i++; continue }
+                val first = i
+                while (i < sent && !seen[i]) i++
+                ranges.put(JSONArray().put(first).put(i - 1))
+            }
+            receipt.put("first_missing_ranges", ranges)
+        }
         File(context.filesDir, "udp-spike.json").writeText(receipt.toString())
         senderFailure.get()?.let { throw AssertionError("UDP origin failed", it) }
         check(highest < sent && sent == PLANNED && received == PLANNED && duplicates == 0 && bad == 0)

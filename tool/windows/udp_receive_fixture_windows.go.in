@@ -1,0 +1,75 @@
+package proxy
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"syscall"
+
+	M "github.com/xjasonlyu/tun2socks/v2/metadata"
+)
+
+// The only allowed increase is on the owned SOCKS association for the
+// synthetic test destination. Leave DNS and other Wintun flows alone.
+func fixtureReceiveBuffer(pc net.PacketConn, proxy string, m *M.Metadata) error {
+	if m == nil || m.DstPort != 45678 {
+		return nil
+	}
+	kind := 0
+	switch m.DstIP.Unmap().String() {
+	case "203.0.113.10":
+		kind = 4
+	case "2001:db8:85::7":
+		kind = 6
+	default:
+		return nil
+	}
+	host, _, err := net.SplitHostPort(proxy)
+	if err != nil || host != "127.0.0.1" {
+		return fmt.Errorf("expected local fixture SOCKS proxy")
+	}
+	const requested = 512 << 10
+	pid := os.Getpid()
+	f, err := os.OpenFile(fmt.Sprintf("udp-receive-%d.json", pid), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	before, after := 0, 0
+	finish := func(status string) error {
+		_, writeErr := fmt.Fprintf(f, "{\"pid\":%d,\"family\":%d,\"before\":%d,\"requested\":%d,\"after\":%d,\"status\":\"%s\"}\n",
+			pid, kind, before, requested, after, status)
+		closeErr := f.Close()
+		if writeErr != nil || closeErr != nil || status != "ok" {
+			return fmt.Errorf("fixture receive buffer check failed: %s", status)
+		}
+		return nil
+	}
+	sock, ok := pc.(*net.UDPConn)
+	if !ok {
+		return finish("unsupported_socket")
+	}
+	raw, err := sock.SyscallConn()
+	if err != nil {
+		return finish("unavailable_handle")
+	}
+	readBack := func(value *int) bool {
+		var queryErr error
+		controlErr := raw.Control(func(fd uintptr) {
+			*value, queryErr = syscall.GetsockoptInt(syscall.Handle(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+		})
+		return queryErr == nil && controlErr == nil && *value > 0
+	}
+	if !readBack(&before) {
+		return finish("unknown_default")
+	}
+	if before >= requested {
+		return finish("default_already_large")
+	}
+	if err := sock.SetReadBuffer(requested); err != nil {
+		return finish("set_failed")
+	}
+	if !readBack(&after) || after != requested {
+		return finish("readback_mismatch")
+	}
+	return finish("ok")
+}

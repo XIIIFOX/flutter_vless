@@ -176,16 +176,16 @@ jobs:
           emulator-build: '16740729'
           profile: pixel_6
           disable-linux-hw-accel: false
-          script: ANDROID_SERIAL=emulator-5554 ${{ inputs.validation == 'android-vless-mtu-ab' && 'python3 tool/fixtures/android_mtu_ab.py run' || inputs.validation == 'android-udp-mtu' && 'bash tool/test_android_security_emulator.sh --owned-udp-mtu' || inputs.validation == 'android-udp-spike' && 'bash tool/test_android_security_emulator.sh --owned-udp-spike' || 'bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"' }}
+          script: ANDROID_SERIAL=emulator-5554 ${{ inputs.validation == 'android-vless-mtu-ab' && 'python3 tool/fixtures/android_mtu_ab.py run' || inputs.validation == 'android-udp-mtu' && 'python3 tool/fixtures/android_udp_mtu.py run' || inputs.validation == 'android-udp-spike' && 'bash tool/test_android_security_emulator.sh --owned-udp-spike' || 'bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"' }}
       - name: Check every MTU trial, including CPU, packet size, link identity and payload
         if: always() && inputs.validation == 'android-vless-mtu-ab' && hashFiles('build/android-mtu-ab/**/summary.json') != ''
         run: python3 tool/fixtures/android_mtu_ab.py report build/android-mtu-ab
       - name: Validate downlink receipts and report isolated VPN process costs
         if: always() && inputs.validation == 'android-udp-spike' && hashFiles('build/android-security-emulator.*/udp-spike.json') != ''
         run: python3 tool/test_android_udp_spike.py --report build/android-security-emulator.*
-      - name: Require 4000-byte TUN integrity and the paced UDP receipt
+      - name: Require both MTU boundaries and both paced UDP receipts
         if: always() && inputs.validation == 'android-udp-mtu'
-        run: python3 tool/test_android_udp_spike.py --report-mtu build/android-security-emulator.*
+        run: python3 tool/test_android_udp_spike.py --report-mtu-pair build/android-udp-mtu
       - name: Verify the Android TCP churn memory and integrity receipts
         if: always() && inputs.validation == 'android-tcp-session-churn' && hashFiles('build/android-security-emulator.*/tcp-churn.json') != ''
         run: python3 tool/android_churn_report.py build/android-security-emulator.*
@@ -201,5 +201,5 @@ jobs:
         if: always()
         with:
           name: android-vless-${{ matrix.transport }}${{ matrix.scan != 'none' && format('-wifi-{0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format('-smaps-{0}', matrix.smaps) || '' }}
-          path: ${{ inputs.validation == 'android-vless-mtu-ab' && 'build/android-mtu-ab/' || 'build/android-security-emulator.*/' }}
+          path: ${{ inputs.validation == 'android-vless-mtu-ab' && 'build/android-mtu-ab/' || inputs.validation == 'android-udp-mtu' && 'build/android-udp-mtu/' || 'build/android-security-emulator.*/' }}
           retention-days: 7

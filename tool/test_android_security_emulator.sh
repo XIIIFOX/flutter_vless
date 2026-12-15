@@ -33,7 +33,7 @@ usage() {
 Usage: tool/test_android_security_emulator.sh [--no-capture] [--native-dns-preview BUILD_DIRECTORY] [--native-tun-preview BUILD_DIRECTORY] [--native-routing-preview BUILD_DIRECTORY]
 
 Use --owned-udp-spike alone on a fresh hosted API 35 emulator for a 60-second UDP downlink.
-Use --owned-udp-mtu for the same downlink plus two-way IPv6 checks on an isolated MTU 4000 build.
+Use --owned-udp-mtu via android_udp_mtu.py for isolated MTU 1500 and 4000 comparisons.
 The hosted-only soak accepts --local-vless-transport NAME --vless-fixture-core PATH.
 Use an already booted, dedicated emulator. ANDROID_SERIAL selects it explicitly;
 otherwise exactly one online emulator must be present. Physical devices are refused.
@@ -97,6 +97,10 @@ if (( UDP_SPIKE )); then
         "$VLESS_TUN_DIAGNOSTICS" != false || "$VLESS_CHURN" != false || "$VLESS_SCAN" != none ]]; then
     echo "Owned UDP requires a pinned runtime, an isolated hosted emulator and no other fixture." >&2
     exit 2
+  fi
+  if (( UDP_MTU )); then
+    case "${ANDROID_UDP_MTU_TRIAL:-}" in 01-1500|02-4000) ;; *) exit 2 ;; esac
+    [[ "${FIXTURE_TRANSPORT:-}" == udp-mtu ]] || exit 2
   fi
   CAPTURE_DNS=0
 fi
@@ -177,6 +181,9 @@ done
 mkdir -p "$ROOT_DIR/build"
 if [[ -n "$MTU_TRIAL" ]]; then
   OUT_DIR="$ROOT_DIR/build/android-mtu-ab/$MTU_TRIAL"
+  mkdir "$OUT_DIR"
+elif (( UDP_MTU )); then
+  OUT_DIR="$ROOT_DIR/build/android-udp-mtu/$ANDROID_UDP_MTU_TRIAL"
   mkdir "$OUT_DIR"
 else
   OUT_DIR="$(mktemp -d "$ROOT_DIR/build/android-security-emulator.XXXXXXXX")"
@@ -314,6 +321,9 @@ PY
 cleanup() {
   local result=$?
   local original_result=$result
+  # For paired UDP only, measure cleanup independently. The original test
+  # status is always restored before writing summary.json and exiting.
+  if (( UDP_MTU )); then result=0; fi
   trap - EXIT INT TERM
   set +e
   if [ "$original_result" -ne 0 ] && [ "$TEST_INSTALLED" -eq 1 ] && [ "$EMULATOR_VALIDATED" -eq 1 ]; then
@@ -434,6 +444,15 @@ PY
     [ "$?" -eq 0 ] || result=1
     rmdir "$VLESS_INPUT_DIR"
     [ "$?" -eq 0 ] || result=1
+  fi
+  if (( UDP_MTU && result == 0 && TEST_INSTALLED == 1 )); then
+    if grep -Fxq null "$OUT_DIR/cleanup-always-on-owner.log" &&
+       grep -Fxq Success "$OUT_DIR/cleanup-owned-vless-apk.log" &&
+       [ ! -s "$OUT_DIR/cleanup-owned-vless-readback.log" ]; then
+      printf 'verified\n' > "$OUT_DIR/cleanup-verified.log" || result=1
+    else
+      result=1
+    fi
   fi
   # An interrupted/incomplete script must never become a successful report,
   # even when a shell parser error leaves EXIT with a stale zero status.
@@ -573,7 +592,7 @@ PHASE=build
 echo "Building the Android test APK with strict official-runtime verification..."
 BUILD_ROOT="$ROOT_DIR"
 if (( UDP_MTU )); then
-  BUILD_ROOT="$ROOT_DIR/build/android-udp-mtu-host"
+  BUILD_ROOT="$ROOT_DIR/build/android-udp-mtu-host-$ANDROID_UDP_MTU_TRIAL"
   python3 "$ROOT_DIR/tool/fixtures/android_udp_mtu.py"
 fi
 (cd "$BUILD_ROOT/example" && bounded 300 "$OUT_DIR/flutter-pub-get.log" flutter pub get)
@@ -730,7 +749,7 @@ if (( UDP_SPIKE )); then
   VLESS_SAMPLER_PID=$!
   status=0
   udp_args=(-e ownedUdpSpike true)
-  if (( UDP_MTU )); then udp_args+=(-e ownedUdpMtu 4000); fi
+  if (( UDP_MTU )); then udp_args+=(-e ownedUdpMtu "${ANDROID_UDP_MTU_TRIAL##*-}"); fi
   instrument owned-udp-spike "$CLASS_PREFIX.OwnedUdpSpikeDeviceTest#pacedUdpDownlink" 1 0 \
     "${udp_args[@]}" || status=$?
   # Keep the byte and sequence accounting even if instrumentation rejected loss.

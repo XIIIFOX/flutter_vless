@@ -3,9 +3,12 @@ import json
 import re
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 from android_vless_resources import WORKERS
+from fixtures import android_udp_mtu as mtu_pair
 
 PLANNED = 4096 * 60
 
@@ -68,15 +71,15 @@ def check_downlink(receipt, samples):
                 intervals=intervals)
 
 
-def mtu_evidence(receipt, samples):
+def mtu_evidence(receipt, samples, expected_mtu=4000):
     """Fail closed on fragmentation, truncation or unrelated traffic in a TUN snapshot."""
     proof = receipt['mtu_probe']
     link = proof['before']
-    if (link != proof['after'] or link['mtu'] != 4000 or link['index'] <= 0
+    if (expected_mtu not in (1500, 4000) or link != proof['after'] or link['mtu'] != expected_mtu or link['index'] <= 0
             or not re.fullmatch(r'tun[0-9]+', link['name'])):
         raise ValueError('wrong or replaced active VPN interface')
     batches = proof['batches']
-    if [batch['size'] for batch in batches] != [1280, 3952]:
+    if [batch['size'] for batch in batches] != [1280, expected_mtu - 48]:
         raise ValueError('missing MTU boundary case')
     checks = []
     for batch in batches:
@@ -107,7 +110,25 @@ def mtu_evidence(receipt, samples):
     return dict(link=link, batches=checks, owned_tun_samples=len(owned))
 
 
-def report(path, mtu=False):
+def missing_ranges(receipt):
+    ranges = receipt['first_missing_ranges']
+    count = receipt['missing_ranges']
+    if len(ranges) != min(20, count):
+        raise ValueError('incomplete missing range sample')
+    prior, total, longest = -2, 0, 0
+    for first, last in ranges:
+        if not (type(first) is int and type(last) is int and prior + 1 < first <= last < receipt['sent']):
+            raise ValueError('invalid missing sequence range')
+        prior = last
+        total += last - first + 1
+        longest = max(longest, last - first + 1)
+    if (total + count - len(ranges) > receipt['lost'] or longest > receipt['longest_missing'] or
+            (count <= 20 and (total != receipt['lost'] or longest != receipt['longest_missing']))):
+        raise ValueError('inconsistent missing sequence ranges')
+    return ranges
+
+
+def report(path, mtu=False, expected_mtu=4000):
     def read(name):
         return json.loads((path / name).read_text())
     rows = [json.loads(v) for v in (path / 'vless-resources.jsonl').read_text().splitlines()]
@@ -115,7 +136,9 @@ def report(path, mtu=False):
     result = check_downlink(receipt, rows)
     if mtu:
         try:
-            result['mtu_probe'] = mtu_evidence(receipt, rows)
+            result['mtu_probe'] = mtu_evidence(receipt, rows, expected_mtu)
+            if 'first_missing_ranges' in receipt:
+                result['first_missing_ranges'] = missing_ranges(receipt)
         except (KeyError, TypeError, ValueError) as error:
             result['issues'].append(f'UDP MTU proof failed: {error}')
         if receipt.get('reordered') != 0:
@@ -131,6 +154,36 @@ def report(path, mtu=False):
     result['passed'] = not result['issues']
     (path / 'udp-spike-report.json').write_text(json.dumps(result, indent=2, allow_nan=False) + '\n')
     print(json.dumps({k: v for k, v in result.items() if k != 'intervals'}))
+    return result['passed']
+
+
+def report_pair(root):
+    trials, runtimes, issues = {}, [], []
+    previous_end = 0
+    for trial in mtu_pair.TRIALS:
+        folder = root / trial
+        try:
+            passed = report(folder, mtu=True, expected_mtu=int(trial[-4:]))
+            phase = json.loads((folder / 'udp-spike-report.json').read_text())
+            trials[trial] = {k: v for k, v in phase.items() if k != 'intervals'}
+            if not passed:
+                issues.append(trial + ': failed gates')
+            summary = json.loads((folder / 'summary.json').read_text())
+            mtu_pair.check_cleanup(folder, summary['exit_code'])
+            data = json.loads((folder / 'udp-spike.json').read_text())
+            if data['started_ms'] <= previous_end or data['mtu_probe']['delivery_check_failed'] != bool(summary['exit_code']):
+                issues.append(trial + ': inconsistent run order or delivery verdict')
+            previous_end = data['started_ms'] + data['elapsed_ms']
+            missing_ranges(data)
+            runtime = json.loads((folder / 'published-runtime.json').read_text())
+            runtimes.append([runtime[k] for k in ('consumer', 'aar_sha256', 'entries')])
+        except (KeyError, ValueError, TypeError, OSError) as error:
+            issues.append(f'{trial}: {error}')
+    if len(runtimes) != 2 or runtimes[0] != runtimes[1]:
+        issues.append('missing or different published runtimes')
+    result = dict(passed=not issues, issues=issues, trials=trials)
+    (root / 'comparison.json').write_text(json.dumps(result, indent=2, allow_nan=False) + '\n')
+    print('Android UDP MTU comparison:', issues or 'passed')
     return result['passed']
 
 
@@ -182,6 +235,70 @@ class OwnedUdpSpikeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             mtu_evidence(self.data, self.samples)
 
+    def test_udp_pair_preserves_loss_and_requires_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            series = root / 'build/android-udp-mtu'
+            series.parent.mkdir(parents=True)
+            calls = []
+
+            def launch(command, *, cwd, env):
+                trial = env['ANDROID_UDP_MTU_TRIAL']
+                calls.append(trial)
+                folder = series / trial
+                folder.mkdir()
+                mtu = int(trial[-4:])
+                status = int(mtu == 1500)
+                lost = 229 * status
+                start = 1000 if status else 100000
+                link = dict(name='tun0', index=18, mtu=mtu)
+                batches = [dict(size=k, requests=8, replies=8, start=[0]*8,
+                                end=[8*(k+48), 8, 0, 0]*2) for k in (1280, mtu-48)]
+                proof = dict(before=link, after=link.copy(), batches=batches, delivery_check_failed=bool(status))
+                data = dict(self.data, started_ms=start, mtu_probe=proof, lost=lost, received=PLANNED-lost,
+                            received_by_100ms=[PLANNED-lost], reordered=0, missing_ranges=2*status,
+                            longest_missing=132*status, first_missing_ranges=[[0,131],[900,996]] if status else [])
+                summary = dict(emulator='emulator-5554', exit_code=status, passed=not status,
+                               last_phase='owned-udp-spike' if status else 'complete',
+                               checks=[] if status else [dict(name='owned-udp-spike', passed_tests=1, skipped_tests=0)])
+                runtime = dict(consumer='f'*40, aar_sha256='a'*64, entries={'libxray.so': 'ok'},
+                               version='26.11.9-protect2', abi='x86_64', tun_diagnostic_overlay=False)
+                for key, value in [('summary', summary), ('udp-spike', data), ('published-runtime', runtime),
+                                   ('vless-resource-coverage', dict(failed_samples=0))]:
+                    (folder / (key+'.json')).write_text(json.dumps(value))
+                (folder / 'cleanup-verified.log').write_text('verified\n')
+                rows = []
+                for i, row in enumerate(self.samples):
+                    proc = row['workers']['libtun2socks.so']
+                    tun = dict(ifname='tun0', ifindex=18, sysfs_identity='1:20',
+                               worker_pid=proc['pid'], worker_start_ticks=proc['start_ticks'])
+                    rows.append(json.dumps(dict(row, guest_uptime_ms=start+i*5000, tun=tun)))
+                (folder / 'vless-resources.jsonl').write_text('\n'.join(rows))
+                return mock.Mock(returncode=status)
+
+            with mock.patch.object(mtu_pair, 'ROOT', root), mock.patch.object(mtu_pair.subprocess, 'run', launch), \
+                    mock.patch('builtins.print'):
+                self.assertEqual(mtu_pair.run(), 1)
+                self.assertEqual(calls, list(mtu_pair.TRIALS))
+                self.assertFalse(report_pair(series))
+            result = json.loads((series / 'comparison.json').read_text())
+            self.assertEqual(result['issues'], ['01-1500: failed gates'])
+            self.assertEqual(result['trials']['01-1500']['lost'], 229)
+            self.assertEqual(result['trials']['01-1500']['mtu_probe']['batches'][1]['payload'], 1452)
+            self.assertTrue(result['trials']['02-4000']['passed'])
+            first = series / '01-1500'
+            (first / 'cleanup-verified.log').write_text('incomplete')
+            with self.assertRaises(ValueError):
+                mtu_pair.check_cleanup(first, 1)
+
+    def test_range_sample(self):
+        data = dict(sent=1000, lost=24, missing_ranges=24, longest_missing=1,
+                    first_missing_ranges=[[2*i, 2*i] for i in range(20)])
+        self.assertEqual(len(missing_ranges(data)), 20)
+        data['first_missing_ranges'][1] = [1, 1]
+        with self.assertRaises(ValueError):
+            missing_ranges(data)
+
     def test_incomplete_or_corrupt(self):
         for values in (dict(sent=PLANNED-1, received=PLANNED-1, unsent=1),
                        dict(received=PLANNED-1, lost=1), dict(bad=1), dict(duplicates=1),
@@ -195,6 +312,8 @@ class OwnedUdpSpikeTest(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--report-mtu-pair':
+        raise SystemExit(0 if report_pair(Path(sys.argv[2])) else 1)
     if len(sys.argv) == 3 and sys.argv[1] in ('--report', '--report-mtu'):
         raise SystemExit(0 if report(Path(sys.argv[2]), mtu=sys.argv[1] == '--report-mtu') else 1)
     unittest.main()

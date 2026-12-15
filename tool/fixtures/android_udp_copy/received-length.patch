@@ -1,0 +1,6 @@
+diff --git a/proxy/socks5.go b/proxy/socks5.go
+--- a/proxy/socks5.go
++++ b/proxy/socks5.go
+@@ -175 +175 @@ func (pc *socksPacketConn) ReadFrom(b []byte) (int, net.Addr, error) {
+-	addr, payload, err := socks5.DecodeUDPPacket(b)
++	addr, payload, err := socks5.DecodeUDPPacket(b[:n])

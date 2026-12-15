@@ -15,7 +15,7 @@ def section(text, start, end):
     return text[text.index(start):text.index(end)]
 
 
-def generate():
+def shared_source():
     packet = (HERE / 'macos_embedded_udp_probe.swift').read_text()
     shared = section(packet, 'private struct ProbeError:', '// Report only synthetic header facts')
     shared += section(packet, 'private func checkedSocketAddress', '// Only report address classes')
@@ -50,9 +50,13 @@ def generate():
                     'try flow.receive()')
     video = replace(video, 'if isSolicitation(packet) { current.control += 1 }',
                     'if isSolicitation(packet) { flow.controlWireBytes += packet.count + 4; current.control += 1 }')
+    return 'import Darwin\nimport Foundation\n' + shared + video + '\n'
+
+
+def generate():
     fixture = (HERE / 'ios_udp.swift').read_text()
     return ('#if !os(iOS) || !targetEnvironment(simulator)\n#error("Simulator only")\n#endif\n'
-            'import Darwin\nimport Foundation\n' + shared + video + '\n' + fixture)
+            + shared_source() + fixture)
 
 
 def analyze(folder, variant):

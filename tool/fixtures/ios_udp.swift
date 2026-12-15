@@ -1,4 +1,4 @@
-// Simulator fixture only. The HEV worker receives a private datagram fd,
+// Shared iOS fixture. The HEV worker receives a private datagram fd,
 // bypassing both NEPacketTunnelProvider and the macOS packet-flow adapter.
 import UIKit
 import HevSocks5Tunnel

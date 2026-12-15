@@ -87,6 +87,8 @@ For the spike run, inspect `fanout-video.json` for the original gates and `fanou
 
 `fanout-aligned.csv` joins the samples back to the original video windows, including short tails. It checks receiver volume and integrated CPU. The late tick field measures the longest overlap between a reported tick delay (deadline until wake) and the video window. The independent timer thread and the sender can have different scheduling priorities.
 
+`fanout-peak-context.json` retains the raw peak and its duration. If the last interval is shorter than one second, it also shows the time-weighted result when combined with the preceding interval. The contextual peak still includes every earlier window on its own. This is diagnostic only. The original gate continues to see all raw intervals.
+
 The Go runtime reports cumulative GC CPU on its own clock. Avoid subtracting it from process CPU or equating Go live bytes at the last GC with RSS. Native allocation, Go and RSS measures can overlap. Consecutive stage counters are read at slightly different instants. Use the full-run traffic balances in `udp_path.py` for loss attribution after the drain.
 
 Use a copy of the input directory when reanalysing. These commands regenerate the CSV and JSON files. No command above starts a local traffic test. A nonzero report exit can indicate a performance breach even if every byte matched.

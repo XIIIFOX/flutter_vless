@@ -99,9 +99,28 @@ def aligned_windows(samples, windows, controls):
     require(cursor == len(active), 'unmatched transfer samples')
 
 
+def cpu_context(windows):
+    """Keep the original gate visible and identify subsecond final fragments."""
+    require(len(windows) >= 2 and all(r['seconds'] > 0 for r in windows), 'bad CPU window length')
+    top = max(windows, key=lambda r: r['remaining_cpu_pct'])
+    result = dict(raw_peak=top['remaining_cpu_pct'], raw_peak_seconds=top['seconds'],
+                  raw_peak_window=top['window'], trailing_fragment=windows[-1]['seconds'] < 1)
+    if result['trailing_fragment']:
+        pair = windows[-2:]
+        seconds = sum(r['seconds'] for r in pair)
+        combined = sum(r['remaining_cpu_pct'] * r['seconds'] for r in pair) / seconds
+        # Also retain the prior window by itself. A tail cannot hide an earlier peak.
+        result.update(combined_cpu=combined, combined_seconds=seconds,
+                      contextual_peak=max(combined, max(w['remaining_cpu_pct'] for w in windows[:-1])))
+    else:
+        result['contextual_peak'] = result['raw_peak']
+    return result
+
+
 def report(folder):
     controls=records((folder/'fanout-spike-control.log').read_text(),'')
     rows, aligned, incomplete = [], [], []
+    peaks = {}
     cases=json.loads((folder/'fanout-video.json').read_bytes())
     require(len(cases)==4,'missing UDP trials')
     for item in cases:
@@ -116,6 +135,8 @@ def report(folder):
         rows.extend(dict(mode=mode,**v) for v in data)
         windows = records(log, 'FV_UDP_VIDEO_WINDOW=')
         aligned.extend(dict(mode=mode, **v) for v in aligned_windows(data, windows, controls))
+        peaks[mode] = cpu_context(windows)
+    (folder/'fanout-peak-context.json').write_text(json.dumps(peaks, indent=2, allow_nan=False)+'\n')
     for name, result in [('fanout-spike.csv',rows), ('fanout-aligned.csv',aligned)]:
         if not result:
             continue

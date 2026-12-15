@@ -1,7 +1,7 @@
 """Exercise time alignment and attribution without a VPN or live network."""
 import unittest
 
-from udp_spike import aligned_windows, intervals
+from udp_spike import aligned_windows, cpu_context, intervals
 
 
 def sample(t, state):
@@ -46,6 +46,18 @@ class SpikeTests(unittest.TestCase):
         self.samples.pop()
         with self.assertRaises(ValueError):
             self.rows()
+
+    def test_subsecond_tail_keeps_both_the_raw_and_contextual_peak(self):
+        windows = [dict(window=number, seconds=duration, remaining_cpu_pct=cpu)
+                   for number,duration,cpu in [(11,5,47.73),(12,4.99954,47.61865),(13,.003131,139.5813)]]
+        result = cpu_context(windows)
+        self.assertAlmostEqual(result['raw_peak'],139.5813)
+        self.assertAlmostEqual(result['combined_cpu'],47.6762,places=3)
+        self.assertEqual(result['contextual_peak'],47.73)
+        windows[1]['remaining_cpu_pct'] = 49.99
+        self.assertGreater(cpu_context(windows)['contextual_peak'],50)
+        windows[2]['seconds'] = 5
+        self.assertEqual(cpu_context(windows)['contextual_peak'],139.5813)
 
     def test_alignment_uses_original_boundaries_and_absolute_tick_deadline(self):
         windows = [dict(window=1, elapsed_s=2, seconds=2, received=8192,

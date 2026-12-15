@@ -78,6 +78,8 @@ The following `validation` inputs run on both hosted Mac architectures on the sa
 | `macos-udp-fanout-cost` | Shipped r2 archives. Ten 10 s targets, one or 16 sessions, embedded or separate Xray | `python3 tool/fixtures/intel_attribution/udp_cost.py ARTIFACT_DIR` |
 | `macos-udp-fanout-procs` | Twelve embedded runs on the released archives. Default scheduling, GOMAXPROCS 1 and 2, at one and 16 sessions in mirrored order. Check actual Go metrics at both ends | Same command with `--procs` |
 | `macos-udp-fanout-video` | Shipped r2 archives. One 60 s unidirectional download for each IP family | `python3 tool/fixtures/intel_attribution/udp_video.py ARTIFACT_DIR` |
+| `macos-udp-fanout-buffer` | Same archives. Compare default HEV receive capacity with 2 MiB in IPv4 then reverse order in IPv6. Check actual socket capacity and Xray traffic counters | Same video command with `--buffers` |
+| `macos-udp-fanout-drain` | Rebuilt HEV on both sides. Compare one receive with up to ten already available datagrams per scheduler turn in the same family order | Same video command with `--drain` |
 
 Use a copy of the input directory when reanalysing. These commands regenerate the CSV and JSON files. No command above starts a local traffic test. A nonzero report exit can indicate a performance breach even if every byte matched.
 
@@ -86,6 +88,10 @@ The simultaneous test sends 16 numbered requests, receives them at the origin an
 The queue builds measure HEV allocations with `malloc_size`. The output gives separate live and high-water values for queued packets and receive buffers. The optional compaction changes only an eligible short packet with at least five waiting ahead of it. The offline C test injects out-of-memory and copy failures. The burst test requires actual compaction in the 8000-byte candidate. A shallow queue cannot prove its benefit.
 
 The cost and video probes use the released archives directly, without queue hooks. CPU includes the flow callbacks. The cost probe counts both processes in split mode and samples their RSS separately. The split Xray host has its own Go runtime. Compare total work with embedded runs before interpreting component costs. The 2,048 packets/s test offers half the full-duplex load. It has its own target and cannot qualify the 4,096 packets/s case.
+
+Each one-way transfer uses a fresh process. Inspect `sent`, `unsent`, `received`, `lost`, `drain_ms` and `sender_seconds` together. An intermediate window can end with packets in transit. Final loss is determined after sender completion and up to two seconds of waiting, including after a timeout. For buffer and drain runs use `python3 tool/fixtures/intel_attribution/udp_path.py ARTIFACT_DIR` to reconcile Xray and HEV byte counters with verified IDs. Compare the change in `dropped due to full socket buffers` between each pair of netstat files with lost IDs. These system counters cover the whole guest. The stage counters are specific to the owned process. A burst of missing IDs can occur without a long pause.
+
+The drain experiment uses the same r2 source, UDP interruption and address patches, histogram instrumentation, MTU 4000, receive capacity and sender clock on both sides. It allows up to eight groups per 7.8125 ms during recovery. The video and buffer runs allow four per 3.90625 ms. Compare only within each experiment. The drain probe records elapsed time from the start of each group to verification of its first packet when delivered. Percentiles exclude missing IDs. The HEV turn histogram counts the initial full-size boundary reply as well. In a disposable r2 tree prepared with `tool/apply_macos_hev_udp.sh`, run `udp_drain_stats.py SOURCE` for both builds, then `udp_drain.py SOURCE` and `test_udp_drain.py SOURCE` for the candidate. A single worker handles one session in this fixture. Do not copy its process-wide instrumentation into concurrent sessions.
 
 ## Published Intel hour
 

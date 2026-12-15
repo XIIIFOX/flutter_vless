@@ -4,6 +4,7 @@ import subprocess
 import unittest
 from udp_video import PAYLOAD, PPS, SECONDS, TARGET, buffer_path, generate, validate
 from udp_drain_stats import counters
+from udp_path import reconcile, udp_full
 
 
 def receipts():
@@ -72,6 +73,9 @@ FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
         self.assertEqual(result['xray']['outbound>>>loopback>>>traffic>>>downlink'],12800)
         with self.assertRaises(ValueError):
             buffer_path('FV_UDP_ROLES=1,2,1,true,true\n'+data,2097152)
+        self.assertEqual(buffer_path('FV_UDP_ROLES=1,1,1,false,true\n'+data,2097152),result)
+        with self.assertRaises(ValueError):
+            buffer_path('FV_UDP_ROLES=1,1,0,false,true\n'+data,2097152)
         with self.assertRaises(ValueError):
             buffer_path(data.replace(',2097152,2097152',',2097152,524288'),2097152)
 
@@ -85,6 +89,21 @@ FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
             counters(baseline,True,total)
         with self.assertRaises(ValueError):
             counters(grouped,True,{'received':9})
+
+    def test_loss_across_stages(self):
+        drops = udp_full('udp:\n\t2 dropped due to full socket buffers\n')
+        total = dict(sent=12,received=10,lost=2,control_packets=1)
+        path = dict(hev_packets=11,bridge_packets=11,hev_bytes=10*1332+68,
+                    xray={'inbound>>>hev>>>traffic>>>downlink':12*1302,
+                          'outbound>>>loopback>>>traffic>>>downlink':12*1280})
+        row = reconcile('ipv6',total,path,drops)
+        self.assertTrue(row['matches_missing_ids'] and row['full_xray_volume'] and row['matched_egress'])
+        path['bridge_packets'] -= 1
+        path['xray']['inbound>>>hev>>>traffic>>>downlink'] -= 1
+        row = reconcile('ipv6',total,path,drops+1)
+        self.assertFalse(row['matches_missing_ids'] or row['full_xray_volume'] or row['matched_egress'])
+        with self.assertRaises(ValueError):
+            reconcile('ipv6',total,path,-1)
 
     def test_windows(self):
         rows,end = receipts()

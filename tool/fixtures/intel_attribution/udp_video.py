@@ -113,8 +113,8 @@ def buffer_path(log, requested, *, verify_capacity=True):
     outbound, request, granted = numbers('FV_UDP_PEER')
     require(request==requested, 'unexpected requested capacity')
     roles = fields('FV_UDP_ROLES')
-    if roles:
-        require(len(roles)==1 and roles[0].split(',')[:3]==['1','1','1'], 'ambiguous UDP roles')
+    if roles and verify_capacity:
+        require(len(roles)==1 and roles[0] in ('1,1,1,true,true','1,1,1,false,true'), 'ambiguous UDP roles')
     if verify_capacity:
         require(outbound>0 and granted==(requested or 524288), 'buffer mismatch')
     start = numbers('FV_UDP_PATH_BEFORE')
@@ -193,6 +193,9 @@ def measure(folder, run, buffers=False, drain=False):
                 item['path'] = buffer_path(log,capacity,verify_capacity=False)
                 if item['path']['xray_rcvbuf'] <= 0 or item['path']['hev_rcvbuf'] != (capacity or 524288):
                     item['issues'].append('buffer mismatch')
+                elif not any(line in ('FV_UDP_ROLES=1,1,1,false,true','FV_UDP_ROLES=1,1,1,true,true')
+                             for line in log.splitlines()):
+                    item['issues'].append('unverified UDP listener')
         except (ValueError, KeyError, TypeError, ArithmeticError, OSError) as exc:
             item['issues'].append(str(exc))
         item['passed'] = not item['issues']

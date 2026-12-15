@@ -10,8 +10,13 @@ private func videoCapacity(_ origin: Int32, _ peerPort: Int, _ relayPort: Int, _
         $0.connected && $0.local.family == AF_INET6 && $0.local.loopback &&
         $0.local.mapped && $0.v6Only == 0
     }
-    let listeners = sockets.filter { !$0.connected && $0.local.loopback && $0.local.port == relayPort }
-    print("FV_UDP_ROLES=\(outbound.count),\(hev.count),\(listeners.count),\(hev.first?.peer?.port == relayPort),\(hev.first?.peer?.loopback == true)")
+    // UDP ASSOCIATE can advertise a different port from the TCP listener.
+    // Verify the actual peer against the process's own bound UDP listener.
+    let remote = hev.first?.peer
+    let listeners = sockets.filter {
+        !$0.connected && $0.local.loopback && $0.local.port == remote?.port && $0.local.port != peerPort
+    }
+    print("FV_UDP_ROLES=\(outbound.count),\(hev.count),\(listeners.count),\(remote?.port == relayPort),\(remote?.loopback == true)")
     let xr = outbound.count == 1 ? outbound[0].capacity : -1
     let rx = hev.count == 1 ? hev[0].capacity : -1
     print("FV_UDP_PEER=\(xr),\(requested),\(rx)")

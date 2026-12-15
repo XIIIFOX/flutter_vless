@@ -1,0 +1,164 @@
+// Opt-in overlay for the two pinned tun2socks workers. No diagnostic I/O.
+package proxy
+
+import (
+	"net"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	fvCapacity = 512 << 10
+	fvBudget   = 8 << 20
+	fvBurst    = 32
+	fvWindow   = 100 * time.Millisecond
+)
+
+var fvReserved atomic.Int64
+
+// Keep the full reservation through the lifetime of the socket. In
+// particular, another goroutine may close it when the TCP association ends.
+type fvQueue struct {
+	net.PacketConn
+	target       netip.AddrPort
+	done         atomic.Bool
+	mu           sync.Mutex
+	closed       bool
+	first, retry time.Time
+	count        int
+	reserved     int64
+}
+
+// Only the app's local, credentialed SOCKS listener is eligible. A wildcard
+// reply inherits its address from the control endpoint just as in DialUDP.
+// Do not change how other peers are selected or how payloads are decoded.
+func fvLocalQueue(pc net.PacketConn, address string, relay *net.UDPAddr, credentials bool) net.PacketConn {
+	if !credentials || relay == nil || relay.Port <= 0 || relay.Port > 65535 || relay.Zone != "" {
+		return pc
+	}
+	control, err := netip.ParseAddrPort(address)
+	if err != nil || control.Port() == 0 || control.Addr().Zone() != "" {
+		return pc
+	}
+	host := control.Addr().Unmap()
+	if host != netip.AddrFrom4([4]byte{127, 0, 0, 1}) && host != netip.IPv6Loopback() {
+		return pc
+	}
+	peer := relay.AddrPort().Addr().Unmap()
+	if !peer.IsValid() || (!peer.IsUnspecified() && peer != host) {
+		return pc
+	}
+	if _, ok := pc.(*net.UDPConn); !ok {
+		return pc
+	}
+	return &fvQueue{PacketConn: pc, target: netip.AddrPortFrom(host, uint16(relay.Port))}
+}
+
+func (q *fvQueue) ReadFrom(buf []byte) (int, net.Addr, error) {
+	n, addr, err := q.PacketConn.ReadFrom(buf)
+	if err == nil && n > 0 && !q.done.Load() {
+		if from, ok := addr.(*net.UDPAddr); ok && from != nil &&
+			from.Port == int(q.target.Port()) && from.AddrPort().Addr().Unmap() == q.target.Addr() {
+			q.observe(time.Now())
+		}
+	}
+	return n, addr, err
+}
+
+func (q *fvQueue) observe(now time.Time) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.done.Load() || now.Before(q.retry) {
+		return
+	}
+	if q.count == 0 || now.Sub(q.first) > fvWindow {
+		q.first, q.count = now, 0
+	}
+	q.count++
+	if q.count < fvBurst {
+		return
+	}
+	// A lack of process budget can be transient. Avoid per-packet syscalls
+	// under pressure and require another complete burst before retrying.
+	if !q.promote(q.PacketConn.(*net.UDPConn)) {
+		q.count, q.retry = 0, now.Add(time.Second)
+		return
+	}
+	q.done.Store(true)
+}
+
+// Failure to tune a socket must not turn a successfully received packet
+// into an error. Read back the actual value even on platforms that clamp it.
+func (q *fvQueue) promote(sock *net.UDPConn) bool {
+	before, err := fvReadCapacity(sock)
+	if err != nil || before <= 0 || before >= fvCapacity {
+		return true
+	}
+	extra := int64(fvCapacity - before)
+	for {
+		old := fvReserved.Load()
+		if extra > fvBudget-old {
+			return false
+		}
+		if fvReserved.CompareAndSwap(old, old+extra) {
+			break
+		}
+	}
+	q.reserved = extra
+	if sock.SetReadBuffer(fvRequest(fvCapacity)) != nil {
+		q.release()
+		return true
+	}
+	q.reconcile(before, sock.SetReadBuffer, func() (int, error) { return fvReadCapacity(sock) })
+	return true
+}
+
+// Keep the full credit on unknown readback. If an OS rounds above the
+// requested ceiling or clamps below the previous default, try to restore
+// the previous value. Charge any remaining overshoot even when that
+// temporarily prevents further admissions.
+func (q *fvQueue) reconcile(before int, set func(int) error, get func() (int, error)) {
+	actual, err := get()
+	if err != nil || actual <= 0 {
+		return
+	}
+	if actual < before || actual > fvCapacity {
+		if set(fvRequest(before)) == nil {
+			if restored, err := get(); err == nil && restored > 0 {
+				actual = restored
+			} else if actual <= fvCapacity {
+				return
+			}
+		}
+	}
+	held := int64(actual - before)
+	if held < 0 {
+		held = 0
+	}
+	fvReserved.Add(held - q.reserved)
+	q.reserved = held
+}
+
+func (q *fvQueue) release() {
+	if q.reserved != 0 {
+		fvReserved.Add(-q.reserved)
+		q.reserved = 0
+	}
+}
+
+func (q *fvQueue) Close() error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed {
+		return net.ErrClosed
+	}
+	q.closed = true
+	q.done.Store(true)
+	err := q.PacketConn.Close()
+	// Admission only wraps *net.UDPConn. Its first Close is terminal,
+	// including when the final descriptor release reports an OS error.
+	q.release()
+	return err
+}

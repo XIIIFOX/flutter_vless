@@ -36,6 +36,7 @@ class SustainedTests(unittest.TestCase):
                 load.profile(mode)
         self.assertEqual(load.profile("hour-ipv6"), (3600, "udp-ipv6"))
         self.assertEqual(load.profile("pilot-ipv4"), (180, "udp-ipv4"))
+        self.assertEqual(load.profile("portable-ipv6"), (180, "udp-ipv6"))
 
     def test_missing_data_or_failed_original_gate_stay_red(self):
         for seconds in (180, 3600):

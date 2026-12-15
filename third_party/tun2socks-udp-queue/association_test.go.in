@@ -1,0 +1,160 @@
+package proxy
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"net"
+	"testing"
+	"time"
+)
+
+// Exercise the worker's real DialUDP path, including the control goroutine.
+// The loopback relay echoes the SOCKS frame locally and never forwards it.
+func TestFVAssociation(t *testing.T) {
+	if fvReserved.Load() != 0 {
+		t.Fatal("stale credit before association")
+	}
+	relay := fvOpen(t)
+	port := relay.LocalAddr().(*net.UDPAddr).Port
+	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	if err := ln.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewSocks5(ln.Addr().String(), "u", "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pc net.PacketConn
+	var dialErr error
+	ready := make(chan struct{})
+	go func() {
+		defer close(ready)
+		pc, dialErr = client.DialUDP(nil)
+	}()
+	t.Cleanup(func() {
+		<-ready
+		if pc != nil {
+			pc.Close()
+		}
+	})
+	control, err := ln.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer control.Close()
+	if err := control.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	exchange := func(request, response []byte) {
+		t.Helper()
+		got := make([]byte, len(request))
+		if _, err := io.ReadFull(control, got); err != nil || !bytes.Equal(got, request) {
+			t.Fatalf("unexpected SOCKS handshake, got %x want %x, err %v", got, request, err)
+		}
+		if _, err := control.Write(response); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exchange([]byte{5, 1, 2}, []byte{5, 2})
+	exchange([]byte{1, 1, 'u', 1, 'p'}, []byte{1, 0})
+	// A wildcard UDP ASSOCIATE response must inherit the control host.
+	exchange([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0},
+		[]byte{5, 0, 0, 1, 0, 0, 0, 0, byte(port >> 8), byte(port)})
+	select {
+	case <-ready:
+	case <-time.After(time.Until(deadline)):
+		t.Fatal("DialUDP stalled after UDP ASSOCIATE")
+	}
+	if dialErr != nil {
+		t.Fatal(dialErr)
+	}
+	socks, ok := pc.(*socksPacketConn)
+	if !ok {
+		t.Fatalf("unexpected SOCKS connection %T", pc)
+	}
+	q, ok := socks.PacketConn.(*fvQueue)
+	if !ok {
+		t.Fatalf("missing adaptive queue on DialUDP, got %T", socks.PacketConn)
+	}
+	sock := q.PacketConn.(*net.UDPConn)
+	if err := sock.SetReadBuffer(fvRequest(64 << 10)); err != nil {
+		t.Fatal(err)
+	}
+	before, err := fvReadCapacity(sock)
+	if err != nil || before <= 0 || before >= fvCapacity {
+		t.Fatalf("invalid initial capacity %d, err %v", before, err)
+	}
+	if err := pc.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+
+	dst := &net.UDPAddr{IP: net.IP{127, 0, 0, 1}, Port: 12345}
+	body := bytes.Repeat([]byte{1, 2, 3, 4}, 320)
+	if _, err := pc.WriteTo(body, dst); err != nil {
+		t.Fatal(err)
+	}
+	frame := make([]byte, len(body)+11)
+	n, source, err := relay.ReadFromUDP(frame)
+	want := append([]byte{0, 0, 0, 1, 127, 0, 0, 1, 0x30, 0x39}, body...)
+	if err != nil || !bytes.Equal(frame[:n], want) {
+		t.Fatalf("bad outbound frame, len %d, err %v", n, err)
+	}
+	buf := make([]byte, len(frame))
+	for i := 0; i < 2*fvBurst; i++ {
+		frame[10], body[0] = byte(i), byte(i)
+		if _, err := relay.WriteToUDP(frame[:n], source); err != nil {
+			t.Fatal(err)
+		}
+		got, from, err := pc.ReadFrom(buf)
+		if err != nil || from == nil || from.String() != dst.String() || got != len(body) || !bytes.Equal(buf[:got], body) {
+			t.Fatalf("bad inbound frame %d, len %d, from %v, err %v", i, got, from, err)
+		}
+	}
+	after, err := fvReadCapacity(sock)
+	if err != nil || after <= before || fvReserved.Load() != int64(after-before) {
+		t.Fatalf("promotion before=%d after=%d credit=%d err=%v", before, after, fvReserved.Load(), err)
+	}
+
+	// Only the server sends FIN. An application Close here would mask a
+	// missing hook in the TCP EOF path, including a leaked reservation.
+	reading := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		close(reading)
+		_, _, err := pc.ReadFrom(buf)
+		result <- err
+	}()
+	<-reading
+	select {
+	case err := <-result:
+		t.Fatalf("UDP read ended before control EOF: %v", err)
+	case <-time.After(10 * time.Millisecond):
+	}
+	if err := control.CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, net.ErrClosed) {
+			t.Fatalf("expected closed UDP after control EOF, got %v", err)
+		}
+	case <-time.After(time.Until(deadline)):
+		t.Fatal("control EOF failed to unblock UDP read")
+	}
+	// The kernel can unblock ReadFrom before Close returns the credit.
+	q.mu.Lock()
+	closed, held := q.closed, q.reserved
+	q.mu.Unlock()
+	if !closed || held != 0 || fvReserved.Load() != 0 {
+		t.Fatalf("control EOF closed=%v held=%d global=%d", closed, held, fvReserved.Load())
+	}
+	if err := pc.Close(); !errors.Is(err, net.ErrClosed) || fvReserved.Load() != 0 {
+		t.Fatalf("application close after EOF: err=%v credit=%d", err, fvReserved.Load())
+	}
+}

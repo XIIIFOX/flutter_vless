@@ -52,7 +52,7 @@ on:
       udp_duration:
         description: Dedicated parallelism candidate with scheduling and three concurrent TCP waves
         type: choice
-        options: [comparison, pilot-ipv4, pilot-ipv6, hour-ipv4, hour-ipv6]
+        options: [comparison, pilot-ipv4, pilot-ipv6, hour-ipv4, hour-ipv6, portable-ipv4, portable-ipv6]
         default: comparison
       udp_schedule:
         description: With udp_origin_ab only, measure both Wintun workers independently using scheduler events
@@ -83,7 +83,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}${{ inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ startsWith(inputs.udp_duration, 'portable-') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -752,6 +752,8 @@ jobs:
                 if ($env:UDP_DURATION -and $env:UDP_DURATION -ne 'comparison') {
                   python tool/windows/test_runtime_udp_sustained.py
                   if ($LASTEXITCODE) { throw 'Sustained UDP regression failed' }
+                  python tool/windows/test_report_udp_sustained.py
+                  if ($LASTEXITCODE) { throw 'Sustained UDP reporting checks failed' }
                   python tool/windows/runtime_udp_sustained.py --directory build/windows-transport
                   if ($LASTEXITCODE) { throw 'Sustained UDP verification failed' }
                   $family = ($env:UDP_DURATION -split '-')[1]

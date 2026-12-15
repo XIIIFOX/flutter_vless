@@ -13,7 +13,7 @@ import runtime_udp_copy_ab as pair
 import runtime_udp_downlink as udp
 import runtime_udp_worker_ab as ab
 
-DURATIONS = {"pilot": 180, "hour": 3600}
+DURATIONS = {"pilot": 180, "hour": 3600, "portable": 180}
 WAVES = {180: (30, 90, 150), 3600: (1200, 2400, 3300)}
 TCP = "vless-websocket-tls"
 
@@ -137,9 +137,15 @@ def assess(report, seconds):
     checks = result["checks"]
     expected = seconds * udp.RATE
     checks.update(valid_load(report["concurrent"], seconds))
+    if report.get("portable"):
+        # The uninstrumented binary performs no diagnostic writes. Its local
+        # socket tests verify admission separately from the Wintun experiment.
+        checks["portable_build"] = (seconds == 180 and report["portable"]["runtime_socket_readback"] is False
+                                    and report["portable"]["arms"]["B"]["tun_sha256"] == report["tun_sha256"])
+    else:
+        checks["receive_buffer"] = report["receive_buffer"]["after"] == 524288
     checks.update(
         origin_peer=all(report["origin_socket"].get(k) for k in ("before", "after")),
-        receive_buffer=report["receive_buffer"]["after"] == 524288,
         original_sender=result["limited"] is False,
         target_speed=result["received_mbps"] >= 41.93,
         sampled_delivery=result["cycles"]["sampled_packets"] == result["verified"],
@@ -160,7 +166,12 @@ def main():
             or os.getenv("UDP_SCHEDULE") != "true"):
         raise SystemExit("Requires the dedicated origin candidate and scheduler")
     import psutil
-    candidate = pair.CopyPair(folder, "origin", factor="parallelism")
+    portable = os.environ["UDP_DURATION"].startswith("portable-")
+    if portable:
+        import runtime_udp_portable
+        candidate = runtime_udp_portable.Portable(folder)
+    else:
+        candidate = pair.CopyPair(folder, "origin", factor="parallelism")
     trial = Sustained(family, seconds, ab.ProcessCycles())
     path = folder / (trial.name + "-results.json")
     if path.exists():
@@ -175,7 +186,10 @@ def main():
                      udp_downlink=family, udp_trial=trial, sustained=True)
         candidate.verify_cleanup()
         report["cleanup"]["capture_routes_and_addresses_clear"] = True
-        report["receive_buffer"] = candidate.receive_receipt(report, trial)
+        if portable:
+            report["portable"] = candidate.receipt
+        else:
+            report["receive_buffer"] = candidate.receive_receipt(report, trial)
         report["passed"] = assess(report, seconds)
         print("Gates", report["udp"]["checks"], flush=True)
     finally:

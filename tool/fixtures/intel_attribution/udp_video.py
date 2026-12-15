@@ -62,7 +62,7 @@ def validate(rows, end):
     require(len(rows) >= SECONDS//5 and [w['window'] for w in rows] == list(range(1,len(rows)+1)),
             'incomplete five-second coverage')
     if 'clock_groups' in end:
-        require(end['clock_groups'] == 4 and 0 <= end['drain_ms'] and
+        require(end['clock_groups'] in (4,8) and 0 <= end['drain_ms'] and
                 sum(r['control_packets'] for r in rows) == end['control_packets'], 'bad sender receipt')
         require(0 <= end['missing_ranges'] <= end['lost'] and 0 <= end['longest_missing'] <= end['lost']
                 and ((end['lost'] == end['longest_missing'] == end['missing_ranges'] == 0
@@ -125,21 +125,26 @@ def buffer_path(log, requested):
                 xray={k:v-prior.get(k,0) for k,v in last.items()})
 
 
-def measure(folder, run, buffers=False):
+def measure(folder, run, buffers=False, drain=False):
     if run:
         require(os.getenv('GITHUB_JOB') == 'macos-released-default' and
                 os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted' and
                 os.getenv('GITHUB_REF') == 'refs/heads/fr/macos-connected-progress-cpu',
                 'requires an isolated runner')
     results, rows = [], []
-    cases = [('ipv4',0),('ipv4',2097152),('ipv6',2097152),('ipv6',0)] if buffers else [('ipv4',None),('ipv6',None)]
-    for mode, capacity in cases:
+    if drain:
+        cases = [('ipv4',0,'plain'),('ipv4',0,'drain'),('ipv6',0,'drain'),('ipv6',0,'plain')]
+    elif buffers:
+        cases = [('ipv4',0,'cost'),('ipv4',2097152,'cost'),('ipv6',2097152,'cost'),('ipv6',0,'cost')]
+    else:
+        cases = [('ipv4',None,'cost'),('ipv6',None,'cost')]
+    for mode, capacity, binary in cases:
         bound = '3972' if mode=='ipv4' else '3952'
-        name = f'{mode}-{capacity}' if buffers else mode
+        name = f'{mode}-{binary}' if drain else f'{mode}-{capacity}' if buffers else mode
         path = folder / f'fanout-video-{name}.log'
         if run:
             env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(SECONDS))
-            if buffers:
+            if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
                 with (folder / f'fanout-video-{name}-{stage}.txt').open('x') as out:
@@ -148,7 +153,7 @@ def measure(folder, run, buffers=False):
             udp_stats('before')
             with path.open('x') as out:
                 status = subprocess.run([sys.executable,'tool/run_apple_runtime_probe.py','--timeout',
-                    str(SECONDS+60),'--',folder/'cost',mode,bound,bound],
+                    str(SECONDS+60),'--',folder/binary,mode,bound,bound],
                     env=env,stdout=out,stderr=subprocess.STDOUT).returncode
             path.with_suffix('.txt').write_text(str(status)+'\n')
             udp_stats('after')
@@ -170,7 +175,14 @@ def measure(folder, run, buffers=False):
             item['total'] = total
             item['issues'].extend(validate(windows,total))
             item['peak_cpu_pct'] = max(r['remaining_cpu_pct'] for r in windows)
-            if buffers:
+            if drain:
+                from udp_drain_stats import counters
+                item['reads'] = counters(log, binary=='drain',total)
+                lats = [total[f'latency_p{n}_ms'] for n in (50,95,99,100)]
+                require(total['clock_groups']==8 and sorted(lats)==lats and lats[0]>=0 and
+                        0 < total['sample_count'] <= total['sent']//8 and
+                        total['sent']//8-total['sample_count'] <= total['lost'], 'latency samples')
+            if buffers or drain:
                 item['path'] = buffer_path(log,capacity)
         except (ValueError, KeyError, TypeError, ArithmeticError, OSError) as exc:
             item['issues'].append(str(exc))
@@ -190,11 +202,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder',type=Path)
     parser.add_argument('--buffers',action='store_true')
+    parser.add_argument('--drain',action='store_true')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--generate',action='store_true')
     group.add_argument('--run',action='store_true')
     args = parser.parse_args()
     if args.generate:
-        (args.folder/'Cost.swift').write_text(generate(args.buffers))
+        (args.folder/'Cost.swift').write_text(generate(args.buffers or args.drain))
     else:
-        raise SystemExit(0 if measure(args.folder,args.run,args.buffers) else 1)
+        raise SystemExit(0 if measure(args.folder,args.run,args.buffers,args.drain) else 1)

@@ -1,14 +1,19 @@
 // Unidirectional owned UDP origin. Sender and receiver run on different
 // threads. Only the sender invokes the original nonblocking reply callback.
 private let videoSize = 1280, videoRate = 4096, videoBurst = 8
+#if FV_VIDEO_DRAIN
+private let videoGroups = 8
+#else
+private let videoGroups = 4
+#endif
 
 // Keep absolute deadlines when a VM coalesces timer wakeups. No more than
-// four groups may start in any half-length four-group period.
+// videoGroups may start in any half-length recovery period.
 private struct VideoClock {
-    private var recent = [Double](repeating: -.infinity, count: 4)
+    private var recent = [Double](repeating: -.infinity, count: videoGroups)
     private var slot = 0
     func deadline(_ ideal: Double) -> Double {
-        max(ideal, recent[slot] + 2 * Double(videoBurst) / Double(videoRate))
+        max(ideal, recent[slot] + Double(videoGroups * videoBurst) / Double(2 * videoRate))
     }
     mutating func record(_ began: Double) {
         recent[slot] = began
@@ -58,10 +63,17 @@ private final class VideoOrigin: @unchecked Sendable {
     private var ended: Double?
     private var all = VideoSend(), interval = VideoSend()
     private var bins = [Int]()
+#if FV_VIDEO_DRAIN
+    private var sendTimes = [Double]()
+    func began(_ group: Int) -> Double { lock.withLock { sendTimes[group] } }
+#endif
 
     init(_ send: @escaping ([UInt8]) throws -> Void) { sendReply = send }
 
     func launch(start: Double, count: Int) {
+#if FV_VIDEO_DRAIN
+        sendTimes.reserveCapacity(count / videoBurst)
+#endif
         DispatchQueue(label: "owned-udp-video-origin", qos: .userInitiated).async(group: group) {
             self.cpu.start()
             defer {
@@ -90,6 +102,9 @@ private final class VideoOrigin: @unchecked Sendable {
                 }
                 let began = ProcessInfo.processInfo.systemUptime
                 clock.record(began)
+#if FV_VIDEO_DRAIN
+                self.lock.withLock { self.sendTimes.append(began) }
+#endif
                 var sent = 0
                 do {
                     for id in base..<(base + videoBurst) {
@@ -156,6 +171,10 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
     var last = first.uptime, gap = 0.0, maxGap = 0.0
     var highest = -1, windows = 0
     var timedOut = false
+#if FV_VIDEO_DRAIN
+    var latencies = [Double]()
+    latencies.reserveCapacity(planned / videoBurst)
+#endif
 
     func report(_ end: Sample, _ flowEnd: FlowSample, total: Bool) throws {
         let start = total ? first : prior
@@ -193,7 +212,16 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
             row["planned_seconds"] = duration
             row["planned_packets"] = planned
             row["lost"] = sent.sent - received
-            row["clock_groups"] = 4
+            row["clock_groups"] = videoGroups
+#if FV_VIDEO_DRAIN
+            latencies.sort()
+            row["sample_count"] = latencies.count
+            if !latencies.isEmpty {
+                for p in [50, 95, 99, 100] {
+                    row["latency_p\(p)_ms"] = latencies[(latencies.count * p - 1) / 100]
+                }
+            }
+#endif
             row["timed_out"] = timedOut
             row["drain_ms"] = (end.uptime - (status.end ?? end.uptime)) * 1000
             var holes = 0, longest = 0, missing = 0, firstMissing = -1, lastMissing = -1
@@ -266,6 +294,9 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
         highest = max(highest, id)
         current.received += 1
         let verified = ProcessInfo.processInfo.systemUptime
+#if FV_VIDEO_DRAIN
+        if id % videoBurst == 0 { latencies.append((verified - sender.began(id / videoBurst)) * 1000) }
+#endif
         gap = max(gap, verified - last)
         maxGap = max(maxGap, gap)
         last = verified

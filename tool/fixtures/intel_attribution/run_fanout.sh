@@ -7,7 +7,7 @@ set -euo pipefail
 [[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
 case "$SCOPE" in
   macos-udp-fanout-smoke) duration=15 ;;
-  macos-udp-fanout-cost|macos-udp-fanout-video|macos-udp-fanout-procs|macos-udp-fanout-buffer) duration=0 ;;
+  macos-udp-fanout-cost|macos-udp-fanout-video|macos-udp-fanout-procs|macos-udp-fanout-buffer|macos-udp-fanout-drain) duration=0 ;;
   macos-udp-fanout) duration=300 ;;
   *) exit 2 ;;
 esac
@@ -17,8 +17,11 @@ source tool/fetch_macos_probe_r2.sh
 { uname -m; sw_vers; xcodebuild -version; sysctl hw.model hw.ncpu hw.memsize; echo "$CONSUMER"; } > "$out/runner.txt"
 python3 "$stages/test_fanout_report.py"
 if [[ "$duration" == 0 ]]; then
-  # Directly link the verified release archives. No HEV rebuild or queue hooks.
-  if [[ "$SCOPE" != macos-udp-fanout-video && "$SCOPE" != macos-udp-fanout-buffer ]]; then
+  # Only the drain experiment rebuilds HEV here. All other cases link both releases.
+  if [[ "$SCOPE" == macos-udp-fanout-drain ]]; then
+    report=udp_video
+    python3 "$stages/udp_video.py" "$out" --generate --drain
+  elif [[ "$SCOPE" != macos-udp-fanout-video && "$SCOPE" != macos-udp-fanout-buffer ]]; then
     report=udp_cost
     python3 "$stages/mtu_fanout.py" tool/fixtures/macos_embedded_udp_probe.swift "$out/Fanout.swift" 10
     python3 "$stages/udp_split.py" "$out/Fanout.swift" "$out/Cost.swift"
@@ -32,13 +35,35 @@ if [[ "$duration" == 0 ]]; then
   fi
   python3 "$stages/test_$report.py"
   python3 "$stages/udp_flow_clock.py" tool/fixtures/macos_packet_bridge_probe.swift "$out/BridgeProbe.swift"
-  xcrun swiftc -O -parse-as-library \
-    -I "$hev/Headers" -L "$hev" -lhev-socks5-tunnel \
-    -D MACOS_HEV_XRAY -D MACOS_HEV_DESKTOP_MEMORY -D MACOS_HEV_EMBEDDED_UDP_PROBE -D FV_UDP_COST \
-    -I packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/CXRay/include \
-    -lresolv "$xray/libXRay.a" "$bridge" "$out/BridgeProbe.swift" "$out/Cost.swift" -o "$out/cost"
-  shasum -a 256 "$hev/libhev-socks5-tunnel.a" "$xray/libXRay.a" "$bridge" "$out/BridgeProbe.swift" \
-    "$out/Cost.swift" "$out/cost" >> "$out/inputs.txt"
+  compile_probe() {
+    local library="$1" binary="$2"
+    shift 2
+    xcrun swiftc -O -parse-as-library "$@" \
+      -I "$library/Headers" -L "$library" -lhev-socks5-tunnel \
+      -D MACOS_HEV_XRAY -D MACOS_HEV_DESKTOP_MEMORY -D MACOS_HEV_EMBEDDED_UDP_PROBE -D FV_UDP_COST \
+      -I packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/CXRay/include \
+      -lresolv "$xray/libXRay.a" "$bridge" "$out/BridgeProbe.swift" "$out/Cost.swift" -o "$out/$binary"
+    shasum -a 256 "$library/libhev-socks5-tunnel.a" "$xray/libXRay.a" "$bridge" "$out/BridgeProbe.swift" \
+      "$out/Cost.swift" "$out/$binary" >> "$out/inputs.txt"
+  }
+  if [[ "$SCOPE" == macos-udp-fanout-drain ]]; then
+    build_r2
+    bash tool/apply_macos_hev_udp.sh "$out/base"
+    cp "$out/base/udp-build-info.txt" "$out/udp-build-info.txt"
+    python3 "$stages/udp_drain_stats.py" "$src"
+    for arm in plain drain; do
+      if [[ "$arm" == drain ]]; then
+        python3 "$stages/udp_drain.py" "$src"
+        python3 "$stages/test_udp_drain.py" "$src"
+      fi
+      rebuild_hev
+      shasum -a 256 "$src/src/hev-socks5-session-udp.c" >> "$out/inputs.txt"
+      compile_probe "$slice" "$arm" -D FV_VIDEO_DRAIN
+    done
+    python3 "$stages/$report.py" "$out" --run --drain
+    exit 0
+  fi
+  compile_probe "$hev" cost
   if [[ "$SCOPE" == macos-udp-fanout-procs ]]; then
     python3 "$stages/$report.py" "$out" --run --procs
   elif [[ "$SCOPE" == macos-udp-fanout-buffer ]]; then

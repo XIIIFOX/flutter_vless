@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import unittest
 from udp_video import PAYLOAD, PPS, SECONDS, TARGET, buffer_path, generate, validate
+from udp_drain_stats import counters
 
 
 def receipts():
@@ -69,6 +70,17 @@ FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
         self.assertEqual(list(result['xray'].values()),[12800])
         with self.assertRaises(ValueError):
             buffer_path(data.replace(',2097152,2097152',',2097152,524288'),2097152)
+
+    def test_receive_turns(self):
+        baseline = 'FV_HEV_TURNS=1,0,3,11,0,0,0,0,0,0,0,0,0'
+        grouped = 'FV_HEV_TURNS=1,0,3,1,0,0,0,0,0,0,0,0,1'
+        total = {'received':10}
+        self.assertEqual(counters(baseline,False,total)['packets'],11)
+        self.assertEqual(counters(grouped,True,total)['packets'],11)
+        with self.assertRaises(ValueError):
+            counters(baseline,True,total)
+        with self.assertRaises(ValueError):
+            counters(grouped,True,{'received':9})
 
     def test_windows(self):
         rows,end = receipts()

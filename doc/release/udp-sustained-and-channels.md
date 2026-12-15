@@ -102,3 +102,52 @@ passed four race-enabled repetitions with eight concurrent channels and
 a connected-socket control. The Swift verification test exercised all
 245,760 packet IDs for each flow count. The updated CPU reporter reproduced
 the existing fields of all 30 earlier [phone rows](evidence/udp-attribution-2026-12-16/iphone-udp.csv).
+
+### Immediate wait after the last packet
+
+The HEV receiver used to count a partially filled batch as progress after
+the queue had already become empty. It yielded once more, tried both sockets
+again and only then waited. The [optional wait experiment](../../tool/fixtures/ios_owned_profile/hev_channels_wait.py)
+requires a confirmed empty queue, functioning event subscriptions, a live
+session and no pending upload, pressure or exhausted batch budget. The
+SOCKS control connection is still checked before sleep. An incoming packet
+starts with a real socket event once the lock has marked this receiver idle.
+
+In the local test with the real scheduler and kqueue and a simulated lwIP
+delivery, 1,024 separate arrivals triggered the following operation counts.
+
+| Test build | Active yields | UDP reads | Control reads | Waits |
+| --- | ---: | ---: | ---: | ---: |
+| 157, channels | 1,024 | 2,049 | 2,049 | 1,024 |
+| 158, channels-wait | 0 | 1,025 | 1,025 | 1,024 |
+
+The test covers wakeups before and after the wait, simultaneous control
+traffic, pressure, cancellation and rearming. The 15 scenarios passed,
+including 50 repetitions. This demonstrates fewer socket operations on
+the host. It cannot establish CPU savings on iOS. To reproduce, feed
+`$ADAPTER/source` to `hev_channels_wait.py` with a fresh output directory.
+Keep the same SDK and Swift sources. The archive used to sign 158 had
+SHA-256 `641f00850f811bd17f63e5abebf1b0f948313d8f2f8951a93a442119099234a3`.
+The corresponding extension executable was
+`ec64b545d3450e0ab00337af96da3e9ba1a5db1ba5b8a1a096b5a945942fda2d`.
+Use the external HEV label `channels-wait`.
+
+### Rejected uTLS read-ahead experiment
+
+The [isolated receiver](../../tool/fixtures/ios_owned_profile/utls_probe/README.md)
+compares the pinned uTLS reader with a 16 KiB initial ciphertext buffer.
+The loopback server runs in another process. The WebSocket/TLS 1.3 reader
+and verifier run on the arm64 host. No HEV, extension or phone CPU is
+included. Each arm delivered 327,680 ordered payloads in eight ten-second
+samples across two builds. [All 16 measurements](evidence/sustained-2026-12-16/utls-host.csv)
+are retained.
+
+| Buffer | Average TCP reads per 10 s | Reads taking ≥100 µs | CPU, first build | CPU, rebuild | CPU across both | Mbit/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 17,502 | 5,094 | 2.872% | 2.633% | 2.752% | 41.954 |
+| 16 KiB | 12,557 | 5,065 | 2.763% | 3.002% | 2.882% | 41.955 |
+
+The larger buffer reduced calls to the underlying TCP reader by 28.25%.
+Calls that took at least 100 µs remained almost unchanged. The sign of
+the CPU difference reversed on the second build. Keep the existing TLS
+behavior. A Go Read may entail more than one kernel operation.

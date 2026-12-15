@@ -152,9 +152,9 @@ def summary(directory):
         require(not b.get("peer_attempts") and not b.get("peer_writes"), "unexpected peer path")
     variant = directory / "hev.txt"
     result["hev_build"] = variant.read_text().strip() if variant.exists() else "unrecorded"
-    require(result["hev_build"] in ("kit515", "r2", "drain", "queue-adapter", "until-empty", "channels", "unrecorded"),
+    require(result["hev_build"] in ("kit515", "r2", "drain", "queue-adapter", "until-empty", "channels", "channels-wait", "unrecorded"),
             "unknown HEV variant")
-    channels = result["hev_build"] == "channels"
+    channels = result["hev_build"] in ("channels", "channels-wait")
     require(channels == ("udpFlows" in r) == ("queue_active" in b), "incomplete channel identity")
     for k in ("queue_heads", "queue_queued", "queue_popped", "queue_errors", "queue_empty",
               "queue_stale", "queue_active", "queue_peak", "queue_disposed"):

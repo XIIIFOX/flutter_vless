@@ -25,6 +25,8 @@ WAIT_FIELDS = (
 # check and the sole waiter's lifetime, is protected by fv_lock. Go serializes
 # writes per association through the native fallback, but close may interrupt.
 WAIT_STATE = """
+enum { FV_RELEASE = 32 };
+_Static_assert(FV_POOL - FV_RELEASE > FV_PER_PAIR, "saturation hysteresis");
 enum { FV_WAITS, FV_RESUMED, FV_TIMEOUTS, FV_CANCELLED, FV_WAIT_NS, FV_MAX_NS, FV_EXPIRED, FV_RETRIES, FV_WAIT_NSTATS };
 static struct {
     pthread_cond_t available;
@@ -68,9 +70,14 @@ static int fv_pause(uint64_t token)
 """
 
 WAIT_BEFORE_ADMISSION = """
-    if (s->count == FV_POOL && fv.in_use == FV_POOL && fv.stats[FV_ACTIVE] == 1 &&
+    /* A first attempt must always see a full pool. In mode 4 count any
+     * slots already released between the two cgo calls toward the batch.
+     * Once there is enough room the retry goes straight to admission. */
+    if ((s->count == FV_POOL ||
+         (retry && s->count > FV_POOL - FV_RELEASE && atomic_load(&fv_mac_mode) == 4)) &&
+        fv.in_use == s->count && fv.stats[FV_ACTIVE] == 1 &&
         s->confirmed && (s->state == FV_DRAIN || s->state == FV_HEAD) &&
-        atomic_load(&fv_mac_mode) == 3 && !fv_pressure.waiting && fv_pressure.spent != token) {
+        atomic_load(&fv_mac_mode) >= 3 && !fv_pressure.waiting && fv_pressure.spent != token) {
         if (!retry) {
             ++fv_pressure.stats[FV_RETRIES];
             result = 2;  /* caller must release the Go close lock first */
@@ -117,7 +124,7 @@ subprocess.run([sys.executable, '-B', os.environ['FV_CHANNEL_PATCH'], 'install',
 
 
 def ring(output):
-    """Keep the original pool. Mode 3 adds a bounded wait to mode 2."""
+    """Same pool. Mode 3 signals one free slot, mode 4 signals 32."""
     sys.path.insert(0, str(FIXTURES))
     from connected_peer import replace
     source = checked(FIXTURES / "udp_channels.c",
@@ -131,7 +138,7 @@ static atomic_int fv_mac_mode;
 static _Atomic unsigned long long fv_mac_overflow;
 unsigned long long fv_queue_overflow(void) { return atomic_load(&fv_mac_overflow); }
 void fv_mac_channels_enable(int mode) {
-    atomic_store(&fv_mac_mode, (mode >= 1 && mode <= 3) ? mode : 0);
+    atomic_store(&fv_mac_mode, (mode >= 1 && mode <= 4) ? mode : 0);
 }
 enum { FV_PROOF_MAX = 4234 };""")
     source = replace(source, "    uint16_t src, dst;\n    if (!fv_socket",
@@ -180,8 +187,16 @@ enum { FV_PROOF_MAX = 4234 };""")
             fv_notify();
         }""")
     source = replace(source, "    fv.in_use--;", """    fv.in_use--;
-    if (fv.in_use == FV_POOL - 1) fv_notify();
+    /* Keep a single wake threshold. No polling, second wait or additional
+     * clock read. Close and pair changes signal independently of capacity. */
+    if (fv_pressure.waiting &&
+        fv.in_use == FV_POOL - (atomic_load(&fv_mac_mode) == 4 ? FV_RELEASE : 1))
+        fv_notify();
     if (s->count == FV_PER_PAIR && fv_pressure.spent == s->tx) fv_pressure.spent = 0;""")
+    anchor = "    if (!s->disabled) fv.stats[FV_FALLBACK]++;"
+    source = replace(source, anchor, anchor + """
+    if (fv_pressure.waiting && fv_pressure.waiting == s->tx && atomic_load(&fv_mac_mode) == 4)
+        fv_notify();""")
     anchor = "int fv_tx_push(uint64_t token, const void *buf, size_t len)\n{"
     source = replace(source, anchor, """/* Additionally 2: retry once without the caller's close lock. */
 int fv_tx_offer(uint64_t token, const void *buf, size_t len, int retry)
@@ -235,7 +250,7 @@ func ProbeWaitMetrics() [8]uint64 {
 }
 func SetProbeQueue(mode int) {
     C.fv_mac_channels_enable(C.int(mode))
-    probeQueueEnabled.Store(mode >= 1 && mode <= 3)
+    probeQueueEnabled.Store(mode >= 1 && mode <= 4)
 }
 """)
     bridge = peer.replace(bridge, "var n C.int\n\tif ch.token != 0 {",
@@ -247,7 +262,7 @@ func SetProbeQueue(mode int) {
     // Keep send locked across both attempts and udp.Write for wire order.
     // Only the second attempt may wait. close can retire the token then.
     if n == 2 {
-    n = C.fv_tx_offer(""" + args + """, 1)
+        n = C.fv_tx_offer(""" + args + """, 1)
     }
     switch n {""")
     return subprocess.check_output(["gofmt"], input=bridge, text=True)
@@ -317,7 +332,7 @@ func init() {
     path = root / peer.METRICS
     metrics = path.read_text()
     anchor = "case \"2\":\n\t\tmacQueueMode = 2"
-    metrics = peer.replace(metrics, anchor, anchor + '\ncase "3":\nmacQueueMode = 3')
+    metrics = peer.replace(metrics, anchor, anchor + '\ncase "3":\nmacQueueMode = 3\ncase "4":\nmacQueueMode = 4')
     anchor = "type desktopVPNRuntimeMetrics struct {"
     metrics = peer.replace(metrics, anchor, anchor + "".join(
         f'\n{name} uint64 `json:"{key}"`' for name, key in WAIT_FIELDS))

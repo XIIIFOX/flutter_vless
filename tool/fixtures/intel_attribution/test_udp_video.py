@@ -2,7 +2,7 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import PAYLOAD, PPS, SECONDS, TARGET, batch_receipt, buffer_path, channel_receipt, generate, scheduler_receipt, relief_receipt, QUEUE_WAIT_KEYS, validate, wait_receipt
+from udp_video import PAYLOAD, PPS, SECONDS, TARGET, batch_receipt, buffer_path, channel_receipt, generate, pressure_pair, scheduler_receipt, relief_receipt, QUEUE_WAIT_KEYS, validate, wait_receipt
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -19,8 +19,18 @@ def receipts():
 
 
 class VideoTest(unittest.TestCase):
+    def test_controlled_queue_pair(self):
+        for setting in ('default','single','wake32'):
+            cases, policy = pressure_pair(setting)
+            self.assertEqual(policy,'single' if setting=='single' else 'default')
+            self.assertEqual([ip for ip,_,_ in cases], ['ipv6','ipv6','ipv4','ipv4'])
+            self.assertEqual([arm for _,_,arm in cases], ['relief','wake32','wake32','relief']
+                             if setting=='wake32' else ['borrow','relief','relief','borrow'])
+        with self.assertRaises(ValueError):
+            pressure_pair('other')
+
     def test_bounded_wait_coverage_and_no_exercise(self):
-        for mode,arm in ((2,'borrow'),(3,'relief')):
+        for mode,arm in ((2,'borrow'),(3,'relief'),(4,'wake32')):
             baseline = dict.fromkeys(QUEUE_WAIT_KEYS,0)
             baseline.update(gomaxprocs=1,gogc=100,memory_limit_bytes=201326592,queue_mode=mode,queue_peak=250)
             samples = [dict(state=state,go=baseline.copy()) for state in ('start','load','end','idle','idle','idle')]

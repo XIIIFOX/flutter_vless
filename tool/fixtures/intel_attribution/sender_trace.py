@@ -97,7 +97,7 @@ def export(folder):
     result, gaps = [], []
     for case in cases:
         mode = case['mode']
-        require(mode in {f'ipv{n}-{arm}' for n in (4,6) for arm in ('control','channels','drain','wait','whole','sliced','borrow','single','relief')}
+        require(mode in {f'ipv{n}-{arm}' for n in (4,6) for arm in ('control','channels','drain','wait','whole','sliced','borrow','single','relief','wake32')}
                 and all(r['mode']!=mode for r in result), 'mode')
         log = (folder/f'fanout-video-{mode}.log').read_text().splitlines()
         first = next(json.loads(v.split('=',1)[1]) for v in log if v.startswith('FV_SPIKE='))
@@ -105,8 +105,8 @@ def export(folder):
         with (folder/f'fanout-sender-{mode}.csv').open() as f:
             require(f.readline().strip()==HEADER, 'sender header')
             summary, details = analyze(list(csv.reader(f)),first['time'],case['total'],work)
-        borrow = any(v['mode'].endswith('-borrow') for v in cases)
-        summary['shortened'] = policy(mode,log,summary) if borrow or mode.endswith(('-whole','-sliced')) else None
+        paired = any(v['mode'].endswith(('-borrow','-wake32')) for v in cases)
+        summary['shortened'] = policy(mode,log,summary) if paired or mode.endswith(('-whole','-sliced')) else None
         result.append(dict(mode=mode, **summary))
         gaps.extend(dict(mode=mode, **r) for r in details)
     for name,rows in [('summary',result),('gaps',gaps)]:

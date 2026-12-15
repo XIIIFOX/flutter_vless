@@ -2,17 +2,36 @@
  * generated macOS registry, never the default iOS translation unit. */
 #include <pthread.h>
 static int observed_wait(pthread_cond_t *, pthread_mutex_t *, const struct timespec *);
+static int observed_signal(pthread_cond_t *);
+#define pthread_cond_signal observed_signal
 #define pthread_cond_timedwait_relative_np observed_wait
 #define main shared_regressions
 #include "base_channel_test.h"
 #undef main
 #undef pthread_cond_timedwait_relative_np
+#undef pthread_cond_signal
 
 _Static_assert(FV_POOL == 256 && FV_PER_PAIR == 128 && FV_BYTES == 1536, "pool or proof budget changed");
 _Static_assert(sizeof(fv) == 467296, "registry must match the original macOS footprint");
 _Static_assert(sizeof(fv.channels[0].native_len) / sizeof(unsigned short) == 128, "proof slots changed");
 _Static_assert(sizeof(fv_pressure) <= 128, "pressure bookkeeping grew");
 _Static_assert(FV_WAIT_NSTATS == 8, "update ProbeWaitMetrics in the Go bridge");
+_Static_assert(FV_RELEASE == 32, "unexpected batch threshold");
+
+/* Intercept only signals from the compiled registry, under fv_lock. */
+static unsigned signals, signalled_depth;
+static int observed_signal(pthread_cond_t *cond)
+{
+    assert(cond == &fv_pressure.available);
+    ++signals;
+    signalled_depth = fv.in_use;
+    return pthread_cond_signal(cond);
+}
+
+static unsigned threshold(void)
+{
+    return atomic_load(&fv_mac_mode) == 4 ? 32 : 1;
+}
 
 /* The ordinary deadline and wakeup tests run the real Darwin call. For
  * deterministic interleavings we also stop one sender inside its wait:
@@ -29,7 +48,8 @@ static int observed_wait(pthread_cond_t *cond, pthread_mutex_t *mu, const struct
 {
     assert(cond == &fv_pressure.available && mu == &fv_lock);
     assert(!limit->tv_sec && limit->tv_nsec == 2000000);
-    assert(fv_pressure.waiting && fv.in_use == FV_POOL && fv.stats[FV_ACTIVE] == 1);
+    assert(fv_pressure.waiting && fv.stats[FV_ACTIVE] == 1);
+    assert(fv.in_use > FV_POOL - threshold() && fv.in_use <= FV_POOL);
     if (wait_kind != DEADLINE) {
         started = 1;
         assert(!pthread_cond_signal(&entered));
@@ -255,10 +275,10 @@ static void actual_wakeup(void)
         unsigned long long before = stat_at(FV_RESUMED);
         unsigned long long expired = stat_at(FV_EXPIRED);
         begin_wait(&p, &l, 258, REAL_WAKE);
-        take(&l, 2, SIZE, LOCAL);
+        take_local(&l, 2, 1 + threshold());
         int rc = finish_wait(&p);
         assert(rc == 0 || rc == 1);
-        take_local(&l, 3, 257);
+        take_local(&l, 2 + threshold(), 257);
         take(&l, 258, SIZE, rc ? LOCAL : NATIVE);
         assert(stat_at(FV_RESUMED) == before + rc);
         woken += rc && expired == stat_at(FV_EXPIRED);
@@ -276,8 +296,17 @@ static void expiry_with_room(void)
     unsigned long long expired = stat_at(FV_EXPIRED), ok = stat_at(FV_RESUMED);
     unsigned long long fallback = stat_at(FV_TIMEOUTS);
     return_timeout = 1;
+    unsigned notified = signals;
     begin_wait(&p, &l, 258, CONTROLLED);
     take(&l, 2, SIZE, LOCAL);
+    if (threshold() > 1) {
+        /* Simulate expiry after one slot was freed, before a batch signal.
+         * The released slot must still be usable without another wait. */
+        assert(!pthread_mutex_lock(&fv_lock));
+        assert(signals == notified);
+        assert(!pthread_cond_signal(&fv_pressure.available));
+        assert(!pthread_mutex_unlock(&fv_lock));
+    }
     assert(finish_wait(&p) == 1);
     return_timeout = 0;
     assert(stat_at(FV_EXPIRED) == expired + 1);
@@ -289,35 +318,42 @@ static void expiry_with_room(void)
 
 static void hysteresis(void)
 {
+    const unsigned slots = threshold();
     for (int drain = 0; drain < 2; ++drain) {
         struct link l;
         struct pending p;
         fill_queue(&l);
         unsigned long long before = stat_at(FV_WAITS), over = fv_queue_overflow();
+        unsigned notified = signals;
         begin_wait(&p, &l, 258, CONTROLLED);
-        take(&l, 2, SIZE, LOCAL);
-        assert(finish_wait(&p) == 1 && fv.in_use == FV_POOL);
+        take_local(&l, 2, slots);
+        assert(signals == notified);
+        take(&l, 1 + slots, SIZE, LOCAL);
+        assert(signals == notified + 1 && signalled_depth == FV_POOL - slots);
+        assert(finish_wait(&p) == 1 && fv.in_use == FV_POOL - slots + 1);
+        for (unsigned i = 259; i <= 257 + slots; ++i) assert(submit(&l, i, SIZE) == 1);
+        assert(fv.in_use == FV_POOL);
         assert(fv_queue_overflow() == over && stat_at(FV_WAITS) == before + 1);
         if (!drain) {
             /* A second saturation in the same episode does not wait. */
-            assert(!submit(&l, 259, SIZE));
+            assert(!submit(&l, 258 + slots, SIZE));
             assert(fv_queue_overflow() == over + 1 && stat_at(FV_WAITS) == before + 1);
-            take_local(&l, 3, 258);
-            take(&l, 259, SIZE, NATIVE);
+            take_local(&l, 2 + slots, 257 + slots);
+            take(&l, 258 + slots, SIZE, NATIVE);
         } else {
-            take_local(&l, 3, 130);
+            take_local(&l, 2 + slots, 129 + slots);
             assert(fv.in_use == FV_PER_PAIR);
-            for (unsigned i = 259; i <= 386; ++i) assert(submit(&l, i, SIZE) == 1);
-            begin_wait(&p, &l, 387, CONTROLLED);
-            take_local(&l, 131, 386);
+            for (unsigned i = 258 + slots; i <= 385 + slots; ++i) assert(submit(&l, i, SIZE) == 1);
+            begin_wait(&p, &l, 386 + slots, CONTROLLED);
+            take_local(&l, 130 + slots, 385 + slots);
             rearm(&l);
             /* HEV went idle before TX reacquired the lock. A local
              * enqueue here would leave it asleep indefinitely. */
             assert(finish_wait(&p) == 1);
             assert(stat_at(FV_WAITS) == before + 2 && fv_queue_overflow() == over);
-            assert(submit(&l, 388, SIZE) == 1);
-            take(&l, 387, SIZE, NATIVE);
-            take(&l, 388, SIZE, LOCAL);
+            assert(submit(&l, 387 + slots, SIZE) == 1);
+            take(&l, 386 + slots, SIZE, NATIVE);
+            take(&l, 387 + slots, SIZE, LOCAL);
         }
         retire(&l);
     }
@@ -386,9 +422,9 @@ static void between_attempts(void)
         assert(fv_tx_offer(token, packet, SIZE, 0) == 2);
         assert(stat_at(FV_RETRIES) == retried + 1);
         if (action == 0) {
-            take(&l, 2, SIZE, LOCAL);
+            take_local(&l, 2, threshold() + 1);
             assert(fv_tx_offer(token, packet, SIZE, 1) == 1);
-            take_local(&l, 3, 258);
+            take_local(&l, 2 + threshold(), 258);
         } else {
             fv_rx_unregister(l.rx);
             if (action == 2) {
@@ -400,6 +436,44 @@ static void between_attempts(void)
         assert(stat_at(FV_WAITS) == before);
         retire(&l);
     }
+}
+
+static void partial_batch(void)
+{
+    /* A pop can race the transition between the two Go calls. With 31
+     * slots already free, admit on the real deadline if no more arrive. */
+    struct link l;
+    unsigned char packet[SIZE];
+    fill_queue(&l);
+    fill(packet, l.id, 258, SIZE);
+    unsigned long long before = stat_at(FV_WAITS), ok = stat_at(FV_RESUMED);
+    unsigned long long expired = stat_at(FV_EXPIRED), over = fv_queue_overflow();
+    assert(fv_tx_offer(l.tx, packet, SIZE, 0) == 2);
+    take_local(&l, 2, 32);
+    assert(fv_tx_offer(l.tx, packet, SIZE, 1) == 1);
+    assert(stat_at(FV_WAITS) == before + 1 && stat_at(FV_EXPIRED) == expired + 1);
+    assert(stat_at(FV_RESUMED) == ok + 1 && fv_queue_overflow() == over);
+    take_local(&l, 33, 258);
+    retire(&l);
+}
+
+static void invalid_receiver(void)
+{
+    /* Invalid iov prevents a pop, so there is no capacity signal. The
+     * fallback itself must notify, and earlier payloads still drain first. */
+    struct link l;
+    struct pending p;
+    fill_queue(&l);
+    unsigned long long before = stat_at(FV_CANCELLED), over = fv_queue_overflow();
+    unsigned notified = signals;
+    begin_wait(&p, &l, 258, CONTROLLED);
+    assert(fv_rx_pop(l.rx, NULL) == -2);
+    assert(signals == notified + 1 && signalled_depth == FV_POOL);
+    assert(finish_wait(&p) == 0);
+    assert(stat_at(FV_CANCELLED) == before + 1 && fv_queue_overflow() == over);
+    take_local(&l, 2, 257);
+    take(&l, 258, SIZE, NATIVE);
+    retire(&l);
 }
 
 #ifdef GO_LOCK_TEST
@@ -443,7 +517,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 2 && strlen(argv[1]) == 1);
     const int mode = argv[1][0] - '0';
-    assert(mode >= 0 && mode <= 3);
+    assert(mode >= 0 && mode <= 4);
     fv_mac_channels_enable(mode);
     printf("macOS mode=%d registry=%zu B pool=%d proof=%d\n", mode, sizeof(fv), FV_POOL, FV_PER_PAIR);
     if (!mode) {
@@ -455,7 +529,7 @@ int main(int argc, char **argv)
         return 0;
     }
     single_pair(mode >= 2 ? FV_POOL : FV_PER_PAIR);
-    if (mode == 3) {
+    if (mode >= 3) {
         assert(stat_at(FV_WAITS) == 1 && stat_at(FV_TIMEOUTS) == 1 && stat_at(FV_EXPIRED) == 1);
         assert(stat_at(FV_WAIT_NS) == stat_at(FV_MAX_NS));
         assert(stat_at(FV_WAIT_NS) >= 1000000 && stat_at(FV_WAIT_NS) < 1000000000);
@@ -467,20 +541,24 @@ int main(int argc, char **argv)
         change_owners();
         close_large_queue();
     }
-    assert(stat_at(FV_WAITS) == (mode == 3));
-    if (mode == 3) {
+    assert(stat_at(FV_WAITS) == (mode >= 3));
+    if (mode >= 3) {
         actual_wakeup();
         expiry_with_room();
         hysteresis();
         cancellation();
         between_attempts();
+        if (mode == 4) {
+            partial_batch();
+            invalid_receiver();
+        }
     }
     unsigned long long before = stat_at(FV_WAITS);
     assert(!shared_regressions());
     assert(before == stat_at(FV_WAITS));
     assert(before == stat_at(FV_RESUMED) + stat_at(FV_TIMEOUTS) + stat_at(FV_CANCELLED));
     assert(stat_at(FV_WAIT_NS) >= stat_at(FV_MAX_NS));
-    if (mode != 3) {
+    if (mode < 3) {
         for (unsigned i = 0; i < FV_WAIT_NSTATS; ++i) assert(!stat_at(i));
     }
     return 0;

@@ -8,7 +8,7 @@ from intel_history import require
 from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
-from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, batch_receipt, channel_receipt, scheduler_receipt, relief_receipt, QUEUE_WAIT_KEYS, validate, wait_receipt
+from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, batch_receipt, channel_receipt, pressure_pair, scheduler_receipt, relief_receipt, QUEUE_WAIT_KEYS, validate, wait_receipt
 
 
 def observe_channel(trial, frames, arm):
@@ -39,10 +39,11 @@ def extract(folder, run):
     controls = records((folder/'fanout-spike-control.log').read_text(), '')
     trials = json.loads((folder/'fanout-video.json').read_bytes())
     variants = {v['mode'].split('-')[1] for v in trials}
-    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'}, {'borrow','single'}, {'borrow','relief'}), 'unexpected builds')
+    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'}, {'borrow','single'}, {'borrow','relief'}, {'relief','wake32'}), 'unexpected builds')
     if 'relief' in variants:
-        require([v['mode'] for v in trials] == ['ipv6-borrow','ipv6-relief','ipv4-relief','ipv4-borrow']
-                and len({v['relief']['policy'] for v in trials})==1 and
+        cases, expected = pressure_pair('wake32' if 'wake32' in variants else trials[0]['relief']['policy'])
+        require([v['mode'] for v in trials] == [ip+'-'+arm for ip,_,arm in cases]
+                and {v['relief']['policy'] for v in trials}=={expected} and
                 len({v['relief']['parallelism'] for v in trials})==1, 'relief comparison mismatch')
     if 'single' in variants:
         require([v['mode'] for v in trials] == ['ipv6-borrow','ipv6-single','ipv4-single','ipv4-borrow'],

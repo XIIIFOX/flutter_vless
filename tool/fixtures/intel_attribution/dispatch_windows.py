@@ -92,7 +92,7 @@ def counters(frames, arm, windows):
                 'system CPU clock')
         state = ('native' if a['queue_errors'] else 'mixed' if b['queue_errors'] else 'channel')
         delta = {k: b[k] - a[k] for k in keys if k not in ('mb_max', 'queue_active', 'queue_peak', 'queue_wait_max_ns')}
-        if arm=='relief' or 'runnable' in b or 'gc_pause' in b:
+        if arm in ('relief','wake32') or 'runnable' in b or 'gc_pause' in b:
             from channel_latency import latency_delta
             delta.update(latency_delta(a,b))
         yield dict(path=state, gomaxprocs=b['gomaxprocs'], queue_mode=b['queue_mode'],
@@ -111,7 +111,8 @@ def extract(folder, run):
     modes = [c['mode'] for c in cases]
     require(modes in (['ipv6-channels','ipv6-borrow','ipv4-borrow','ipv4-channels'],
                       ['ipv6-borrow','ipv6-single','ipv4-single','ipv4-borrow'],
-                      ['ipv6-borrow','ipv6-relief','ipv4-relief','ipv4-borrow']), 'dispatch trials')
+                      ['ipv6-borrow','ipv6-relief','ipv4-relief','ipv4-borrow'],
+                      ['ipv6-relief','ipv6-wake32','ipv4-wake32','ipv4-relief']), 'dispatch trials')
     rows = []
     require(len(trials) == len(cases), 'missing trial')
     for trial, case in zip(trials, cases):

@@ -46,10 +46,13 @@ import (
 
 func TestCloseLock(t *testing.T) {
     const native, local = 1, 2
-    for _, action := range []string{"mode2", "timeout", "close", "resume"} {
-        t.Run(action, func(t *testing.T) {
-            mode, controlled := 3, 0
-            if action == "mode2" { mode = 2 }
+    for _, trial := range []struct{ mode int; action string }{
+        {2,"mode2"}, {3,"timeout"}, {3,"close"}, {3,"resume"},
+        {4,"timeout"}, {4,"close"}, {4,"resume"},
+    } {
+        mode, action := trial.mode, trial.action
+        t.Run(string('0'+rune(mode))+"/"+action, func(t *testing.T) {
+            controlled := 0
             if action == "close" || action == "resume" { controlled = 1 }
             SetProbeQueue(mode)
             before := ProbeWaitMetrics()
@@ -87,7 +90,13 @@ func TestCloseLock(t *testing.T) {
                 ch.mu.Unlock()
                 if ch.send.TryLock() { t.Fatal("wire order lock missing") }
                 go func() { second <- send(259) }()
-                if action == "close" { ch.close() } else { take(2, local); next++ }
+                if action == "close" {
+                    ch.close()
+                } else {
+                    slots := 1
+                    if mode == 4 { slots = 32 }
+                    for ; next < 2+slots; next++ { take(next, local) }
+                }
             }
             err = <-first
             if action == "close" {
@@ -103,8 +112,12 @@ func TestCloseLock(t *testing.T) {
             for ; next <= 257; next++ { take(next, local) }
             if action != "close" {
                 if action == "resume" { take(258, local) } else { take(258, native) }
-                take(259, native)
-                over++
+                if mode == 4 && action == "resume" {
+                    take(259, local)
+                } else {
+                    take(259, native)
+                    over++
+                }
             }
             after := ProbeWaitMetrics()
             if ProbeOverflow() != over { t.Fatal("incorrect overflow count") }
@@ -160,7 +173,7 @@ def check(thread, go=False):
                         "-fno-omit-frame-pointer", "-fsanitize=" + sanitizer, "-fno-sanitize-recover=all",
                         "-pthread", "-I", folder, Path(__file__).with_suffix(".c").resolve(), "-o", executable],
                        cwd=folder, check=True, timeout=90)
-        for mode in ("0", "1", "2", "3"):
+        for mode in ("0", "1", "2", "3", "4"):
             subprocess.run([executable, mode], cwd=folder, check=True, timeout=90)
         if go:
             check_go(folder)

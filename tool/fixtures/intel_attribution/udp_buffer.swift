@@ -16,7 +16,7 @@ private func videoCapacity(_ origin: Int32, _ peerPort: Int, _ relayPort: Int, _
     let listeners = sockets.filter {
         guard $0.local.loopback && $0.local.port == remote?.port && $0.local.port != peerPort else { return false }
         let mode = ProcessInfo.processInfo.environment["FV_MAC_CHANNELS"]
-        if mode == "1" || mode == "2" || mode == "3" {
+        if mode == "1" || mode == "2" || mode == "3" || mode == "4" {
             return $0.connected && $0.local.family == AF_INET &&
                 $0.peer?.loopback == true && $0.peer?.port == hev.first?.local.port
         }

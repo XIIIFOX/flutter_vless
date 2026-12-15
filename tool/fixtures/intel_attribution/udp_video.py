@@ -172,7 +172,7 @@ def batch_receipt(samples, total):
     return current
 
 
-CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2, 'relief':3}
+CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2, 'relief':3, 'wake32':4}
 CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
                 'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
 
@@ -213,7 +213,7 @@ QUEUE_WAIT_KEYS = ('queue_waits','queue_resumed','queue_timeouts','queue_cancell
 
 def relief_receipt(samples, arm, policy):
     """Check all counters at rest after the final packet, never infer waits from queue occupancy."""
-    require(arm in ('borrow','relief') and policy in ('default','single'), 'unknown queue comparison')
+    require(arm in ('borrow','relief','wake32') and policy in ('default','single'), 'unknown queue comparison')
     require(len(samples)>=5 and samples[0]['state']=='start' and samples[-4]['state']=='end'
             and all(s['state']=='idle' for s in samples[-3:]), 'incomplete relief samples')
     actual = samples[0]['go']['gomaxprocs']
@@ -229,7 +229,7 @@ def relief_receipt(samples, arm, policy):
         prev = now
     waits, resumed, timeouts, cancelled, elapsed, longest, expired, retries = now.values()
     require(waits==resumed+timeouts+cancelled and timeouts<=expired<=waits<=retries and
-            (not retries or (arm=='relief' and samples[-1]['go']['queue_peak']==256)) and
+            (not retries or (arm in ('relief','wake32') and samples[-1]['go']['queue_peak']==256)) and
             ((waits==0 and elapsed==longest==0) or 0<longest<=elapsed<=waits*longest),
             'unreconciled relief counters')
     return dict(now,parallelism=actual,policy=policy)
@@ -249,6 +249,13 @@ def scheduler_receipt(samples, arm):
                 g['memory_limit_bytes']==201326592 and g['queue_mode']==2,
                 'Go or queue policy changed')
     return actual
+
+
+def pressure_pair(selected):
+    require(selected in ('default','single','wake32'), 'unknown queue wait comparison')
+    a,b = ('relief','wake32') if selected=='wake32' else ('borrow','relief')
+    procs = 'single' if selected=='single' else 'default'
+    return [('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)], procs
 
 
 def measure(folder, run, buffers=False, drain=False, recovery=False):
@@ -289,9 +296,9 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
         cases = [('ipv6',0,'borrow'),('ipv6',0,'single'),('ipv4',0,'single'),('ipv4',0,'borrow')]
     relief = os.getenv('FV_QUEUE_RELIEF') or 'disabled'
     if relief!='disabled':
-        require(channels and slices and tracing and not scheduling and relief in ('default','single'),
+        require(channels and slices and tracing and not scheduling,
                 'relief comparison requires exactly one scheduling policy')
-        cases = [('ipv6',0,'borrow'),('ipv6',0,'relief'),('ipv4',0,'relief'),('ipv4',0,'borrow')]
+        cases, relief = pressure_pair(relief)
     for mode, capacity, arm in cases:
         binary = ('channels' if channels else 'wait') if slices else arm
         bound = '3972' if mode=='ipv4' else '3952'

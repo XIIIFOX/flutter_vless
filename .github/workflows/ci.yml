@@ -131,10 +131,10 @@ on:
         type: boolean
         default: false
       macos_udp_queue_relief:
-        description: Compare a single bounded wait at queue saturation with immediate fallback
+        description: Compare waiting with fallback, or waking on the first or the thirty-second free slot
         type: choice
         default: disabled
-        options: [disabled, default, single]
+        options: [disabled, default, single, wake32]
       macos_udp_channel_procs:
         description: Compare default Go scheduling and one P on the same single-association queue
         type: boolean

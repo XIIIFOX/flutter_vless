@@ -51,6 +51,25 @@ packet[7] = 255
 packet[63] = 1
 precondition(!isSolicitation(packet))
 """)
+        # A coalesced timer may wake 18 ms late throughout the entire run.
+        # The recovery probe must still respect its rolling bound and avoid
+        # skipping an ID or advancing a group ahead of its absolute deadline.
+        subprocess.run(['swift','-D','FV_VIDEO_RECOVERY','-'],text=True,check=True,input=fixture+"""
+private var clock = VideoClock()
+var starts = [Double]()
+var now = 0.0
+precondition(videoGroups == 32)
+for i in 0..<(4096 * 60 / 8) {
+    let ideal = Double(i) / 512
+    let due = clock.deadline(ideal)
+    if now < due { now = due + 0.018 }
+    precondition(now >= ideal)
+    if i >= 32 { precondition(now - starts[i - 32] >= 0.03125 - 1e-10) }
+    starts.append(now)
+    clock.record(now)
+}
+precondition(now <= 60.03)
+""")
 
     def test_isolated_reply(self):
         text = generate()

@@ -1,7 +1,9 @@
 // Unidirectional owned UDP origin. Sender and receiver run on different
 // threads. Only the sender invokes the original nonblocking reply callback.
 private let videoSize = 1280, videoRate = 4096, videoBurst = 8
-#if FV_VIDEO_DRAIN
+#if FV_VIDEO_RECOVERY
+private let videoGroups = 32
+#elseif FV_VIDEO_DRAIN
 private let videoGroups = 8
 #else
 private let videoGroups = 4
@@ -66,6 +68,16 @@ private final class VideoOrigin: @unchecked Sendable {
 #if FV_VIDEO_DRAIN
     private var sendTimes = [Double]()
     func began(_ group: Int) -> Double { lock.withLock { sendTimes[group] } }
+    // Called after join. Count group starts in sliding windows to make the
+    // actual concentration of traffic explicit when a timer fires late.
+    func maxGroups(in seconds: Double) -> Int {
+        var first = 0, peak = 0
+        for (i, began) in sendTimes.enumerated() {
+            while began - sendTimes[first] >= seconds { first += 1 }
+            peak = max(peak, i - first + 1)
+        }
+        return peak
+    }
 #endif
 
     init(_ send: @escaping ([UInt8]) throws -> Void) { sendReply = send }
@@ -216,6 +228,8 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
 #if FV_VIDEO_DRAIN
             latencies.sort()
             row["sample_count"] = latencies.count
+            row["max_groups_10ms"] = sender.maxGroups(in: 0.01)
+            row["max_groups_100ms"] = sender.maxGroups(in: 0.1)
             if !latencies.isEmpty {
                 for p in [50, 95, 99, 100] {
                     row["latency_p\(p)_ms"] = latencies[(latencies.count * p - 1) / 100]

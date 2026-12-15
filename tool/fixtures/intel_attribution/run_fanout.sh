@@ -7,7 +7,7 @@ set -euo pipefail
 [[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
 case "$SCOPE" in
   macos-udp-fanout-smoke) duration=15 ;;
-  macos-udp-fanout-cost|macos-udp-fanout-video|macos-udp-fanout-procs|macos-udp-fanout-buffer|macos-udp-fanout-drain) duration=0 ;;
+  macos-udp-fanout-cost|macos-udp-fanout-video|macos-udp-fanout-procs|macos-udp-fanout-buffer|macos-udp-fanout-drain|macos-udp-fanout-recovery) duration=0 ;;
   macos-udp-fanout) duration=300 ;;
   *) exit 2 ;;
 esac
@@ -18,8 +18,14 @@ source tool/fetch_macos_probe_r2.sh
 python3 "$stages/test_fanout_report.py"
 if [[ "$duration" == 0 ]]; then
   # Only the drain experiment rebuilds HEV here. All other cases link both releases.
-  if [[ "$SCOPE" == macos-udp-fanout-drain ]]; then
+  if [[ "$SCOPE" == macos-udp-fanout-drain || "$SCOPE" == macos-udp-fanout-recovery ]]; then
     report=udp_video
+    experiment=--drain
+    flags=(-D FV_VIDEO_DRAIN)
+    if [[ "$SCOPE" == macos-udp-fanout-recovery ]]; then
+      experiment=--recovery
+      flags+=(-D FV_VIDEO_RECOVERY)
+    fi
     python3 "$stages/udp_video.py" "$out" --generate --drain
   elif [[ "$SCOPE" != macos-udp-fanout-video && "$SCOPE" != macos-udp-fanout-buffer ]]; then
     report=udp_cost
@@ -46,7 +52,7 @@ if [[ "$duration" == 0 ]]; then
     shasum -a 256 "$library/libhev-socks5-tunnel.a" "$xray/libXRay.a" "$bridge" "$out/BridgeProbe.swift" \
       "$out/Cost.swift" "$out/$binary" >> "$out/inputs.txt"
   }
-  if [[ "$SCOPE" == macos-udp-fanout-drain ]]; then
+  if [[ "$SCOPE" == macos-udp-fanout-drain || "$SCOPE" == macos-udp-fanout-recovery ]]; then
     build_r2
     bash tool/apply_macos_hev_udp.sh "$out/base"
     cp "$out/base/udp-build-info.txt" "$out/udp-build-info.txt"
@@ -58,9 +64,9 @@ if [[ "$duration" == 0 ]]; then
       fi
       rebuild_hev
       shasum -a 256 "$src/src/hev-socks5-session-udp.c" >> "$out/inputs.txt"
-      compile_probe "$slice" "$arm" -D FV_VIDEO_DRAIN
+      compile_probe "$slice" "$arm" "${flags[@]}"
     done
-    python3 "$stages/$report.py" "$out" --run --drain
+    python3 "$stages/$report.py" "$out" --run "$experiment"
     exit 0
   fi
   compile_probe "$hev" cost

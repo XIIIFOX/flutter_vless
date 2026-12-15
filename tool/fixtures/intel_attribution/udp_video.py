@@ -62,7 +62,7 @@ def validate(rows, end):
     require(len(rows) >= SECONDS//5 and [w['window'] for w in rows] == list(range(1,len(rows)+1)),
             'incomplete five-second coverage')
     if 'clock_groups' in end:
-        require(end['clock_groups'] in (4,8) and 0 <= end['drain_ms'] and
+        require(end['clock_groups'] in (4,8,32) and 0 <= end['drain_ms'] and
                 sum(r['control_packets'] for r in rows) == end['control_packets'], 'bad sender receipt')
         require(0 <= end['missing_ranges'] <= end['lost'] and 0 <= end['longest_missing'] <= end['lost']
                 and ((end['lost'] == end['longest_missing'] == end['missing_ranges'] == 0
@@ -132,7 +132,7 @@ def buffer_path(log, requested, *, verify_capacity=True):
                 xray={k:v-prior.get(k,0) for k,v in last.items()})
 
 
-def measure(folder, run, buffers=False, drain=False):
+def measure(folder, run, buffers=False, drain=False, recovery=False):
     if run:
         require(os.getenv('GITHUB_JOB') == 'macos-released-default' and
                 os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted' and
@@ -186,9 +186,13 @@ def measure(folder, run, buffers=False, drain=False):
                 from udp_drain_stats import counters
                 item['reads'] = counters(log, binary=='drain',total)
                 lats = [total[f'latency_p{n}_ms'] for n in (50,95,99,100)]
-                require(total['clock_groups']==8 and sorted(lats)==lats and lats[0]>=0 and
+                require(total['clock_groups']==(32 if recovery else 8) and sorted(lats)==lats and lats[0]>=0 and
                         0 < total['sample_count'] <= total['sent']//8 and
                         total['sent']//8-total['sample_count'] <= total['lost'], 'latency samples')
+                if recovery:
+                    require(0 < total['max_groups_10ms'] <= 32 and
+                            total['max_groups_10ms'] <= total['max_groups_100ms'] <= 128,
+                            'unbounded sender recovery')
             if buffers or drain:
                 item['path'] = buffer_path(log,capacity,verify_capacity=False)
                 if item['path']['xray_rcvbuf'] <= 0 or item['path']['hev_rcvbuf'] != (capacity or 524288):
@@ -215,11 +219,14 @@ if __name__ == '__main__':
     parser.add_argument('folder',type=Path)
     parser.add_argument('--buffers',action='store_true')
     parser.add_argument('--drain',action='store_true')
+    parser.add_argument('--recovery',action='store_true')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--generate',action='store_true')
     group.add_argument('--run',action='store_true')
     args = parser.parse_args()
+    if args.recovery:
+        args.drain = True
     if args.generate:
         (args.folder/'Cost.swift').write_text(generate(args.buffers or args.drain))
     else:
-        raise SystemExit(0 if measure(args.folder,args.run,args.buffers,args.drain) else 1)
+        raise SystemExit(0 if measure(args.folder,args.run,args.buffers,args.drain,args.recovery) else 1)

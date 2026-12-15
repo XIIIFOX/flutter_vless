@@ -1,4 +1,4 @@
-name: iOS simulator UDP downlink on unmodified HEV
+name: iOS simulator UDP downlink comparing HEV receive loops
 on:
   workflow_call:
 permissions:
@@ -37,7 +37,7 @@ jobs:
             xcodebuild -version
             uname -m
           } > "$out/results/build-info.txt"
-      - name: Verify one 60 second IPv4 UDP downlink in a new disposable simulator
+      - name: Compare three 60 second UDP downlinks in the same disposable simulator
         env:
           IOS_UDP_RUNNER: ${{ runner.environment }}
         run: |
@@ -50,7 +50,8 @@ jobs:
         with:
           name: udp-ios-simulator-${{ github.run_attempt }}
           path: |
-            build/ios-udp/results/*.json
-            build/ios-udp/results/*.log
+            build/ios-udp/results/*/*.json
+            build/ios-udp/results/*/*.log
+            build/ios-udp/results/*/build-info.txt
             build/ios-udp/results/build-info.txt
           retention-days: 14

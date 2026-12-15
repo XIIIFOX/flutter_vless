@@ -4,6 +4,7 @@ import UIKit
 import HevSocks5Tunnel
 
 private final class ProbeFlow {
+    var controlWireBytes = 0
     private let client: Int32
     let worker: Int32
     private var frame = [UInt8](repeating: 0, count: 1505)
@@ -63,6 +64,12 @@ private final class ProbeFlow {
     }
 }
 
+private func xrayCounters(_ phase: String) {
+    for line in XRayQueryStats("").split(separator: "\n") {
+        print("FV_UDP_XRAY_\(phase)=\(line)")
+    }
+}
+
 private func runIOSVideo() throws {
     guard XRayGetVersion() == "26.11.9" else { throw ProbeError("wrong Xray version") }
     let origin = try makeLoopbackSocket(family: AF_INET, type: SOCK_DGRAM)
@@ -72,6 +79,8 @@ private func runIOSVideo() throws {
     let auth = try LocalProxyCredentials.generate()
     let xray: [String:Any] = [
         "log": ["loglevel": "none"],
+        "stats": [String:Any](),
+        "policy": ["system": ["statsInboundDownlink": true, "statsOutboundDownlink": true]],
         "inbounds": [["listen": "127.0.0.1", "port": socks.port, "protocol": "socks", "tag": "hev",
                       "settings": ["auth": "password", "udp": true, "ip": "127.0.0.1",
                                    "accounts": [["user": auth.username, "pass": auth.password]]]]],
@@ -117,11 +126,16 @@ private func runIOSVideo() throws {
     while true {
         guard ProcessInfo.processInfo.systemUptime < deadline else { throw ProbeError("setup response timeout") }
         guard let packet = try flow.receive() else { continue }
-        if isSolicitation(packet) { controls += 1; continue }
+        if isSolicitation(packet) { flow.controlWireBytes += packet.count + 4; controls += 1; continue }
         guard parseUDP(packet, from: target, to: source) == reply else { throw ProbeError("invalid setup response") }
         break
     }
     print("IOS_UDP_READY mtu=1500 setup_ns=\(controls)")
+    xrayCounters("BEFORE")
+    defer {
+        xrayCounters("AFTER")
+        print("IOS_UDP_NS_WIRE_BYTES=\(flow.controlWireBytes)")
+    }
     try runVideo(flow: flow, source: source, target: target, worker: worker, sendReply: sendAgain)
     // An incomplete transfer already had its two-second drain inside runVideo.
     // After complete delivery exclude the duplicate check from throughput and CPU.
@@ -129,7 +143,7 @@ private func runIOSVideo() throws {
     var lateNS = 0, unexpected = 0
     while ProcessInfo.processInfo.systemUptime < finished + 2 {
         guard let packet = try flow.receive() else { continue }
-        if isSolicitation(packet) { lateNS += 1 } else { unexpected += 1 }
+        if isSolicitation(packet) { flow.controlWireBytes += packet.count + 4; lateNS += 1 } else { unexpected += 1 }
     }
     let tail: [String:Any] = ["seconds": ProcessInfo.processInfo.systemUptime - finished,
                               "control_packets": lateNS, "unexpected": unexpected]

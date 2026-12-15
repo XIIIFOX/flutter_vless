@@ -48,18 +48,21 @@ def generate():
     video = video.replace('flow.pendingPackets().isEmpty', 'try flow.isEmpty()')
     video = replace(video, 'flow.receive(until: Date().addingTimeInterval(0.01), where: { _ in true })',
                     'try flow.receive()')
+    video = replace(video, 'if isSolicitation(packet) { current.control += 1 }',
+                    'if isSolicitation(packet) { flow.controlWireBytes += packet.count + 4; current.control += 1 }')
     fixture = (HERE / 'ios_udp.swift').read_text()
     return ('#if !os(iOS) || !targetEnvironment(simulator)\n#error("Simulator only")\n#endif\n'
             'import Darwin\nimport Foundation\n' + shared + video + '\n' + fixture)
 
 
-def analyze(folder):
+def analyze(folder, variant):
+    from ios_udp_ab import reconcile
     lines = (folder / 'runtime.log').read_text(errors='replace').splitlines()
     def metrics(tag):
         return [json.loads(line[len(tag):]) for line in lines if line.startswith(tag)]
     windows = metrics('FV_UDP_VIDEO_WINDOW=')
     end, = metrics('FV_UDP_VIDEO=')
-    report = dict(platform='ios-simulator', xray='v26.11.9-r2', hev='2.15.0-unmodified-source',
+    report = dict(platform='ios-simulator', xray='v26.11.9-r2', hev='2.15.0', variant=variant,
                   mode='ipv4-socketpair', mtu=1500, windows=windows, total=end)
     issues = validate(windows, end)
     tail = metrics('IOS_UDP_TAIL=')
@@ -71,6 +74,13 @@ def analyze(folder):
         issues.append('sender or delivery order')
     if lines.count('IOS_UDP_FINISHED') != 1 or 'PROBE_PROCESS_EXIT=status-0' not in lines:
         issues.append('probe did not complete successfully')
+    try:
+        report['path'], path_issues = reconcile(lines, variant, end, tail)
+        issues.extend(path_issues)
+        print('IOS_UDP_PATH', report['path'])
+    except ValueError as exc:
+        # Keep valid full-run and window metrics even when the path snapshot is incomplete.
+        issues.append('invalid path receipt: ' + str(exc))
     report['issues'] = issues
     (folder / 'ios-udp.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
     print('IOS_UDP_RESULT', {key: end[key] for key in ('sent','received','lost','unsent','mbit_s',
@@ -84,6 +94,6 @@ if __name__ == '__main__':
     if sys.argv[1] == 'generate':
         (folder / 'main.swift').write_text(generate())
     elif sys.argv[1] == 'analyze':
-        analyze(folder)
+        analyze(folder, sys.argv[3])
     else:
         raise SystemExit('expected generate or analyze')

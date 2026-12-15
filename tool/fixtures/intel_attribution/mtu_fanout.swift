@@ -9,7 +9,8 @@ private func queueSnapshot() -> [String: UInt64] {
         "enqueued": q.enqueued, "forwarded": q.forwarded, "discarded_on_close": q.discarded_on_close,
         "queued_bytes": q.queued_bytes, "peak_queued_bytes": q.peak_queued_bytes,
         "batch_bytes": q.batch_bytes, "peak_batch_bytes": q.peak_batch_bytes,
-        "alloc_drops": q.alloc_drops, "byte_errors": q.byte_errors
+        "alloc_drops": q.alloc_drops, "byte_errors": q.byte_errors,
+        "compact_attempts": q.compact_attempts, "compacted": q.compacted
     ]
 }
 
@@ -28,6 +29,10 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
     }
     let size = 1280, rate = 4096
     let planned = duration * rate
+    // On slow guests an absolute schedule can accumulate minutes of debt.
+    // Stop only between complete windows. The report still fails the original
+    // byte and goodput targets and preserves every completed exchange.
+    let bounded = env["FV_UDP_WALL_LIMIT"] == "1"
     let clients = (0..<streams).map { UDPEndpoint(address: source.address, port: source.port + $0) }
     var ports = [firstPort: 0]
     var peers = [sockaddr_storage](repeating: sockaddr_storage(), count: streams)
@@ -163,11 +168,12 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
                     previous = end
                     prior = total
                     peaks = FanoutCounts()
+                    if bounded && end.uptime - first.uptime >= Double(duration) { break }
                 }
             }
         }
         stage = "drain"
-        guard ports.count == streams, total.received == planned,
+        guard ports.count == streams, total.received == total.sent, total.received == planned || bounded,
               recv(fd, &buffer, buffer.count, MSG_DONTWAIT) < 0, errno == EAGAIN,
               !flow.pendingPackets().contains(where: { $0.count >= 20 && ($0[0] >> 4 == 6 ? $0[6] : $0[9]) == 17 }) else {
             throw ProbeError("unexpected additional datagrams or missing sessions")
@@ -183,6 +189,7 @@ private func runFanout(flow: ProbeFlow, fd: Int32, source: UDPEndpoint, target: 
     var row = receipt(end, after: first, since: FanoutCounts(), peaks: total)
     row["planned_seconds"] = duration
     row["planned_packets"] = planned
+    row["wall_limited"] = bounded && total.received < planned
     row["unique_peers"] = ports.count
     row["stage"] = stage
     row["passed"] = failure == nil

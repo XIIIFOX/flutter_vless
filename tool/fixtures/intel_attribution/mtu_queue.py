@@ -15,6 +15,7 @@ typedef struct {
     uint64_t enqueued, forwarded, discarded_on_close;
     uint64_t queued_bytes, peak_queued_bytes;
     uint64_t batch_bytes, peak_batch_bytes, byte_errors;
+    uint64_t compact_attempts, compacted;
 } fv_udp_queue_stats;
 
 fv_udp_queue_stats fv_udp_queue_snapshot (void);

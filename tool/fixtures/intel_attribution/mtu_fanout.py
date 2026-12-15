@@ -42,12 +42,12 @@ def generate(text, batch):
     replace(anchor, '        defer { shutdownWorker() }\n' + anchor)
     replace('guard received == reply else', 'guard response.count == mtu, received == reply else')
     anchor = '        print("PASS embedded UDP mode='
-    replace(anchor, f'''        try runFanout(flow: flow, fd: origin.fd, source: source, target: target,
-                      firstPort: peerPort, worker: workerCPU, mtu: mtu, batch: {batch},
-                      mode: mode, stop: shutdownWorker)
+    replace(anchor, f'''        let exercise = env["FV_UDP_PRESSURE"] == "1" ? runPressure : runFanout
+        try exercise(flow, origin.fd, source, target, peerPort, workerCPU, mtu, {batch}, mode, shutdownWorker)
 ''' + anchor)
     anchor = '@main\nprivate struct EmbeddedUDPProbe'
-    replace(anchor, Path(__file__).with_suffix('.swift').read_text() + '\n' + anchor)
+    replace(anchor, Path(__file__).with_suffix('.swift').read_text() + '\n' +
+            Path(__file__).with_name('mtu_pressure.swift').read_text() + '\n' + anchor)
     return text
 
 

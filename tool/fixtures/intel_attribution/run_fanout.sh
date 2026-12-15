@@ -27,6 +27,11 @@ for mtu in 4000 8000; do
   fi
   rebuild_hev
   python3 "$stages/test_mtu_queue.py" "$src"
+  if [[ "$mtu" == 8000 ]]; then
+    python3 "$stages/mtu_compact.py" "$src"
+    rebuild_hev
+    python3 "$stages/test_mtu_compact.py" "$src" --output "$out/queue-compact.json"
+  fi
   udp="$out/UDP-$mtu.swift"
   python3 "$stages/mtu_fanout.py" tool/fixtures/macos_embedded_udp_probe.swift "$udp" "$batch"
   xcrun swiftc -O -parse-as-library \

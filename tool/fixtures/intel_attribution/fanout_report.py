@@ -35,8 +35,13 @@ def validate(case, duration, rows, end):
     mtu, batch, mode = case
     issues = []
     planned = duration * PACKETS
-    if len(rows) != duration // 5 or [r['window'] for r in rows] != list(range(1, duration//5+1)):
+    delivered = len(rows)*5*PACKETS
+    if [r['window'] for r in rows] != list(range(1, len(rows)+1)) or delivered > planned:
         issues.append('missing or duplicate windows')
+    if end.get('wall_limited') and end['seconds'] >= duration and delivered < planned:
+        issues.append('wall limit reached below target volume')
+    elif delivered != planned or end.get('wall_limited'):
+        issues.append('incomplete volume')
     if not (end['passed'] is True and end['stage'] == 'complete' and end['unique_peers'] == STREAMS
             and end['planned_seconds'] == duration and end['planned_packets'] == planned):
         issues.append('incomplete transfer')
@@ -44,8 +49,8 @@ def validate(case, duration, rows, end):
     for i, row in enumerate(rows + [end]):
         whole = i == len(rows)
         label = 'total' if whole else f'window {i+1}'
-        packets = planned if whole else 5 * PACKETS
-        sent = planned if whole else (i+1) * packets
+        packets = delivered if whole else 5 * PACKETS
+        sent = delivered if whole else (i+1) * packets
         if not whole:
             elapsed += row['seconds']
         if (row['mtu'], row['batch'], row['mode'], row['streams']) != (*case, STREAMS):
@@ -64,7 +69,7 @@ def validate(case, duration, rows, end):
             issues.append(label + ' progress gap')
         if not 0 <= row['remaining_cpu_pct'] < 50:
             issues.append(label + ' CPU >=50%')
-    if not queue_clean(end['queue_after_stop'], planned, stopped=True):
+    if not queue_clean(end['queue_after_stop'], delivered, stopped=True):
         issues.append('unreleased sessions or queue data after stop')
     if not math.isclose(elapsed, end['seconds'], abs_tol=1e-5) or abs(end['mbit_s'] - RATE) > RATE*.01:
         issues.append('phase duration or goodput')
@@ -103,6 +108,31 @@ def parse(case, duration, log, status):
     return result, rows
 
 
+def check_pressure(case, log, status):
+    mtu, batch, mode = case
+    result = dict(status=status, mtu=mtu, mode=mode, batch=batch, passed=False,
+                  log_sha256=hashlib.sha256(log.encode()).hexdigest())
+    try:
+        end, = [json.loads(v.split('=',1)[1]) for v in log.splitlines() if v.startswith('FV_UDP_PRESSURE=')]
+        json.dumps(end, allow_nan=False)
+        result['summary'] = end
+        n = 32 * STREAMS * 12
+        q = end['queue']
+        result['passed'] = (status == 0 and end['passed'] is True and end['stage'] == 'complete'
+            and (end['mtu'],end['batch'],end['mode']) == case
+            and end['streams'] == end['unique_peers'] == STREAMS
+            and end['crossed_threshold'] is True and q['peak_per_session'] > 5
+            and end['rounds'] == 32 and end['packets_per_port'] == 12
+            and all(end[k] == n for k in COUNTS)
+            and end['bytes_each_direction'] == end['origin_bytes'] == n*1240
+            and queue_clean(q,n) and queue_clean(end['queue_after_stop'],n,True)
+            and q['compact_attempts'] == q['compacted']
+            and (q['compacted'] > 0 if mtu == 8000 else q['compacted'] == 0))
+    except (ValueError, KeyError, TypeError) as error:
+        result['error'] = str(error)
+    return result
+
+
 def collect(folder, seconds, run):
     data = dict(duration_s=seconds, target_mbit_s_each_way=RATE, streams=STREAMS,
                 cpu_scope='Percent of one core excluding the synthetic client and origin thread',
@@ -111,6 +141,23 @@ def collect(folder, seconds, run):
                     os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted' and
                     os.getenv('GITHUB_REF') == 'refs/heads/fr/macos-connected-progress-cpu'):
         raise RuntimeError('Only run on the isolated macOS job')
+    pressure = []
+    for case in CASES:
+        mtu, batch, mode = case
+        log = folder / f'fanout-pressure-{mtu}-{mode}.log'
+        if run:
+            size = str(mtu - (48 if mode == 'ipv6' else 28))
+            env = dict(os.environ, FV_UDP_DESKTOP='1', FV_UDP_MTU=str(mtu), FV_UDP_PRESSURE='1')
+            with log.open('x') as out:
+                status = subprocess.run([sys.executable, 'tool/run_apple_runtime_probe.py',
+                    '--timeout', '35', '--', folder/f'probe-{mtu}', mode, size, size],
+                    env=env, stdout=out, stderr=subprocess.STDOUT).returncode
+            log.with_suffix('.txt').write_text(str(status)+'\n')
+        if log.exists():
+            trial = check_pressure(case, log.read_text(), int(log.with_suffix('.txt').read_text()))
+            print('pressure', mtu, mode, trial['passed'], flush=True)
+            pressure.append(trial)
+            (folder/'fanout-pressure.json').write_text(json.dumps(pressure, indent=2)+'\n')
     records = []
     for case in CASES:
         mtu, batch, mode = case
@@ -118,6 +165,7 @@ def collect(folder, seconds, run):
         size = str(mtu - (48 if mode == 'ipv6' else 28))
         if run:
             env = dict(os.environ, FV_UDP_DESKTOP='1', FV_UDP_MTU=str(mtu),
+                       FV_UDP_WALL_LIMIT='1' if seconds == 300 else '0',
                        FV_UDP_SECONDS=str(seconds), FV_UDP_STREAMS=str(STREAMS))
             with log.open('x') as out:
                 status = subprocess.run([sys.executable, 'tool/run_apple_runtime_probe.py',
@@ -139,7 +187,8 @@ def collect(folder, seconds, run):
                                         lineterminator='\n')
                 writer.writeheader()
                 writer.writerows(records)
-    return data['passed']
+    return data['passed'] and ((not run and not pressure) or
+                               (len(pressure)==len(CASES) and all(t['passed'] for t in pressure)))
 
 
 if __name__ == '__main__':

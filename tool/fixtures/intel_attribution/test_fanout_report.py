@@ -1,7 +1,8 @@
 """Offline checks for four-leg fanout validation."""
+import json
 import unittest
 
-from fanout_report import CASES, COUNTS, DROPS, PACKETS, RATE, SIZE, STREAMS, parse, validate
+from fanout_report import CASES, COUNTS, DROPS, PACKETS, RATE, SIZE, STREAMS, check_pressure, parse, validate
 
 
 def receipts(case):
@@ -47,6 +48,34 @@ class FanoutTest(unittest.TestCase):
         for log in ('', 'FV_UDP_FANOUT={}', 'FV_UDP_FANOUT={"seconds":NaN}'):
             result, _ = parse(CASES[0], 15, log, 1)
             self.assertFalse(result['passed'])
+
+    def test_wall_limited_transfer_still_fails_without_inventing_loss(self):
+        case = CASES[1]
+        rows, end = receipts(case)
+        end.update(planned_seconds=30, planned_packets=30*PACKETS, wall_limited=True)
+        for r in [*rows, end]:
+            r['seconds'] *= 2
+            r['elapsed_s'] *= 2
+            r['mbit_s'] /= 2
+        self.assertEqual(validate(case, 30, rows, end),
+                         ['wall limit reached below target volume', 'phase duration or goodput'])
+
+    def test_require_actual_pressure_and_verified_compaction(self):
+        case = CASES[1]
+        _, end = receipts(case)
+        n = 6144
+        end.update(rounds=32, packets_per_port=12, crossed_threshold=True, bytes_each_direction=n*1240,
+                   origin_bytes=n*1240, **dict.fromkeys(COUNTS,n))
+        for key in ('queue', 'queue_after_stop'):
+            end[key].update(peak_queued=12, peak_per_session=12, enqueued=n+1, forwarded=n+1,
+                            compact_attempts=1, compacted=1)
+        def verify():
+            return check_pressure(case, 'FV_UDP_PRESSURE='+json.dumps(end), 0)['passed']
+        self.assertTrue(verify())
+        end['queue']['compacted'] = 0
+        self.assertFalse(verify())
+        end['queue']['compact_attempts'] = 0
+        self.assertFalse(verify())
 
 
 if __name__ == '__main__':

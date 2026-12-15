@@ -64,10 +64,18 @@ xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b
 status=0
 for variant in "${variants[@]}"; do
-    out="$results/$variant"
-    echo "IOS_UDP_VARIANT=$variant"
-    codesign --force --sign - "$out/Probe.app"
-    xcrun simctl install "$udid" "$out/Probe.app"
+    codesign --force --sign - "$results/$variant/Probe.app"
+done
+# The very first launch saw a deficit before the first Xray counter.
+# Bracket the other cases with the exact same signed, instrumented binary.
+for trial in single drain stock single-repeat; do
+    variant="${trial%-repeat}"
+    out="$results/$trial"
+    mkdir -p "$out"
+    echo "IOS_UDP_TRIAL=$trial"
+    app="$results/$variant/Probe.app"
+    shasum -a 256 "$app/Probe" | cut -d' ' -f1 >> "$out/build-info.txt"
+    xcrun simctl install "$udid" "$app"
     SIMCTL_CHILD_FV_VIDEO_SECONDS=60 python3 "$root/tool/run_apple_runtime_probe.py" --timeout 150 --ios-simulator "$udid" -- \
         xcrun simctl launch --console "$udid" "$bundle" 2>&1 | tee "$out/runtime.log" || status=$?
     # Keep the raw and reconciled counters even if the simulator reported loss.

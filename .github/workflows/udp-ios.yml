@@ -37,7 +37,7 @@ jobs:
             xcodebuild -version
             uname -m
           } > "$out/results/build-info.txt"
-      - name: Compare three 60 second UDP downlinks in the same disposable simulator
+      - name: Repeat the same observed single-read binary before and after the other two runs
         env:
           IOS_UDP_RUNNER: ${{ runner.environment }}
         run: |

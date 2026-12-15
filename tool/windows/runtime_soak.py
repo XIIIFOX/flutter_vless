@@ -328,7 +328,9 @@ def stop_owned(child, stop_path, timeout):
 
 
 def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport, tcp_churn=False,
-        *, udp_downlink=None):
+        *, udp_downlink=None, udp_trial=None):
+    if udp_trial and udp_downlink not in ("udp-ipv4", "udp-ipv6"):
+        raise ValueError("Worker A/B requires the original UDP sender")
     if udp_downlink:
         import runtime_udp_downlink as udp
         udp.admit(directory, transport, tcp_churn, inject_stalls)
@@ -339,7 +341,8 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
         route.connect(("192.0.2.1", 9))
         address = route.getsockname()[0]
     assert smoke.native(probe, "policy-count") == "0", "Unexpected pre-existing protection policy"
-    profile, stop, state, guard_stop = [directory / ("soak" + suffix) for suffix in
+    prefix = udp_trial.name if udp_trial else "soak"
+    profile, stop, state, guard_stop = [directory / (prefix + suffix) for suffix in
                                        (".json", ".stop", ".state.json", ".guard-stop")]
     assert not any(path.exists() for path in (profile, stop, state, guard_stop)), "Soak requires fresh outputs"
     # Preserve the disposable runner's ordinary DNS through the existing relay.
@@ -366,9 +369,10 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
         load_seconds = udp.SECONDS if udp_downlink else 300 if tcp_churn else load_minutes * 60
         worker_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 45)
         guard_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 90)
-        with (directory / "soak-service.log").open("w") as log:
+        with (directory / (prefix + "-service.log")).open("w") as log:
             process = subprocess.Popen([str(probe), "run-vpn", str(profile), worker_deadline, str(stop), str(state)],
-                                       cwd=directory, stdout=log, stderr=log)
+                                       cwd=directory, stdout=log, stderr=log,
+                                       env=udp_trial.environment() if udp_trial else None)
             guard = None
             try:
                 guard = subprocess.Popen([str(probe), "guard", str(process.pid), guard_deadline, str(guard_stop)],
@@ -398,8 +402,12 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 if udp_downlink:
                     for role in ("xray", "tun2socks"):
                         require_owned_worker(probe, process.pid, workers[role], role)
-                    core = probe.with_name("xray.exe") if os.environ.get("UDP_RECOVERY_PAIR") == "true" else None
-                    udp.measure(report, endpoint, workers, sample, core=core)
+                    core = probe.with_name("xray.exe") if udp_trial or os.environ.get("UDP_RECOVERY_PAIR") == "true" else None
+                    if udp_trial:
+                        udp_trial.record(workers, report)
+                    udp.measure(report, endpoint, workers, udp_trial.sample if udp_trial else sample, core=core)
+                    if udp_trial:
+                        udp_trial.finish(report)
                 elif tcp_churn:
                     core = probe.with_name("xray.exe")
                     api_port = churn.owned_stats_port(workers["xray"], core)

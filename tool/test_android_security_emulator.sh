@@ -20,6 +20,7 @@ VLESS_GC_LOG_PID=""
 VLESS_SECONDS="${ANDROID_VLESS_SOAK_SECONDS:-600}"
 VLESS_TUN_DIAGNOSTICS="${ANDROID_VLESS_TUN_DIAGNOSTICS:-false}"
 VLESS_SMAPS="${ANDROID_VLESS_SMAPS:-on}"
+MTU_TRIAL="${ANDROID_VLESS_MTU_TRIAL:-}"
 VLESS_SCAN="${ANDROID_VLESS_SCAN:-none}"
 VLESS_IDLE_SECONDS=0
 VLESS_CHURN="${ANDROID_VLESS_TCP_CHURN:-false}"
@@ -79,6 +80,12 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+if [[ -n "$MTU_TRIAL" ]]; then
+  case "$MTU_TRIAL" in 01-1500|02-4000|03-4000|04-1500) ;; *) exit 2 ;; esac
+  [[ -n "$VLESS_TRANSPORT" && "$VLESS_SECONDS" == 180 && "$VLESS_TUN_DIAGNOSTICS" == false &&
+      "$VLESS_CHURN" == false && "$VLESS_SCAN" == none && "${ANDROID_VLESS_CELLULAR:-false}" == false &&
+      "${ANDROID_CONSUMER_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || exit 2
+fi
 if (( UDP_SPIKE )); then
   if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
         "${RUNNER_OS:-}" != Linux || "${GITHUB_REF:-}" != refs/heads/fr/macos-connected-progress-cpu ||
@@ -126,6 +133,7 @@ if [ -n "$VLESS_TRANSPORT" ] || [ -n "$VLESS_CORE" ]; then
   esac
   case "$VLESS_SECONDS" in
     10|600|2700) ;;
+    180) [[ -n "$MTU_TRIAL" ]] || exit 2 ;;
     60) [[ "$VLESS_SCAN" != none ]] || exit 2 ;;
     *) echo "Select a 10-, 600-, or 2700-second local VLESS soak." >&2; exit 2 ;;
   esac
@@ -164,7 +172,12 @@ for executable in python3 flutter java; do
 done
 
 mkdir -p "$ROOT_DIR/build"
-OUT_DIR="$(mktemp -d "$ROOT_DIR/build/android-security-emulator.XXXXXXXX")"
+if [[ -n "$MTU_TRIAL" ]]; then
+  OUT_DIR="$ROOT_DIR/build/android-mtu-ab/$MTU_TRIAL"
+  mkdir "$OUT_DIR"
+else
+  OUT_DIR="$(mktemp -d "$ROOT_DIR/build/android-security-emulator.XXXXXXXX")"
+fi
 PACKAGE=com.github.tfox.flutter_vless.test
 ADVERSARY_PACKAGE=com.github.tfox.flutter_vless.adversary
 RUNNER="$PACKAGE/androidx.test.runner.AndroidJUnitRunner"
@@ -768,6 +781,7 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   fixture_input="$(cat "$VLESS_INPUT_DIR/input")"
   [[ "$fixture_input" =~ ^[A-Za-z0-9_=-]+$ ]]
   instrumentation_args=(-e durationSeconds "$VLESS_SECONDS" -e ownedVlessFixture "$fixture_input")
+  if [[ -n "$MTU_TRIAL" ]]; then instrumentation_args+=(-e mtuTrial "$MTU_TRIAL"); fi
   if [[ "$VLESS_SCAN" != none ]]; then instrumentation_args+=(-e wifiScanControl "$VLESS_SCAN"); fi
   resource_args=(--adb "$ADB" --serial "$SERIAL" --seconds "$((VLESS_SECONDS + VLESS_IDLE_SECONDS + 120))"
                  --transport "$VLESS_TRANSPORT" --out "$OUT_DIR")
@@ -836,6 +850,13 @@ output, expected_transport, expected_duration = Path(sys.argv[1]), sys.argv[2], 
 expected_idle = int(sys.argv[4])
 text = (output / "vless-device.log").read_text()
 rows = re.findall(r"OwnedVlessDone transport=([a-z0-9-]+) seconds=(\d+) bytes=(\d+) elapsedMs=(\d+) startedAtMs=(\d+)", text)
+trial = os.getenv("ANDROID_VLESS_MTU_TRIAL")
+if trial:
+    # The same AVD retains previous applications' logcat lines. Never clear it.
+    stamps = re.findall(rf"MtuTrial id={re.escape(trial)} .*? startedAtMs=(\d+)", text)
+    if len(stamps) != 1:
+        raise SystemExit("Expected one guest MTU observation for the selected trial.")
+    rows = [row for row in rows if row[-1] == stamps[0]]
 expected_bytes = 5 * 1024 * 1024 * expected_duration
 if len(rows) != 1 or rows[0][:3] != (expected_transport, str(expected_duration), str(expected_bytes)):
     raise SystemExit("Expected one exact successful VLESS fixture receipt.")

@@ -313,6 +313,17 @@ class SessionRecoveryDeviceTest {
         )
     }
 
+    // Read the active guest interface itself, independently of the builder and worker config.
+    private fun observedMtu(trial: String): String {
+        val link = requireNotNull(manager.getLinkProperties(manager.activeNetwork))
+        val name = requireNotNull(link.interfaceName)
+        val device = requireNotNull(java.net.NetworkInterface.getByName(name))
+        val mtu = device.getMTU()
+        check(captured() && name.matches(Regex("tun[0-9]+")) && device.index > 0)
+        check(mtu == trial.substringAfter('-').toInt()) { "Unexpected VPN interface MTU $mtu" }
+        return "name=$name index=${device.index} mtu=$mtu"
+    }
+
     @Test fun positiveSustainedControlledVpnTraffic() {
         val requestedDuration = InstrumentationRegistry.getArguments().getString("durationSeconds")
         assumeNotNull(requestedDuration)
@@ -329,12 +340,20 @@ class SessionRecoveryDeviceTest {
             require(duration == 60 && manager.getNetworkCapabilities(manager.activeNetwork)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
         }
+        val mtuTrial = InstrumentationRegistry.getArguments().getString("mtuTrial")
+        if (mtuTrial != null) {
+            require(fixture != null && scanMode == null && duration == 180)
+            require(mtuTrial in setOf("01-1500", "02-4000", "03-4000", "04-1500"))
+            check(manager.getNetworkCapabilities(manager.activeNetwork)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
+        }
         val direct = scanMode == "direct"
         val port = if (direct) requireNotNull(fixture).directOriginPort() else 18083
         if (!direct) {
             start(fixture?.config() ?: profile())
             await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
         }
+        val initialMtu = mtuTrial?.let(::observedMtu)
         val initialGeneration = snapshot().lineSequence().count { it == "CONNECTED" }
         val initialFailures = snapshot().lineSequence().count(::isProbeFailure)
         val requestedMss = InstrumentationRegistry.getArguments().getString("fixtureTcpMaxSeg")?.toInt()
@@ -384,7 +403,8 @@ class SessionRecoveryDeviceTest {
                 if (scanMode != null) socket.soTimeout = 20000
                 var longestBlockMs = 0L
                 repeat(5 * duration) { index ->
-                    val blockStarted = if (scanMode != null) android.os.SystemClock.elapsedRealtime() else 0L
+                    val blockStarted = if (scanMode != null || mtuTrial != null)
+                        android.os.SystemClock.elapsedRealtime() else 0L
                     try {
                         body.readFully(response)
                     } catch (error: IOException) {
@@ -418,10 +438,10 @@ class SessionRecoveryDeviceTest {
                     digest?.update(response)
                     val verifiedBytes = (index + 1).toLong() * payload.size
                     assertTrue("Payload mismatch at receipt of $verifiedBytes bytes", response.contentEquals(payload))
-                    if (scanMode != null) {
+                    if (scanMode != null || mtuTrial != null) {
                         val blockMs = android.os.SystemClock.elapsedRealtime() - blockStarted
                         longestBlockMs = maxOf(longestBlockMs, blockMs)
-                        if (blockMs >= 1000) android.util.Log.i("FlutterVlessRecoveryTest",
+                        if (scanMode != null && blockMs >= 1000) android.util.Log.i("FlutterVlessRecoveryTest",
                             "WifiScanSlowBlock mode=$scanMode blockMs=$blockMs verifiedBytes=$verifiedBytes")
                     }
                     assertEquals("Unexpected VPN state at receipt of $verifiedBytes bytes", !direct, captured())
@@ -439,6 +459,11 @@ class SessionRecoveryDeviceTest {
                 }
                 if (scanMode != null) socket.soTimeout = 5000
                 check(incoming.read() == -1) { "Excess fixture data" }
+                if (mtuTrial != null) {
+                    check(initialMtu == observedMtu(mtuTrial)) { "VPN interface changed during MTU trial" }
+                    android.util.Log.i("FlutterVlessRecoveryTest",
+                        "MtuTrial id=$mtuTrial $initialMtu longestBlockMs=$longestBlockMs startedAtMs=$now")
+                }
                 if (scanMode != null) {
                     val receipt = "WifiScanEof mode=$scanMode verifiedBytes=$total longestBlockMs=$longestBlockMs" +
                         " elapsedMs=${android.os.SystemClock.elapsedRealtime() - now}"

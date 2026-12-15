@@ -1,5 +1,9 @@
 # Android TCP reuse, Windows queue limits and physical iPhone VPN
 
+The [next comparison](udp-attribution-and-xray.md) adds Xray to the Android
+test, measures HEV and Xray threads separately on the phone and compares
+Windows process CPU with independent scheduler intervals.
+
 15 December 2026 · test branch `fr/macos-connected-progress-cpu`
 
 **Release gate remains open.** The Android TCP fix passed the isolated emulator reproducer. Windows still has upstream UDP loss and excessive reported CPU. On the iPhone the three TCP transfers met the target, while UDP exceeded it. Only experiments, test tooling and evidence changed. Existing packages retain the old behavior.

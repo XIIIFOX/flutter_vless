@@ -1,0 +1,198 @@
+[
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T21:19:25Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "c3097c7419425ee37b57711976fb751cf59d3cc0",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49650008474",
+    "id": 49650008474,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T21:28:31Z",
+    "runner": 2025,
+    "factor": "queue",
+    "completed": 2,
+    "artifact": {
+      "id": 16931918019,
+      "name": "windows-wintun-udp-origin-ab",
+      "digest": "sha256:1dc835f82ae6620672f1c7c2d3e62ce3e1654e113c5e398d3d4d54b6912547f1"
+    },
+    "revision": "4127937ea7c450a5230b273f406c9410acec2be7",
+    "tun_sha256": "7f9b1a2a23e4af28b0ac5666c23a8935b91cc6c4cd25425a85a96aaacf714d6a",
+    "published": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "runtime_probe.exe": "6a3e13981b5608fee85d910fa6dec53c5d1a27129f45dcb8c8af5c6f7aaa6a0d"
+    }
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T21:19:27Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "c3097c7419425ee37b57711976fb751cf59d3cc0",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49650015500",
+    "id": 49650015500,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T21:36:12Z",
+    "runner": 2025,
+    "factor": "phase",
+    "completed": 8,
+    "artifact": {
+      "id": 16932733932,
+      "name": "windows-wintun-udp-origin-ab",
+      "digest": "sha256:2aa613ac77983f83b632369b6efc08012cab40c10a1085d0118ea22638e8ae83"
+    },
+    "revision": "4127937ea7c450a5230b273f406c9410acec2be7",
+    "tun_sha256": "7f9b1a2a23e4af28b0ac5666c23a8935b91cc6c4cd25425a85a96aaacf714d6a",
+    "published": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "runtime_probe.exe": "6816f486f693171f0d4754df546726b970a7039f478dd40749bee22e38a8920e"
+    }
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T21:19:29Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "c3097c7419425ee37b57711976fb751cf59d3cc0",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49650023188",
+    "id": 49650023188,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T21:35:54Z",
+    "runner": 2025,
+    "factor": "parallelism",
+    "completed": 8,
+    "artifact": {
+      "id": 16933121308,
+      "name": "windows-wintun-udp-origin-ab",
+      "digest": "sha256:06374cd5469cce8163b4f8a142e96ed77c05ee40286c6da76e47d8b869b795bc"
+    },
+    "revision": "4127937ea7c450a5230b273f406c9410acec2be7",
+    "tun_sha256": "7f9b1a2a23e4af28b0ac5666c23a8935b91cc6c4cd25425a85a96aaacf714d6a",
+    "published": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "runtime_probe.exe": "6d07f6a3e6de6d4854c6e8c8ea935b2cd71d20893a17d148e7800b9db7e724d8"
+    }
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T21:19:32Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "c3097c7419425ee37b57711976fb751cf59d3cc0",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49650031135",
+    "id": 49650031135,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T21:35:29Z",
+    "runner": 2022,
+    "factor": "queue",
+    "completed": 8,
+    "artifact": {
+      "id": 16934045521,
+      "name": "windows-wintun-udp-origin-ab",
+      "digest": "sha256:cd06066852468301cacf0d9d8fa184714793c0ab1e4a368575b903d65374ff8e"
+    },
+    "revision": "4127937ea7c450a5230b273f406c9410acec2be7",
+    "tun_sha256": "7f9b1a2a23e4af28b0ac5666c23a8935b91cc6c4cd25425a85a96aaacf714d6a",
+    "published": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "runtime_probe.exe": "388f612ec48a6bcdca35a9634f94dbdcd60daed65a75ef80f916b2c0f9e09a8a"
+    }
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T21:32:14Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "5298cefefc7884f68984761096be34cfc0283706",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49652564875",
+    "id": 49652564875,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T21:48:40Z",
+    "runner": 2025,
+    "factor": "queue",
+    "completed": 8,
+    "artifact": {
+      "id": 16934537049,
+      "name": "windows-wintun-udp-origin-ab",
+      "digest": "sha256:6eae021d2909ea69bd2ba17834604366a78ee695a2b8df3605ed5b2a2768be55"
+    },
+    "revision": "4127937ea7c450a5230b273f406c9410acec2be7",
+    "tun_sha256": "7f9b1a2a23e4af28b0ac5666c23a8935b91cc6c4cd25425a85a96aaacf714d6a",
+    "published": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "runtime_probe.exe": "b91fec22b339ed16a5535a74eae92a53e797e08281d5bbfe68e967b76ebe24ce"
+    }
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T21:33:33Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "55ebefdcccc9af3687589d91f5b27dfcaa50be39",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49652824580",
+    "id": 49652824580,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T21:52:49Z",
+    "runner": 2022,
+    "factor": "queue",
+    "completed": 8,
+    "artifact": {
+      "id": 16934333401,
+      "name": "windows-wintun-udp-origin-ab",
+      "digest": "sha256:eb102973981a65bdae0e5468c52ce360b12b9f1ab5eea2b3dadd3842ae2f0ca1"
+    },
+    "revision": "4127937ea7c450a5230b273f406c9410acec2be7",
+    "tun_sha256": "7f9b1a2a23e4af28b0ac5666c23a8935b91cc6c4cd25425a85a96aaacf714d6a",
+    "published": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "runtime_probe.exe": "623853308737c06d9d0878bd75d0387be3874a52537adfae13c7725e8e345878"
+    }
+  },
+  {
+    "conclusion": "failure",
+    "created_at": "2026-12-15T21:33:30Z",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "head_sha": "55ebefdcccc9af3687589d91f5b27dfcaa50be39",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49652815006",
+    "id": 49652815006,
+    "name": "Windows runtime validation",
+    "run_attempt": 1,
+    "status": "completed",
+    "updated_at": "2026-12-15T21:52:57Z",
+    "runner": 2025,
+    "factor": "parallelism",
+    "completed": 8,
+    "artifact": {
+      "id": 16934517937,
+      "name": "windows-wintun-udp-origin-ab",
+      "digest": "sha256:e03b5cfff4d3b55d17df0e0b9f0ba5133f552b34b0490395eeec66b1ef93216b"
+    },
+    "revision": "4127937ea7c450a5230b273f406c9410acec2be7",
+    "tun_sha256": "7f9b1a2a23e4af28b0ac5666c23a8935b91cc6c4cd25425a85a96aaacf714d6a",
+    "published": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "runtime_probe.exe": "225b27150d0c3c530f270a59f25bd14488677e82e535844e9b6d2489b9f5ef2d"
+    }
+  }
+]

@@ -71,7 +71,7 @@ def require_clean(source):
         raise AssertionError("Expected the clean tun2socks v2.6.0 checkout")
 
 
-def build(source, target, arm, mode):
+def build(source, target, arm, mode, *, checkpoints=False):
     # The source tree stays clean. Both builds overlay the exact same path.
     # Run a socket-free regression on the real ReadFrom, then omit the test
     # file from the executable builds.
@@ -122,6 +122,15 @@ def build(source, target, arm, mode):
                     row["sockets"] != 64 or not 0 < row["peak_extra"] <= 8388608 or
                     row["after_close"] != 0 or min(row["promoted"], row["denied"]) < 1 for row in waves)):
             raise AssertionError("Missing or invalid adaptive loopback budget evidence")
+    extra = {}
+    if checkpoints:
+        if not adaptive or arm != 'B':
+            raise ValueError("Checkpoints require the dedicated adaptive B worker")
+        import runtime_udp_checkpoint
+        extra = runtime_udp_checkpoint.overlay(source, target)
+        if not extra or files.keys() & extra.keys():
+            raise ValueError("Missing or overlapping stage instrumentation")
+        files.update(extra)
     overlay.write_text(json.dumps({"Replace": files}), encoding="utf-8")
     binary = target / TUN
     subprocess.run(["go", "build", *FLAGS, "-overlay", str(overlay), "-o", str(binary), "."],
@@ -129,13 +138,16 @@ def build(source, target, arm, mode):
     subprocess.run(["go", "mod", "verify"], cwd=source, env=env, check=True, timeout=90)
     require_clean(source)
     return dict(tun_sha256=digest(binary), source_sha256=digest(backing), read_from_test=True,
+                checkpoint_inputs=sorted(digest(Path(path)) for path in extra.values()),
                 bounded_copy=mode == "copy" and arm == "B",
                 loopback_waves=waves,
                 helper_sha256=digest(helper) if mode in ("receive", "adaptive") and arm == "B" else None)
 
 
 class CopyPair:
-    def __init__(self, directory, mode="copy", *, factor="queue"):
+    def __init__(self, directory, mode="copy", *, factor="queue", checkpoints=False):
+        if checkpoints and (mode != "origin" or factor != "parallelism"):
+            raise ValueError("Only instrument the sustained comparison")
         if mode not in ("copy", "receive", "adaptive", "origin"):
             raise ValueError("Unexpected tun2socks experiment")
         self.mode = mode
@@ -154,7 +166,7 @@ class CopyPair:
             target.mkdir()
             for name in SHARED:
                 shutil.copyfile(directory / name, target / name)
-            arms[arm] = build(source, target, arm, "adaptive" if origin else mode)
+            arms[arm] = build(source, target, arm, "adaptive" if origin else mode, checkpoints=checkpoints)
         if origin:
             arms["A"] = arms["B"]
         elif arms["A"]["tun_sha256"] == arms["B"]["tun_sha256"]:

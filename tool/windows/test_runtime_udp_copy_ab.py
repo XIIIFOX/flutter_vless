@@ -67,12 +67,19 @@ class CopyFixtureTest(unittest.TestCase):
         source.mkdir()
         (source / "go.sum").write_text("test data")
 
-    def pair(self, identical=False, mode="copy", factor="queue"):
-        def fake_build(source, target, arm, mode):
+    def pair(self, identical=False, mode="copy", factor="queue", instrument=False):
+        def fake_build(source, target, arm, mode, *, checkpoints):
+            self.assertIs(checkpoints, instrument)
             (target / cp.TUN).write_bytes(b"same" if identical else arm.encode())
             return dict(tun_sha256=cp.digest(target / cp.TUN))
         with patch.object(cp, "require_clean"), patch.object(cp, "build", fake_build):
-            return cp.CopyPair(self.directory, mode, factor=factor)
+            return cp.CopyPair(self.directory, mode, factor=factor, checkpoints=instrument)
+
+    def test_limit_checkpoint_worker_to_sustained(self):
+        for mode, factor in (("copy","queue"),("origin","queue"),("origin","phase")):
+            with self.assertRaises(ValueError):
+                self.pair(mode=mode, factor=factor, instrument=True)
+        self.pair(mode="origin", factor="parallelism", instrument=True)
 
     def test_refuse_identical_rebuilds(self):
         with self.assertRaises(AssertionError):

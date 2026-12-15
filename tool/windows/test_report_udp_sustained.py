@@ -49,6 +49,26 @@ def data(seconds=180, first_cpu=(1.375, 1.375), first_cycles=(100, 100)):
 
 
 class Tables(unittest.TestCase):
+    def test_checkpoint_counts_are_verified_separately(self):
+        stage = dict(count=600,missing=0,gaps=0,first_gaps=[],challenge=True,calibrated=True,order_errors=0,bad=0)
+        d = dict(load_minutes=3,transport='udp-ipv6',checkpoint_inputs=['1'*64],
+                 samples={'udp':[dict(processes={'tun2socks':dict(pid=8)})]},
+                 udp=dict(sent=600,verified=600,origin=dict(datagrams=600)),
+                 checkpoint=dict(valid=True,verified=True,pid=8,ring_overflow=0,bad_checksum=0,
+                                 write_errors=0,tun_errors=0,read=stage,written=stage,tun=stage.copy()))
+        def replay():
+            return report.checkpoint_rows(d,'1','windows-2025')
+        self.assertEqual(len(replay()),3)
+        self.assertNotIn('pid',replay()[0])
+        d['checkpoint']['tun'].update(count=93,missing=507,gaps=1,first_gaps=[[13,519]])
+        with self.assertRaises(ValueError):
+            replay()
+        d['checkpoint']['verified']=False
+        self.assertEqual(replay()[-1]['missing'],507)
+        d['checkpoint']['pid']=7
+        with self.assertRaises(ValueError):
+            replay()
+
     def test_loss_runs_and_pause_alignment(self):
         r = dict(transport='udp-ipv6',udp=dict(sent=600,missing=507,reordered=0,
                  timeline=dict(missing_ids=507,receiver_pauses=[dict(first_id_after_gap=520,

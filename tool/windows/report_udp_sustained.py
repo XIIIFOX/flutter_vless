@@ -133,7 +133,8 @@ def tables(data, run, runner):
     replay = dict(data, udp=dict(u, checks=checks))
     check(load.assess(replay, seconds) == data["passed"] and checks == u["checks"], "recomputed gates")
     common = dict(run=run, runner=runner, ip=data["transport"], duration_s=seconds,
-                  worker="portable" if data.get("portable") else "instrumented")
+                  worker="portable" if data.get("portable") else
+                         "checkpoint" if data.get("checkpoint_inputs") else "instrumented")
     windows = []
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], raw)):
         dt = b["seconds"] - a["seconds"]
@@ -222,21 +223,53 @@ def loss_rows(data, run, runner):
     return rows
 
 
+def checkpoint_rows(data, run, runner):
+    if not data.get("checkpoint_inputs"):
+        return []
+    c = data["checkpoint"]
+    u = data["udp"]
+    check(data["transport"]=="udp-ipv6" and not data.get("portable") and
+          c["pid"]==data["samples"]["udp"][0]["processes"]["tun2socks"]["pid"], "checkpoint identity")
+    rows = []
+    for name in ("read","written","tun"):
+        stage = c[name]
+        check(type(stage["count"]) is int and type(stage["missing"]) is int and
+              len(stage["first_gaps"])==min(stage["gaps"],8), "checkpoint structure")
+        if c["valid"]:
+            check(stage["count"]+stage["missing"]==u["sent"] and
+                  stage["challenge"] and stage["calibrated"] and not stage["order_errors"] and
+                  not stage["bad"], "checkpoint balance")
+        if c["verified"]:
+            check(c["valid"] and stage["count"]==u["sent"] and
+                  all(c[k]==0 for k in ("ring_overflow","bad_checksum","write_errors","tun_errors")),
+                  "checkpoint delivery")
+        row = dict(run=run,runner=runner,seconds=data["load_minutes"]*60,stage=name,
+                   sent=u["sent"],xray_outbound=u["origin"]["datagrams"],sink=u["verified"])
+        for key in ("valid","verified","ring_overflow","bad_checksum","write_errors","tun_errors"):
+            row[key]=c[key]
+        for key in ("challenge","calibrated","count","missing","gaps","order_errors","bad"):
+            row[key]=stage[key]
+        row["first_gaps"]=json.dumps(stage["first_gaps"],separators=(',',':'))
+        rows.append(row)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("inputs", nargs="+", help="run:runner:receipt.json")
     args = parser.parse_args()
-    outputs = [[], [], [], [], []]
+    outputs = [[], [], [], [], [], []]
     for spec in args.inputs:
         run, runner, path = spec.split(":", 2)
         check(run.isdecimal() and runner in ("windows-2022", "windows-2025"), "run identity")
         check(not any(r["run"] == run for r in outputs[0]), "duplicate run")
         data = json.loads(Path(path).read_bytes())
-        for group, rows in zip(outputs, (*tables(data,run,runner),loss_rows(data,run,runner))):
+        for group, rows in zip(outputs, (*tables(data,run,runner),loss_rows(data,run,runner),
+                                        checkpoint_rows(data,run,runner))):
             group.extend(rows)
     args.out.mkdir(exist_ok=True, parents=True)
-    for kind, rows in zip(("sustained", "intervals", "go", "waves", "losses"), outputs):
+    for kind, rows in zip(("sustained", "intervals", "go", "waves", "losses", "checkpoints"), outputs):
         if rows:
             write(args.out / f"windows-{kind}.csv", rows)
     if not all(row["passed"] and row["duration_s"] == 3600 for row in outputs[0]):

@@ -42,6 +42,21 @@ class SustainedTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             load.profile("portable60-ipv6-limited")
 
+    def test_checkpoints_are_additive_and_only_for_ipv6(self):
+        for mode, seconds in (("checkpoint",180),("checkpoint60",3600)):
+            self.assertEqual(load.profile(mode+"-ipv6"),(seconds,"udp-ipv6"))
+            with self.assertRaises(ValueError):
+                load.profile(mode+"-ipv4")
+            r = receipt(seconds)
+            r.update(checkpoint_inputs=["1"*64],checkpoint=dict(valid=True,verified=True))
+            self.assertTrue(load.assess(r,seconds))
+            for key in ("valid","verified"):
+                r["checkpoint"][key] = False
+                self.assertFalse(load.assess(r,seconds))
+                r["checkpoint"][key] = True
+            r["udp"]["checks"]["integrity"] = False
+            self.assertFalse(load.assess(r,seconds))
+
     def test_missing_data_or_failed_original_gate_stay_red(self):
         for seconds in (180, 3600):
             self.assertTrue(load.assess(receipt(seconds), seconds))

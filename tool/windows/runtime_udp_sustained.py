@@ -13,14 +13,16 @@ import runtime_udp_copy_ab as pair
 import runtime_udp_downlink as udp
 import runtime_udp_worker_ab as ab
 
-DURATIONS = {"pilot": 180, "hour": 3600, "portable": 180, "portable60": 3600}
+DURATIONS = {"pilot": 180, "hour": 3600, "portable": 180, "portable60": 3600,
+             "checkpoint": 180, "checkpoint60": 3600}
 WAVES = {180: (30, 90, 150), 3600: (1200, 2400, 3300)}
 TCP = "vless-websocket-tls"
 
 
 def profile(mode):
     length, _, family = mode.partition("-")
-    if length not in DURATIONS or family not in ("ipv4", "ipv6"):
+    if (length not in DURATIONS or family not in ("ipv4", "ipv6")
+            or (length.startswith("checkpoint") and family != "ipv6")):
         raise ValueError("Invalid sustained UDP measurement")
     return DURATIONS[length], "udp-" + family
 
@@ -117,6 +119,9 @@ class Sustained(ab.Trial):
         data["after"] = churn.go_stats(core, port)
         soak.run_phase(report, "post_load_idle", 15, workers, start)
         data["idle"] = churn.go_stats(core, port)
+        if report.get("checkpoint_inputs"):
+            import runtime_udp_checkpoint
+            report["checkpoint"] = runtime_udp_checkpoint.collect(core.parent, report)
 
 
 def valid_load(data, seconds):
@@ -137,6 +142,9 @@ def assess(report, seconds):
     checks = result["checks"]
     expected = seconds * udp.RATE
     checks.update(valid_load(report["concurrent"], seconds))
+    if report.get("checkpoint_inputs"):
+        stages = report["checkpoint"]
+        checks["stage_coverage"] = stages["valid"] is True and stages["verified"] is True
     if report.get("portable"):
         # The uninstrumented binary performs no diagnostic writes. Its local
         # socket tests verify admission separately from the Wintun experiment.
@@ -166,12 +174,13 @@ def main():
             or os.getenv("UDP_SCHEDULE") != "true"):
         raise SystemExit("Requires the dedicated origin candidate and scheduler")
     import psutil
+    checkpoints = os.environ["UDP_DURATION"].startswith("checkpoint")
     portable = os.environ["UDP_DURATION"].startswith(("portable-", "portable60-"))
     if portable:
         import runtime_udp_portable
         candidate = runtime_udp_portable.Portable(folder)
     else:
-        candidate = pair.CopyPair(folder, "origin", factor="parallelism")
+        candidate = pair.CopyPair(folder, "origin", factor="parallelism", checkpoints=checkpoints)
     trial = Sustained(family, seconds, ab.ProcessCycles())
     path = folder / (trial.name + "-results.json")
     if path.exists():
@@ -180,6 +189,10 @@ def main():
                   load_minutes=seconds // 60, transfers_per_second=udp.RATE, payload_bytes=0, samples={},
                   phases={}, recovery=[], planned_worker_stalls=False, passed=False,
                   tun_sha256=candidate.receipt["arms"]["B"]["tun_sha256"])
+    if checkpoints:
+        report["checkpoint_inputs"] = candidate.receipt["arms"]["B"]["checkpoint_inputs"]
+        if not report["checkpoint_inputs"]:
+            raise ValueError("No checkpoint source digests")
     try:
         with duration(seconds):
             soak.run(candidate.probe("B"), folder, report, psutil, seconds // 60, udp.RATE, False, None,

@@ -1,0 +1,247 @@
+// Test-only, private tun2socks overlay. Only the authenticated fixture's
+// downlink is observed. No payload, nonce, addresses or per-packet log.
+package buffer
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"net/netip"
+	"os"
+	"strconv"
+	"sync"
+	"time"
+)
+
+const (
+	probeSize      = 1280
+	probeMax       = 3600 * 4096
+	probeChallenge = ^uint32(0)
+	probeCalibrate = probeChallenge - 1
+)
+
+var (
+	probeOrigin = netip.MustParseAddrPort("[2001:db8:85::7]:45678")
+	probePrefix = netip.MustParsePrefix("fd00:198:18::/64")
+	probeTail   = func() (tail [256 + probeSize - 20]byte) {
+		for i := range tail {
+			tail[i] = byte((i + 20) * 31)
+		}
+		return
+	}()
+	probe checkpoint
+)
+
+type checkpointStage struct {
+	Challenge  bool        `json:"challenge"`
+	Calibrated bool        `json:"calibrated"`
+	Count      uint32      `json:"count"`
+	Missing    uint32      `json:"missing"`
+	Gaps       uint32      `json:"gaps"`
+	FirstGaps  [][2]uint32 `json:"first_gaps"`
+	Order      uint32      `json:"order_errors"`
+	Bad        uint32      `json:"bad"`
+	next       uint32
+}
+
+func (s *checkpointStage) advance(to uint32) {
+	if to > s.next {
+		s.Missing += to - s.next
+		s.Gaps++
+		if len(s.FirstGaps) < 8 {
+			s.FirstGaps = append(s.FirstGaps, [2]uint32{s.next, to - 1})
+		}
+	} else if to < s.next {
+		s.Order++
+	}
+}
+
+func (s *checkpointStage) observe(id uint32) {
+	switch {
+	case id == probeChallenge && !s.Challenge:
+		s.Challenge = true
+	case id == probeCalibrate && s.Challenge && !s.Calibrated:
+		s.Calibrated = true
+	case id < probeMax && s.Calibrated:
+		s.Count++
+		s.advance(id)
+		if id >= s.next {
+			s.next = id + 1
+		}
+	default:
+		s.Bad++
+	}
+}
+
+type checkpointReport struct {
+	PID          int             `json:"pid"`
+	Sent         uint32          `json:"sent"`
+	Read         checkpointStage `json:"read"`
+	Written      checkpointStage `json:"written"`
+	Tun          checkpointStage `json:"tun"`
+	RingOverflow uint32          `json:"ring_overflow"`
+	BadChecksum  uint32          `json:"bad_checksum"`
+	WriteErrors  uint32          `json:"write_errors"`
+	TunErrors    uint32          `json:"tun_errors"`
+}
+
+type checkpoint struct {
+	mu     sync.Mutex
+	client netip.AddrPort
+	marker [16]byte
+	data   checkpointReport
+}
+
+func CheckpointClient(src, dst string) netip.AddrPort {
+	if dst == "[2001:db8:85::7]:45678" {
+		if c, err := netip.ParseAddrPort(src); err == nil && c.Addr().Zone() == "" &&
+			probePrefix.Contains(c.Addr()) && c.Port() != 0 {
+			return c
+		}
+	}
+	return netip.AddrPort{}
+}
+
+func fixtureBody(packet []byte) bool {
+	if len(packet) != probeSize {
+		return false
+	}
+	// TAIL[id & 255] in runtime_udp_downlink.py. 31*223 == 1 mod 256.
+	offset := int(packet[3] * 223)
+	return bytes.Equal(packet[20:], probeTail[offset:offset+probeSize-20])
+}
+
+func (c *checkpoint) accept(s *checkpointStage, packet []byte) {
+	if !fixtureBody(packet) || !bytes.Equal(packet[4:20], c.marker[:]) {
+		s.Bad++
+		return
+	}
+	s.observe(binary.BigEndian.Uint32(packet))
+}
+
+func CheckpointRead(client netip.AddrPort, packet []byte) {
+	probe.mu.Lock()
+	defer probe.mu.Unlock()
+	if !probe.client.IsValid() && client.IsValid() && fixtureBody(packet) &&
+		binary.BigEndian.Uint32(packet) == probeChallenge {
+		probe.client = client
+		copy(probe.marker[:], packet[4:20])
+		go checkpointWait()
+	}
+	if probe.client.IsValid() && client == probe.client {
+		probe.accept(&probe.data.Read, packet)
+	}
+}
+
+func CheckpointWritten(client netip.AddrPort, packet []byte, success bool) {
+	probe.mu.Lock()
+	defer probe.mu.Unlock()
+	if !probe.client.IsValid() || client != probe.client {
+		return
+	}
+	if !success {
+		probe.data.WriteErrors++
+		return
+	}
+	probe.accept(&probe.data.Written, packet)
+}
+
+func udpChecksumOK(ip []byte) bool {
+	// Fixed unfragmented IPv6 UDP. Sum the pseudo-header and full UDP
+	// datagram including the transmitted checksum. Never modify the frame.
+	if binary.BigEndian.Uint16(ip[46:]) == 0 {
+		return false
+	}
+	sum := uint32(probeSize + 8 + 17)
+	for i := 8; i < len(ip); i += 2 {
+		sum += uint32(binary.BigEndian.Uint16(ip[i:]))
+	}
+	for sum > 0xffff {
+		sum = (sum & 0xffff) + sum>>16
+	}
+	return sum == 0xffff
+}
+
+func CheckpointTun(ip []byte, success, overflow bool) {
+	if len(ip) != 48+probeSize || ip[0]>>4 != 6 || ip[6] != 17 ||
+		binary.BigEndian.Uint16(ip[40:]) != probeOrigin.Port() ||
+		netip.AddrFrom16([16]byte(ip[8:24])) != probeOrigin.Addr() {
+		return
+	}
+	client := netip.AddrPortFrom(netip.AddrFrom16([16]byte(ip[24:40])), binary.BigEndian.Uint16(ip[42:]))
+	probe.mu.Lock()
+	defer probe.mu.Unlock()
+	if !probe.client.IsValid() || client != probe.client {
+		return
+	}
+	if overflow {
+		// NativeTun.Write swallows ERROR_BUFFER_OVERFLOW and returns success.
+		// Its caller separately records that success in Tun.
+		if fixtureBody(ip[48:]) && bytes.Equal(ip[52:68], probe.marker[:]) {
+			probe.data.RingOverflow++
+		}
+		return
+	}
+	if !success {
+		probe.data.TunErrors++
+		return
+	}
+	if binary.BigEndian.Uint16(ip[4:]) != probeSize+8 ||
+		binary.BigEndian.Uint16(ip[44:]) != probeSize+8 {
+		probe.data.Tun.Bad++
+		return
+	}
+	if !udpChecksumOK(ip) {
+		probe.data.BadChecksum++
+	}
+	probe.accept(&probe.data.Tun, ip[48:])
+}
+
+func (c *checkpoint) snapshot(sent uint32) checkpointReport {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.data
+	out.PID, out.Sent = os.Getpid(), sent
+	for _, s := range []*checkpointStage{&out.Read, &out.Written, &out.Tun} {
+		s.FirstGaps = append([][2]uint32{}, s.FirstGaps...)
+		s.advance(sent)
+	}
+	return out
+}
+
+// Only the first recognized challenge starts this goroutine. The controller
+// requests a single snapshot after the existing drain, before stopping VPN.
+func checkpointWait() {
+	base := "udp-checkpoint-" + strconv.Itoa(os.Getpid())
+	for {
+		time.Sleep(time.Second)
+		info, err := os.Lstat(base + ".request")
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > 8 {
+			return
+		}
+		raw, err := os.ReadFile(base + ".request")
+		if err != nil {
+			return
+		}
+		sent, err := strconv.ParseUint(string(raw), 10, 32)
+		if err != nil || sent > probeMax {
+			return
+		}
+		body, err := json.Marshal(probe.snapshot(uint32(sent)))
+		if err != nil {
+			return
+		}
+		f, err := os.OpenFile(base+".tmp", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return
+		}
+		_, writeErr := f.Write(body)
+		if closeErr := f.Close(); writeErr == nil && closeErr == nil {
+			_ = os.Rename(base+".tmp", base+".json")
+		}
+		return
+	}
+}

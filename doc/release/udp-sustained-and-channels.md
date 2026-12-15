@@ -121,6 +121,53 @@ the replies. Its shared inbound byte count also includes TCP and cannot
 reconstruct individual datagrams. The aggregate speed and CPU gates
 passed while delivery failed. Preserve that distinction.
 
+### One hour on the clean worker
+
+[Server 2022 IPv6](https://github.com/XIIIFOX/flutter_vless/actions/runs/49663906448)
+and [Server 2025 IPv4](https://github.com/XIIIFOX/flutter_vless/actions/runs/49663915807)
+used `362cb905`. Each transferred 14,745,600 of 14,745,600 UDP packets
+at 41.94304 Mbit/s. No corrupt, reordered, duplicate or unsent packets
+were recorded. Both had zero lost ETW events. Both failed qualification.
+
+| Host and UDP family | Scheduled CPU mean / peak % | Process mean / peak % with gaps | RSS warm / late / peak MiB | Max gap ms | Min 5 s Mbit/s | TCP waves |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 2022 IPv6 | 24.69 / 30.97 | 4.81 / 16.56 | 66.23 / 34.72 / 68.09 | 136.29 | 41.43 | 200 / timeout / 200 |
+| 2025 IPv4 | 20.79 / 31.00 | 1.38 / 27.83 | 73.61 / 35.78 / 78.74 | 271.11 | 39.48 | 200 / 200 / 200 |
+
+| Host | ETW 0–10 min % | 10–20 | 20–30 | 30–40 | 40–50 | 50–60 | Go alloc peak / idle MiB | GC through drain |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2022 | 24.36 | 24.51 | 24.64 | 25.03 | 24.73 | 24.90 | 6.50 / 4.37 | 2,837 |
+| 2025 | 20.36 | 19.83 | 21.23 | 20.24 | 21.65 | 21.41 | 5.93 / 2.56 | 2,649 |
+
+The private memory totals from start to late load changed from 91.02 to
+93.05 MiB and 90.74 to 93.11 MiB. The ten-minute CPU figures average 120
+adjacent five-second estimates. They describe a trend only. On 2022 two
+windows recorded no tun2socks ticks. On 2025 there were 183 Xray and
+141 tun2socks zero-tick windows, including 55 that affected both, for
+269 distinct windows. Every affected worker accumulated cycles. Process
+time increments fell on a 15.625 ms grid, equal to eight burst periods.
+The phase hypothesis still requires a separate control. Scheduled time
+is independent evidence and cannot retroactively repair process coverage.
+
+Server 2022 reported a `TimeoutError` in the second wave of inner IPv4
+TCP through VLESS/WebSocket/TLS. The UDP load used inner IPv6. All five
+UDP windows between seconds 2,400 and 2,425 verified their full 20,480
+packets. Scheduled CPU peaked at 30.67% there. Xray reported about 0.75 ms
+of cumulative GC pause between seconds 2,397 and 2,423. The two missing
+process ticks were outside the wave. There is no evidence here of a
+complete tunnel stall or a multi-second Go collection.
+
+All 200 tasks had been submitted before the original collector consulted
+the futures. One exception prevented return of all per-flow rows. How
+many connections succeeded in that wave and where the timeout happened
+remain unknown. The [updated TCP fixture](../../tool/windows/runtime_tcp_churn.py)
+keeps each task, the last attempted operation, numeric error codes if
+provided by the OS, completion times, a connection index for source port
+reuse and independent origin receipts. It keeps the original six-second
+client and five-second server socket limits. Any unverified attempt
+still fails the wave. A successful response body followed by an EOF
+timeout also fails.
+
 ### Following an IPv6 gap through the worker
 
 The [checkpoint variant](../../tool/windows/runtime_udp_checkpoint.py)
@@ -370,6 +417,101 @@ To reproduce the last table, give [dispatch_windows.py](../../tool/fixtures/inte
 an output directory and one `run:artifact_directory` per architecture.
 It revalidates the original decisions and log hashes, keeps mixed windows
 and reports the correlations separately for windows before fallback.
+
+### Go scheduling with unchanged queue capacity
+
+[Same executable per architecture](https://github.com/XIIIFOX/flutter_vless/actions/runs/49672309433).
+A fresh process used the default Go scheduling limit or one P. Each
+sample verified the effective setting, GOGC 100, a 192 MiB soft limit
+and queue mode 2. Each arm delivered all 245,760 packets. The staged
+order was IPv6 default then one P, followed by IPv4 one P then default.
+CPU includes HEV. Raw peak includes any fractional last interval.
+
+| Host | Family | P | Mbit/s | Mean % | Peak full windows % | Raw peak % | Peak RSS MiB | Queue overflow |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | IPv6 | 3 | 41.9417 | 12.42 | 13.88 | 13.88 | 41.22 | 0 |
+| Apple Silicon | IPv6 | 1 | 41.9353 | 13.75 | 19.01 | 111.02 | 39.48 | 1 |
+| Apple Silicon | IPv4 | 1 | 41.9439 | 10.71 | 12.41 | 12.41 | 39.12 | 0 |
+| Apple Silicon | IPv4 | 3 | 41.9430 | 13.04 | 14.61 | 14.61 | 40.61 | 0 |
+| Intel | IPv6 | 4 | 41.9333 | 62.96 | 79.34 | 184.07 | 31.07 | 1 |
+| Intel | IPv6 | 1 | 41.9421 | 49.88 | 71.88 | 71.88 | 31.39 | 0 |
+| Intel | IPv4 | 1 | 41.9438 | 40.30 | 56.96 | 56.96 | 29.86 | 0 |
+| Intel | IPv4 | 4 | 41.9367 | 50.24 | 70.65 | 76.23 | 30.47 | 0 |
+
+The large Apple Silicon IPv6 one-P and Intel IPv6 default raw peaks
+lasted 1.89 and 2.19 ms respectively. The former fell back at about
+21 seconds and the latter at 28 seconds. Keep both failed trials.
+Intel IPv4 stayed on the queue in both runs. Using one P reduced its
+mean by 9.94 percentage points and lowered the peak across full windows
+from 70.65% to 56.96%. Both still exceeded 50%. CPU savings on one flow
+cannot establish that restricting unrelated streams and encryption to
+the same [Go scheduling limit](https://go.dev/blog/container-aware-gomaxprocs)
+would be beneficial. No defaults were changed.
+
+### One wait for a free slot
+
+[Mac queue pressure and Go pauses](https://github.com/XIIIFOX/flutter_vless/actions/runs/49674091041)
+uses `619980a7` with the default Go scheduler. Mode 3 allows one retry
+when the only confirmed pair occupies all 256 slots. Before waiting,
+it releases the Go close lock, checks the generation again and tests
+for free space. The writer remains serialized. A condition wait releases
+the registry mutex. The reader can drain and close can proceed. The
+writer checks token lifetime, occupancy, other active pairs, and whether
+a real wakeup is now required before sending. The wait budget rearms after
+occupancy falls to 128. No recovery of a previously disabled channel
+is attempted. The extra bookkeeping is 128 bytes.
+
+* `queue_retries` counts retry invitations. Space can become available
+  before the second cgo call, so not every retry requires a wait.
+* `queue_waits` counts actual waits. A wait ends in resumed admission,
+  fallback after timeout, or cancellation. Sum those outcomes across
+  the full trial. A wait may span a sample boundary.
+* `queue_expired` separately records ETIMEDOUT. The reader may already
+  have freed space when the writer regains the mutex. The requested
+  2 ms deadline cannot bound scheduling and lock reacquisition time.
+  The measured wait excludes the gap between cgo calls.
+
+On the development host, each of ASan/UBSan and TSan observed 16 of 16
+ordered resumes across the real full-queue test. Without a reader, waits
+lasted 2.66 and 2.14 ms. A forced expiry with a free slot tested the
+distinction between expiry and fallback. The Go race detector covered a
+competing sender and close. These controls use test sockets only.
+
+| Host | Family / mode | Mbit/s | Mean % | Peak full windows % | Raw peak % | RSS peak MiB | Max gap ms | Missing | Waits / overflows |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | IPv6 / 2 | 41.9376 | 13.17 | 14.44 | 147.31 | 40.75 | 94.28 | 0 | 0 / 0 |
+| Apple Silicon | IPv6 / 3 | 41.9364 | 13.00 | 17.84 | 17.84 | 40.59 | 51.78 | 0 | 0 / 0 |
+| Apple Silicon | IPv4 / 3 | 41.9441 | 10.38 | 14.35 | 14.35 | 40.42 | 53.77 | 0 | 0 / 0 |
+| Apple Silicon | IPv4 / 2 | 40.5573 | 13.75 | 20.67 | 20.67 | 40.47 | 1003.19 | 1 | 0 / 1 |
+| Intel | IPv6 / 2 | 41.9439 | 32.77 | 51.86 | 51.86 | 30.15 | 60.61 | 0 | 0 / 0 |
+| Intel | IPv6 / 3 | 41.9429 | 65.61 | 114.55 | 114.55 | 30.93 | 108.14 | 0 | 1 / 1 |
+| Intel | IPv4 / 3 | 41.9428 | 38.40 | 53.22 | 53.22 | 29.01 | 27.26 | 0 | 0 / 0 |
+| Intel | IPv4 / 2 | 41.9433 | 52.03 | 67.02 | 67.02 | 29.13 | 36.36 | 0 | 0 / 0 |
+
+The two Apple Silicon mode 3 arms and Intel IPv4 mode 3 never filled
+the pool. They cannot demonstrate any saving from a wait. Intel IPv6
+mode 3 filled it during seconds 20–25. The writer resumed once after
+1.112 ms, then exhausted the pool again before rearming. The fallback
+continued for the rest of the run. The same interval contained 84.14 ms
+of reported Go GC CPU and reached 114.55% forwarding CPU. Independent
+socket and hash work increased from 609 and 1,465 µs to 1,461 and
+3,536 µs. Both the changed path and the environment matter. GC CPU
+was about 1.68 percentage points in that interval.
+
+[Go runtime histograms](https://pkg.go.dev/runtime/metrics) are process-wide
+cumulative counters. The [collector](../../tool/fixtures/intel_attribution/channel_latency.py)
+checks actual bucket boundaries before taking upper-tail counts and
+rejects decreasing bucket deltas. There were no recorded GC stop-the-world
+pauses or runnable-delay observations of 16.777216 ms or longer on Intel
+in this comparison. These observations cannot exclude an individual
+thread stall. Runnable samples do not measure datagram latency.
+
+The Apple Silicon IPv6 mode 2 raw peak lasted 1.76 ms. The more serious
+IPv4 mode 2 result combines a verification gap of 1,003.187 ms near second
+40 and one packet missing around second 52. The fast path had already
+fallen back by the latter event. The independent timer was late in both
+periods. The system-wide full-buffer counter rose by one. Its scope is
+insufficient to attribute the loss to a particular socket.
 
 ## Physical iPhone fixture 157
 

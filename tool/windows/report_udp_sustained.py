@@ -285,7 +285,8 @@ def tables(data, run, runner):
             row[key] = obs.get(key)
         go.append(row)
     for i, wave in enumerate(concurrent["waves"], 1):
-        times = sorted(r["duration_ms"] for r in wave.get("flows", []))
+        times = sorted(r["duration_ms"] for r in wave.get("flows", [])
+                       if "error" not in r and r.get("origin_receipts",1)==1)
         row = dict(common, wave=i)
         for key in ("offset", "started_s", "ended_s", "connections", "upload_bytes", "download_bytes",
                     "median_lifetime_ms", "start_lag_max_ms", "error"):
@@ -339,26 +340,85 @@ def checkpoint_rows(data, run, runner):
     return rows
 
 
+def phase_rows(data, run, runner):
+    """Emit every timed exchange, including the failing attempt and later tasks."""
+    load_data = data["concurrent"]
+    waves = load_data["waves"]
+    if not load_data.get("tcp_phases"):
+        check(not any("steps_ms" in f for w in waves for f in w.get("flows", [])), "phase marker")
+        return []
+    phases = load.churn.PHASES
+    result, known = [], {}
+    for number, wave in enumerate(waves, 1):
+        flows = wave.get("flows")
+        if not flows:
+            check("error" in wave and not data["passed"], "TCP wave missing")
+            continue
+        check(len(flows) == load.churn.SECONDS * load.churn.RATE, "missing TCP task")
+        complete = []
+        lags = []
+        for i, flow in enumerate(flows):
+            stage = flow.get("failed_step")
+            check(flow["id"] == f"series-{number}-{i}" and
+                  ((stage is None and "error" not in flow) or (stage in phases and
+                   re.fullmatch(r"[a-zA-Z0-9_]{1,60}",flow["error"]))), "invalid TCP stage")
+            keys = phases if stage is None else phases[:phases.index(stage)+1]
+            steps = flow["steps_ms"]
+            check(set(keys)==set(steps) and all(math.isfinite(x) and x>=0 for x in steps.values()) and
+                  math.isclose(sum(steps.values()),flow["elapsed_ms"],abs_tol=.000001), "invalid phase clocks")
+            receipts = flow["origin_receipts"]
+            check(type(receipts) is int and receipts>=0, "origin receipt count")
+            if receipts:
+                check(0<=flow["origin_read_ms"]<=flow["origin_write_ms"], "invalid server clock")
+            else:
+                check("origin_read_ms" not in flow and "origin_write_ms" not in flow, "unexpected origin marks")
+            idx = flow.get("tuple_index")
+            check((idx is None and stage=="connect") or
+                  (type(idx) is int and 0<idx<=len(known)+1 and stage!="connect"), "invalid connection index")
+            previous = known.get(idx)
+            if idx is not None:
+                known[idx] = (number,i)
+            if stage is None and receipts==1:
+                complete.append(flow["duration_ms"])
+            lags.append(flow["start_lag_ms"])
+            row = dict(run=run,runner=runner,udp=data["transport"],wave=number,attempt=i,
+                       tuple_index=idx,previous_wave=previous[0] if previous else None,
+                       previous_attempt=previous[1] if previous else None)
+            for field in ("start_lag_ms","elapsed_ms","duration_ms","origin_receipts","origin_read_ms",
+                          "origin_write_ms","failed_step","error","errno","winerror"):
+                row[field] = flow.get(field)
+            row.update({name+"_ms":steps.get(name) for name in phases})
+            result.append(row)
+        check(wave["connections"]==len(complete) and wave["upload_bytes"]==len(complete)*load.churn.REQUEST_BYTES
+              and wave["download_bytes"]==len(complete)*load.churn.RESPONSE_BYTES and
+              wave["start_lag_max_ms"]==max(lags) and
+              wave["median_lifetime_ms"]==(statistics.median(complete) if complete else None),
+              "invalid TCP totals")
+        failed = (len(complete)<len(flows) or max(lags)>=750 or sorted(lags)[int(.95*len(lags))-1]>=250)
+        check(("error" in wave)==failed and (not failed or not data["passed"]), "unreported TCP failure")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("inputs", nargs="+", help="run:runner:receipt.json")
     args = parser.parse_args()
-    outputs = [[], [], [], [], [], []]
+    outputs = [[], [], [], [], [], [], []]
     for spec in args.inputs:
         run, runner, path = spec.split(":", 2)
         check(run.isdecimal() and runner in ("windows-2022", "windows-2025"), "run identity")
         check(not any(r["run"] == run for r in outputs[0]), "duplicate run")
         data = json.loads(Path(path).read_bytes())
         for group, rows in zip(outputs, (*tables(data,run,runner),loss_rows(data,run,runner),
-                                        checkpoint_rows(data,run,runner))):
+                                        checkpoint_rows(data,run,runner),phase_rows(data,run,runner))):
             group.extend(rows)
     args.out.mkdir(exist_ok=True, parents=True)
-    for kind, rows in zip(("sustained", "intervals", "go", "waves", "losses", "checkpoints"), outputs):
+    for kind, rows in zip(("sustained", "intervals", "go", "waves", "losses", "checkpoints", "tcp-phases"), outputs):
         path = args.out / f"windows-{kind}.csv"
         if rows:
             write(path, rows)
-        elif kind in ("losses", "checkpoints"):
+        elif kind in ("losses", "checkpoints", "tcp-phases"):
             # A new successful export into the same directory must not inherit
             # another run's optional losses or instrumentation.
             path.unlink(missing_ok=True)

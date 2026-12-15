@@ -73,6 +73,39 @@ def traced():
 
 
 class Tables(unittest.TestCase):
+    def test_partial_wave_keeps_all_tcp_timings(self):
+        ticks = dict.fromkeys(report.load.churn.PHASES, 10.)
+        flows = [dict(id=f"series-1-{i}",start_lag_ms=1,duration_ms=70,steps_ms=ticks.copy(),elapsed_ms=70,
+                      tuple_index=i%180+1,origin_read_ms=25,origin_write_ms=39,origin_receipts=1)
+                 for i in range(200)]
+        flows[7].update(error="TimeoutError",failed_step="eof",elapsed_ms=60,winerror=10060)
+        del flows[7]["steps_ms"]["close"]
+        wave = dict(flows=flows,error="TimeoutError",connections=199,upload_bytes=199*5120,
+                    download_bytes=199*8192,median_lifetime_ms=70,start_lag_max_ms=1)
+        source = dict(transport="udp-ipv6",passed=False,concurrent=dict(tcp_phases=True,waves=[wave]))
+        def export():
+            return report.phase_rows(source,"9","windows-2022")
+        rows = export()
+        self.assertEqual(len(rows),200)
+        self.assertEqual(rows[7]["origin_receipts"],1)
+        self.assertEqual(rows[7]["failed_step"],"eof")
+        self.assertEqual(rows[7]["winerror"],10060)
+        self.assertIsNone(rows[7]["close_ms"])
+        self.assertEqual(rows[180]["previous_attempt"],0)
+        self.assertEqual(rows[-1]["close_ms"],10.)
+        for obj,key,value in ((source,"passed",True),(wave,"connections",200),
+            (source["concurrent"],"tcp_phases",False),(flows[7],"elapsed_ms",70),
+            (flows[0],"tuple_index",2),(flows[1],"origin_receipts",0),
+            (flows[2],"origin_write_ms",20),(flows[3],"id","series-1-2")):
+            old=obj[key]
+            obj[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                export()
+            obj[key]=old
+        del wave["error"]
+        with self.assertRaises(ValueError):
+            export()
+
     def test_checkpoint_counts_are_verified_separately(self):
         d = traced()
         def replay():

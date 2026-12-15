@@ -79,7 +79,7 @@ class Sustained(ab.Trial):
             row = dict(offset=due, started_s=time.monotonic() - self.epoch)
             data["waves"].append(row)
             try:
-                row.update(churn.burst(number, self.epoch + due, target, tls, origin))
+                row.update(churn.burst(number, self.epoch + due, target, tls, origin, phases=True))
             except Exception as error:
                 # A failed TCP wave must not discard an hour of UDP observations.
                 row["error"] = type(error).__name__
@@ -103,7 +103,7 @@ class Sustained(ab.Trial):
     def measure(self, report, endpoint, workers, core, target, tls, origin, start):
         import runtime_udp_schedule as schedule
         port = churn.owned_stats_port(workers["xray"], core)
-        data = report["concurrent"] = dict(transport=TCP, waves=[], go=[],
+        data = report["concurrent"] = dict(transport=TCP, tcp_phases=True, waves=[], go=[],
                                            before=churn.go_stats(core, port))
         with ThreadPoolExecutor(max_workers=2) as pool:
             jobs = [pool.submit(self.waves, data, target, tls, origin),

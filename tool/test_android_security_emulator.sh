@@ -840,6 +840,10 @@ if [ -n "$VLESS_TRANSPORT" ]; then
   fi
   if [[ "$VLESS_CHURN" == true ]]; then
     [[ "$VLESS_TUN_DIAGNOSTICS" == true && "$VLESS_SCAN" == none ]]
+    if [[ "${ANDROID_VLESS_CHURN_ALIGN:-false}" == true ]]; then
+      [[ "${ANDROID_VLESS_GUEST_SYN:-false}" == true && "${ANDROID_VLESS_CHURN_PIN_WIFI:-false}" == false ]]
+      instrumentation_args+=(-e churnFirstAtMs 322000)
+    fi
     if [[ "${ANDROID_VLESS_GUEST_SYN:-false}" == true ]]; then
       [[ "$RUNNER_OS" == Linux && "$RUNNER_ENVIRONMENT" == github-hosted ]]
       case "$VLESS_TRANSPORT" in

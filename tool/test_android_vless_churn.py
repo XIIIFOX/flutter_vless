@@ -1,5 +1,8 @@
 import concurrent.futures
+import json
+from pathlib import Path
 import socket
+import sys
 import unittest
 from unittest import mock
 
@@ -9,7 +12,51 @@ import android_churn_report as report
 import android_vless_soak_fixture as fixture
 
 
+def check_alignment(device):
+    """Only for the opt-in guest uptime control. Normal integrity gates still run."""
+    meta = device['first_wave_alignment']
+    wave = device['waves'][1]
+    target, earliest, actual = meta['target_ms'], meta['earliest_ms'], wave['start_ms']
+    if (target != 322000 or earliest < device['baseline_ms'] + 15000 or
+            meta['extra_wait_ms'] != max(0, target - earliest) or
+            meta['actual_start_ms'] != actual or actual < max(target, earliest)):
+        raise ValueError('Mismatch in guest first-wave alignment or shortened warm-up')
+    attempts = wave['connections']
+    inside = sum(320000 <= row['start_ms'] < 350000 for row in attempts)
+    if (wave['series'] != 1 or [r['id'] for r in attempts] != list(range(200, 400)) or
+            meta['starts_in_window'] != inside or inside != 200 or
+            any(row['start_ms'] < actual for row in attempts)):
+        raise ValueError(f'Only {inside}/200 first-wave starts verified in the target guest interval')
+
+
 class TestShortConnections(unittest.TestCase):
+    def test_alignment_checks_real_starts_and_preserves_warmup_and_failures(self):
+        def receipt(earliest):
+            start = max(322000, earliest)
+            rows = [dict(id=200+i, start_ms=start+100*i) for i in range(200)]
+            rows[5].update(error_stage='connect', lifetime_ms=8000)
+            return dict(baseline_ms=earliest-15000, waves=[{}, dict(series=1, start_ms=start, connections=rows)],
+                        first_wave_alignment=dict(target_ms=322000, earliest_ms=earliest,
+                                                  extra_wait_ms=start-earliest, actual_start_ms=start,
+                                                  starts_in_window=200))
+        for earliest in (273650, 276523, 287660, 322000, 330000):
+            data = receipt(earliest)
+            check_alignment(data)
+            self.assertEqual(data['waves'][1]['connections'][5]['error_stage'], 'connect')
+        late = receipt(330000)
+        late['waves'][1]['connections'][-1]['start_ms'] = 350000
+        with self.assertRaisesRegex(ValueError, '199/200'):
+            check_alignment(late)
+        for field in ('extra_wait_ms', 'target_ms', 'starts_in_window', 'actual_start_ms'):
+            bad = receipt(273650)
+            bad['first_wave_alignment'][field] += 1
+            with self.assertRaises(ValueError):
+                check_alignment(bad)
+        bad = receipt(273650)
+        bad['baseline_ms'] += 1
+        with self.assertRaisesRegex(ValueError, 'warm-up'):
+            check_alignment(bad)
+
     def exchange(self, upload):
         left, right = socket.socketpair()
         with left, right, concurrent.futures.ThreadPoolExecutor(1) as pool:
@@ -134,4 +181,8 @@ class TestShortConnections(unittest.TestCase):
 
 
 if __name__=='__main__':
-    unittest.main()
+    if len(sys.argv) == 3 and sys.argv[1] == '--alignment':
+        check_alignment(json.loads(Path(sys.argv[2]).read_text()))
+        print('Verified 200/200 first-wave attempts started at guest uptime 320–350 s.')
+    else:
+        unittest.main()

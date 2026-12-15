@@ -26,5 +26,6 @@ jobs:
       # A targeted diagnostic repeat keeps the full transport matrix as the default.
       android_vless_transport: ${{ startsWith(github.event.head_commit.message, '[android-ws-diagnostic]') && 'vless-websocket-tls' || 'all' }}
       observe_guest_syn: ${{ startsWith(github.event.head_commit.message, '[android-ws-diagnostic]') }}
+      align_first_burst: ${{ startsWith(github.event.head_commit.message, '[android-churn-uptime]') }}
       android_vless_soak_seconds: '600'
       android_vless_tun_diagnostics: true

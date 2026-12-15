@@ -611,6 +611,8 @@ class SessionRecoveryDeviceTest {
     @Test fun shortOwnedTcpConnectionsAndIdle() {
         val encoded = InstrumentationRegistry.getArguments().getString("ownedVlessFixture")
         assumeNotNull(encoded)
+        val firstAt = InstrumentationRegistry.getArguments().getString("churnFirstAtMs")
+        require(firstAt == null || firstAt == "322000")
         val fixture = LocalVlessFixture(requireNotNull(encoded))
         val workload = OwnedTcpChurn(fixture::secure, fixture.token)
         val reports = JSONArray()
@@ -677,11 +679,29 @@ class SessionRecoveryDeviceTest {
                 }
             }
             android.os.SystemClock.sleep(15000)
+            // Optional control on one hosted AVD. Keep the normal warm-up,
+            // sampler and every inter-wave delay. Never move a late start back.
+            if (firstAt != null) {
+                val target = firstAt.toLong()
+                val earliest = android.os.SystemClock.elapsedRealtime()
+                val extra = (target - earliest).coerceAtLeast(0L)
+                if (extra > 0) android.os.SystemClock.sleep(extra)
+                report.put("first_wave_alignment", JSONObject().put("target_ms", target)
+                    .put("earliest_ms", earliest).put("extra_wait_ms", extra))
+            }
             for (wave in 1..3) {
                 val row = workload.series(wave, 18083)
                 android.os.SystemClock.sleep(62000)
                 row.put("idle_end_ms", android.os.SystemClock.elapsedRealtime())
                 reports.put(row)
+                if (wave == 1 && firstAt != null) {
+                    val rows = row.getJSONArray("connections")
+                    val inside = (0 until rows.length()).count {
+                        rows.getJSONObject(it).getLong("start_ms") in 320000L until 350000L
+                    }
+                    report.getJSONObject("first_wave_alignment")
+                        .put("actual_start_ms", row.getLong("start_ms")).put("starts_in_window", inside)
+                }
                 assertTrue("VPN lost after series $wave", captured())
                 assertEquals(originalReady, snapshot().lineSequence().count { it == "CONNECTED" })
                 assertEquals(tun, ownedWorker("libtun2socks.so", null))

@@ -17,6 +17,9 @@ on:
       observe_guest_syn:
         type: boolean
         default: false
+      align_first_burst:
+        type: boolean
+        default: false
       android_vless_tun_diagnostics:
         type: boolean
         required: true
@@ -168,6 +171,7 @@ jobs:
           # emulator off its normal underlay. Only the legacy Wi-Fi control pins it.
           ANDROID_VLESS_GUEST_SYN: ${{ inputs.validation == 'android-tcp-session-churn' }}
           ANDROID_VLESS_CHURN_PIN_WIFI: ${{ inputs.observe_guest_syn }}
+          ANDROID_VLESS_CHURN_ALIGN: ${{ inputs.align_first_burst }}
           ANDROID_VLESS_TCP_CHURN: ${{ inputs.validation == 'android-tcp-session-churn' }}
           ANDROID_VLESS_SMAPS: ${{ matrix.smaps }}
           ANDROID_VLESS_SCAN: ${{ matrix.scan }}
@@ -195,6 +199,9 @@ jobs:
       - name: Verify the Android TCP churn memory and integrity receipts
         if: always() && inputs.validation == 'android-tcp-session-churn' && hashFiles('build/android-security-emulator.*/tcp-churn.json') != ''
         run: python3 tool/android_churn_report.py build/android-security-emulator.*
+      - name: Verify all 200 first starts in the selected Android uptime interval
+        if: always() && inputs.validation == 'android-tcp-session-churn' && inputs.align_first_burst
+        run: python3 tool/test_android_vless_churn.py --alignment build/android-security-emulator.*/tcp-churn.json
       - name: Require attributed TUN samples for the diagnostic replay
         if: inputs.android_vless_tun_diagnostics && inputs.validation != 'android-tcp-session-churn'
         run: |

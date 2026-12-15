@@ -16,9 +16,16 @@ python3 "$stages/mtu_hev.py" "$src"
 rebuild_hev
 python3 "$stages/test_mtu_hev.py" "$slice/libhev-socks5-tunnel.a" | tee "$out/mtu-config.txt"
 
-echo window-673 > "$out/recovery.txt"
 xcrun swiftc --version > "$out/swift.txt"
 shasum -a 256 "$xray/libXRay.a" "$bridge" "$src/src/hev-main.c" "$src/src/hev-config-const.h" >> "$out/inputs.txt"
+if [[ "$1" == --mtu-udp ]]; then
+  failed=0
+  for size in 10 5; do
+    UDP_BATCH=$size UDP_TRAINS=1 bash "$stages/mtu_udp.sh" "$slice" "$xray" "$bridge" "$out" || failed=1
+  done
+  exit "$failed"
+fi
+echo window-673 > "$out/recovery.txt"
 cp "$swift" "$out/original.swift"
 trap 'cp "$out/original.swift" "$swift"' EXIT
 if [[ "$1" == --mtu-hour ]]; then

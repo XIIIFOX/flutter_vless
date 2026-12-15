@@ -18,6 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 # loopback peer, authenticated SOCKS relay and worker lifecycle.
 python3 - "$root/tool/fixtures/macos_embedded_udp_probe.swift" "$tmp/UDP.swift" "${UDP_BATCH:-10}" <<'PY'
 from pathlib import Path
+import os
 import sys
 src, target = map(Path, sys.argv[1:3])
 text = src.read_text()
@@ -51,6 +52,10 @@ replace('try flow.send(udpPacket(from: source, to: target, payload: request), fa
         print("BRIDGE_REJECTED_BYTES=\(oversize.count)")
         try flow.send(packet, family: family)''')
 replace('guard received == reply else', 'guard response.count == mtu, received == reply else')
+if os.environ.get('UDP_TRAINS') == '1':
+    anchor = '        print("PASS embedded UDP mode='
+    train = (src.parent/'intel_attribution/mtu_train.swift').read_text()
+    replace(anchor, train.rstrip() + '\n' + anchor)
 target.write_text(text)
 PY
 xcrun swiftc -O -parse-as-library \
@@ -70,11 +75,13 @@ result = {'scope': 'one experimental HEV archive, loopback, synthetic packet flo
           'udp_batch': int(os.environ.get('UDP_BATCH', '10')),
           'sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths},
           'expected_hev_max_mtu': 8000, 'cases': rows, 'passed': False}
-report = out/'mtu-udp.json'
+trains = os.environ.get('UDP_TRAINS') == '1'
+stem = f"mtu-udp-batch-{result['udp_batch']}" if trains else 'mtu-udp'
+report = out/(stem+'.json')
 for mtu in (4000, 8000):
     for mode in ('ipv4', 'ipv6', 'fakedns', 'fakedns6'):
         size = mtu - (48 if mode.endswith('6') else 28)
-        log = out/f'mtu-udp-{mtu}-{mode}.log'
+        log = out/f'{stem}-{mtu}-{mode}.log'
         run = subprocess.run([sys.executable, root/'tool/run_apple_runtime_probe.py', '--timeout', '30',
                               '--', probe, mode, str(size), str(size)],
                              env=dict(os.environ, FV_UDP_DESKTOP='1', FV_UDP_MTU=str(mtu)),
@@ -86,7 +93,19 @@ for mtu in (4000, 8000):
                   f'BRIDGE_REJECTED_BYTES={mtu+1}',
                   f'PASS embedded UDP mode={mode} exact request={size} exact reply={size} transport checksums and reverse tuple']
         missing = [line for line in checks if line not in run.stdout.splitlines()]
+        measurements = {}
+        if trains:
+            records = [json.loads(line.split('=', 1)[1]) for line in run.stdout.splitlines()
+                       if line.startswith('FV_UDP_TRAIN=')]
+            if len(records) == 1:
+                measurements = records[0]
+            if (measurements.get('bursts') != 64 or measurements.get('sent') != 768 or
+                    measurements.get('received') != 768 or measurements.get('bytes_each_direction') != 979200
+                    or measurements.get('origin_received') != 768 or measurements.get('origin_sent') != 768
+                    or measurements.get('seconds', 0) <= 0):
+                missing.append('full UDP burst coverage')
         rows.append(dict(mode=mode, mtu=mtu, request_bytes=size, reply_bytes=size,
+                         train=measurements,
                          log=log.name, status=run.returncode, missing=missing,
                          passed=run.returncode == 0 and not missing))
         result['passed'] = len(rows) == 8 and all(x['passed'] for x in rows)

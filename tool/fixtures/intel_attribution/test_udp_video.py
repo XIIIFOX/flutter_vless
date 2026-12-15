@@ -63,11 +63,15 @@ precondition(!isSolicitation(packet))
         data = """FV_UDP_PEER=786896,2097152,2097152
 FV_UDP_PATH_BEFORE=2,60,2
 FV_UDP_XRAY_BEFORE=outbound>>>loopback>>>traffic>>>downlink>>>1280
+FV_UDP_XRAY_BEFORE=inbound>>>hev>>>traffic>>>downlink>>>1290
 FV_UDP_PATH_AFTER=11,12000,11
+FV_UDP_XRAY_AFTER=inbound>>>hev>>>traffic>>>downlink>>>14190
 FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
         result = buffer_path(data,2097152)
         self.assertEqual(result['bridge_packets'],9)
-        self.assertEqual(list(result['xray'].values()),[12800])
+        self.assertEqual(result['xray']['outbound>>>loopback>>>traffic>>>downlink'],12800)
+        with self.assertRaises(ValueError):
+            buffer_path('FV_UDP_ROLES=1,2,1,true,true\n'+data,2097152)
         with self.assertRaises(ValueError):
             buffer_path(data.replace(',2097152,2097152',',2097152,524288'),2097152)
 

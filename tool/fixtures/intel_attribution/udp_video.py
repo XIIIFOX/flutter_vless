@@ -104,14 +104,19 @@ def validate(rows, end):
     return issues
 
 
-def buffer_path(log, requested):
+def buffer_path(log, requested, *, verify_capacity=True):
     def fields(tag):
         return [s[len(tag)+1:] for s in log.splitlines() if s.startswith(tag+'=')]
     def numbers(tag):
         line, = fields(tag)
         return tuple(map(int,line.split(',')))
     outbound, request, granted = numbers('FV_UDP_PEER')
-    require(request==requested and outbound>0 and granted==(requested or 524288), 'buffer mismatch')
+    require(request==requested, 'unexpected requested capacity')
+    roles = fields('FV_UDP_ROLES')
+    if roles:
+        require(len(roles)==1 and roles[0].split(',')[:3]==['1','1','1'], 'ambiguous UDP roles')
+    if verify_capacity:
+        require(outbound>0 and granted==(requested or 524288), 'buffer mismatch')
     start = numbers('FV_UDP_PATH_BEFORE')
     end = numbers('FV_UDP_PATH_AFTER')
     require(len(start)==len(end)==3 and all(b>=a for a,b in zip(start,end)), 'path counters')
@@ -119,7 +124,9 @@ def buffer_path(log, requested):
         pairs = [s.rsplit('>>>',1) for s in fields('FV_UDP_XRAY_'+phase)]
         return {k:int(v) for k,v in pairs}
     prior, last = stats('BEFORE'),stats('AFTER')
-    require(last and all(v>=prior.get(k,0) for k,v in last.items()), 'missing or reversed Xray counters')
+    required = {'outbound>>>loopback>>>traffic>>>downlink','inbound>>>hev>>>traffic>>>downlink'}
+    require(required <= prior.keys() and required <= last.keys() and
+            all(v>=prior.get(k,0) for k,v in last.items()), 'missing or reversed Xray counters')
     return dict(xray_rcvbuf=outbound, requested=requested, hev_rcvbuf=granted,
                 hev_packets=end[0]-start[0], hev_bytes=end[1]-start[1], bridge_packets=end[2]-start[2],
                 xray={k:v-prior.get(k,0) for k,v in last.items()})
@@ -183,7 +190,9 @@ def measure(folder, run, buffers=False, drain=False):
                         0 < total['sample_count'] <= total['sent']//8 and
                         total['sent']//8-total['sample_count'] <= total['lost'], 'latency samples')
             if buffers or drain:
-                item['path'] = buffer_path(log,capacity)
+                item['path'] = buffer_path(log,capacity,verify_capacity=False)
+                if item['path']['xray_rcvbuf'] <= 0 or item['path']['hev_rcvbuf'] != (capacity or 524288):
+                    item['issues'].append('buffer mismatch')
         except (ValueError, KeyError, TypeError, ArithmeticError, OSError) as exc:
             item['issues'].append(str(exc))
         item['passed'] = not item['issues']

@@ -59,10 +59,32 @@ These are opt-in tests on `fr/macos-connected-progress-cpu` using `validation=ma
 | `mtu-abba` | One Intel runner, four 180 s transfers with 10 s reconnects. MTUs 4000, 8000, 8000, 4000. Both use the same HEV archive and ten UDP buffers. Each includes six window-673 recoveries. |
 | `mtu-hour` | MTU 8000, five UDP buffers. Six paired recoveries at each end of one connection, with 54 minutes of uniform deadlines between them. The 10 s reconnect is uniform. |
 | `mtu-udp` | Cross both MTUs and UDP buffer counts with IPv4, IPv6, FakeDNS A and AAAA on loopback. Each case checks a full-size request and reply, rejection of MTU + 1 in the Swift codec and 64 numbered bursts of 12 datagrams each way. |
+| `mtu-batch` | At MTU 8000, replay plain / grouped / grouped / plain with a common HEV build, five UDP buffers and two Swift bridges. Use `mtu_report.py ARTIFACT_DIR OUTPUT_PREFIX --batch`. Each grouped trial needs two independent HEV receipts, including reconnect. The unmodified bridge must leave grouping disabled. |
 
 After verifying the downloaded artifact digest, use `python3 tool/fixtures/intel_attribution/mtu_report.py ARTIFACT_DIR OUTPUT_PREFIX` for the crossover or append `--hour` for the long run. A failed transfer or CPU threshold returns a nonzero exit code. Assess failures by leg, including a failed control leg. The sensitivity comparison matches adjacent 4000 and 8000 trials at equal window positions. It selects pairs with a ratio of at most 1.10 for each of the separate socket and hash costs and 1.05 for speed. It is descriptive only. The CSV and CPU checks retain every window.
 
 The UDP experiment writes `mtu-udp-batch-5.json` and `mtu-udp-batch-10.json`. Packet trains check exact payloads and unique IDs on both legs. Timings include test packet construction and verification. Each process runs one association. These checks cover neither sustained QUIC traffic nor memory under concurrent queue pressure.
+
+Grouping remains experimental. Run `test_mtu_same_pcb.py PREPARED_HEV_SOURCE --output same-pcb.json` after the grouping build for an offline comparison. It captures the actual TCP sequence numbers when space runs out during a grouped send and an ACK, window update or retransmission timer arrives on the same connection. It also checks a proposed guard in a temporary copy. Neither timed arm includes that guard.
+
+## UDP sessions, queues and one-way delivery
+
+The following `validation` inputs run on both hosted Mac architectures on the same test branch and consumer pin as the Intel MTU experiments. Use `gh workflow run ci.yml --ref fr/macos-connected-progress-cpu -f runtime_consumer_sha=f5ed9874b5de238a6a839706690e39bb0b859696 -f validation=NAME` with the selected input. These probes use a synthetic packet flow, a real HEV worker, authenticated SOCKS relay and private loopback endpoints. No installed VPN or system route change is needed.
+
+| Input | Load | Offline report command after unzipping one job |
+| --- | --- | --- |
+| `macos-udp-fanout-smoke` | Four 15 s targets, IPv4 then IPv6 in reverse configuration order | `python3 tool/fixtures/intel_attribution/fanout_report.py ARTIFACT_DIR --seconds 15` |
+| `macos-udp-fanout` | Four 300 s targets, with separate congestion and allocator checks | Same command with `--seconds 300` |
+| `macos-udp-fanout-cost` | Shipped r2 archives. Ten 10 s targets, one or 16 sessions, embedded or separate Xray | `python3 tool/fixtures/intel_attribution/udp_cost.py ARTIFACT_DIR` |
+| `macos-udp-fanout-video` | Shipped r2 archives. One 60 s unidirectional download for each IP family | `python3 tool/fixtures/intel_attribution/udp_video.py ARTIFACT_DIR` |
+
+Use a copy of the input directory when reanalysing. These commands regenerate the CSV and JSON files. No command above starts a local traffic test. A nonzero report exit can indicate a performance breach even if every byte matched.
+
+The simultaneous test sends 16 numbered requests, receives them at the origin and checks all 16 replies before the next round. The main target is 4,096 datagrams of 1,280 bytes per second **in each direction**. Its wall-time limit for a long run ends at the next complete 20,480-packet window. An incomplete planned volume still fails. Record missing replies separately from unsent requests. The one-way test sends eight datagrams per group on an independent clock with bounded catch-up. Only its initial boundary exchange depends on a request.
+
+The queue builds measure HEV allocations with `malloc_size`. The output gives separate live and high-water values for queued packets and receive buffers. The optional compaction changes only an eligible short packet with at least five waiting ahead of it. The offline C test injects out-of-memory and copy failures. The burst test requires actual compaction in the 8000-byte candidate. A shallow queue cannot prove its benefit.
+
+The cost and video probes use the released archives directly, without queue hooks. CPU includes the flow callbacks. The cost probe counts both processes in split mode and samples their RSS separately. The split Xray host has its own Go runtime. Compare total work with embedded runs before interpreting component costs. The 2,048 packets/s test offers half the full-duplex load. It has its own target and cannot qualify the 4,096 packets/s case.
 
 ## Published Intel hour
 

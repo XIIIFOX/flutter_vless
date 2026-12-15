@@ -107,7 +107,7 @@ private final class VideoOrigin: @unchecked Sendable {
 }
 
 private struct VideoReceive {
-    var received = 0, reordered = 0, duplicates = 0, bad = 0
+    var received = 0, reordered = 0, duplicates = 0, bad = 0, control = 0
 }
 
 private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
@@ -148,6 +148,7 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
             "mbit_s": Double(received * videoSize * 8) / elapsed / 1e6,
             "offered_mbit_s": Double(sent.sent * videoSize * 8) / elapsed / 1e6,
             "reordered": current.reordered - counts.reordered, "duplicates": current.duplicates - counts.duplicates,
+            "control_packets": current.control - counts.control,
             "bad_packets": current.bad - counts.bad, "max_gap_ms": (total ? maxGap : gap) * 1000,
             "max_lag_ms": sent.lag * 1000, "max_wake_lag_ms": sent.wake * 1000,
             "max_send_gap_ms": sent.gap * 1000, "max_burst_ms": sent.burst * 1000,
@@ -206,6 +207,10 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
         }
         guard let packet = flow.receive(until: Date().addingTimeInterval(0.01), where: { _ in true }) else { continue }
         guard let payload = parseUDP(packet, from: target, to: source), payload.count == videoSize else {
+            // Diagnostic subset of rejected packets. The existing strict gate
+            // still counts IPv6 neighbour solicitations as unexpected input.
+            if packet.count >= 64, packet[0] >> 4 == 6, packet[6] == 58,
+               packet[40] == 135, packet[41] == 0 { current.control += 1 }
             current.bad += 1
             continue
         }

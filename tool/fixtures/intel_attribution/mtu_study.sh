@@ -50,6 +50,9 @@ if [[ "$1" == --mtu-batch ]]; then
   variants=(plain group)
   trials=(01-plain 02-group 03-group 04-plain)
   python3 "$stages/test_mtu_batch.py" "$src" "$slice" "$out/TunnelPacketBridge.swift" "$out/batch-smoke"
+  # Separately reproduce the original suffix race and test the proposed
+  # per-connection guard in memory, without changing either benchmark arm.
+  python3 "$stages/test_mtu_same_pcb.py" "$src" --output "$out/same-pcb.json"
   shasum -a 256 "$out/TunnelPacketBridge.swift" "$src/src/fv-tcp-batch.h" >> "$out/inputs.txt"
 fi
 for variant in "${variants[@]}"; do

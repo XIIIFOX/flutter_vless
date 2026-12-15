@@ -8,7 +8,9 @@ fetch() {
   local tag="$1" name="$2" sha="$3"
   grep -Fq "$tag" "$plugin/Package.swift"
   grep -Fq "$sha" "$plugin/Package.swift"
-  curl -fsSL --retry 3 "https://github.com/XIIIFOX/flutter_vless/releases/download/$tag/$name.zip" -o "$out/$name.zip"
+  # A connection reset mid-download (curl 56) also needs a fresh transfer.
+  curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 \
+    "https://github.com/XIIIFOX/flutter_vless/releases/download/$tag/$name.zip" -o "$out/$name.zip"
   printf '%s  %s\n' "$sha" "$out/$name.zip" | shasum -a 256 --check
   echo "$tag $sha" >> "$out/inputs.txt"
   unzip -q "$out/$name.zip" -d "$out"

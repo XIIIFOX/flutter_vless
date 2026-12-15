@@ -1,7 +1,7 @@
 """Check the timer decomposition with a simulated late wake and a slow send."""
 import unittest
 
-from sender_trace import analyze
+from sender_trace import analyze, policy
 
 
 def fixture():
@@ -42,6 +42,16 @@ class TimerTests(unittest.TestCase):
         for r in gaps:
             self.assertAlmostEqual(r['gap_ms'],sum(r[k] for k in
                 ('previous_group_ms','before_check_ms','wait_ms','after_check_ms')))
+
+    def test_slice_evidence(self):
+        row = dict(calls=2,waited=1,interrupted=0)
+        sliced = 'FV_SENDER_POLICY=1,1,46875,24000000.0'
+        self.assertEqual(policy('ipv6-sliced',[sliced],row),1)
+        for log in ([],[sliced,sliced], [sliced.replace('46875','46876')], [sliced.replace('1,1','1,3')]):
+            with self.assertRaises(ValueError):
+                policy('ipv4-sliced',log,row)
+        with self.assertRaises(ValueError):
+            policy('ipv6-whole',[sliced],row)
 
     def test_bad_trace_fails(self):
         for i,k,v in [(3,0,100.),(33,1,100.1),(8,2,float('nan')),(33,3,200.),

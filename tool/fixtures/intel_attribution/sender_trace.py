@@ -24,6 +24,7 @@ def analyze(rows, start, total, work):
     last = done = start
     late = []
     waited = admitted = limited = interrupted = 0
+    long_requests = long_late = short_late = calls = multiple = max_waits = 0
     peak = dict(max_lag_ms=0.,max_wake_lag_ms=0.,max_send_gap_ms=0.,max_burst_ms=0.)
     for i, row in enumerate(rows):
         ideal,due,before,after,began,end = map(float,row[:6])
@@ -40,6 +41,14 @@ def analyze(rows, start, total, work):
         require(0<=at<len(bins), 'sender ran outside bins')
         bins[at] += sent
         waited += waits>0
+        calls += waits
+        multiple += waits>1
+        max_waits = max(max_waits,waits)
+        if waits and due-before>1/512:
+            long_requests += 1
+            long_late += after-due>=.040
+        elif waits:
+            short_late += after-due>=.040
         interrupted += aborted
         admitted += due>ideal+EPS
         limited += waits>0 and due>ideal+EPS
@@ -63,10 +72,22 @@ def analyze(rows, start, total, work):
     gaps = [r for r in late if r['gap_ms']>=40]
     slow = [r for r in gaps if r['oversleep_ms']>=40]
     return (dict(groups=len(rows),waited=waited,interrupted=interrupted,cap_deadlines=admitted,
+                 calls=calls,multiple=multiple,max_waits=max_waits,long_requests=long_requests,long_late=long_late,short_late=short_late,
                  cap_waits=limited,gaps_40ms=len(gaps),late_waits_40ms=len(slow),
                  late_cap_waits_40ms=sum(r['paced_by_cap'] for r in slow),
                  independent_work_inside=sum(r['other_work_during_wait'] for r in slow),
                  stalled_bursts=sum(r['burst_ms']>=40 for r in late),empty_bins=bins.count(0),**peak),late)
+
+
+def policy(mode, log, summary):
+    line, = [v for v in log if v.startswith('FV_SENDER_POLICY=')]
+    active, n, limit, scale = line.split('=',1)[1].split(',')
+    sliced = mode.endswith('-sliced')
+    require(active==str(int(sliced)) and math.isfinite(float(scale)) and float(scale)>=512,
+            'unexpected sender arm')
+    require(int(limit)==(math.ceil(float(scale)/512) if sliced else 2**64-1), 'slice limit')
+    require(0<=int(n)<=summary['calls'] and (sliced or int(n)==0), 'slice count')
+    return int(n)
 
 
 def export(folder):
@@ -76,7 +97,7 @@ def export(folder):
     result, gaps = [], []
     for case in cases:
         mode = case['mode']
-        require(mode in {f'ipv{n}-{arm}' for n in (4,6) for arm in ('control','channels','drain','wait')}
+        require(mode in {f'ipv{n}-{arm}' for n in (4,6) for arm in ('control','channels','drain','wait','whole','sliced')}
                 and all(r['mode']!=mode for r in result), 'mode')
         log = (folder/f'fanout-video-{mode}.log').read_text().splitlines()
         first = next(json.loads(v.split('=',1)[1]) for v in log if v.startswith('FV_SPIKE='))
@@ -84,6 +105,7 @@ def export(folder):
         with (folder/f'fanout-sender-{mode}.csv').open() as f:
             require(f.readline().strip()==HEADER, 'sender header')
             summary, details = analyze(list(csv.reader(f)),first['time'],case['total'],work)
+        summary['shortened'] = policy(mode,log,summary) if mode.endswith(('-whole','-sliced')) else None
         result.append(dict(mode=mode, **summary))
         gaps.extend(dict(mode=mode, **r) for r in details)
     for name,rows in [('summary',result),('gaps',gaps)]:

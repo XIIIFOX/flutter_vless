@@ -18,7 +18,7 @@ def extract(folder, run):
     controls = records((folder/'fanout-spike-control.log').read_text(), '')
     trials = json.loads((folder/'fanout-video.json').read_bytes())
     variants = {v['mode'].split('-')[1] for v in trials}
-    require(variants in ({'control','channels'}, {'drain','wait'}), 'unexpected builds')
+    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}), 'unexpected builds')
     require(set(paths) == {f'ipv{v}-{arm}' for v in [4,6] for arm in variants}, 'pairing')
     totals, samples, idle = [], [], []
     for trial in trials:
@@ -41,12 +41,13 @@ def extract(folder, run):
             extra = channel_receipt(frames, arm, total)
             require(extra == trial['channels'], 'channel counters')
         else:
-            extra = wait_receipt(log, arm)
+            extra = wait_receipt(log, 'wait' if arm in ('whole','sliced') else arm)
             require(extra == trial['native_wait'], 'native wait counters')
         item = dict(identity, passed=trial['passed'], issues=' | '.join(trial['issues']),
                     sha256=trial['sha256'], peak_cpu_pct=peak, raw_ge50=sum(w['cpu_pct']>=50 for w in aligned))
         for key in ('seconds','sender_seconds','sent','received','lost','unsent','reordered','duplicates',
                     'bad_packets','mbit_s','remaining_cpu_pct','hev_cpu_pct','peak_rss_bytes','max_gap_ms',
+                    'cpu_pct','origin_cpu_pct','client_cpu_pct',
                     'max_send_gap_ms','max_lag_ms','latency_p99_ms','latency_p100_ms'):
             item[key] = total[key]
         for key in ('udp_full_buffer_delta','full_xray_volume','matched_egress','capacity_verified'):

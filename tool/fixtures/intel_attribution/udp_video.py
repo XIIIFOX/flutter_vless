@@ -199,12 +199,18 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
     if tracing:
         require(channels or native_wait, 'trace requires a paired recovery comparison')
         cases.reverse()
-    for mode, capacity, binary in cases:
+    slices = os.getenv('FV_SENDER_SLICES') == 'true'
+    if slices:
+        require(native_wait and tracing, 'sender comparison requires traced HEV wait')
+        cases = [('ipv6',0,'whole'),('ipv6',0,'sliced'),('ipv4',0,'sliced'),('ipv4',0,'whole')]
+    for mode, capacity, arm in cases:
+        binary = 'wait' if slices else arm
         bound = '3972' if mode=='ipv4' else '3952'
-        name = f'{mode}-{binary}' if drain else f'{mode}-{capacity}' if buffers else mode
+        name = f'{mode}-{arm}' if drain else f'{mode}-{capacity}' if buffers else mode
         path = folder / f'fanout-video-{name}.log'
         if run:
             env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(SECONDS))
+            env['FV_SENDER_SLICED'] = '1' if arm=='sliced' else '0'
             if tracing:
                 env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
             env['FV_MAC_CHANNELS'] = '1' if binary=='channels' else '0'

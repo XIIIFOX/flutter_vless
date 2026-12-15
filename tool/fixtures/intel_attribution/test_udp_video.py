@@ -81,6 +81,22 @@ packet[7] = 255
 packet[63] = 1
 precondition(!isSolicitation(packet))
 """)
+        subprocess.run(['swift','-D','FV_SENDER_TRACE','-'],text=True,check=True,input=fixture+"""
+for scale: UInt64 in [24000000, 1000000000] {
+    let step = (scale + 511) / 512
+    for target in [step-1, step, step+1, 16*step+1, UInt64.max] {
+        let start = target == UInt64.max ? target-16*step : 0
+        precondition(nextWake(now: start, due: target, limit: .max) == target)
+        var t = start
+        while t < target {
+            let w = nextWake(now: t, due: target, limit: step)
+            precondition(w > t && w <= target && w-t <= step)
+            t = w
+        }
+        precondition(t == target)
+    }
+}
+""")
         # A coalesced timer may wake 18 ms late throughout the entire run.
         # The recovery probe must still respect its rolling bound and avoid
         # skipping an ID or advancing a group ahead of its absolute deadline.

@@ -130,6 +130,10 @@ on:
         description: Run IPv6 first and trace every group deadline during the bounded UDP comparison
         type: boolean
         default: false
+      macos_udp_sender_slices:
+        description: Compare sender wait granularity on a single HEV wait build with group traces
+        type: boolean
+        default: false
       macos_tunnel_probe_seconds:
         description: Seconds per build in the matched macOS tunnel comparison
         type: choice
@@ -366,6 +370,7 @@ jobs:
         timeout-minutes: 40
         env:
           SCOPE: ${{ inputs.validation }}
+          FV_SENDER_SLICES: ${{ inputs.macos_udp_sender_slices }}
           FV_SENDER_TRACE: ${{ inputs.macos_udp_sender_trace }}
           FV_UDP_CHANNELS: ${{ inputs.macos_udp_channels }}
           FV_UDP_NATIVE_WAIT: ${{ inputs.macos_udp_native_wait }}

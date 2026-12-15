@@ -23,6 +23,15 @@ private struct VideoClock {
     }
 }
 
+#if FV_SENDER_TRACE
+// The interval is measured in Mach ticks. Keep the final absolute deadline
+// untouched, including the sliding recovery cap. No polling between waits.
+private func nextWake(now: UInt64, due: UInt64, limit: UInt64) -> UInt64 {
+    precondition(now < due && limit > 0)
+    return now + min(due - now, limit)
+}
+#endif
+
 private func isSolicitation(_ packet: Data) -> Bool {
     guard packet.count >= 64, packet.count <= 65575, packet[0] >> 4 == 6,
           packet[6] == 58, packet[7] == 255, packet[40] == 135, packet[41] == 0,
@@ -76,6 +85,9 @@ private final class VideoOrigin: @unchecked Sendable {
     }
     private var trace = [TraceRow]()
     private var traceScale = 1.0
+    private var traceLimit = UInt64.max
+    private var traceShortened = 0
+    private let sliced = ProcessInfo.processInfo.environment["FV_SENDER_SLICED"] == "1"
 
     func prepareTrace(_ planned: Int) {
         trace = [TraceRow](repeating: TraceRow(), count: planned / videoBurst)
@@ -102,6 +114,7 @@ private final class VideoOrigin: @unchecked Sendable {
         }
         if !csv.isEmpty { try file.write(contentsOf: Data(csv.utf8)) }
         try file.close()
+        print("FV_SENDER_POLICY=\(sliced ? 1 : 0),\(traceShortened),\(traceLimit),\(traceScale)")
     }
 #endif
 #if FV_VIDEO_DRAIN
@@ -139,6 +152,7 @@ private final class VideoOrigin: @unchecked Sendable {
             let scale = 1e9 * Double(info.denom) / Double(info.numer)
 #if FV_SENDER_TRACE
             self.traceScale = scale
+            if self.sliced { self.traceLimit = UInt64((scale / 512).rounded(.up)) }
 #endif
             var clock = VideoClock()
             var last = start
@@ -154,7 +168,9 @@ private final class VideoOrigin: @unchecked Sendable {
                 let before = mach_absolute_time()
                 var after = before
                 while after < ticks {
-                    let result = mach_wait_until(ticks)
+                    let wake = nextWake(now: after, due: ticks, limit: self.traceLimit)
+                    if wake < ticks { self.traceShortened += 1 }
+                    let result = mach_wait_until(wake)
                     after = mach_absolute_time()
                     waits += 1
                     if result == KERN_ABORTED { aborted += 1 }

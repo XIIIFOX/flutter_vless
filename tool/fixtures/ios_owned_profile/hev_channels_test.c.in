@@ -1,0 +1,323 @@
+/* Included after the HEV offline fixtures. Every socket operation is fake.
+ * auth.inc and destructor.inc are exact functions from the patched tree. */
+static int remote_fd, fail_lookup, control_failure, register_failure;
+static unsigned registrations, removals, notifications, popped;
+static uint64_t generation, live;
+static int scripted, deletes, closes, destructs;
+static unsigned char test_frame[] = {0, 0, 0, 1, 192, 0, 2, 42, 0xb2, 0x6e, 0xa5, 'a'};
+
+static int endpoint (int fd, struct sockaddr *addr, socklen_t *len, int peer)
+{
+    int offset = fd >= 9921 ? 10 : 0;
+    fd -= offset;
+    assert (fd == 9911 || fd == 9912 || fd == 9913);
+    if (fail_lookup) { errno = ENOTCONN; return -1; }
+    uint16_t port = htons (offset + (fd == 9912 ? (peer ? 3001 : 3002) : (peer ? 3002 : 3001)));
+    if (fd == 9913) {
+        struct sockaddr_in v4 = { .sin_family = AF_INET, .sin_port = port };
+        v4.sin_addr.s_addr = htonl (INADDR_LOOPBACK);
+        assert (*len >= sizeof (v4));
+        memcpy (addr, &v4, sizeof (v4));
+        *len = sizeof (v4);
+    } else {
+        struct sockaddr_in6 v6 = { .sin6_family = AF_INET6, .sin6_port = port };
+        v6.sin6_addr.s6_addr[10] = v6.sin6_addr.s6_addr[11] = 255;
+        v6.sin6_addr.s6_addr[12] = (fd == remote_fd) ? 192 : 127;
+        v6.sin6_addr.s6_addr[15] = 1;
+        assert (*len >= sizeof (v6));
+        memcpy (addr, &v6, sizeof (v6));
+        *len = sizeof (v6);
+    }
+    return 0;
+}
+int fake_getpeername (int fd, struct sockaddr *addr, socklen_t *len)
+{
+    return endpoint (fd, addr, len, 1);
+}
+int fake_getsockname (int fd, struct sockaddr *addr, socklen_t *len)
+{
+    return endpoint (fd, addr, len, 0);
+}
+int fake_getsockopt (int fd, int level, int name, void *val, socklen_t *len)
+{
+    assert (level == SOL_SOCKET && name == SO_TYPE && *len == sizeof (int));
+    *(int *)val = SOCK_DGRAM;
+    return 0;
+}
+ssize_t fake_send (int fd, const void *buf, size_t count, int flags)
+{
+    assert ((fd == 9914 || fd == 9924) && count == 12 && flags == MSG_DONTWAIT);
+    assert (((const char *)buf)[11] == 'a');
+    return count;
+}
+
+#ifdef REAL_CHANNELS
+#include <fcntl.h>
+#include <unistd.h>
+#define fcntl(fd,cmd,...) ((fd) == 9913 || (fd) == 9923 ? (fd) + 1 : -1)
+#define dup(fd) ((fd) == 9913 || (fd) == 9923 ? (fd) + 1 : -1)
+#define close(fd) assert ((fd) == 9914 || (fd) == 9924)
+#include "udp_channels.c"
+#undef close
+#undef dup
+#undef fcntl
+#else
+uint64_t fv_rx_register (int fd)
+{
+    assert (fd == 9912 && !live);
+    registrations++;
+    return register_failure ? 0 : (live = ++generation);
+}
+void fv_rx_unregister (uint64_t token)
+{
+    assert (token && token == live);
+    removals++;
+    live = 0;
+}
+int fv_rx_pop (uint64_t token, struct msghdr *msg)
+{
+    assert (token == live && token && !msg->msg_name && !msg->msg_flags);
+    assert (msg->msg_iovlen == 1 && msg->msg_iov[0].iov_len == 4234);
+    ++popped;
+    int event = scripted;
+    scripted = 0;
+    return event;
+}
+void fv_rx_seen (uint64_t token, struct msghdr *msg, size_t actual)
+{
+    assert (token == live && token && actual == sizeof (test_frame));
+    ++notifications;
+}
+#endif
+
+static int auth_result (HevSocks5ReqRes *res)
+{
+    res->ver = HEV_SOCKS5_AUTH_VERSION_1;
+    res->rep = control_failure ? 1 : HEV_SOCKS5_RES_REP_SUCC;
+    return 2;
+}
+#define hev_task_io_socket_recv(fd,buf,...) auth_result (buf)
+#include "auth.inc"
+#undef hev_task_io_socket_recv
+
+static void fake_parent (HevObject *obj)
+{
+    assert (!HEV_SOCKS5 (obj)->fv_rx_token && !live);
+    ++destructs;
+}
+static HevObjectClass parent = { .destruct = fake_parent };
+static void removed_fd (int fd)
+{
+    assert (!live && fd == 9912);
+    ++deletes;
+}
+static void closed_fd (int fd)
+{
+    assert (!live && deletes == closes + 1 && fd == 9912);
+    ++closes;
+}
+#undef HEV_SOCKS5_CLIENT_TYPE
+#define HEV_SOCKS5_CLIENT_TYPE (&parent)
+#define hev_task_del_fd(t,fd) removed_fd (fd)
+#define close(fd) closed_fd (fd)
+#include "destructor.inc"
+#undef close
+#undef hev_task_del_fd
+
+static HevObjectClass fake_class = { .iface = iface };
+static HevSocks5SessionUDP session;
+static void setup (void)
+{
+    assert (!live);
+    memset (&session, 0, sizeof (session));
+    HEV_OBJECT (&session)->klass = &fake_class;
+    HEV_SOCKS5_CLIENT_UDP (&session)->fd = 9912;
+    active = HEV_SOCKS5 (&session);
+    active->type = HEV_SOCKS5_TYPE_UDP_IN_UDP;
+    active->fd = 9911;
+    active->timeout = 60000;
+    active->udp_associated = 1;
+    mode = GOOD;
+    watches = 0;
+    reads = waits = polls = yields = writes = delivered = sleeps = 0;
+    input = "!";
+    memset (output, 0, sizeof (output));
+}
+static void authenticate (void)
+{
+    HevSocks5Client *client = HEV_SOCKS5_CLIENT (active);
+    client->auth.user = "fixture";
+    client->auth.pass = "testing";
+    assert (hev_socks5_client_read_auth_creds (client) == (control_failure ? -1 : 0));
+    assert (active->fv_authenticated == !control_failure);
+}
+
+#ifdef REAL_CHANNELS
+static void send_frame (uint64_t tx, char c)
+{
+    test_frame[11] = c;
+    assert (fv_tx_push (tx, test_frame, sizeof (test_frame)) == 1);
+}
+
+int main (void)
+{
+    enum { SLOTS = 10 };
+    HevSocks5UDPMsg messages[SLOTS];
+    char scratch[SLOTS * 4234];
+    for (int cycle = 0; cycle < 3; cycle++) {
+        setup ();
+        authenticate ();
+        fv_rx_attach (active, 9912);
+        assert (active->fv_rx_token);
+        uint64_t tx = fv_tx_register (9913);
+        assert (tx);
+        input = "aa.";
+        send_frame (tx, 'a');
+        assert (hev_socks5_session_udp_fwd_b (&session, messages, scratch, SLOTS) == 1);
+        assert (reads == 1 && !strcmp (output, "a"));
+        for (char c = 'a'; c <= 'h'; ++c) send_frame (tx, c);
+        assert (hev_socks5_session_udp_fwd_b (&session, messages, scratch, SLOTS) == 1);
+        assert (reads == 2 && !strcmp (output, "aabcdefgh"));
+        /* Simulate an extra EV_CLEAR wakeup in IDLE. It must take the
+         * kernel path once, not loop forever behind synthetic EAGAIN. */
+        assert (hev_socks5_session_udp_fwd_b (&session, messages, scratch, SLOTS) == 0);
+        assert (reads == 3 && fv_udp_stat (4) == 2 * (cycle + 1));
+        if (cycle % 2) fv_tx_unregister (tx);
+        fv_rx_retire (active);
+        if (!(cycle % 2)) fv_tx_unregister (tx);
+        assert (fv_udp_stat (6) == 0);
+    }
+    assert (fv_udp_stat (0) == 6 && fv_udp_stat (1) == 21 && fv_udp_stat (2) == 21);
+    assert (!fv_udp_stat (3) && !fv_udp_stat (5));
+    puts ("HEV and C registry: 3 cycles, 27 ordered packets, 6 synthetic empty returns");
+    /* Both pairs are simultaneously live. Reverse the order of consumption,
+     * and make sure no queued data is delivered to the other association. */
+    setup ();
+    HevSocks5SessionUDP second = session;
+    HevSocks5 *first = active;
+    authenticate ();
+    fv_rx_attach (first, 9912);
+    uint64_t tx1 = fv_tx_register (9913);
+    active = HEV_SOCKS5 (&second);
+    active->fd = 9921;
+    HEV_SOCKS5_CLIENT_UDP (&second)->fd = 9922;
+    authenticate ();
+    fv_rx_attach (active, 9922);
+    uint64_t tx2 = fv_tx_register (9923);
+    assert (tx1 && tx2 && tx1 != tx2 && fv_udp_stat (6) == 2);
+    input = "aaaa";
+    send_frame (tx1, 'a');
+    send_frame (tx2, 'a');
+    assert (hev_socks5_session_udp_fwd_b (&session, messages, scratch, SLOTS) == 1);
+    assert (hev_socks5_session_udp_fwd_b (&second, messages, scratch, SLOTS) == 1);
+    send_frame (tx1, 'a');
+    send_frame (tx2, 'a');
+    send_frame (tx1, 'c');
+    send_frame (tx2, 'x');
+    send_frame (tx1, 'd');
+    send_frame (tx2, 'y');
+    assert (hev_socks5_session_udp_fwd_b (&second, messages, scratch, SLOTS) == 1);
+    assert (reads == 3 && !strcmp (output, "aaaxy"));
+    fv_rx_retire (active);
+    fv_tx_unregister (tx2);
+    assert (fv_udp_stat (6) == 1);
+    active = first;
+    assert (hev_socks5_session_udp_fwd_b (&session, messages, scratch, SLOTS) == 1);
+    assert (reads == 4 && !strcmp (output, "aaaxyacd"));
+    fv_tx_unregister (tx1);
+    fv_rx_retire (first);
+    assert (!fv_udp_stat (6) && !fv_udp_stat (3) && !fv_udp_stat (5));
+    assert (fv_udp_stat (0) == 10 && fv_udp_stat (1) == 25 && fv_udp_stat (2) == 25);
+    puts ("HEV and C registry: two concurrent pairs, 8 exact replies, no cross-delivery");
+    return 0;
+}
+#else
+static void splice_end (void)
+{
+    hev_socks5_session_udp_splice (HEV_SOCKS5_SESSION (&session));
+    assert (!active->fv_rx_token && !live && !lock_held);
+    hev_socks5_client_udp_destruct (HEV_OBJECT (&session));
+}
+
+int main (void)
+{
+    setup (); /* no USER method */
+    splice_end ();
+    setup ();
+    control_failure = 1;
+    authenticate ();
+    control_failure = 0;
+    splice_end ();
+    for (int fd = 9911; fd <= 9912; ++fd) {
+        setup ();
+        authenticate ();
+        remote_fd = fd;
+        splice_end ();
+    }
+    remote_fd = 0;
+    setup ();
+    authenticate ();
+    fail_lookup = 1;
+    splice_end ();
+    fail_lookup = 0;
+    setup ();
+    authenticate ();
+    watch_mode = 2;
+    splice_end ();
+    assert (watches == 2 && !registrations);
+    watch_mode = 0;
+    setup ();
+    authenticate ();
+    register_failure = 1;
+    splice_end ();
+    register_failure = 0;
+    assert (registrations == 1 && !removals && !popped && reads == 1);
+    setup ();
+    authenticate ();
+    watch_mode = 1;
+    input = "a!";
+    splice_end ();
+    assert (watches == 2 && registrations == 2 && removals == 1 && notifications == 1);
+    watch_mode = 0;
+    setup ();
+    authenticate ();
+    mode = CONTROL_EOF;
+    input = ".";
+    splice_end ();
+    assert (reads == 1 && removals == 2);
+    setup ();
+    authenticate ();
+    scripted = -2; /* stale, no native retry */
+    splice_end ();
+    assert (!reads && removals == 3);
+    setup ();
+    authenticate ();
+    scripted = 4235; /* invalid size, no native retry */
+    splice_end ();
+    assert (!reads && removals == 4);
+    setup ();
+    authenticate ();
+    scripted = -1; /* EV_CLEAR after a synthetic miss */
+    input = "!"; /* next turn must retry the native socket */
+    splice_end ();
+    assert (waits == 1 && reads == 1 && removals == 5);
+    setup ();
+    authenticate ();
+    fv_rx_attach (active, 9912);
+    uint64_t previous = active->fv_rx_token;
+    assert (previous);
+    hev_socks5_client_udp_destruct (HEV_OBJECT (&session));
+    assert (!live && removals == 6);
+    setup ();
+    authenticate ();
+    fv_rx_attach (active, 9912);
+    assert (live && live != previous);
+    fv_rx_attach (active, 9912);
+    fv_rx_retire (active);
+    fv_rx_retire (active);
+    assert (!live && removals == 7 && registrations == 8);
+    assert (destructs == closes && closes == deletes);
+    puts ("HEV channels: auth, locality, watch fallback, generation, error and close cases passed");
+    return 0;
+}
+#endif

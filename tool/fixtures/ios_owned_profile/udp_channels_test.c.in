@@ -1,0 +1,538 @@
+/* Run on the host from this directory. Only ephemeral loopback sockets.
+ * cc -O2 -std=c11 -Wall -Wextra -Werror -pthread -x c udp_channels_test.c.in \
+ *    -o /tmp/fv-channel-test && /tmp/fv-channel-test */
+#include <assert.h>
+#include <errno.h>
+#include <poll.h>
+#include <sched.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <unistd.h>
+#include "udp_channels.c"
+#ifdef __APPLE__
+#include <sys/event.h>
+#endif
+
+struct link {
+    int a, b;
+    uint64_t tx, rx;
+    unsigned id;
+    atomic_uint consumed;
+};
+
+struct input {
+    unsigned char bytes[FV_BYTES + 1];
+    struct iovec vec[3];
+    struct msghdr msg;
+};
+
+enum { NATIVE = 1, LOCAL = 2, ANY = 3, SIZE = 1290 };
+static void prepare(struct input *input)
+{
+    memset(&input->msg, 0, sizeof(input->msg));
+    input->vec[0] = (struct iovec){input->bytes, 7};
+    input->vec[1] = (struct iovec){NULL, 0};
+    input->vec[2] = (struct iovec){input->bytes + 7, sizeof(input->bytes) - 7};
+    input->msg.msg_iov = input->vec;
+    input->msg.msg_iovlen = 3;
+}
+
+static int bound(struct sockaddr_in *address)
+{
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(fd >= 0);
+    memset(address, 0, sizeof(*address));
+    address->sin_family = AF_INET;
+    address->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    assert(bind(fd, (struct sockaddr *)address, sizeof(*address)) == 0);
+    socklen_t len = sizeof(*address);
+    assert(!getsockname(fd, (struct sockaddr *)address, &len));
+    return fd;
+}
+
+static void bind_pair(struct link *l, unsigned id)
+{
+    struct sockaddr_in x, y;
+    l->id = id;
+    l->a = bound(&x);
+    if (!(id & 1)) {
+        l->b = bound(&y);
+        assert(!connect(l->b, (struct sockaddr *)&x, sizeof(x)));
+    } else {
+        /* HEV's IPv4-mapped IPv6 loopback socket. */
+        int off = 0;
+        struct sockaddr_in6 mapped = {0};
+        mapped.sin6_family = AF_INET6;
+        mapped.sin6_port = x.sin_port;
+        assert(inet_pton(AF_INET6, "::ffff:127.0.0.1", &mapped.sin6_addr) == 1);
+        l->b = socket(AF_INET6, SOCK_DGRAM, 0);
+        assert(l->b >= 0);
+        assert(!setsockopt(l->b, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof(off)));
+        assert(!connect(l->b, (struct sockaddr *)&mapped, sizeof(mapped)));
+        socklen_t len = sizeof(mapped);
+        assert(!getsockname(l->b, (struct sockaddr *)&mapped, &len));
+        y = x;
+        y.sin_port = mapped.sin6_port;
+    }
+    assert(!connect(l->a, (struct sockaddr *)&y, sizeof(y)));
+    atomic_init(&l->consumed, 0);
+}
+
+static void attach(struct link *l)
+{
+    if (l->id & 1) {
+        l->rx = fv_rx_register(l->b);
+        l->tx = fv_tx_register(l->a);
+    } else {
+        l->tx = fv_tx_register(l->a);
+        l->rx = fv_rx_register(l->b);
+    }
+    assert(l->tx && l->rx && l->tx != l->rx);
+}
+
+static void retire(struct link *l)
+{
+    fv_tx_unregister(l->tx);
+    fv_rx_unregister(l->rx);
+    close(l->a);
+    close(l->b);
+}
+
+static void fill(unsigned char *packet, unsigned id, unsigned seq, size_t n)
+{
+    memset(packet, (id * 17 + seq) & 255, n);
+    memcpy(packet, &id, sizeof(id));
+    memcpy(packet + sizeof(id), &seq, sizeof(seq));
+}
+
+static int submit(struct link *l, unsigned seq, size_t n)
+{
+    unsigned char packet[FV_BYTES + 1];
+    fill(packet, l->id, seq, n);
+    int status = fv_tx_push(l->tx, packet, n);
+    if (!status) assert(send(l->a, packet, n, MSG_DONTWAIT) == (ssize_t)n);
+    memset(packet, 0, n);
+    return status;
+}
+
+static ssize_t real_read(struct link *l, struct input *in)
+{
+    struct pollfd p = {l->b, POLLIN, 0};
+    assert(poll(&p, 1, 2000) == 1 && (p.revents & POLLIN));
+    return recvmsg(l->b, &in->msg, MSG_DONTWAIT);
+}
+
+static void take(struct link *l, unsigned seq, size_t n, int mode)
+{
+    unsigned char expected[FV_BYTES + 1];
+    struct input in;
+    prepare(&in);
+    int result = fv_rx_pop(l->rx, &in.msg);
+    assert(result >= -1);
+    if (result > 0) {
+        assert((mode & LOCAL) && (size_t)result == n);
+    } else {
+        /* The caller would enter WAITIO for -1. Wait even when a native head
+         * raced an ordinary empty read. Missing wakeups fail in poll. */
+        assert(mode & NATIVE);
+        assert(real_read(l, &in) == (ssize_t)n);
+        fv_rx_seen(l->rx, &in.msg, n);
+    }
+    fill(expected, l->id, seq, n);
+    assert(memcmp(expected, in.bytes, n) == 0);
+}
+
+static void rearm(struct link *l)
+{
+    struct input in;
+    prepare(&in);
+    assert(fv_rx_pop(l->rx, &in.msg) == -1);
+    /* Spurious notification must not keep synthesizing readiness. */
+    assert(fv_rx_pop(l->rx, &in.msg) == 0);
+    assert(recvmsg(l->b, &in.msg, MSG_DONTWAIT) == -1);
+    assert(errno == EAGAIN || errno == EWOULDBLOCK);
+}
+
+static void setup(struct link *l, unsigned id)
+{
+    bind_pair(l, id);
+    attach(l);
+    assert(submit(l, 0, SIZE) == 1);
+    take(l, 0, SIZE, NATIVE);
+    rearm(l);
+}
+
+static void startup(void)
+{
+    struct link l;
+    bind_pair(&l, 1);
+    assert(!fv_tx_register(-1));
+    struct sockaddr_in address;
+    int missing = bound(&address);
+    assert(!fv_tx_register(missing) && !fv_rx_register(missing));
+    close(missing);
+    int other[2];
+    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, other));
+    assert(!fv_tx_register(other[0]) && !fv_rx_register(other[1]));
+    close(other[0]);
+    close(other[1]);
+
+    attach(&l);
+    assert(!fv_tx_register(l.a) && !fv_rx_register(l.b));
+    assert(!fv_rx_register(l.a) && !fv_tx_register(l.b));
+    assert(fv_tx_push(0, NULL, 0) == 0 && fv_rx_pop(0, NULL) == 0);
+    assert(submit(&l, 1, SIZE) == 1 && submit(&l, 2, SIZE) == 1);
+    take(&l, 1, SIZE, NATIVE);
+    assert(submit(&l, 3, SIZE) == 1);
+    take(&l, 2, SIZE, NATIVE);
+    take(&l, 3, SIZE, NATIVE);
+    rearm(&l);
+    assert(submit(&l, 4, SIZE) == 1 && submit(&l, 5, FV_BYTES) == 1);
+    take(&l, 4, SIZE, NATIVE);
+    take(&l, 5, FV_BYTES, LOCAL);
+    rearm(&l);
+    retire(&l);
+
+    struct link r;
+    bind_pair(&l, 2);
+    bind_pair(&r, 3);
+    /* Different tuples and roles must never pair up. */
+    l.tx = fv_tx_register(l.a);
+    r.rx = fv_rx_register(r.b);
+    assert(l.tx && r.rx && fv_udp_stat(FV_ACTIVE) == 0);
+    assert(submit(&l, 0, SIZE) == 0);
+    l.rx = fv_rx_register(l.b);
+    assert(!l.rx);
+    take(&l, 0, SIZE, NATIVE);
+    assert(!fv_rx_pop(r.rx, NULL));
+    r.tx = 0;
+    retire(&l);
+    retire(&r);
+}
+
+static void budget(void)
+{
+    struct link l[FV_PAIRS + 1];
+    for (unsigned i = 0; i < FV_PAIRS; i++) setup(&l[i], i);
+    assert(fv_udp_stat(FV_ACTIVE) == FV_PAIRS);
+    struct link *extra = &l[FV_PAIRS];
+    bind_pair(extra, FV_PAIRS);
+    extra->tx = fv_tx_register(extra->a);
+    extra->rx = fv_rx_register(extra->b);
+    assert(!extra->tx && !extra->rx);
+    assert(!submit(extra, 0, SIZE));
+    take(extra, 0, SIZE, NATIVE);
+    /* Two queues occupy the whole pool. Keep old data ahead of all later
+     * native sends, including when fallback precedes the first head read. */
+    for (unsigned i = 0; i < 2; i++) {
+        for (unsigned j = 0; j <= FV_PER_PAIR; j++) assert(submit(&l[i], j, SIZE) == 1);
+        if (!i) {
+            assert(fv.in_use == FV_PER_PAIR && fv.in_use < FV_POOL);
+            assert(submit(&l[0], FV_PER_PAIR + 1, SIZE) == 0);
+        }
+    }
+    assert(fv_udp_stat(FV_PEAK) == FV_POOL);
+    assert(submit(&l[2], 0, SIZE) == 1 && submit(&l[2], 1, SIZE) == 0);
+    take(&l[2], 0, SIZE, NATIVE);
+    take(&l[2], 1, SIZE, NATIVE);
+    for (unsigned i = 0; i < 2; i++) {
+        take(&l[i], 0, SIZE, NATIVE);
+        for (unsigned j = 1; j <= FV_PER_PAIR; j++) take(&l[i], j, SIZE, LOCAL);
+    }
+    take(&l[0], FV_PER_PAIR + 1, SIZE, NATIVE);
+    assert(!submit(&l[0], FV_PER_PAIR + 2, SIZE));
+    take(&l[0], FV_PER_PAIR + 2, SIZE, NATIVE);
+    assert(submit(&l[1], 1, SIZE) == 1);
+    assert(!submit(&l[1], 2, FV_BYTES + 1));
+    take(&l[1], 1, SIZE, LOCAL);
+    take(&l[1], 2, FV_BYTES + 1, NATIVE);
+    assert(!fv.in_use);
+
+    for (unsigned i = 0; i <= FV_PAIRS; i++) retire(&l[i]);
+    assert(!fv_udp_stat(FV_ACTIVE));
+}
+
+static void closure(void)
+{
+    struct link l, next;
+    setup(&l, 6);
+    assert(submit(&l, 1, SIZE) == 1 && submit(&l, 2, SIZE) == 1);
+    uint64_t oldtx = l.tx, oldrx = l.rx;
+    fv_tx_unregister(oldtx);
+    assert(fv_tx_push(oldtx, "x", 1) == -1);
+    take(&l, 1, SIZE, NATIVE);
+    take(&l, 2, SIZE, LOCAL);
+    assert(!fv_rx_pop(l.rx, NULL));
+    fv_rx_unregister(oldrx);
+
+    /* Re-register the same two socket descriptions with fresh tokens. */
+    attach(&l);
+    assert(l.tx != oldtx && l.rx != oldrx);
+    assert(fv_tx_push(oldtx, "stale", 5) == -1 && fv_rx_pop(oldrx, NULL) == -2);
+    assert(fv_tx_push(l.rx, "wrong", 5) == -1 && fv_rx_pop(l.tx, NULL) == -2);
+    fv_tx_unregister(oldtx);
+    fv_rx_unregister(oldrx);
+    assert(submit(&l, 0, SIZE) == 1);
+    take(&l, 0, SIZE, NATIVE);
+    rearm(&l);
+    assert(submit(&l, 1, SIZE) == 1 && submit(&l, 2, SIZE) == 1);
+    uint64_t drops = fv_udp_stat(FV_DISPOSED);
+    fv_rx_unregister(l.rx);
+    assert(!fv.in_use && fv_udp_stat(FV_DISPOSED) == drops + 1);
+    assert(fv_tx_push(l.tx, "x", 1) == 0);
+    fv_tx_unregister(l.tx);
+
+    /* Force new kernel objects onto both old descriptor numbers. */
+    bind_pair(&next, 7);
+    assert(dup2(next.a, l.a) == l.a && dup2(next.b, l.b) == l.b);
+    close(next.a);
+    close(next.b);
+    next.a = l.a;
+    next.b = l.b;
+    attach(&next);
+    assert(fv_tx_push(l.tx, "x", 1) == -1);
+    assert(fv_rx_pop(l.rx, NULL) == -2);
+    assert(submit(&next, 20, SIZE) == 1);
+    fv_rx_seen(l.rx, NULL, 0); /* late callback on the old association */
+    take(&next, 20, SIZE, NATIVE);
+
+    /* Even an unexpected fd replacement cannot redirect an in-flight send. */
+    struct link unrelated;
+    bind_pair(&unrelated, 9);
+    rearm(&next);
+    assert(dup2(unrelated.a, next.a) == next.a);
+    assert(submit(&next, 21, SIZE) == 1);
+    take(&next, 21, SIZE, NATIVE);
+    char byte;
+    assert(recv(unrelated.b, &byte, 1, MSG_DONTWAIT) == -1 && errno == EAGAIN);
+    close(unrelated.a);
+    close(unrelated.b);
+    retire(&next);
+}
+
+static void mismatch(void)
+{
+    struct link l;
+    struct input in;
+    bind_pair(&l, 1);
+    attach(&l);
+    assert(submit(&l, 0, SIZE) == 1);
+    prepare(&in);
+    assert(real_read(&l, &in) == SIZE);
+    in.bytes[SIZE - 1] ^= 1;
+    fv_rx_seen(l.rx, &in.msg, SIZE);
+    assert(!submit(&l, 1, SIZE));
+    take(&l, 1, SIZE, NATIVE);
+    retire(&l);
+    for (unsigned i = 0; i < 3; i++) {
+        setup(&l, i);
+        assert(submit(&l, 1, SIZE) == 1 && submit(&l, 2, SIZE) == 1);
+        prepare(&in);
+        assert(real_read(&l, &in) == SIZE);
+        if (!i) in.bytes[2] ^= 1;
+        if (i == 1) in.msg.msg_flags |= MSG_TRUNC;
+        fv_rx_seen(l.rx, &in.msg, SIZE - (i == 2));
+        assert(!fv_rx_pop(l.rx, &in.msg));
+        assert(!submit(&l, 3, SIZE));
+        take(&l, 3, SIZE, NATIVE);
+        retire(&l);
+    }
+    setup(&l, 4);
+    assert(submit(&l, 1, SIZE) == 1 && submit(&l, 2, SIZE) == 1);
+    take(&l, 1, SIZE, NATIVE);
+    prepare(&in);
+    memset(in.bytes, 0xa5, sizeof(in.bytes));
+    in.msg.msg_iovlen = 1;
+    assert(fv_rx_pop(l.rx, &in.msg) == -2);
+    assert(in.bytes[0] == 0xa5 && in.bytes[6] == 0xa5);
+    take(&l, 2, SIZE, LOCAL);
+    assert(!submit(&l, 3, SIZE));
+    take(&l, 3, SIZE, NATIVE);
+    retire(&l);
+}
+
+struct closing {
+    struct link l;
+    atomic_uint gate;
+    unsigned accepted;
+    int close_tx;
+};
+
+static void *last_burst(void *ctx)
+{
+    struct closing *r = ctx;
+    unsigned char buf[SIZE];
+    assert(submit(&r->l, 1, SIZE) == 1);
+    r->accepted = 1;
+    atomic_store(&r->gate, 1);
+    while (atomic_load(&r->gate) != 2) sched_yield();
+    int stopped = 0;
+    for (unsigned seq = 2; seq <= 32; ++seq) {
+        fill(buf, r->l.id, seq, SIZE);
+        int rc = fv_tx_push(r->l.tx, buf, SIZE);
+        if (rc != 1) {
+            assert(rc == (r->close_tx ? -1 : 0));
+            stopped = 1;
+        } else {
+            assert(!stopped);
+            r->accepted++;
+        }
+    }
+    return NULL;
+}
+
+static void concurrent_close(void)
+{
+    for (unsigned i = 0; i < 64; ++i) {
+        struct closing r;
+        pthread_t sender;
+        setup(&r.l, i);
+        r.close_tx = i % 2;
+        atomic_init(&r.gate, 0);
+        uint64_t disposed = fv_udp_stat(FV_DISPOSED);
+        assert(!pthread_create(&sender, NULL, last_burst, &r));
+        while (!atomic_load(&r.gate)) sched_yield();
+        atomic_store(&r.gate, 2);
+        if (i & 2) sched_yield();
+        if (r.close_tx) fv_tx_unregister(r.l.tx);
+        else fv_rx_unregister(r.l.rx);
+        assert(!pthread_join(sender, NULL));
+        if (r.close_tx) {
+            /* A sender close leaves the already accepted prefix readable. */
+            assert(fv_tx_push(r.l.tx, "x", 1) == -1);
+            take(&r.l, 1, SIZE, NATIVE);
+            for (unsigned j = 2; j <= r.accepted; j++) take(&r.l, j, SIZE, LOCAL);
+            assert(!fv_rx_pop(r.l.rx, NULL));
+            assert(fv_udp_stat(FV_DISPOSED) == disposed);
+        } else {
+            /* No delivery into the closed receiver or its replacement. */
+            assert(!fv_tx_push(r.l.tx, "x", 1));
+            assert(fv_rx_pop(r.l.rx, NULL) == -2);
+            assert(fv_udp_stat(FV_DISPOSED) - disposed == r.accepted - 1);
+        }
+        retire(&r.l);
+        assert(!fv.in_use && !fv_udp_stat(FV_ACTIVE));
+    }
+}
+
+enum { N = 8192, THREADS = 4 };
+static void *producer(void *ctx)
+{
+    struct link *l = ctx;
+    for (unsigned i = 1; i <= N; i++) {
+        while (i > atomic_load(&l->consumed) + 32) sched_yield();
+        assert(submit(l, i, SIZE) == 1);
+        if (!(i % 23)) sched_yield();
+    }
+    return NULL;
+}
+
+static void *reader(void *ctx)
+{
+    struct link *l = ctx;
+    for (unsigned i = 1; i <= N; i++) {
+        take(l, i, SIZE, ANY);
+        atomic_store(&l->consumed, i);
+    }
+    rearm(l);
+    return NULL;
+}
+
+static void concurrent(void)
+{
+    struct link l[THREADS];
+    pthread_t workers[THREADS], consumers[THREADS];
+    uint64_t sent = fv_udp_stat(FV_HEADS) + fv_udp_stat(FV_ENQUEUED);
+    uint64_t fallback = fv_udp_stat(FV_FALLBACK);
+    for (unsigned i = 0; i < THREADS; i++) setup(&l[i], 10 + i);
+    for (unsigned i = 0; i < THREADS; i++) {
+        assert(!pthread_create(&workers[i], NULL, producer, &l[i]));
+        assert(!pthread_create(&consumers[i], NULL, reader, &l[i]));
+    }
+    for (unsigned i = 0; i < THREADS; i++) {
+        assert(!pthread_join(workers[i], NULL));
+        assert(!pthread_join(consumers[i], NULL));
+        retire(&l[i]);
+    }
+    assert(fv_udp_stat(FV_HEADS) + fv_udp_stat(FV_ENQUEUED) - sent == THREADS * (N + 1));
+    assert(fv_udp_stat(FV_FALLBACK) == fallback);
+}
+
+#ifdef __APPLE__
+/* Run the native EV_CLEAR wait used by HEV. Each burst starts only after
+ * the previous drain returned synthetic EAGAIN. Thus every iteration needs
+ * at least one new kernel event, even when it races entry into kevent(). */
+enum { ROUNDS = 1024, BURST = 8 };
+static void *paced_bursts(void *ctx)
+{
+    struct link *l = ctx;
+    for (unsigned i = 0; i < ROUNDS; i++) {
+        while (atomic_load(&l->consumed) != i) sched_yield();
+        for (unsigned j = 1; j <= BURST; j++)
+            assert(submit(l, i * BURST + j, SIZE) == 1);
+    }
+    return NULL;
+}
+
+static void edge_triggered(void)
+{
+    struct link l;
+    struct kevent ev;
+    pthread_t writer;
+    struct input in;
+    unsigned char expected[SIZE];
+    setup(&l, 1);
+    int kq = kqueue();
+    assert(kq >= 0);
+    EV_SET(&ev, l.b, EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, NULL);
+    assert(!kevent(kq, &ev, 1, NULL, 0, NULL));
+    uint64_t empty = fv_udp_stat(FV_EMPTY), fallback = fv_udp_stat(FV_FALLBACK);
+    assert(!pthread_create(&writer, NULL, paced_bursts, &l));
+    unsigned delivered = 0;
+    while (atomic_load(&l.consumed) != ROUNDS) {
+        struct timespec deadline = {2, 0};
+        assert(kevent(kq, NULL, 0, &ev, 1, &deadline) == 1);
+        assert(ev.filter == EVFILT_READ && !(ev.flags & EV_ERROR));
+        for (;;) {
+            prepare(&in);
+            int rc = fv_rx_pop(l.rx, &in.msg);
+            if (rc == -1) {
+                if (delivered % BURST == 0) atomic_store(&l.consumed, delivered / BURST);
+                break;
+            }
+            if (rc == 0) {
+                ssize_t n = recvmsg(l.b, &in.msg, MSG_DONTWAIT);
+                if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) break;
+                assert(n == SIZE);
+                fv_rx_seen(l.rx, &in.msg, SIZE);
+            } else assert(rc == SIZE);
+            fill(expected, l.id, ++delivered, SIZE);
+            assert(!memcmp(expected, in.bytes, SIZE));
+        }
+    }
+    assert(!pthread_join(writer, NULL));
+    assert(delivered == ROUNDS * BURST);
+    assert(fv_udp_stat(FV_EMPTY) - empty >= ROUNDS);
+    assert(fv_udp_stat(FV_FALLBACK) == fallback);
+    close(kq);
+    retire(&l);
+    puts("udp_channels: 1024 EV_CLEAR wakeups and 8192 packets passed");
+}
+#endif
+
+int main(void)
+{
+    startup();
+    budget();
+    closure();
+    mismatch();
+    concurrent_close();
+    concurrent();
+#ifdef __APPLE__
+    edge_triggered();
+#endif
+    assert(!fv_udp_stat(FV_ACTIVE) && !fv.in_use);
+    assert(fv_udp_stat(FV_POPPED) + fv_udp_stat(FV_DISPOSED) == fv_udp_stat(FV_ENQUEUED));
+    puts("udp_channels: lifecycle, fallback, isolation and 32768 concurrent packets passed");
+    return 0;
+}

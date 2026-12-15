@@ -3,7 +3,7 @@
 set -euo pipefail
 out="${1:?specify a new output directory}"
 fixture="$(cd "$(dirname "$0")" && pwd -P)"
-[[ $# == 1 || ( $# == 2 && ( "$2" == --with-peer || "$2" == --with-queue || "$2" == --until-empty ) ) ]] || exit 2
+[[ $# == 1 || ( $# == 2 && ( "$2" == --with-peer || "$2" == --with-queue || "$2" == --until-empty || "$2" == --channels ) ) ]] || exit 2
 mkdir -m 700 "$out"
 out="$(cd "$out" && pwd -P)"
 producer="$out/producer"
@@ -83,15 +83,19 @@ if [[ $# == 2 ]]; then
     shasum -a256 "$peer"
 fi
 
-if [[ ${2:-} == --with-queue || ${2:-} == --until-empty ]]; then
+if [[ ${2:-} == --with-queue || ${2:-} == --until-empty || ${2:-} == --channels ]]; then
     variant="$out/queue"
     if [[ "$2" == --until-empty ]]; then variant="$out/until"; fi
+    if [[ "$2" == --channels ]]; then variant="$out/channels"; fi
     mkdir "$variant"
     cp -R "$out/peer/routing" "$variant/"
     cd "$variant/routing/mobile"
     go mod edit -replace "github.com/xtls/xray-core=$variant/routing/Core"
     test "$(go list -m -f '{{.Replace.Dir}}' github.com/xtls/xray-core)" = "$variant/routing/Core"
-    if [[ "$2" == --until-empty ]]; then
+    if [[ "$2" == --channels ]]; then
+        python3 -B "$fixture/channels_sdk.py" "$variant/routing"
+        python3 -B "$fixture/test_channels_host.py" "$variant/routing"
+    elif [[ "$2" == --until-empty ]]; then
         python3 -B "$fixture/queue_sdk.py" "$variant/routing" --until-empty
     else
         python3 -B "$fixture/queue_sdk.py" "$variant/routing"
@@ -102,5 +106,9 @@ if [[ ${2:-} == --with-queue || ${2:-} == --until-empty ]]; then
     library="$variant/XRay.xcframework/ios-arm64/XRay.framework/XRay"
     /usr/bin/strings "$library" | grep 'queue_heads' > "$variant/marker.txt"
     test -s "$variant/marker.txt"
+    if [[ "$2" == --channels ]]; then
+        /usr/bin/strings "$library" | grep 'queue_stale' > "$variant/channel-marker.txt"
+        test -s "$variant/channel-marker.txt"
+    fi
     shasum -a256 "$library"
 fi

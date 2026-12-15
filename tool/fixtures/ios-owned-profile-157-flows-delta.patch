@@ -1,0 +1,325 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -476,6 +476,10 @@
+     }
+     defer { NotificationCenter.default.removeObserver(lifecycle) }
+     do {
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++      let udpFlows = try OwnedPerformanceUDP.flowCount(ProcessInfo.processInfo.arguments, allowed: phase == .loopbackUDP)
++      if phase == .loopbackUDP { startDiagnostics["udpFlows"] = udpFlows }
++#endif
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB
+       let prefix = "--flutter-vless-owned-udp-policy="
+       let choices = ProcessInfo.processInfo.arguments.filter { $0.hasPrefix(prefix) }
+@@ -653,7 +657,7 @@
+                 manager.connection.status == .connected else { throw Failure.start }
+           startDiagnostics["goBefore"] = first
+           do {
+-            receipt = try await OwnedPerformanceUDP.run()
++            receipt = try await OwnedPerformanceUDP.run(flows: udpFlows)
+           } catch {
+             startDiagnostics["goAfter"] = await goReading(manager, ticket, arm)
+             throw error
+@@ -670,7 +674,7 @@
+             throw OwnedPerformanceTransfer.Incomplete(cause: Failure.response, receipt: receipt)
+           }
+ #else
+-          receipt = try await OwnedPerformanceUDP.run()
++          receipt = try await OwnedPerformanceUDP.run(flows: udpFlows)
+ #endif
+           guard manager.connection.status == .connected, lastAppBackground == nil,
+                 UIApplication.shared.applicationState == .active else {
+@@ -1135,21 +1139,32 @@
+ }
+
+
+-/// A single real IPv4 UDP association over the owned VPN. Only the challenge
+-/// travels upstream. Timed replies are emitted by an authenticated local peer.
++/// Each VPN client proves its own route with a separate challenge. All
++/// associations share the same origin socket, sender clock and total rate.
+ private enum OwnedPerformanceUDP {
+   typealias Failure = OwnedPerformanceRunner.Failure
+   static let size = 1280, rate = 4096, burst = 8, count = 60 * rate
+   static let size4 = socklen_t(MemoryLayout<sockaddr_in>.size)
+   static var now: Double { ProcessInfo.processInfo.systemUptime }
+
+-  static func run() async throws -> [String: Any] {
++  static func flowCount(_ args: [String], allowed: Bool) throws -> Int {
++    let flag = "--owned-udp-flows"
++    let choices = args.filter { $0.hasPrefix(flag) }
++    guard !choices.isEmpty else { return 1 }
++    guard allowed, choices.count == 1,
++          let value = [1, 4, 8].first(where: { choices[0] == flag + "=" + String($0) }) else {
++      throw Failure.input
++    }
++    return value
++  }
++
++  static func run(flows: Int) async throws -> [String: Any] {
+     try await withCheckedThrowingContinuation { continuation in
+       DispatchQueue(label: "owned-ios-udp-client", qos: .userInitiated).async {
+         var receipt: [String: Any] = ["udpStep": "sockets", "planned": count, "payloadSize": size,
+-                                    "rate": rate, "burst": burst, "recoveryGroups": 32]
++                                    "rate": rate, "burst": burst, "recoveryGroups": 32, "udpFlows": flows]
+         do {
+-          try exercise(&receipt)
++          try exercise(&receipt, flows: flows)
+           continuation.resume(returning: receipt)
+         } catch {
+           continuation.resume(throwing: OwnedPerformanceTransfer.Incomplete(cause: error, receipt: receipt))
+@@ -1220,8 +1235,8 @@
+     } catch { Darwin.close(fd); throw error }
+   }
+
+-  static func exchange(origin: Int32, client: Int32, challenge: [UInt8], receipt: inout [String: Any]) throws {
+-    let start = now
++  static func exchange(origin: Int32, client: Int32, challenge: [UInt8], ports: Set<UInt16>,
++                       receipt: inout [String: Any]) throws -> sockaddr_in {
+     var scratch = [UInt8](repeating: 0, count: challenge.count + 1)
+     func send(_ fd: Int32, _ bytes: [UInt8]) throws {
+       guard bytes.withUnsafeBytes({ Darwin.send(fd, $0.baseAddress, $0.count, MSG_DONTWAIT) }) == bytes.count else {
+@@ -1237,23 +1252,26 @@
+           scratch.withUnsafeMutableBytes { Darwin.recvfrom(fd, $0.baseAddress, $0.count, MSG_DONTWAIT, pointer, &length) }
+         }
+       }
+-      guard n == bytes.count, scratch.prefix(n).elementsEqual(bytes), peer.sin_family == AF_INET else { throw Failure.payload }
++      guard n == bytes.count, scratch.prefix(n).elementsEqual(bytes), length == size4, peer.sin_family == AF_INET else { throw Failure.payload }
+       return peer
+     }
+     receipt["udpStep"] = "request"
+     try send(client, challenge)
+     var peer = try receive(origin, challenge)
+-    guard peer.sin_addr.s_addr == inet_addr(OwnedPerformanceLoopback.address), peer.sin_port != 0,
+-          withUnsafePointer(to: &peer, { p in p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+-            Darwin.connect(origin, $0, size4)
+-          } }) == 0 else { throw Failure.response }
++    guard peer.sin_addr.s_addr == inet_addr(OwnedPerformanceLoopback.address),
++          peer.sin_port != 0, !ports.contains(peer.sin_port) else { throw Failure.response }
+     receipt["udpStep"] = "reply"
+     let echo = Array(challenge.reversed())
+-    try send(origin, echo)
++    let sent = withUnsafePointer(to: &peer) { p in
++      p.withMemoryRebound(to: sockaddr.self, capacity: 1) { dst in
++        echo.withUnsafeBytes { Darwin.sendto(origin, $0.baseAddress, $0.count, MSG_DONTWAIT, dst, size4) }
++      }
++    }
++    guard sent == echo.count else { throw Failure.transport }
+     let source = try receive(client, echo)
+     guard source.sin_addr.s_addr == inet_addr(OwnedPerformanceProfile.destination),
+           source.sin_port == UInt16(OwnedPerformanceProfile.udpFixturePort).bigEndian else { throw Failure.response }
+-    receipt["setupRTTMs"] = (now - start) * 1000
++    return peer
+   }
+
+   // Only the origin queue mutates these counters. The client reads them
+@@ -1262,7 +1280,7 @@
+     var sent = 0, end = 0.0, maxLag = 0.0, maxGap = 0.0
+     var bins = [Int](repeating: 0, count: 700)
+     var code: Int32 = 0
+-    func send(fd: Int32, start: Double, templates: [UInt8]) {
++    func send(fd: Int32, peers: [sockaddr_in], start: Double, templates: [UInt8]) {
+       defer { end = now }
+       var clock = mach_timebase_info_data_t()
+       guard mach_timebase_info(&clock) == KERN_SUCCESS, clock.numer > 0 else { code = EINVAL; return }
+@@ -1285,10 +1303,15 @@
+           maxLag = max(maxLag, wake - ideal)
+           maxGap = max(maxGap, wake - last)
+           last = wake
++          var peer = peers[(base / burst) % peers.count]
+           for id in base..<(base + burst) {
+             let offset = (id & 255) * size
+             buffer.storeBytes(of: UInt32(id).bigEndian, toByteOffset: offset, as: UInt32.self)
+-            let n = Darwin.send(fd, buffer.baseAddress!.advanced(by: offset), size, MSG_DONTWAIT)
++            let n = withUnsafePointer(to: &peer) { p in
++              p.withMemoryRebound(to: sockaddr.self, capacity: 1) {
++                Darwin.sendto(fd, buffer.baseAddress!.advanced(by: offset), size, MSG_DONTWAIT, $0, size4)
++              }
++            }
+             if n != size { code = n < 0 ? errno : EIO; return }
+             sent += 1
+           }
+@@ -1298,37 +1321,68 @@
+     }
+   }
+
+-  static func exercise(_ receipt: inout [String: Any]) throws {
++  struct Flow {
++    let fd: Int32, peer: sockaddr_in, setup: Double, capacity: Int32
++    var received = 0, highest = -1, reordered = 0, duplicates = 0, bad = 0, wrong = 0
++    var last = 0.0, gap = 0.0
++  }
++
++  static func exercise(_ receipt: inout [String: Any], flows: Int) throws {
++    guard [1, 4, 8].contains(flows), count % (burst * flows) == 0,
++          256 % (burst * flows) == 0 else { throw Failure.input }
+     let origin = try openSocket(address(OwnedPerformanceLoopback.address, OwnedPerformanceLoopback.originPort), bind: true)
+     defer { Darwin.close(origin) }
+     receipt["udpStep"] = "utun"
+-    let client = try scopedClient()
+-    defer { Darwin.close(client) }
+-    var requested: Int32 = 512 * 1024, actual: Int32 = 0
+-    var length = socklen_t(MemoryLayout<Int32>.size)
+-    _ = setsockopt(client, SOL_SOCKET, SO_RCVBUF, &requested, length)
+-    guard getsockopt(client, SOL_SOCKET, SO_RCVBUF, &actual, &length) == 0 else { throw Failure.transport }
+-    receipt["socketReceiveBytes"] = actual
+-    let nonce = Array(UUID().uuidString.utf8)
+-    try exchange(origin: origin, client: client, challenge: nonce, receipt: &receipt)
++    var clients = [Flow](), ports = Set<UInt16>(), nonces = [[UInt8]]()
++    defer { for client in clients { Darwin.close(client.fd) } }
++    let setupStart = now
++    for index in 0..<flows {
++      receipt["setupFlow"] = index
++      let client = try scopedClient()
++      do {
++        var requested: Int32 = 512 * 1024, actual: Int32 = 0
++        var length = socklen_t(MemoryLayout<Int32>.size)
++        _ = setsockopt(client, SOL_SOCKET, SO_RCVBUF, &requested, length)
++        guard getsockopt(client, SOL_SOCKET, SO_RCVBUF, &actual, &length) == 0 else { throw Failure.transport }
++        let challenge = Array(UUID().uuidString.utf8)
++        guard !nonces.contains(challenge) else { throw Failure.payload }
++        let started = now
++        let peer = try exchange(origin: origin, client: client, challenge: challenge, ports: ports, receipt: &receipt)
++        ports.insert(peer.sin_port)
++        nonces.append(challenge)
++        clients.append(Flow(fd: client, peer: peer, setup: (now - started) * 1000, capacity: actual))
++      } catch {
++        Darwin.close(client)
++        throw error
++      }
++    }
++    receipt.removeValue(forKey: "setupFlow")
++    receipt["socketReceiveBytes"] = clients.map { $0.capacity }.min()
++    receipt["setupRTTMs"] = clients.reduce(0.0) { $0 + $1.setup }
++    receipt["setupTotalMs"] = (now - setupStart) * 1000
++    // Each 256-entry template cycle is an integral number of flow rounds.
+     let templates: [UInt8] = (0..<(256 * size)).map { i in
+       let offset = i % size
++      let nonce = nonces[((i / size) / burst) % flows]
+       return offset >= 4 && offset < nonce.count + 4 ? nonce[offset - 4] : UInt8(truncatingIfNeeded: i / size + offset * 31)
+     }
+     var packet = [UInt8](repeating: 0, count: size + 1)
+     var seen = [Bool](repeating: false, count: count), bins = [Int](repeating: 0, count: 700)
+-    var received = 0, highest = -1, reordered = 0, duplicates = 0, bad = 0
++    var received = 0
++    var events = clients.map { pollfd(fd: $0.fd, events: Int16(POLLIN), revents: 0) }
++    let peers = clients.map { $0.peer }
+     var receiveError: Int32 = 0
+     let sender = Sender(), done = DispatchGroup()
+     let start = now + 0.05
+     var last = start, gap = 0.0, nextProgress = start + 10
+     receipt["udpStep"] = "stream"
+     receipt["transferStartedAt"] = start
++    for index in clients.indices { clients[index].last = start }
+     DispatchQueue(label: "owned-ios-udp-origin", qos: .userInitiated).async(group: done) {
+-      sender.send(fd: origin, start: start, templates: templates)
++      sender.send(fd: origin, peers: peers, start: start, templates: templates)
+     }
+     var stop = start + 70, ended = false
+-    while true {
++    reading: while true {
+       let time = now
+       if !ended, done.wait(timeout: .now()) == .success {
+         ended = true
+@@ -1339,30 +1393,49 @@
+         OwnedPerformanceRunner.progress(phase: .loopbackUDP, bytes: received * size)
+         nextProgress += 10
+       }
+-      let n = packet.withUnsafeMutableBytes { Darwin.recv(client, $0.baseAddress, $0.count, MSG_DONTWAIT) }
+-      if n < 0 {
++      let ready = events.withUnsafeMutableBufferPointer { poll($0.baseAddress, nfds_t($0.count), 20) }
++      if ready < 0 {
+         if errno == EINTR { continue }
+-        if errno == EAGAIN {
+-          var event = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
+-          if poll(&event, 1, 20) >= 0 || errno == EINTR { continue }
+-        }
+         receiveError = errno
+         break
+       }
+-      guard n == size else { bad += 1; continue }
+-      let id = Int(packet[0]) << 24 | Int(packet[1]) << 16 | Int(packet[2]) << 8 | Int(packet[3])
+-      guard id < count, packet.withUnsafeBytes({ p in templates.withUnsafeBytes { t in
+-        memcmp(p.baseAddress!.advanced(by: 4), t.baseAddress!.advanced(by: (id & 255) * size + 4), size - 4) == 0
+-      } }) else { bad += 1; continue }
+-      if seen[id] { duplicates += 1; continue }
+-      seen[id] = true
+-      received += 1
+-      if id < highest { reordered += 1 }
+-      highest = max(highest, id)
+-      let verified = now
+-      gap = max(gap, verified - last)
+-      last = verified
+-      bins[min(bins.count - 1, max(0, Int((verified - start) * 10)))] += 1
++      if ready == 0 { continue }
++      for index in events.indices where events[index].revents != 0 {
++        guard events[index].revents == Int16(POLLIN) else {
++          receiveError = EIO
++          break reading
++        }
++        let fd = clients[index].fd
++        // Bounded service prevents a busy client from starving the other sockets.
++        for _ in 0..<(burst * 4) {
++          let n = packet.withUnsafeMutableBytes { Darwin.recv(fd, $0.baseAddress, $0.count, MSG_DONTWAIT) }
++          if n < 0 {
++            if errno == EINTR { continue }
++            if errno == EAGAIN { break }
++            receiveError = errno
++            break reading
++          }
++          guard n == size else { clients[index].bad += 1; continue }
++          let id = Int(packet[0]) << 24 | Int(packet[1]) << 16 | Int(packet[2]) << 8 | Int(packet[3])
++          guard id < count else { clients[index].bad += 1; continue }
++          guard (id / burst) % flows == index else { clients[index].wrong += 1; continue }
++          guard packet.withUnsafeBytes({ p in templates.withUnsafeBytes { t in
++            memcmp(p.baseAddress!.advanced(by: 4), t.baseAddress!.advanced(by: (id & 255) * size + 4), size - 4) == 0
++          } }) else { clients[index].bad += 1; continue }
++          if seen[id] { clients[index].duplicates += 1; continue }
++          seen[id] = true
++          received += 1
++          clients[index].received += 1
++          if id < clients[index].highest { clients[index].reordered += 1 }
++          clients[index].highest = max(clients[index].highest, id)
++          let verified = now
++          clients[index].gap = max(clients[index].gap, verified - clients[index].last)
++          clients[index].last = verified
++          gap = max(gap, verified - last)
++          last = verified
++          bins[min(bins.count - 1, max(0, Int((verified - start) * 10)))] += 1
++        }
++      }
+     }
+     done.wait()
+     let finish = max(last, sender.end), elapsed = max(0.000001, finish - start)
+@@ -1376,7 +1449,23 @@
+       if holes <= 20 { ranges.append([first, i - 1]) }
+     }
+     let senderSeconds = max(0.000001, sender.end - start)
++    let duplicates = clients.reduce(0) { $0 + $1.duplicates }
++    let reordered = clients.reduce(0) { $0 + $1.reordered }
++    let wrong = clients.reduce(0) { $0 + $1.wrong }
++    let bad = clients.reduce(wrong) { $0 + $1.bad }
++    let round = flows * burst
++    let perFlow: [[String: Any]] = clients.enumerated().map { index, client in
++      let sent = sender.sent / round * burst + max(0, min(burst, sender.sent % round - index * burst))
++      return ["index": index, "setupRTTMs": client.setup, "socketReceiveBytes": client.capacity,
++              "sent": sent, "received": client.received, "lost": sent - client.received,
++              "unsent": count / flows - sent, "reordered": client.reordered, "duplicates": client.duplicates,
++              "wrongClient": client.wrong, "badPackets": client.bad + client.wrong,
++              "maxGapMs": client.gap * 1000, "verifiedBytes": client.received * size]
++    }
++    receipt["perFlow"] = perFlow
++    receipt["wrongClient"] = wrong
+     let exact = sender.sent == count && received == count && bad == 0 && duplicates == 0 && reordered == 0
++      && clients.allSatisfy { $0.received == count / flows }
+     let offered = Double(sender.sent * size * 8) / senderSeconds / 1e6
+     let rateOK = abs(offered / 41.94304 - 1) <= 0.01 && abs(60 / elapsed - 1) <= 0.01
+     receipt.merge(["udpStep": "verified", "transferEndedAt": finish, "lastBodyAt": last,
+@@ -1390,6 +1479,6 @@
+       "sendErrno": sender.code, "receiveErrno": receiveError] as [String: Any]) { _, b in b }
+     guard receiveError == 0 && sender.code == 0 && ended else { throw Failure.transport }
+     guard exact else { throw Failure.payload }
+-    guard gap < 1, rateOK else { throw Failure.timeout }
++    guard gap < 1, clients.allSatisfy({ $0.gap < 1 }), rateOK else { throw Failure.timeout }
+   }
+ }

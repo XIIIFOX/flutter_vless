@@ -44,6 +44,44 @@ def series(samples, start, end, *, keep_incomplete=False):
     return rows
 
 
+def validate_flows(receipt):
+    if "udpFlows" not in receipt:
+        require("perFlow" not in receipt and "wrongClient" not in receipt, "missing flow count")
+        return 1, receipt["maxGapMs"]
+    count = receipt["udpFlows"]
+    rows = receipt["perFlow"]
+    require(type(count) is int and count in (1, 4, 8) and len(rows) == count and
+            [r["index"] for r in rows] == list(range(count)), "invalid flow list")
+    for key in ("sent", "received", "unsent", "lost", "duplicates", "reordered",
+                "badPackets", "wrongClient", "verifiedBytes"):
+        require(all(type(r[key]) is int and r[key] >= 0 for r in rows) and
+                sum(r[key] for r in rows) == receipt[key], "unbalanced flow counters")
+    for r in rows:
+        require(r["sent"] + r["unsent"] == receipt["planned"] // count and
+                r["received"] + r["lost"] == r["sent"] and
+                r["received"] * receipt["payloadSize"] == r["verifiedBytes"] and
+                0 <= r["wrongClient"] <= r["badPackets"] and
+                0 <= r["maxGapMs"] < math.inf and 0 <= r["setupRTTMs"] < math.inf, "invalid flow")
+    return count, max(r["maxGapMs"] for r in rows)
+
+
+def queue_delivery(metrics, arm, receipt, flows, channels):
+    if arm != "queue":
+        return not any(v for k, v in metrics.items() if k.startswith("queue_"))
+    # The channel bridge sends each proof via its native TX. The earlier
+    # ring admitted only the data that followed a single ordinary proof.
+    expected = receipt["sent"] + (flows if channels else 0)
+    if channels:
+        if not (metrics["queue_stale"] == metrics["queue_disposed"] == 0 and
+                metrics["queue_active"] == flows and metrics["queue_empty"] > 0 and
+                0 < metrics["queue_peak"] <= 256 and metrics["queue_heads"] >= flows and
+                metrics["peer_writes"] == expected):
+            return False
+    return (metrics["queue_heads"] + metrics["queue_queued"] == expected and
+            metrics["queue_queued"] == metrics["queue_popped"] and metrics["queue_popped"] > 0 and
+            metrics["queue_errors"] == 0)
+
+
 def summary(directory):
     require(re.fullmatch(r"s[0-9]+", directory.name), "expected numbered trial")
     r = json.loads((directory / "receipt.json").read_bytes())
@@ -105,28 +143,30 @@ def summary(directory):
     for k in ("peer_attempts", "peer_success", "peer_writes"):
         result[k] = b.get(k)
         require(result[k] is None or isinstance(result[k], int), "invalid peer counter")
+    flows, gap = validate_flows(r)
+    result.update(flows=flows, max_flow_gap_ms=gap, wrong_client=r.get("wrongClient", 0))
     if arm in ("peer", "queue"):
-        require(b["peer_success"] == b["peer_attempts"] == 1 and
+        require(b["peer_success"] == b["peer_attempts"] == flows and
                 b["peer_writes"] >= r["received"], "connected UDP path unproven")
     else:
         require(not b.get("peer_attempts") and not b.get("peer_writes"), "unexpected peer path")
     variant = directory / "hev.txt"
     result["hev_build"] = variant.read_text().strip() if variant.exists() else "unrecorded"
-    require(result["hev_build"] in ("kit515", "r2", "drain", "queue-adapter", "until-empty", "unrecorded"),
+    require(result["hev_build"] in ("kit515", "r2", "drain", "queue-adapter", "until-empty", "channels", "unrecorded"),
             "unknown HEV variant")
-    for k in ("queue_heads", "queue_queued", "queue_popped", "queue_errors"):
+    channels = result["hev_build"] == "channels"
+    require(channels == ("udpFlows" in r) == ("queue_active" in b), "incomplete channel identity")
+    for k in ("queue_heads", "queue_queued", "queue_popped", "queue_errors", "queue_empty",
+              "queue_stale", "queue_active", "queue_peak", "queue_disposed"):
         result[k] = b.get(k)
-        require(result[k] is None or isinstance(result[k], int), "invalid queue counter")
-    if arm == "queue":
-        queue_ok = (b["queue_heads"] + b["queue_queued"] == r["sent"] and
-                    b["queue_queued"] == b["queue_popped"] and b["queue_popped"] > 0 and
-                    b["queue_errors"] == 0)
-    else:
-        queue_ok = not any(result[k] for k in result if k.startswith("queue_"))
+        require((not channels and result[k] is None) or (type(result[k]) is int and result[k] >= 0),
+                "invalid queue counter")
+    queue_ok = result["queue_ok"] = queue_delivery(b, arm, r, flows, channels)
     result["partial_attribution"] = sum(bool(w["missed_at_edges"]) for w in rows)
     result["passed"] = (queue_ok and not result["partial_attribution"] and
                         r["stage"] == "complete" and r["exact"] and r["rateOK"]
                         and not any(r[k] for k in ("lost", "duplicates", "reordered", "unsent", "badPackets"))
+                        and max(gap, r["maxGapMs"]) < 1000 and not result["wrong_client"]
                         and r["mbps"] >= 41.93 and not result["at_least_50"])
     return result, [dict(trial=directory.name, **w) for w in rows]
 

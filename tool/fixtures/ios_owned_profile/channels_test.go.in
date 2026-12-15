@@ -1,0 +1,113 @@
+package socks
+
+import (
+	"bytes"
+	"net"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestChannels(t *testing.T) {
+	SetProbeQueue(true)
+	SetProbePeer(true)
+	defer SetProbeQueue(false)
+	defer SetProbePeer(false)
+	for round := 0; round < 4; round++ {
+		var group sync.WaitGroup
+		for i := 1; i <= 8; i++ {
+			group.Add(1)
+			go func(id byte) {
+				defer group.Done()
+				s := openProbeSocket(t)
+				u, err := net.DialUDP("udp4", nil, s.LocalAddr().(*net.UDPAddr))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer u.Close()
+				if err = u.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+					t.Error(err)
+					return
+				}
+				token, err := registerReceiver(u)
+				if err != nil || token == 0 {
+					t.Errorf("registration %d: %v", token, err)
+					return
+				}
+				defer closeReceiver(token)
+				left, right := net.Pipe()
+				defer right.Close()
+				conn := NewTempUDPConn(s, left, u.LocalAddr().(*net.UDPAddr))
+				defer conn.Close()
+				if _, err := u.Write([]byte{id}); err != nil {
+					t.Error(err)
+					return
+				}
+				b := make([]byte, 1536)
+				if n, err := conn.Read(b); err != nil || n != 1 || b[0] != id {
+					t.Errorf("request %v", err)
+					return
+				}
+				for n := 0; n < 9; n++ {
+					body := bytes.Repeat([]byte{id, byte(n)}, 645)
+					if count, err := conn.Write(body); err != nil || count != len(body) {
+						t.Errorf("write %v", err)
+						return
+					}
+					if n == 0 {
+						count, err := u.Read(b)
+						if err != nil || !bytes.Equal(b[:count], body) {
+							t.Errorf("proof %v", err)
+							return
+						}
+						consume(token, b[:count], 1)
+						if id%2 == 0 && consume(token, b, 0) != -1 {
+							t.Error("expected empty drain")
+							return
+						}
+					}
+				}
+				for n := 1; n < 9; n++ {
+					count := consume(token, b, 0)
+					if n == 1 && id%2 == 0 {
+						if count != 0 {
+							t.Error("missing socket head")
+							return
+						}
+						count, err = u.Read(b)
+						if err != nil {
+							t.Error(err)
+							return
+						}
+						consume(token, b[:count], 1)
+					}
+					if count != 1290 || !bytes.Equal(b[:count], bytes.Repeat([]byte{id, byte(n)}, 645)) {
+						t.Errorf("channel %d message %d length %d", id, n, count)
+						return
+					}
+				}
+				if consume(token, b, 0) != -1 {
+					t.Error("expected empty channel")
+					return
+				}
+				// Race two shutdown paths against the channel's writer. Late
+				// writes must fail and must never reach another generation.
+				finished := make(chan struct{})
+				go func() { defer close(finished); conn.peer.channel.close() }()
+				_, _ = conn.Write([]byte{id})
+				conn.peer.channel.close()
+				<-finished
+				if _, err := conn.Write([]byte{id}); err == nil {
+					t.Error("late write accepted")
+				}
+				closeReceiver(token)
+			}(byte(i))
+		}
+		group.Wait()
+		_, _, _, fallback, _, stale, active, _, disposed := ProbeQueueMetrics()
+		if fallback|stale|active|disposed != 0 {
+			t.Fatalf("fallback=%d stale=%d active=%d discarded=%d", fallback, stale, active, disposed)
+		}
+	}
+}

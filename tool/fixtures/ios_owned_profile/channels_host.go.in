@@ -1,0 +1,40 @@
+// Host-only HEV endpoint used by channels_test.go.in
+package socks
+
+/*
+#include <stdint.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+extern uint64_t fv_rx_register(int);
+extern void fv_rx_unregister(uint64_t);
+extern int fv_rx_pop(uint64_t, struct msghdr*);
+extern void fv_rx_seen(uint64_t, struct msghdr*, size_t);
+static int take(uint64_t id, unsigned char *p, size_t n, int seen) {
+    struct iovec vec = {p, n};
+    struct msghdr m = {0};
+    m.msg_iov = &vec;
+    m.msg_iovlen = 1;
+    if (seen) { fv_rx_seen(id, &m, n); return 0; }
+    return fv_rx_pop(id, &m);
+}
+*/
+import "C"
+import (
+	"net"
+	"unsafe"
+)
+
+func registerReceiver(u *net.UDPConn) (uint64, error) {
+	pc, err := u.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var token uint64
+	err = pc.Control(func(fd uintptr) { token = uint64(C.fv_rx_register(C.int(fd))) })
+	return token, err
+}
+
+func closeReceiver(t uint64) { C.fv_rx_unregister(C.uint64_t(t)) }
+func consume(t uint64, b []byte, seen int) int {
+	return int(C.take(C.uint64_t(t), (*C.uchar)(unsafe.Pointer(&b[0])), C.size_t(len(b)), C.int(seen)))
+}

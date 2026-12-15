@@ -2,7 +2,7 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import PAYLOAD, PPS, SECONDS, TARGET, buffer_path, channel_receipt, generate, validate, wait_receipt
+from udp_video import PAYLOAD, PPS, SECONDS, TARGET, batch_receipt, buffer_path, channel_receipt, generate, validate, wait_receipt
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -19,6 +19,16 @@ def receipts():
 
 
 class VideoTest(unittest.TestCase):
+    def test_udp_dispatch_counters_at_idle(self):
+        r = dict(mb_empty=0,mb_one=3,mb_two_three=1,mb_four_seven=1,mb_eight_plus=1,
+                 mb_packets=27,mb_chunks8=7,mb_max=16,queue_overflow=1,queue_errors=1)
+        samples = [dict(state=s,go=dict(r)) for s in ('start','end','idle','idle','idle')]
+        samples[0]['go']['mb_packets'] -= 1
+        self.assertEqual(batch_receipt(samples,dict(sent=26))['mb_chunks8'],7)
+        for k,v in (('mb_packets',30),('mb_chunks8',5),('mb_max',5),('queue_overflow',2),('mb_one',-1)):
+            with self.subTest(key=k), self.assertRaises(ValueError):
+                batch_receipt(samples[:-1]+[dict(state='idle',go=dict(r,**{k:v}))],dict(sent=26))
+
     def test_channel_switch_and_packet_balance(self):
         full = dict(peer_attempts=1, peer_success=1, peer_writes=101, queue_heads=11,
                     queue_queued=90, queue_popped=90, queue_errors=0, queue_empty=9,

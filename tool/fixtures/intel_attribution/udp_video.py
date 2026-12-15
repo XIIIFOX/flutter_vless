@@ -149,6 +149,29 @@ def wait_receipt(log, binary):
     return dict(enabled=bool(enabled), eligible=eligible, direct=direct, watch_errors=failures)
 
 
+BATCH_KEYS = ('mb_empty','mb_one','mb_two_three','mb_four_seven','mb_eight_plus',
+              'mb_packets','mb_chunks8','mb_max','queue_overflow')
+
+
+def batch_receipt(samples, total):
+    """Check atomic fields individually in motion and reconcile their final idle values."""
+    require(len(samples)>=5 and samples[-1]['state']=='idle', 'batch sampling')
+    previous = dict.fromkeys(BATCH_KEYS,0)
+    for sample in samples:
+        current = {k:sample['go'][k] for k in BATCH_KEYS}
+        require(all(type(v) is int and v>=previous[k] for k,v in current.items()), 'invalid batch counter')
+        previous = current
+    _,one,two,four,eight,packets,chunks,peak,overflow = current.values()
+    batches = one+two+four+eight
+    require(packets==total['sent']+1 and 0<peak<=packets and
+            batches<=chunks<=packets<=8*chunks and
+            one+2*two+4*four+8*eight<=packets<=one+3*two+7*four+peak*eight and
+            (peak>=8)==(eight>0) and (peak>=4)==(four+eight>0) and (peak>=2)==(two+four+eight>0),
+            'inconsistent UDP dispatch volume')
+    require(overflow<=samples[-1]['go']['queue_errors'], 'unexplained overflow')
+    return current
+
+
 CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2}
 CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
                 'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
@@ -262,6 +285,10 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 from udp_drain_stats import counters
                 item['reads'] = counters(log, binary in ('drain','wait','control','channels'),total)
                 if channels:
+                    try:
+                        item['dispatch'] = batch_receipt(extract('FV_SPIKE'),total)
+                    except (ValueError, KeyError) as exc:
+                        item['issues'].append(str(exc))
                     try:
                         item['channels'] = channel_receipt(extract('FV_SPIKE'),arm,total,check_mode=True)
                     except (ValueError, KeyError) as exc:

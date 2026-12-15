@@ -49,6 +49,8 @@ def ring(output):
 #include <stdatomic.h>
 
 static atomic_int fv_mac_mode;
+static _Atomic unsigned long long fv_mac_overflow;
+unsigned long long fv_queue_overflow(void) { return atomic_load(&fv_mac_overflow); }
 void fv_mac_channels_enable(int mode) {
     atomic_store(&fv_mac_mode, (mode == 1 || mode == 2) ? mode : 0);
 }
@@ -62,7 +64,8 @@ enum { FV_PROOF_MAX = 4234 };""")
          * A retired TX may also have an unread prefix occupying the pool. */
         if (fv.in_use >= FV_POOL ||
             (s->count >= FV_PER_PAIR &&
-             (fv.stats[FV_ACTIVE] != 1 || atomic_load(&fv_mac_mode) != 2))) {""")
+             (fv.stats[FV_ACTIVE] != 1 || atomic_load(&fv_mac_mode) != 2))) {
+            atomic_fetch_add(&fv_mac_overflow, 1);""")
     source = replace(source, "    struct fv_frame head;", """    struct { unsigned short len; unsigned char data[FV_PROOF_MAX]; } head;
     unsigned short native_len[FV_PER_PAIR];
     unsigned proof_seen;""")
@@ -121,8 +124,9 @@ def install(out):
         shutil.copyfile(socks, root / peer.SOCKS)
         bridge = socks.with_name("fixture_channels_ios.go").read_text()
         bridge = peer.replace(bridge, "extern uint64_t fv_tx_register(int);",
-                              "extern void fv_mac_channels_enable(int);\nextern uint64_t fv_tx_register(int);")
+                              "extern void fv_mac_channels_enable(int);\nextern unsigned long long fv_queue_overflow(void);\nextern uint64_t fv_tx_register(int);")
         bridge = peer.replace(bridge, "func SetProbeQueue(enable bool) { probeQueueEnabled.Store(enable) }", """
+func ProbeOverflow() uint64 { return uint64(C.fv_queue_overflow()) }
 func SetProbeQueue(mode int) {
     C.fv_mac_channels_enable(C.int(mode))
     probeQueueEnabled.Store(mode == 1 || mode == 2)
@@ -135,9 +139,9 @@ func SetProbeQueue(mode int) {
         metrics = metrics.replace("GetProbeRuntimeMetrics", "GetDesktopVPNRuntimeMetrics")
     metrics = peer.replace(metrics, "import (", 'import (\n"os"')
     metrics = peer.replace(metrics, "type desktopVPNRuntimeMetrics struct {",
-                           'type desktopVPNRuntimeMetrics struct {\nQueueMode int `json:"queue_mode"`')
+                           'type desktopVPNRuntimeMetrics struct {\nQueueMode int `json:"queue_mode"`\nQueueOverflow uint64 `json:"queue_overflow"`')
     metrics = peer.replace(metrics, "snapshot := desktopVPNRuntimeMetrics{",
-                           "snapshot := desktopVPNRuntimeMetrics{\nQueueMode: macQueueMode,")
+                           "snapshot := desktopVPNRuntimeMetrics{\nQueueMode: macQueueMode,\nQueueOverflow: socks.ProbeOverflow(),")
     metrics += """
 // A process-lifetime choice. Do not change scheduler or memory policy here.
 var macQueueMode int
@@ -156,6 +160,8 @@ func init() {
     if not metrics.startswith(BUILD_TAG) or "func GetDesktopVPNRuntimeMetrics() string {" not in metrics:
         raise ValueError("Desktop metrics ABI changed")
     (root / peer.METRICS).write_text(subprocess.check_output(["gofmt"], input=metrics, text=True))
+    import channel_batches
+    channel_batches.install(root)
 
 
 def verify(out):
@@ -177,7 +183,7 @@ def verify(out):
             thin = Path(stage) / "libXRay.a"
             subprocess.run(["lipo", archive, "-thin", arch, "-o", thin], check=True)
             payload = thin.read_bytes()
-        if any(name not in payload for name in (b"FV_MAC_CHANNELS", b"peer_writes", b"queue_stale", b"queue_mode")):
+        if any(name not in payload for name in (b"FV_MAC_CHANNELS", b"peer_writes", b"queue_stale", b"queue_mode", b"queue_overflow", b"mb_chunks8")):
             raise ValueError(f"Missing diagnostic SDK markers for {arch}")
 
 

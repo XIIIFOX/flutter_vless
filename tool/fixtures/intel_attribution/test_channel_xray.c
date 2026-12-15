@@ -30,8 +30,10 @@ static void single_pair(unsigned limit)
     assert(fv_udp_stat(FV_FALLBACK) == 0);
     /* Queue entry limit+1 and all further replies go through the socket.
      * Both must arrive behind the old prefix, including the native head. */
+    unsigned long long previous = fv_queue_overflow();
     assert(submit(&l, limit + 2, SIZE) == 0);
     assert(submit(&l, limit + 3, SIZE) == 0);
+    assert(fv_queue_overflow() == previous + 1);
     assert(fv.in_use == limit && fv_udp_stat(FV_FALLBACK) == 1);
     drain_prefix(&l, limit);
     take(&l, limit + 2, SIZE, NATIVE);
@@ -46,7 +48,9 @@ static void proof_limit(void)
     bind_pair(&l, 3);
     attach(&l);
     for (unsigned i = 0; i < FV_PER_PAIR; ++i) assert(submit(&l, i, 16) == 1);
+    unsigned long long previous = fv_queue_overflow();
     assert(!submit(&l, FV_PER_PAIR, 16));
+    assert(fv_queue_overflow() == previous);
     for (unsigned i = 0; i <= FV_PER_PAIR; ++i) take(&l, i, 16, NATIVE);
     assert(!fv.in_use);
     retire(&l);

@@ -8,7 +8,7 @@ from intel_history import require
 from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
-from udp_video import CHANNEL_KEYS, CHANNEL_MODES, channel_receipt, validate, wait_receipt
+from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, batch_receipt, channel_receipt, validate, wait_receipt
 
 
 def observe_channel(trial, frames, arm):
@@ -60,6 +60,15 @@ def extract(folder, run):
         require(peak == trial['peak_cpu_pct'] and counters(log, True, total) == trial['reads'], 'worker mismatch')
         if arm in CHANNEL_MODES:
             extra = observe_channel(trial, frames, arm)
+            if 'mb_packets' in frames[-1]['go']:
+                try:
+                    dispatcher = batch_receipt(frames,total)
+                except ValueError as exc:
+                    require(not trial['passed'] and str(exc) in trial['issues'], 'missing dispatch error')
+                    extra.update({k:frames[-1]['go'][k] for k in BATCH_KEYS},dispatch_verified=False)
+                else:
+                    require(dispatcher == trial['dispatch'], 'dispatch counters')
+                    extra.update(dispatcher,dispatch_verified=True)
         else:
             extra = wait_receipt(log, 'wait' if arm in ('whole','sliced') else arm)
             require(extra == trial['native_wait'], 'native wait counters')
@@ -82,6 +91,8 @@ def extract(folder, run):
             if arm in CHANNEL_MODES:
                 end, = [f for f in frames[:-3] if abs(f['time']-frames[0]['time']-window['end_s']) < 1e-6]
                 sample.update({'go_'+k:end['go'][k] for k in CHANNEL_KEYS})
+                if 'mb_packets' in end['go']:
+                    sample.update({'go_'+k:end['go'][k] for k in BATCH_KEYS})
             samples.append(sample)
         for r in raw:
             if r['state']=='idle':

@@ -1,0 +1,90 @@
+"""Recheck and export paired hosted Mac observations, including failed trials."""
+import argparse
+import csv
+import json
+from pathlib import Path
+
+from intel_history import require
+from udp_drain_stats import counters
+from udp_path import trace
+from udp_spike import aligned_windows, intervals, records
+from udp_video import channel_receipt, validate, wait_receipt
+
+
+def extract(folder, run):
+    arch = (folder/'runner.txt').read_text().splitlines()[0]
+    require(arch in ('arm64','x86_64') and run.isdecimal(), 'runner')
+    paths = trace(folder)
+    controls = records((folder/'fanout-spike-control.log').read_text(), '')
+    trials = json.loads((folder/'fanout-video.json').read_bytes())
+    variants = {v['mode'].split('-')[1] for v in trials}
+    require(variants in ({'control','channels'}, {'drain','wait'}), 'unexpected builds')
+    require(set(paths) == {f'ipv{v}-{arm}' for v in [4,6] for arm in variants}, 'pairing')
+    totals, samples, idle = [], [], []
+    for trial in trials:
+        mode = trial['mode']
+        _, arm = mode.split('-')
+        identity = dict(run=run, arch=arch, mode=mode)
+        log = (folder/f'fanout-video-{mode}.log').read_text()
+        frames = records(log, 'FV_SPIKE=')
+        windows = records(log, 'FV_UDP_VIDEO_WINDOW=')
+        total = trial['total']
+        raw = list(intervals(frames, controls, total))
+        aligned = list(aligned_windows(raw, windows, controls))
+        require(len(raw)>45 and sum(r['work_samples'] for r in raw)>0, 'no independent control')
+        failures = validate(windows, total)
+        require(all(f in trial['issues'] for f in failures) and trial['passed']==(not trial['issues']),
+                'inconsistent original gate')
+        peak = max(w['remaining_cpu_pct'] for w in windows)
+        require(peak == trial['peak_cpu_pct'] and counters(log, True, total) == trial['reads'], 'worker mismatch')
+        if arm in ('control','channels'):
+            extra = channel_receipt(frames, arm, total)
+            require(extra == trial['channels'], 'channel counters')
+        else:
+            extra = wait_receipt(log, arm)
+            require(extra == trial['native_wait'], 'native wait counters')
+        item = dict(identity, passed=trial['passed'], issues=' | '.join(trial['issues']),
+                    sha256=trial['sha256'], peak_cpu_pct=peak, raw_ge50=sum(w['cpu_pct']>=50 for w in aligned))
+        for key in ('seconds','sender_seconds','sent','received','lost','unsent','reordered','duplicates',
+                    'bad_packets','mbit_s','remaining_cpu_pct','hev_cpu_pct','peak_rss_bytes','max_gap_ms',
+                    'max_send_gap_ms','max_lag_ms','latency_p99_ms','latency_p100_ms'):
+            item[key] = total[key]
+        for key in ('udp_full_buffer_delta','full_xray_volume','matched_egress','capacity_verified'):
+            item[key] = paths[mode][key]
+        item.update(extra)
+        totals.append(item)
+        for window, source in zip(aligned, windows):
+            sample = dict(identity, **window)
+            for key in ('sent','received','duplicates','reordered','bad_packets','origin_cpu_pct',
+                        'client_cpu_pct','max_send_gap_ms','max_lag_ms','max_wake_lag_ms','max_burst_ms'):
+                sample[key] = source[key]
+            samples.append(sample)
+        for r in raw:
+            if r['state']=='idle':
+                idle.append(dict(identity, **r))
+    return totals, samples, idle
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('out',type=Path)
+    parser.add_argument('inputs',nargs='+',help='run:artifact_directory, once per architecture')
+    args = parser.parse_args()
+    outputs = [[],[],[]]
+    for entry in args.inputs:
+        run, folder = entry.split(':',1)
+        for group, rows in zip(outputs, extract(Path(folder),run)):
+            group.extend(rows)
+    require(len({(r['run'],r['arch'],r['mode']) for r in outputs[0]})==len(outputs[0]), 'duplicate trial')
+    args.out.mkdir(exist_ok=True,parents=True)
+    for name, rows in zip(('trials','intervals','idle'),outputs):
+        with (args.out/f'macos-{name}.csv').open('w',newline='') as f:
+            writer = csv.DictWriter(f, list(dict.fromkeys(k for row in rows for k in row)),lineterminator='\n')
+            writer.writeheader()
+            writer.writerows(rows)
+    if not all(r['passed'] for r in outputs[0]):
+        raise SystemExit('Failed gates retained in the Mac export')
+
+
+if __name__ == '__main__':
+    main()

@@ -195,12 +195,18 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
         cases = [('ipv4',0,'cost'),('ipv4',2097152,'cost'),('ipv6',2097152,'cost'),('ipv6',0,'cost')]
     else:
         cases = [('ipv4',None,'cost'),('ipv6',None,'cost')]
+    tracing = os.getenv('FV_SENDER_TRACE') == 'true'
+    if tracing:
+        require(channels or native_wait, 'trace requires a paired recovery comparison')
+        cases.reverse()
     for mode, capacity, binary in cases:
         bound = '3972' if mode=='ipv4' else '3952'
         name = f'{mode}-{binary}' if drain else f'{mode}-{capacity}' if buffers else mode
         path = folder / f'fanout-video-{name}.log'
         if run:
             env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(SECONDS))
+            if tracing:
+                env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
             env['FV_MAC_CHANNELS'] = '1' if binary=='channels' else '0'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))

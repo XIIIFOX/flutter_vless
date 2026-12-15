@@ -65,6 +65,45 @@ private final class VideoOrigin: @unchecked Sendable {
     private var ended: Double?
     private var all = VideoSend(), interval = VideoSend()
     private var bins = [Int]()
+#if FV_SENDER_TRACE
+    // One writer, joined before export. Allocate and initialize all rows
+    // before taking the first sample. Never format or perform I/O in a burst.
+    private struct TraceRow {
+        var ideal = -1.0, due = 0.0
+        var before: UInt64 = 0, after: UInt64 = 0
+        var began = 0.0, end = 0.0
+        var waits = 0, aborted = 0, sent = 0
+    }
+    private var trace = [TraceRow]()
+    private var traceScale = 1.0
+
+    func prepareTrace(_ planned: Int) {
+        trace = [TraceRow](repeating: TraceRow(), count: planned / videoBurst)
+    }
+
+    func writeTrace() throws {
+        guard let path = ProcessInfo.processInfo.environment["FV_SENDER_TRACE_FILE"],
+              path.hasPrefix("/") else { throw ProbeError("absolute sender trace path required") }
+        let fd = path.withCString {
+            Darwin.open($0, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, mode_t(0o600))
+        }
+        guard fd >= 0 else { throw ProbeError("create sender trace errno=\(errno)") }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var csv = "ideal,due,before,after,began,end,waits,aborted,sent\n"
+        for row in trace {
+            if row.ideal < 0 { break }
+            let before = Double(row.before) / traceScale, after = Double(row.after) / traceScale
+            csv += "\(row.ideal),\(row.due),\(before),\(after),\(row.began),\(row.end),"
+            csv += "\(row.waits),\(row.aborted),\(row.sent)\n"
+            if csv.utf8.count >= 65536 {
+                try file.write(contentsOf: Data(csv.utf8))
+                csv.removeAll(keepingCapacity: true)
+            }
+        }
+        if !csv.isEmpty { try file.write(contentsOf: Data(csv.utf8)) }
+        try file.close()
+    }
+#endif
 #if FV_VIDEO_DRAIN
     private var sendTimes = [Double]()
     func began(_ group: Int) -> Double { lock.withLock { sendTimes[group] } }
@@ -98,6 +137,9 @@ private final class VideoOrigin: @unchecked Sendable {
                 return
             }
             let scale = 1e9 * Double(info.denom) / Double(info.numer)
+#if FV_SENDER_TRACE
+            self.traceScale = scale
+#endif
             var clock = VideoClock()
             var last = start
             for base in stride(from: 0, to: count, by: videoBurst) {
@@ -105,6 +147,23 @@ private final class VideoOrigin: @unchecked Sendable {
                 let ideal = start + Double(base) / Double(videoRate)
                 let due = clock.deadline(ideal)
                 let ticks = UInt64((due * scale).rounded(.up))
+#if FV_SENDER_TRACE
+                // Reuse the original deadline checks. No wait means equal
+                // timestamps. An interrupted wait still uses the same deadline.
+                var waits = 0, aborted = 0
+                let before = mach_absolute_time()
+                var after = before
+                while after < ticks {
+                    let result = mach_wait_until(ticks)
+                    after = mach_absolute_time()
+                    waits += 1
+                    if result == KERN_ABORTED { aborted += 1 }
+                    if result != KERN_SUCCESS && result != KERN_ABORTED {
+                        self.lock.withLock { self.failed = true }
+                        return
+                    }
+                }
+#else
                 while mach_absolute_time() < ticks {
                     let result = mach_wait_until(ticks)
                     if result != KERN_SUCCESS && result != KERN_ABORTED {
@@ -112,6 +171,7 @@ private final class VideoOrigin: @unchecked Sendable {
                         return
                     }
                 }
+#endif
                 let began = ProcessInfo.processInfo.systemUptime
                 clock.record(began)
 #if FV_VIDEO_DRAIN
@@ -127,6 +187,11 @@ private final class VideoOrigin: @unchecked Sendable {
                     self.lock.withLock { self.failed = true }
                 }
                 let end = ProcessInfo.processInfo.systemUptime
+#if FV_SENDER_TRACE
+                self.trace[base / videoBurst] = TraceRow(
+                    ideal: ideal, due: due, before: before, after: after, began: began, end: end,
+                    waits: waits, aborted: aborted, sent: sent)
+#endif
                 self.lock.withLock {
                     self.all.record(sent, began, end, ideal, due, last)
                     self.interval.record(sent, began, end, ideal, due, last)
@@ -176,6 +241,9 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
     let planned = duration * videoRate
     var seen = [UInt64](repeating: 0, count: (planned + 63) / 64)
     let sender = VideoOrigin(sendReply)
+#if FV_SENDER_TRACE
+    sender.prepareTrace(planned)
+#endif
     let firstFlow = flow.fanoutCPU()
     let first = try Sample(origin: sender.cpu, hev: worker)
     var current = VideoReceive(), previous = VideoReceive()
@@ -337,6 +405,9 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
         try spikeSample(idle, state: "idle", sent: sender.status().sent, verified: current.received, flow: flow)
     }
     guard flow.pendingPackets().isEmpty else { throw ProbeError("unexpected late delivery during cooldown") }
+#endif
+#if FV_SENDER_TRACE
+    try sender.writeTrace()
 #endif
     guard !timedOut, !sender.status().failed, sender.status().sent == planned, current.received == planned,
           current.duplicates == 0, current.bad == 0 else { throw ProbeError("incomplete UDP video") }

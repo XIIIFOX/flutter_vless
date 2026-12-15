@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import os
 import statistics
 import subprocess
 from pathlib import Path
@@ -162,6 +163,9 @@ def run(folder):
                 raise
             require(status==0,'independent control failed')
     report(folder)
+    if os.getenv('FV_SENDER_TRACE') == 'true':
+        from sender_trace import export
+        export(folder)
     return ok
 
 

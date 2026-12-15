@@ -126,6 +126,10 @@ on:
         description: Compare macOS local UDP channels in macos-udp-fanout-spike
         type: boolean
         default: false
+      macos_udp_sender_trace:
+        description: Run IPv6 first and trace every group deadline during the bounded UDP comparison
+        type: boolean
+        default: false
       macos_tunnel_probe_seconds:
         description: Seconds per build in the matched macOS tunnel comparison
         type: choice
@@ -362,6 +366,7 @@ jobs:
         timeout-minutes: 40
         env:
           SCOPE: ${{ inputs.validation }}
+          FV_SENDER_TRACE: ${{ inputs.macos_udp_sender_trace }}
           FV_UDP_CHANNELS: ${{ inputs.macos_udp_channels }}
           FV_UDP_NATIVE_WAIT: ${{ inputs.macos_udp_native_wait }}
         run: bash tool/fixtures/intel_attribution/run_fanout.sh

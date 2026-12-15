@@ -34,6 +34,11 @@ if [[ "$duration" == 0 ]]; then
     fi
     if [[ "$SCOPE" == macos-udp-fanout-spike ]]; then
       flags+=(-D FV_SPIKE)
+      if [[ "${FV_SENDER_TRACE:-false}" == true ]]; then
+        [[ "${FV_UDP_NATIVE_WAIT:-false}" == true || "${FV_UDP_CHANNELS:-false}" == true ]]
+        flags+=(-D FV_SENDER_TRACE)
+        python3 -B "$stages/test_sender_trace.py"
+      fi
       python3 "$stages/test_udp_spike.py"
       xcrun clang -O2 -Wall -Wextra -Werror -Wno-unused-function -DFV_SPIKE "$stages/host_control.m" \
         -framework Foundation -o "$out/host-control"

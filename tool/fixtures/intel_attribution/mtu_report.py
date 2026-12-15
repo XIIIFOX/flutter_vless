@@ -1,12 +1,15 @@
-"""Compare the Intel window-673 ABBA trials. Write all available evidence before failing."""
+"""Report the Intel window-673 ABBA trials or the sustained MTU candidate."""
 import argparse
 import csv
 import json
 import math
 from pathlib import Path
+from statistics import mean
 
 import cpu_windows
 from intel_history import require
+from report import Controls, overlap
+from startup_report import split
 
 
 ABBA = (4000, 8000, 8000, 4000)
@@ -15,10 +18,12 @@ RATE = 41.94304
 STAGES = ('steady', 'slow', 'intermediate', 'catchup', 'reconnected')
 
 
-def stage(phase, window):
+def stage(phase, window, hour=False):
     """Follow cpu_replay.swift, even if an actual catch-up was slower than scheduled."""
     if phase == 'reconnected':
         return 'reconnected'
+    if hour and 36 < window <= 684:
+        return 'steady'
     pair, position = divmod(window - 1, 6)
     if (position >= 3) != (pair % 2 == 0):
         return 'steady'
@@ -55,10 +60,90 @@ def groups(rows):
     return result
 
 
-def trial(folder, mtu):
+def sensitivity(root, rows):
+    """Post-hoc descriptive comparison. Never change the CSV, the gates or the pairing."""
+    limits = dict(socket_us=1.10, hash_us=1.10, mbit_s=1.05)
+    legs = []
+    for i, mtu in enumerate(ABBA, 1):
+        trial_name = f'mtu-{i:02d}-{mtu}'
+        control = Controls(root/trial_name)
+        leg = []
+        for w in rows:
+            if w['trial'] != trial_name or w['phase'] != 'first_connection':
+                continue
+            samples = control.work(w['start'], w['end'])
+            require(len(samples) == w['samples'], 'control coverage changed')
+            leg.append(dict(w, socket_us=mean(v['socket_us'] for v in samples),
+                            hash_us=mean(v['hash_us'] for v in samples),
+                            outside_adapter_ms=w['cpu_ms']-w['adapter_ms']))
+        require(len(leg) == 36, 'incomplete first-connection comparison')
+        legs.append(leg)
+
+    pairs = []
+    matched = []
+    for a, b in ((legs[0], legs[1]), (legs[3], legs[2])):
+        for x, y in zip(a, b):
+            require(x['window'] == y['window'], 'misaligned ABBA pair')
+            if all(0 < min(x[k], y[k]) and max(x[k], y[k]) <= limit*min(x[k], y[k])
+                   for k, limit in limits.items()):
+                pairs.append(dict(trial_4000=x['trial'], trial_8000=y['trial'],
+                                  window=x['window'], stage=x['stage'],
+                                  ratios={k:max(x[k],y[k])/min(x[k],y[k]) for k in limits}))
+                matched.append((x, y))
+    result = dict(scope='Post-hoc first-connection comparison only. The full gates remain unchanged.',
+                  rule='Same window of adjacent AB and BA legs. Larger/smaller per-window means.',
+                  max_ratios=limits, total_pairs=72, matched_pairs=len(pairs), pairs=pairs)
+    if not matched:
+        return result
+    by_mtu = {}
+    for arm in zip(*matched):
+        stats = aggregate(arm)
+        stats['mean_window_control_ms'] = mean(w['control_ms'] for w in arm)
+        outside = mean(w['outside_adapter_ms'] for w in arm)
+        stats['outside_adapter_ms_per_25mib'] = outside
+        stats['outside_adapter_pct'] = outside * len(arm) / (10*stats['seconds'])
+        stats['outside_adapter_and_hev_ms_per_25mib'] = outside - stats['hev_ms_per_25mib']
+        by_mtu[str(arm[0]['mtu'])] = stats
+    a, b = by_mtu['4000'], by_mtu['8000']
+    result.update(by_mtu=by_mtu,
+                  lower_cpu_pairs=sum(y['cpu_ms'] < x['cpu_ms'] for x, y in matched),
+                  lower_outside_adapter_pairs=sum(y['outside_adapter_ms'] < x['outside_adapter_ms']
+                                                  for x, y in matched),
+                  change_pct_8000_vs_4000={k:100*(b[k]/v-1) for k,v in a.items()
+                                            if k.endswith('_ms_per_25mib') and v > 0})
+    return result
+
+
+def aligned_send(phase, control):
+    """Join a verified prefix to a recorded write only when byte counts and clocks agree."""
+    read = phase['interior_reads']
+    if read['max_s'] < 1 or phase['tcp_client_kernel_rx_out_of_order_bytes'] or (
+            phase['utun_downlink_tcp_payload_bytes_written'] != phase['verified_bytes']):
+        return None
+    boundary = read['block']*65536 + read['prefix']
+    for event in phase['utun_downlink_longest_gaps']:
+        start = event['after_write_started_uptime_s']
+        end = event['after_write_completed_uptime_s']
+        if not (event['tcp_payload_bytes_after'] == boundary and
+                0 <= event['tcp_payload_bytes_before'] < boundary and
+                start <= read['start'] < end):
+            continue
+        # A receiver already has the prefix at the next recv. Wall time to
+        # the sender's trailing marker cannot be interpreted as delivery time.
+        return dict(write=event, block=read['block'], prefix=read['prefix'],
+                    next_read_started_s=read['start'],
+                    prefix_observed_within_ms=(read['start']-start)*1000,
+                    write_span_ms=(end-start)*1000,
+                    timer_late_ms=overlap(control.late, start, end)[0]*1000,
+                    direct_late_ms=overlap(control.direct, start, end)[0]*1000)
+    return None
+
+
+def trial(folder, mtu, hour=False):
     native = json.loads((folder/'vision-normal/native-tcp-utun.json').read_text())
-    report, rows = cpu_windows.read(folder, replay=True)
-    require(len(native['windows']) == len(rows) == 38, 'expected 36 transfer and two reconnect windows')
+    # The long candidate reuses the hour receipt schema and its independent controls.
+    report, rows = cpu_windows.read(folder, replay=not hour, published_hour=hour)
+    require(len(native['windows']) == len(rows) == (722 if hour else 38), 'incomplete window coverage')
     issues = []
     for path in (folder.parent/'recovery.txt', folder/'recovery.txt'):
         if path.is_file():
@@ -89,7 +174,7 @@ def trial(folder, mtu):
             issues.append(f'{label}: phase gap')
     for w, raw in zip(rows, native['windows']):
         require(w['phase'] == raw['phase'], 'unexpected phase order')
-        w.update(stage=stage(w['phase'], w['window']), mtu=mtu,
+        w.update(stage=stage(w['phase'], w['window'], hour), mtu=mtu,
                  observed_mtu=report['phases'][w['phase']]['mtu'],
                  mss=report['phases'][w['phase']]['mss'], trial=folder.name,
                  process_pct=raw['cpu_one_core_percent'],
@@ -102,6 +187,22 @@ def trial(folder, mtu):
         if not 0 <= w['max_gap_ms'] < 1000:
             issues.append(f'{tag}: gap {w["max_gap_ms"]:.4f} ms')
     report.update(groups=groups(rows), issues=issues)
+    if hour:
+        require((folder/'recovery.txt').read_text().strip() == 'window-673', 'missing recovery profile')
+        udp = json.loads((folder/'mtu-udp.json').read_text())
+        if udp.get('udp_batch') != 5 or not udp.get('passed') or len(udp['cases']) != 8:
+            issues.append('missing bounded UDP verification')
+        report['segments'] = {key:aggregate(rows[a:b]) for key,a,b in
+                              [('early',0,36), ('uniform',36,684), ('late',684,720)]}
+        report['quarters'] = [aggregate(rows[i:i+180]) for i in range(0,720,180)]
+        report['uniform_cost_rho'] = cpu_windows.association(rows[36:684])
+        report['recoveries'] = {key:aggregate([w for w in segment if w['stage']=='catchup'])
+                                for key, segment in [('early',rows[:36]), ('late',rows[684:720])]}
+        first, reconnect = native['phases']
+        report['aligned_send'] = aligned_send(first, Controls(folder))
+        report['reconnect_startup'] = split(reconnect)
+        report['schedule'] = 'MTU 8000, 3 min replay / 54 min uniform / 3 min replay / 10 s reconnect'
+        report['passed'] = not issues
     return report, rows
 
 
@@ -128,20 +229,24 @@ def collect(root):
     report = dict(passed=all(t['passed'] for t in by_mtu.values()), trials=trials, by_mtu=by_mtu,
                   cpu_scope='Percent of one core excluding client and origin, including the utun adapter',
                   schedule='window-673', window_bytes=WINDOW_BYTES, phase_target_mbit_s=RATE)
+    try:
+        report['sensitivity'] = sensitivity(root, rows)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, ArithmeticError) as error:
+        report['sensitivity'] = dict(unavailable=str(error))
     return report, rows
 
 
-def write(root, prefix):
-    report, rows = collect(root)
+def write(root, prefix, hour=False):
+    report, rows = trial(root, 8000, True) if hour else collect(root)
     prefix.parent.mkdir(parents=True, exist_ok=True)
     with prefix.with_suffix('.csv').open('w', newline='') as stream:
         fields = ['trial', 'mtu', 'mss', 'stage', 'phase', 'window']
-        fields += sorted({k for w in rows for k in w} - set(fields))
-        writer = csv.DictWriter(stream, fields, lineterminator='\n')
+        fields += sorted({k for w in rows for k in w} - set(fields) - {'control_samples'})
+        writer = csv.DictWriter(stream, fields, lineterminator='\n', extrasaction='ignore')
         writer.writeheader()
         writer.writerows(rows)
     prefix.with_suffix('.json').write_text(json.dumps(report, indent=2, allow_nan=False)+'\n')
-    for name, item in report['trials'].items():
+    for name, item in report.get('trials', {'hour':report}).items():
         print(name, ' | '.join(item['issues']) or 'PASS')
     return report['passed']
 
@@ -150,5 +255,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('prefix', type=Path)
+    parser.add_argument('--hour', action='store_true', help='Bounded MTU candidate with early and late recoveries')
     args = parser.parse_args()
-    raise SystemExit(0 if write(args.root, args.prefix) else 1)
+    raise SystemExit(0 if write(args.root, args.prefix, args.hour) else 1)

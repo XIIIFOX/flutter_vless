@@ -50,6 +50,20 @@ Select `intel_cpu_recovery=window-673` to recreate the faster recovery on 14 Dec
 
 Run `python3 tool/fixtures/intel_attribution/test_cpu_windows.py` for the arithmetic tests. On macOS `python3 tool/fixtures/intel_attribution/test_cpu_replay.py` checks all deadlines offline against the pristine probe.
 
+## Intel MTU experiments
+
+These are opt-in tests on `fr/macos-connected-progress-cpu` using `validation=macos-intel-cpu-replay` and `runtime_consumer_sha=f5ed9874b5de238a6a839706690e39bb0b859696`. The `intel_cpu_recovery` input selects the experiment. Keep these binaries in the temporary runner workspace. They link the consumer's Swift bridge and published Xray with an experimental HEV built from pinned sources. The HEV reports an 8000-byte capability. Existing release consumers require a capability of exactly 4000.
+
+| Input | Probe and independent checks |
+| --- | --- |
+| `mtu-abba` | One Intel runner, four 180 s transfers with 10 s reconnects. MTUs 4000, 8000, 8000, 4000. Both use the same HEV archive and ten UDP buffers. Each includes six window-673 recoveries. |
+| `mtu-hour` | MTU 8000, five UDP buffers. Six paired recoveries at each end of one connection, with 54 minutes of uniform deadlines between them. The 10 s reconnect is uniform. |
+| `mtu-udp` | Cross both MTUs and UDP buffer counts with IPv4, IPv6, FakeDNS A and AAAA on loopback. Each case checks a full-size request and reply, rejection of MTU + 1 in the Swift codec and 64 numbered bursts of 12 datagrams each way. |
+
+After verifying the downloaded artifact digest, use `python3 tool/fixtures/intel_attribution/mtu_report.py ARTIFACT_DIR OUTPUT_PREFIX` for the crossover or append `--hour` for the long run. A failed transfer or CPU threshold returns a nonzero exit code. Assess failures by leg, including a failed control leg. The sensitivity comparison matches adjacent 4000 and 8000 trials at equal window positions. It selects pairs with a ratio of at most 1.10 for each of the separate socket and hash costs and 1.05 for speed. It is descriptive only. The CSV and CPU checks retain every window.
+
+The UDP experiment writes `mtu-udp-batch-5.json` and `mtu-udp-batch-10.json`. Packet trains check exact payloads and unique IDs on both legs. Timings include test packet construction and verification. Each process runs one association. These checks cover neither sustained QUIC traffic nor memory under concurrent queue pressure.
+
 ## Published Intel hour
 
 Dispatch `macos-intel-published-hour` on the performance branch with the exact consumer revision. This job compiles the same r2 archives and Swift bridge as the rate replay. Only the fixture gets the clocks. It uses the uniform 80 Hz schedule for 3,600 seconds plus a 10 s reconnect. The existing `long-prepared-normal` switch selects the instrumented Go memory API and MTU 4000. Verify provenance from `inputs.txt`, which includes the archive and binary hashes. No HEV rebuild or patch is involved.

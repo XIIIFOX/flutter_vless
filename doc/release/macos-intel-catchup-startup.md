@@ -1,5 +1,7 @@
 # Intel catch-up and time to the first block
 
+The [15 December MTU study](macos-intel-mtu-study.md) follows up on the same recovery with a packet-size comparison, a full hour and separate UDP checks.
+
 The [14 December Intel memory run](https://github.com/XIIIFOX/flutter_vless/actions/runs/49358910573/job/151900259859) failed two checks. Both measurements are real. Replaying the delivery rate reproduced the CPU peak. The test client's memory scans delayed verification of the first block. The published libraries and the consumer bridge remain unchanged.
 
 ## Why window 673 crossed 50%

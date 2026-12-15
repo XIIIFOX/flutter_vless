@@ -8,6 +8,7 @@ stages=tool/fixtures/intel_attribution
 swift=tool/fixtures/macos_native_tcp_utun_probe.swift
 python3 "$stages/test_cpu_replay.py"
 python3 "$stages/test_cpu_windows.py"
+python3 "$stages/test_mtu_report.py"
 python3 "$stages/test_mtu_hev.py"
 build_r2
 bash tool/apply_macos_hev_udp.sh "$out/base"

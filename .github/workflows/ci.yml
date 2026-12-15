@@ -395,6 +395,9 @@ jobs:
               "$dir/native-tcp-utun.json"
           fi
           python3 tool/check_macos_release_cpu_peaks.py "$dir/native-tcp-utun.json"
+      - name: Retain every CPU window and align receive gaps with adapter writes
+        if: "!cancelled() && inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-hour'"
+        run: python3 tool/fixtures/intel_attribution/mtu_report.py build/default-runtime build/default-runtime/mtu-report --hour
       - name: Prepare stage instrumentation in the temporary checkout
         env:
           INTERIOR_PACING: ${{ inputs.intel_interior_mode }}

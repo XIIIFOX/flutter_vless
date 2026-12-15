@@ -6,8 +6,9 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
-from mtu_report import ABBA, RATE, WINDOW_BYTES, aggregate, collect, stage, write
+from mtu_report import ABBA, RATE, WINDOW_BYTES, aggregate, aligned_send, collect, sensitivity, stage, write
 
 
 def fixture(root, number, mtu):
@@ -77,6 +78,33 @@ class StudyTest(unittest.TestCase):
         self.assertEqual(g['catchup']['down_packets'], 12*8000)
         self.assertEqual(g['reconnected']['adapter_pct'], 5.6)
 
+    def test_only_first_and_last_three_minutes_have_scheduled_recoveries(self):
+        labels = [stage('first_connection', i, True) for i in range(1,721)]
+        expected = [6, 9, 18, 21, 30, 33]
+        self.assertEqual([i for i,k in enumerate(labels, 1) if k == 'catchup'],
+                         expected + [684+i for i in expected])
+        self.assertEqual(labels.count('steady'), 684)
+        self.assertEqual(set(labels[36:684]), {'steady'})
+        self.assertEqual(stage('reconnected', 1, True), 'reconnected')
+
+    def test_delivered_prefix_before_write_end_needs_both_clocks_and_bytes(self):
+        controls = SimpleNamespace(late=[(1,1.9),(1.2,2.1)], direct=[(0,1.5)])
+        event = dict(after_write_started_uptime_s=1, after_write_completed_uptime_s=2,
+                     tcp_payload_bytes_before=65500, tcp_payload_bytes_after=65536+100)
+        phase = dict(interior_reads=dict(block=1, prefix=100, start=1.0005, max_s=1.01),
+                     tcp_client_kernel_rx_out_of_order_bytes=0, verified_bytes=2**17,
+                     utun_downlink_tcp_payload_bytes_written=2**17, utun_downlink_longest_gaps=[event])
+        result = aligned_send(phase, controls)
+        self.assertAlmostEqual(result['prefix_observed_within_ms'], .5)
+        self.assertEqual(result['write_span_ms'], 1000)
+        self.assertEqual(result['timer_late_ms'], 1000)
+        self.assertEqual(result['direct_late_ms'], 500)
+        for key in ('tcp_client_kernel_rx_out_of_order_bytes','utun_downlink_tcp_payload_bytes_written'):
+            self.assertIsNone(aligned_send(dict(phase, **{key:1}), controls))
+        for key, value in [('start',.9), ('start',2.1), ('prefix',101), ('block',2), ('max_s',.9)]:
+            read = dict(phase['interior_reads'], **{key:value})
+            self.assertIsNone(aligned_send(dict(phase, interior_reads=read), controls))
+
     def test_weight_by_duration_and_independent_sample_count(self):
         _, rows = collect(self.root)
         a = dict(rows[0], seconds=2, cpu_ms=1200, cpu_pct=60, ge50=True, samples=8, control_ms=7)
@@ -85,6 +113,45 @@ class StudyTest(unittest.TestCase):
         self.assertEqual(pooled['cpu_pct'], 28)
         self.assertEqual(pooled['control_ms'], 3)
         self.assertEqual(pooled['windows_ge50'], 1)
+
+    def test_components_matched_separately_and_status_preserved(self):
+        # A1 #1 has the same total work, but the socket cost is 20% higher.
+        # B3 #2 differs only in SHA. A4 #3 is exactly on the 10% limit.
+        for i, window, socket, digest in [(1,1,600,1400), (3,2,500,1651), (4,3,550,1650)]:
+            path = self.files[i-1].parents[1]/'direct.jsonl'
+            points = [json.loads(line) for line in path.read_text().splitlines()]
+            begin = i*300 + 2 + (window-1)*5
+            for point in points:
+                if point['kind'] == 'work' and begin <= point['from'] < begin+5:
+                    point.update(socket_us=socket, hash_us=digest)
+            path.write_text(''.join(json.dumps(r)+'\n' for r in points))
+        data = json.loads(self.files[0].read_text())
+        data['windows'][0].update(remaining_cpu_one_core_percent=50, cpu_one_core_percent=56)
+        data['phases'][0]['cpu_excluding_client_and_origin_percent'] += 20/36
+        self.files[0].write_text(json.dumps(data))
+        report, rows = collect(self.root)
+        s = report['sensitivity']
+        self.assertEqual((s['matched_pairs'], s['total_pairs']), (70,72))
+        self.assertEqual(s['by_mtu']['4000']['outside_adapter_ms_per_25mib'], 1220)
+        self.assertEqual(s['lower_outside_adapter_pairs'], 0)
+        self.assertEqual(s['change_pct_8000_vs_4000']['outside_adapter_ms_per_25mib'], 0)
+        self.assertFalse(report['passed'])
+        self.assertEqual(len(rows), 152)
+        self.assertEqual(report['by_mtu']['4000']['groups']['first_connection']['windows_ge50'], 1)
+        pairs = [(r['trial_4000'],r['trial_8000'],r['window']) for r in s['pairs']]
+        self.assertNotIn(('mtu-01-4000','mtu-02-8000',1), pairs)
+        self.assertNotIn(('mtu-04-4000','mtu-03-8000',2), pairs)
+        self.assertIn(('mtu-04-4000','mtu-03-8000',3), pairs)
+        self.assertNotIn('outside_adapter_ms', rows[0])
+
+    def test_speed_limit_and_zero_matches(self):
+        _, rows = collect(self.root)
+        for row in rows:
+            if row['mtu'] == 8000:
+                row['mbit_s'] *= 1.06
+        self.assertEqual(sensitivity(self.root, rows)['matched_pairs'], 0)
+        rows[0]['mbit_s'] = RATE * 1.06 / 1.05
+        self.assertEqual(sensitivity(self.root, rows)['matched_pairs'], 1)
 
     def test_failures_preserved_including_reconnect(self):
         data = json.loads(self.files[1].read_text())
@@ -116,6 +183,7 @@ class StudyTest(unittest.TestCase):
         self.assertEqual(len(rows), 76)
         self.assertFalse(report['by_mtu']['4000']['complete'])
         self.assertFalse(report['by_mtu']['8000']['groups'])
+        self.assertIn('unavailable', report['sensitivity'])
 
     def test_schedule_and_rate_mismatch_keep_raw_windows(self):
         (self.root/'recovery.txt').write_text('window-368\n')

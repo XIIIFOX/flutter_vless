@@ -1,0 +1,164 @@
+{
+  "mtu": {
+    "run": 49492280601,
+    "job": 152361627092,
+    "commit": "e50e65b35122f59da00191aec1e7ab409e9c9a11",
+    "name": "default-release-macos-26-intel-1",
+    "id": 16856927881,
+    "digest": "sha256:4b07916c15c113cf6fd8e1169e810a8694dcb0a6605488cc1962c8778d6e1a12",
+    "runner": [
+      "x86_64",
+      "ProductName:\t\tmacOS",
+      "ProductVersion:\t\t26.7.3",
+      "BuildVersion:\t\t25G342",
+      "Xcode 26.6",
+      "Build version 17F113",
+      "hw.model: Macmini6,2",
+      "hw.ncpu: 4",
+      "hw.memsize: 15032385536"
+    ],
+    "swift": [
+      "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)",
+      "Target: x86_64-apple-macosx26.0"
+    ],
+    "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+    "archives_downloaded": {
+      "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+      "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+    },
+    "experimental_hev": true,
+    "linked_and_source_hashes": {
+      "libhev-socks5-tunnel.a": "14daee400fbc528291d4fc176d222b61d60aac1828af2c776247879f19a364d3",
+      "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+      "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+      "hev-main.c": "b4885b6352ab441651b9d23ebdea044d6270bd6c720f01cf3a4ed8da12ddc873",
+      "hev-config-const.h": "ef216908f9a9809be12163bb3aede620d7066a339be4dfea270e25f813b0acc5"
+    },
+    "tcp_fixtures": [
+      {
+        "generated_swift": "204c24aa30e270c911e4fe40f44c2f9c105773076b3a9338a000f23adfe74e10",
+        "executable": "2cf6a0415c85154d0398d9b01a1cf298f434bd8f86b19583bbdb08ae7ce0450b"
+      },
+      {
+        "generated_swift": "cc624b67a8c03572369dddb86339ea8dd17d7e41233b520c365c5d487cfe34a2",
+        "executable": "0684f35b55d7ec052d6dcf48495f7ecfb1ea7ca72f8e07801ebd39bc68bd556f"
+      }
+    ],
+    "signed_extension": false,
+    "udp": {
+      "mtu-udp.json": {
+        "sha256": "f888f854122f9689249d5e2d4cdd67aeb3f86fc9a38dd0d482c6b9b62cd14449",
+        "probe": "60e187e89928e14573507b3b3f864da1f961570a24e7ae5a1130a739000db80a",
+        "batch": 10
+      }
+    }
+  },
+  "trains": {
+    "run": 49495863484,
+    "job": 152373594382,
+    "commit": "2ca19b9bdd26539be299544b50a734a8106d5c86",
+    "name": "default-release-macos-26-intel-1",
+    "id": 16857948247,
+    "digest": "sha256:3545fdb2a2c875cd70caf8c66159e958ddbe17d9fd71b2e8fe1aa7fb9dea67a2",
+    "runner": [
+      "x86_64",
+      "ProductName:\t\tmacOS",
+      "ProductVersion:\t\t26.7.3",
+      "BuildVersion:\t\t25G342",
+      "Xcode 26.6",
+      "Build version 17F113",
+      "hw.model: Macmini6,2",
+      "hw.ncpu: 4",
+      "hw.memsize: 15032385536"
+    ],
+    "swift": [
+      "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)",
+      "Target: x86_64-apple-macosx26.0"
+    ],
+    "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+    "archives_downloaded": {
+      "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+      "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+    },
+    "experimental_hev": true,
+    "linked_and_source_hashes": {
+      "libhev-socks5-tunnel.a": "e7d917518e4aacbbdbefd0bb9ce0054da69a57bf7904dc5e2979f56be8bf79ba",
+      "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+      "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+      "hev-main.c": "b4885b6352ab441651b9d23ebdea044d6270bd6c720f01cf3a4ed8da12ddc873",
+      "hev-config-const.h": "ef216908f9a9809be12163bb3aede620d7066a339be4dfea270e25f813b0acc5"
+    },
+    "tcp_fixtures": [],
+    "signed_extension": false,
+    "config_check": [
+      "HEV max MTU 8000, UDP batch 10, task stack 102820",
+      "HEV max MTU 8000, UDP batch 5, task stack 86016"
+    ],
+    "udp": {
+      "mtu-udp-batch-10.json": {
+        "sha256": "0d3ebf8cdc39d011dcad402f91947ed0bcd784510b090e59d317af77560e1ead",
+        "probe": "5e60ff7502b6af7ad3dfb5a106be77a1cc6074e07d64a40fac73e4809f668c3b",
+        "batch": 10
+      },
+      "mtu-udp-batch-5.json": {
+        "sha256": "c3a31bdf1fda97378263c1b8b61b6a468b6754bab9171df588ff915f1401cbeb",
+        "probe": "9042585b45efca003531cfd6413d1a5f812a4c2d351cb8f98fbfea2a68a259ed",
+        "batch": 5
+      }
+    }
+  },
+  "mtuh": {
+    "run": 49495322732,
+    "job": 152371775256,
+    "commit": "27da9253e265f325efd302cfde4443b36cf45c0b",
+    "name": "default-release-macos-26-intel-1",
+    "id": 16863185651,
+    "digest": "sha256:a23785e64287c08a3546a3058169dd1c4d8551e1a9e61b38d6bff761b733ebe6",
+    "runner": [
+      "x86_64",
+      "ProductName:\t\tmacOS",
+      "ProductVersion:\t\t26.7.3",
+      "BuildVersion:\t\t25G342",
+      "Xcode 26.6",
+      "Build version 17F113",
+      "hw.model: Macmini6,2",
+      "hw.ncpu: 4",
+      "hw.memsize: 15032385536"
+    ],
+    "swift": [
+      "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)",
+      "Target: x86_64-apple-macosx26.0"
+    ],
+    "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+    "archives_downloaded": {
+      "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+      "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+    },
+    "experimental_hev": true,
+    "linked_and_source_hashes": {
+      "libhev-socks5-tunnel.a": "5fbe80a04635b6a488a7323673723b5acce7309e8b9e9983d4133d1abe25f78f",
+      "libXRay.a": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+      "TunnelPacketBridge.swift": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545",
+      "hev-main.c": "b4885b6352ab441651b9d23ebdea044d6270bd6c720f01cf3a4ed8da12ddc873",
+      "hev-config-const.h": "ef216908f9a9809be12163bb3aede620d7066a339be4dfea270e25f813b0acc5"
+    },
+    "tcp_fixtures": [
+      {
+        "generated_swift": "f817b47c659d04dedf42ab9a127639840731a05ef5431c7beefbe39975383dd1",
+        "executable": "211a5ccddd4c597a7537bc22fe4474ee2115698d1e5ad7b152fd196e2b1531d9"
+      }
+    ],
+    "signed_extension": false,
+    "config_check": [
+      "HEV max MTU 8000, UDP batch 10, task stack 102820",
+      "HEV max MTU 8000, UDP batch 5, task stack 86016"
+    ],
+    "udp": {
+      "mtu-udp.json": {
+        "sha256": "0cd950802e6cb1b2f665993e789a0b46570bdb9d973d92a40dde8d39ef0547af",
+        "probe": "f2f88ab8f872f0cd58d5b768aff059942a89cecc7b9ab8e0ccd55ea104523853",
+        "batch": 5
+      }
+    }
+  }
+}

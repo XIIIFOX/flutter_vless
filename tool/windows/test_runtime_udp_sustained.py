@@ -57,6 +57,23 @@ class SustainedTests(unittest.TestCase):
             r["udp"]["checks"]["integrity"] = False
             self.assertFalse(load.assess(r,seconds))
 
+    def test_checkpoint_error_is_sanitized_and_preserves_delivery(self):
+        for error in (TimeoutError, ValueError, TypeError, KeyError):
+            r = receipt(180)
+            r.update(udp_duration="checkpoint-ipv6", checkpoint_inputs=["1"*64])
+            with patch("runtime_udp_checkpoint.collect", side_effect=error("sensitive content")):
+                load.collect_checkpoint(None, r)
+            self.assertEqual(r["checkpoint_error"], error.__name__)
+            self.assertNotIn("sensitive content", str(r))
+            self.assertNotIn("checkpoint", r)
+            self.assertFalse(load.assess(r, 180))
+            self.assertTrue(r["udp"]["checks"]["exact_delivery"])
+            self.assertFalse(r["udp"]["checks"]["stage_coverage"])
+            r["checkpoint"] = dict(valid=True, verified=True)
+            self.assertFalse(load.assess(r, 180))
+            del r["checkpoint_inputs"], r["checkpoint_error"]
+            self.assertFalse(load.assess(r, 180))
+
     def test_missing_data_or_failed_original_gate_stay_red(self):
         for seconds in (180, 3600):
             self.assertTrue(load.assess(receipt(seconds), seconds))

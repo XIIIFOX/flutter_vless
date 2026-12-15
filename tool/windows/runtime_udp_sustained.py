@@ -120,8 +120,19 @@ class Sustained(ab.Trial):
         soak.run_phase(report, "post_load_idle", 15, workers, start)
         data["idle"] = churn.go_stats(core, port)
         if report.get("checkpoint_inputs"):
-            import runtime_udp_checkpoint
-            report["checkpoint"] = runtime_udp_checkpoint.collect(core.parent, report)
+            collect_checkpoint(core.parent, report)
+
+
+def collect_checkpoint(directory, report):
+    """Keep UDP, CPU and teardown evidence if the final probe is unavailable."""
+    import runtime_udp_checkpoint
+    try:
+        report["checkpoint"] = runtime_udp_checkpoint.collect(directory, report)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        # Keep only the error category in the normal uploaded results file.
+        # Never upload arbitrary contents of a malformed worker response.
+        report["checkpoint_error"] = type(error).__name__
+        print("Checkpoint unavailable", report["checkpoint_error"], flush=True)
 
 
 def valid_load(data, seconds):
@@ -142,9 +153,12 @@ def assess(report, seconds):
     checks = result["checks"]
     expected = seconds * udp.RATE
     checks.update(valid_load(report["concurrent"], seconds))
-    if report.get("checkpoint_inputs"):
-        stages = report["checkpoint"]
-        checks["stage_coverage"] = stages["valid"] is True and stages["verified"] is True
+    if ("checkpoint_inputs" in report or "checkpoint" in report or "checkpoint_error" in report
+            or report.get("udp_duration", "").startswith("checkpoint") or "stage_coverage" in checks):
+        stages = report.get("checkpoint", {})
+        checks["stage_coverage"] = (bool(report.get("checkpoint_inputs")) and "checkpoint_error" not in report
+                                    and "portable" not in report and stages.get("valid") is True
+                                    and stages.get("verified") is True)
     if report.get("portable"):
         # The uninstrumented binary performs no diagnostic writes. Its local
         # socket tests verify admission separately from the Wintun experiment.
@@ -186,7 +200,8 @@ def main():
     if path.exists():
         raise FileExistsError("Sustained trial needs fresh outputs")
     report = dict(head=os.environ["GITHUB_SHA"], hashes=ab.hashes(folder), arm="B", transport=family,
-                  load_minutes=seconds // 60, transfers_per_second=udp.RATE, payload_bytes=0, samples={},
+                  udp_duration=os.environ["UDP_DURATION"], load_minutes=seconds // 60,
+                  transfers_per_second=udp.RATE, payload_bytes=0, samples={},
                   phases={}, recovery=[], planned_worker_stalls=False, passed=False,
                   tun_sha256=candidate.receipt["arms"]["B"]["tun_sha256"])
     if checkpoints:

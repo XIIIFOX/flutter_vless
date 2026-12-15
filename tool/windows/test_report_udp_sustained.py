@@ -1,6 +1,10 @@
 """Synthetic controls. Never export these rows as device evidence."""
+import json
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import report_udp_sustained as report
 from test_runtime_udp_sustained import receipt
@@ -22,13 +26,16 @@ def data(seconds=180, first_cpu=(1.375, 1.375), first_cycles=(100, 100)):
                     sent=i*5*4096, payload_bytes=i*5*4096*1280, processes=processes)
 
     d.update(load_minutes=seconds//60, arm="B", transport="udp-ipv4", head="test", tun_sha256="test",
-             hashes=report.ab.PINNED, gomaxprocs=dict(expected="1", inherited=True),
+             hashes=report.ab.PINNED, gomaxprocs=dict(expected="1", inherited=True,
+                                                     observed_env=dict.fromkeys(report.ROLES, "1")),
              cleanup=dict(policy_filters=0, workers_remaining=[], capture_routes_and_addresses_clear=True),
              samples={"udp": [sample(i) for i in range(count+1)], "post_load_idle": [sample(0)]})
     d["concurrent"]["transport"] = report.load.TCP
+    for row in d["concurrent"]["go"]:
+        row.update(started_s=row["offset"]+.01)
     for w in d["concurrent"]["waves"]:
         w.update(started_s=w["offset"]+.01, flows=[dict(duration_ms=320.)]*200)
-    d["receive_buffer"].update(status="ok", before=131072, requested=524288, burst=32, family=4)
+    d["receive_buffer"].update(pid=5, status="ok", before=131072, requested=524288, burst=32, family=4)
     d["origin_socket"].update(requested=524288, xray_readback=None)
     # Use the runner's socket-free summarizers to produce a real receipt shape,
     # including distinct per-window objects and the original CPU failures.
@@ -40,34 +47,126 @@ def data(seconds=180, first_cpu=(1.375, 1.375), first_cycles=(100, 100)):
     with report.load.duration(seconds):
         u.update(report.load.udp.summarize(0., sender, rx, d["samples"]["udp"]))
     report.load.Sustained(d["transport"], seconds, None).finish(d)
-    u["origin"].update(before_counter_missing=0, after_counter_missing=0)
+    u["origin"].update(key=report.load.udp.ORIGIN_KEY, before_calibration=1292, before_load=2572,
+                       after_drain=2572+1280*packets, unit_bytes=1280, delta_bytes=1280*packets,
+                       before_counter_missing=0, after_counter_missing=0)
+    u["timeline"].update(missing_ranges=[], receiver_pauses=[])
     u["schedule"].update(valid=True, lost_events=0, windows=[
         dict(ms=5000, xray_ms=1000, tun2socks_ms=500, cpu_pct=30.) for _ in range(count)])
-    u["checks"].update(scheduler_coverage=True, scheduler_cpu=True)
+    u["checks"].update(scheduler_coverage=True, scheduler_cpu=True, origin_counter=True, id_balance=True)
     d["passed"] = report.load.assess(d, seconds)
+    return d
+
+
+def traced():
+    d = data(first_cpu=(1., 1.))
+    d.update(transport="udp-ipv6", udp_duration="checkpoint-ipv6",
+             checkpoint_inputs=[f"{i:064x}" for i in range(1, 10)])
+    d["receive_buffer"]["family"] = 6
+    n = d["udp"]["sent"]
+    stage = dict(count=n, missing=0, gaps=0, first_gaps=[], challenge=True,
+                 calibrated=True, order_errors=0, bad=0)
+    d["checkpoint"] = dict(valid=True, verified=True, pid=5, sent=n, ring_overflow=0, bad_checksum=0,
+                           write_errors=0, tun_errors=0, read=stage, written=stage.copy(), tun=stage.copy())
+    d["passed"] = report.load.assess(d, 180)
     return d
 
 
 class Tables(unittest.TestCase):
     def test_checkpoint_counts_are_verified_separately(self):
-        stage = dict(count=600,missing=0,gaps=0,first_gaps=[],challenge=True,calibrated=True,order_errors=0,bad=0)
-        d = dict(load_minutes=3,transport='udp-ipv6',checkpoint_inputs=['1'*64],
-                 samples={'udp':[dict(processes={'tun2socks':dict(pid=8)})]},
-                 udp=dict(sent=600,verified=600,origin=dict(datagrams=600)),
-                 checkpoint=dict(valid=True,verified=True,pid=8,ring_overflow=0,bad_checksum=0,
-                                 write_errors=0,tun_errors=0,read=stage,written=stage,tun=stage.copy()))
+        d = traced()
         def replay():
             return report.checkpoint_rows(d,'1','windows-2025')
         self.assertEqual(len(replay()),3)
         self.assertNotIn('pid',replay()[0])
-        d['checkpoint']['tun'].update(count=93,missing=507,gaps=1,first_gaps=[[13,519]])
+        d['checkpoint']['tun'].update(count=d["udp"]["sent"]-507,missing=507,gaps=1,first_gaps=[[13,519]])
         with self.assertRaises(ValueError):
             replay()
         d['checkpoint']['verified']=False
-        self.assertEqual(replay()[-1]['missing'],507)
+        d["udp"]["checks"]["stage_coverage"] = False
+        # A receiver cannot have all the packets supposedly lost before it.
+        with self.assertRaises(ValueError):
+            replay()
+        d["udp"]["verified"] -= 507
+        d["udp"]["timeline"]["missing_ranges"] = [dict(first_id=13, last_id=519)]
+        self.assertEqual(replay()[-1]["missing"], 507)
+        d["checkpoint"]["written"].update(count=d["udp"]["sent"]-1, missing=1, gaps=1, first_gaps=[[10, 10]])
+        with self.assertRaisesRegex(ValueError, "gap mismatch"):
+            replay()
+        d["checkpoint"]["written"]["first_gaps"] = [[13, 13]]
+        d["udp"]["timeline"]["missing_ranges"][0]["last_id"] = 518
+        with self.assertRaisesRegex(ValueError, "reappeared"):
+            replay()
         d['checkpoint']['pid']=7
         with self.assertRaises(ValueError):
             replay()
+
+    def test_worker_profile_cannot_hide_missing_receipts(self):
+        for key in ("checkpoint", "checkpoint_inputs", "stage_coverage"):
+            d = traced()
+            del (d["udp"]["checks"] if key == "stage_coverage" else d)[key]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                report.tables(d, "1", "windows-2025")
+        for updates in (dict(checkpoint_inputs=[]), dict(checkpoint_inputs=["1"*64]*9),
+                        dict(udp_duration="hour-ipv6"), dict(udp_duration="pilot-ipv6"),
+                        dict(checkpoint_error="TimeoutError")):
+            d = traced()
+            d.update(updates)
+            with self.subTest(updates=updates), self.assertRaises(ValueError):
+                report.tables(d, "1", "windows-2025")
+        d = data(first_cpu=(1., 1.))
+        d["udp_duration"] = "checkpoint-ipv6"
+        d["transport"] = "udp-ipv6"
+        d["receive_buffer"]["family"] = 6
+        with self.assertRaises(ValueError):
+            report.tables(d, "1", "windows-2025")
+        d = traced()
+        del d["udp_duration"]  # Historical receipt, before the explicit profile.
+        self.assertEqual(report.tables(d, "1", "windows-2025")[0][0]["worker"], "checkpoint")
+        d["checkpoint"]["bad_checksum"] = 1
+        with self.assertRaises(ValueError):
+            report.tables(d, "1", "windows-2025")
+
+    def test_failed_collection_stays_red(self):
+        d = traced()
+        del d["checkpoint"]
+        d.update(checkpoint_error="TimeoutError", passed=False)
+        d["udp"]["checks"]["stage_coverage"] = False
+        self.assertEqual(report.checkpoint_rows(d, "1", "windows-2025"), [])
+        self.assertEqual(report.tables(d, "1", "windows-2025")[0][0]["failures"], "stage_coverage")
+
+    def test_reexport_removes_only_stale_optional_tables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            receipt = folder / "test.json"
+            receipt.write_text(json.dumps(data(3600, first_cpu=(1., 1.))))
+            for name in ("losses", "checkpoints", "other"):
+                (folder / f"windows-{name}.csv").write_text("previous")
+            with patch("sys.argv", ["report", tmp, f"1:windows-2025:{receipt}"]):
+                report.main()
+            self.assertTrue((folder / "windows-sustained.csv").is_file())
+            self.assertEqual((folder / "windows-other.csv").read_text(), "previous")
+            for name in ("losses", "checkpoints"):
+                self.assertFalse((folder / f"windows-{name}.csv").exists())
+
+    def test_hidden_delivery_failures(self):
+        for key in ("sender", "speed", "worker_environment", "integrity", "progress", "origin_counter", "id_balance"):
+            d = data(first_cpu=(1., 1.))
+            del d["udp"]["checks"][key]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                report.tables(d, "1", "windows-2025")
+        for key, value in (("duplicates", 1), ("bad", 1), ("reordered", 1), ("max_verification_gap_ms", 1000)):
+            d = data(first_cpu=(1., 1.))
+            d["udp"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                report.tables(d, "1", "windows-2025")
+        d = data(first_cpu=(1., 1.))
+        for row, key in ((d["udp"]["windows"][0], "sent"), (d["udp"]["origin"], "delta_bytes"),
+                         (d["receive_buffer"], "pid"), (d["concurrent"]["go"][0], "started_s")):
+            old, row[key] = row[key], -1
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                report.tables(d, "1", "windows-2025")
+            row[key] = old
 
     def test_loss_runs_and_pause_alignment(self):
         r = dict(transport='udp-ipv6',udp=dict(sent=600,missing=507,reordered=0,

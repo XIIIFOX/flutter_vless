@@ -3,9 +3,11 @@ import argparse
 import json
 import math
 from pathlib import Path
+import re
 import statistics
 
 from report_udp_origin import check, write
+import runtime_udp_checkpoint as checkpoint
 import runtime_udp_schedule as schedule
 import runtime_udp_sustained as load
 import runtime_udp_worker_ab as ab
@@ -28,6 +30,91 @@ def totals(sample):
 def near_wave(a, b, waves):
     return next((i for i, w in enumerate(waves, 1)
                  if w["started_s"] < b and w["ended_s"] > a), 0)
+
+
+def worker_kind(data):
+    """Old receipts lack udp_duration. Require all their worker markers to agree."""
+    checks = data["udp"]["checks"]
+    portable = "portable" in data
+    tracing = any(key in data for key in ("checkpoint", "checkpoint_error", "checkpoint_inputs"))
+    check(tracing == ("stage_coverage" in checks) and not (portable and tracing), "checkpoint markers")
+    check(portable == ("portable_build" in checks) and
+          ("receive_buffer" in data) == ("receive_buffer" in checks) == (not portable), "worker markers")
+    kind = "checkpoint" if tracing else "portable" if portable else "instrumented"
+    if "udp_duration" in data:
+        profile = data["udp_duration"]
+        check(isinstance(profile, str) and load.profile(profile) == (data["load_minutes"] * 60, data["transport"]),
+              "duration or family mismatch")
+        requested = next((name for name in ("portable", "checkpoint") if profile.startswith(name)), "instrumented")
+        check(kind == requested, "missing or unexpected worker evidence")
+    return kind
+
+
+def verify_checkpoint(data):
+    if worker_kind(data) != "checkpoint":
+        return None
+    u = data["udp"]
+    digests = data.get("checkpoint_inputs")
+    expected = len(checkpoint.WORKER) + len(checkpoint.NATIVE) + 1
+    check(data["transport"] == "udp-ipv6" and isinstance(digests, list) and len(digests) == expected
+          and all(isinstance(d, str) and re.fullmatch("[0-9a-f]{64}", d) for d in digests)
+          and digests == sorted(set(digests)), "checkpoint inputs")
+    if "checkpoint_error" in data:
+        check("checkpoint" not in data and data["checkpoint_error"] and data["passed"] is False
+              and u["checks"]["stage_coverage"] is False, "checkpoint failure marked successful")
+        return None
+    c = data.get("checkpoint")
+    check(isinstance(c, dict), "missing checkpoint")
+    pid = data["samples"]["udp"][0]["processes"]["tun2socks"]["pid"]
+    raw = {k: v for k, v in c.items() if k not in ("valid", "verified")}
+    replay = checkpoint.validate(raw, pid, data)
+    check(c.get("valid") is replay["valid"] and c.get("verified") is replay["verified"]
+          and u["checks"]["stage_coverage"] is replay["verified"], "checkpoint decision")
+    if replay["valid"]:
+        # A dropped ID cannot reappear farther along the same ordered path.
+        # Each worker stage retains only its first eight ranges.
+        prior = []
+        for name in checkpoint.STAGES:
+            stage = replay[name]
+            gaps = stage["first_gaps"]
+            for first, last in prior:
+                check(any(a <= first <= last <= b for a, b in gaps) or
+                      (stage["gaps"] > len(gaps) and first > gaps[-1][1] + 1), "checkpoint gap mismatch")
+            prior = gaps
+        if not u["reordered"]:
+            for first, last in prior:
+                check(any(row["first_id"] <= first <= last <= row["last_id"]
+                          for row in u["timeline"]["missing_ranges"]), "missing ID reappeared at receiver")
+    return replay
+
+
+def verify_delivery(data, seconds):
+    """Recover the sender, integrity, calibration and progress checks omitted by load.assess."""
+    u = data["udp"]
+    origin = u["origin"]
+    counters = ("sent", "unsent", "planned", "verified", "missing", "duplicates", "reordered", "bad")
+    check(all(type(u[k]) is int and u[k] >= 0 for k in counters) and
+          all(type(v) is bool for v in u["checks"].values()), "invalid packet counters or gates")
+    check(u["measured_s"] >= seconds and math.isfinite(u["measured_s"]) and
+          0 <= u["max_verification_gap_ms"] < math.inf, "measurement duration or gap")
+    unit = origin["before_load"] - origin["before_calibration"]
+    delta = origin["after_drain"] - origin["before_load"]
+    n = origin["datagrams"]
+    check(data["transport"] in ("udp-ipv4", "udp-ipv6") and
+          unit in (1280, 1302 if data["transport"] == "udp-ipv6" else 1290) and
+          unit == origin["unit_bytes"] and delta == origin["delta_bytes"] == unit * n and
+          origin["before_counter_missing"] == u["sent"] - n >= 0 and
+          origin["after_counter_missing"] == n - u["verified"] >= 0, "Xray calibration")
+    expected = dict(
+        origin_counter=origin["key"] == load.udp.ORIGIN_KEY and "error" not in origin,
+        id_balance=u["missing"] == u["timeline"]["missing_ids"],
+        worker_environment=data["gomaxprocs"]["inherited"],
+        sender=u["sender_error"] is None and u["sent"] == u["planned"],
+        integrity=not any(u[k] for k in ("bad", "duplicates", "reordered", "missing")),
+        speed=u["received_mbps"] >= .99 * 4096 * 1280 * 8 / 1e6,
+        progress=u["max_verification_gap_ms"] < 1000 and all(w["verified"] > 0 for w in u["windows"]))
+    for key, value in expected.items():
+        check(u["checks"].get(key) is value, f"inconsistent {key} gate")
 
 
 def verify_cpu(samples, u, valid):
@@ -100,17 +187,22 @@ def tables(data, run, runner):
     seconds = data["load_minutes"] * 60
     check(seconds in load.WAVES and data["arm"] == "B" and concurrent["transport"] == load.TCP, "unexpected profile")
     check(ab.PINNED.items() <= data["hashes"].items(), "input hash")
-    check(data["gomaxprocs"]["expected"] == "1" and data["gomaxprocs"]["inherited"], "Go settings")
+    check(data["gomaxprocs"]["expected"] == "1" and data["gomaxprocs"]["inherited"] is True and
+          all(data["gomaxprocs"]["observed_env"][role] == "1" for role in ROLES), "Go settings")
     check(data["cleanup"] == dict(policy_filters=0, workers_remaining=[], capture_routes_and_addresses_clear=True),
           "teardown")
     outer = data["origin_socket"]
-    if data.get("portable"):
+    kind = worker_kind(data)
+    if kind == "checkpoint":
+        verify_checkpoint(data)
+    if kind == "portable":
         import runtime_udp_portable
         check(data["portable"]["tests"] == list(runtime_udp_portable.TESTS) and
               data["portable"]["runtime_socket_readback"] is False, "unverified portable worker")
     else:
         buf = data["receive_buffer"]
-        check(buf["status"] == "ok" and 0 < buf["before"] < buf["after"] == buf["requested"] == 524288
+        check(buf["pid"] == data["samples"]["udp"][0]["processes"]["tun2socks"]["pid"] and
+              buf["status"] == "ok" and 0 < buf["before"] < buf["after"] == buf["requested"] == 524288
               and buf["burst"] == 32 and buf["family"] == int(data["transport"][-1]), "tun2socks admission")
     check(outer["requested"] == 524288 and outer["before"] and outer["after"] and
           outer["xray_readback"] is None, "Xray witness")
@@ -122,6 +214,12 @@ def tables(data, run, runner):
     check(math.isclose(u["received_mbps"], data["payload_bytes"] * 8 / 1e6 / u["measured_s"]), "goodput")
     samples, raw = data["samples"]["udp"], u["windows"]
     check(len(raw) == len(samples) - 1 == seconds // 5, "process coverage")
+    verify_delivery(data, seconds)
+    check(samples[0]["sent"] == samples[0]["payload_bytes"] == 0 and samples[-1]["sent"] <= u["sent"],
+          "sampled sender totals")
+    if u["checks"].get("go_coverage"):
+        starts = [row["started_s"] for row in concurrent["go"]]
+        check(starts == sorted(starts) and all(0 <= start < seconds for start in starts), "Go sample timing")
     check(len({samples[0]["processes"][role]["pid"] for role in ROLES}) == len(ROLES) and
           all(len({s["processes"][role]["pid"] for s in samples}) == 1 for role in ROLES), "worker identity")
     check(sum(w["verified"] for w in raw) == u["cycles"]["sampled_packets"] <= u["verified"], "sampled packets")
@@ -132,13 +230,12 @@ def tables(data, run, runner):
     checks = dict(u["checks"])
     replay = dict(data, udp=dict(u, checks=checks))
     check(load.assess(replay, seconds) == data["passed"] and checks == u["checks"], "recomputed gates")
-    common = dict(run=run, runner=runner, ip=data["transport"], duration_s=seconds,
-                  worker="portable" if data.get("portable") else
-                         "checkpoint" if data.get("checkpoint_inputs") else "instrumented")
+    common = dict(run=run, runner=runner, ip=data["transport"], duration_s=seconds, worker=kind)
     windows = []
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], raw)):
         dt = b["seconds"] - a["seconds"]
-        check(w["verified"]*1280 == b["payload_bytes"] - a["payload_bytes"], "sampled delivery")
+        check(w["sent"] == b["sent"] - a["sent"] >= 0 and
+              w["verified"]*1280 == b["payload_bytes"] - a["payload_bytes"] >= 0, "sampled delivery")
         row = dict(common, start_s=a["seconds"], end_s=b["seconds"], seconds=dt,
                    wave=near_wave(a["seconds"], b["seconds"], concurrent["waves"]),
                    sent=w["sent"], verified=w["verified"], mbps=w["verified"]*1280*8/1e6/dt,
@@ -224,25 +321,13 @@ def loss_rows(data, run, runner):
 
 
 def checkpoint_rows(data, run, runner):
-    if not data.get("checkpoint_inputs"):
+    c = verify_checkpoint(data)
+    if c is None:
         return []
-    c = data["checkpoint"]
     u = data["udp"]
-    check(data["transport"]=="udp-ipv6" and not data.get("portable") and
-          c["pid"]==data["samples"]["udp"][0]["processes"]["tun2socks"]["pid"], "checkpoint identity")
     rows = []
-    for name in ("read","written","tun"):
+    for name in checkpoint.STAGES:
         stage = c[name]
-        check(type(stage["count"]) is int and type(stage["missing"]) is int and
-              len(stage["first_gaps"])==min(stage["gaps"],8), "checkpoint structure")
-        if c["valid"]:
-            check(stage["count"]+stage["missing"]==u["sent"] and
-                  stage["challenge"] and stage["calibrated"] and not stage["order_errors"] and
-                  not stage["bad"], "checkpoint balance")
-        if c["verified"]:
-            check(c["valid"] and stage["count"]==u["sent"] and
-                  all(c[k]==0 for k in ("ring_overflow","bad_checksum","write_errors","tun_errors")),
-                  "checkpoint delivery")
         row = dict(run=run,runner=runner,seconds=data["load_minutes"]*60,stage=name,
                    sent=u["sent"],xray_outbound=u["origin"]["datagrams"],sink=u["verified"])
         for key in ("valid","verified","ring_overflow","bad_checksum","write_errors","tun_errors"):
@@ -270,8 +355,13 @@ def main():
             group.extend(rows)
     args.out.mkdir(exist_ok=True, parents=True)
     for kind, rows in zip(("sustained", "intervals", "go", "waves", "losses", "checkpoints"), outputs):
+        path = args.out / f"windows-{kind}.csv"
         if rows:
-            write(args.out / f"windows-{kind}.csv", rows)
+            write(path, rows)
+        elif kind in ("losses", "checkpoints"):
+            # A new successful export into the same directory must not inherit
+            # another run's optional losses or instrumentation.
+            path.unlink(missing_ok=True)
     if not all(row["passed"] and row["duration_s"] == 3600 for row in outputs[0]):
         raise SystemExit("Measurements exported with failed gates or a pilot duration")
 

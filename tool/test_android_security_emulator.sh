@@ -13,6 +13,7 @@ NATIVE_ROUTING_PREVIEW=""
 NATIVE_ROUTING_PREVIEW_SHA=""
 VLESS_TRANSPORT=""
 UDP_SPIKE=0
+UDP_MTU=0
 VLESS_CORE=""
 VLESS_INPUT_DIR=""
 VLESS_SAMPLER_PID=""
@@ -32,6 +33,7 @@ usage() {
 Usage: tool/test_android_security_emulator.sh [--no-capture] [--native-dns-preview BUILD_DIRECTORY] [--native-tun-preview BUILD_DIRECTORY] [--native-routing-preview BUILD_DIRECTORY]
 
 Use --owned-udp-spike alone on a fresh hosted API 35 emulator for a 60-second UDP downlink.
+Use --owned-udp-mtu for the same downlink plus two-way IPv6 checks on an isolated MTU 4000 build.
 The hosted-only soak accepts --local-vless-transport NAME --vless-fixture-core PATH.
 Use an already booted, dedicated emulator. ANDROID_SERIAL selects it explicitly;
 otherwise exactly one online emulator must be present. Physical devices are refused.
@@ -54,6 +56,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --no-capture) CAPTURE_DNS=0 ;;
     --owned-udp-spike) UDP_SPIKE=1 ;;
+    --owned-udp-mtu) UDP_SPIKE=1; UDP_MTU=1 ;;
     --native-dns-preview)
       shift
       if [ "$#" -eq 0 ] || [ -z "$1" ]; then usage >&2; exit 2; fi
@@ -568,12 +571,17 @@ fi
 # deliberately does. Only the final five-case suite receives the second APK.
 PHASE=build
 echo "Building the Android test APK with strict official-runtime verification..."
-(cd "$ROOT_DIR/example" && bounded 300 "$OUT_DIR/flutter-pub-get.log" flutter pub get)
-(cd "$ROOT_DIR/example/android" && bounded 1200 "$OUT_DIR/gradle-build.log" ./gradlew \
+BUILD_ROOT="$ROOT_DIR"
+if (( UDP_MTU )); then
+  BUILD_ROOT="$ROOT_DIR/build/android-udp-mtu-host"
+  python3 "$ROOT_DIR/tool/fixtures/android_udp_mtu.py"
+fi
+(cd "$BUILD_ROOT/example" && bounded 300 "$OUT_DIR/flutter-pub-get.log" flutter pub get)
+(cd "$BUILD_ROOT/example/android" && bounded 1200 "$OUT_DIR/gradle-build.log" ./gradlew \
   :flutter_vless_android:assembleDebugAndroidTest \
   ${PREVIEW_GRADLE_ARGS[@]+"${PREVIEW_GRADLE_ARGS[@]}"} \
   -PflutterVlessOfficialRuntimeVerification=true --dependency-verification=strict --console=plain --stacktrace)
-APK="$ROOT_DIR/example/build/flutter_vless_android/outputs/apk/androidTest/debug/flutter_vless_android-debug-androidTest.apk"
+APK="$BUILD_ROOT/example/build/flutter_vless_android/outputs/apk/androidTest/debug/flutter_vless_android-debug-androidTest.apk"
 if [ ! -f "$APK" ]; then echo "Expected freshly built AndroidTest APK is missing: $APK" >&2; exit 1; fi
 if [ -n "$NATIVE_DNS_PREVIEW" ]; then
   PHASE=verify-preview-apk
@@ -721,8 +729,10 @@ if (( UDP_SPIKE )); then
     --seconds 180 --transport owned-udp-downlink --out "$OUT_DIR" > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &
   VLESS_SAMPLER_PID=$!
   status=0
+  udp_args=(-e ownedUdpSpike true)
+  if (( UDP_MTU )); then udp_args+=(-e ownedUdpMtu 4000); fi
   instrument owned-udp-spike "$CLASS_PREFIX.OwnedUdpSpikeDeviceTest#pacedUdpDownlink" 1 0 \
-    -e ownedUdpSpike true || status=$?
+    "${udp_args[@]}" || status=$?
   # Keep the byte and sequence accounting even if instrumentation rejected loss.
   bounded 20 "$OUT_DIR/udp-spike.json" "$ADB" -s "$SERIAL" exec-out run-as "$PACKAGE" cat files/udp-spike.json
   python3 -m json.tool "$OUT_DIR/udp-spike.json" >/dev/null

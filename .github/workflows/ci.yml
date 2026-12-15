@@ -12,6 +12,7 @@ on:
           - android-emulator
           - android-vless-transports
           - android-udp-spike
+          - android-udp-mtu
           - android-tcp-session-churn
           - android-ws-churn-timing
           - android-vless-mtu-ab
@@ -2236,7 +2237,7 @@ jobs:
           retention-days: 7
 
   android-vless-transports:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-tcp-session-churn","android-ws-churn-timing","android-vless-transports","android-vless-mtu-ab","android-udp-spike","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-tcp-session-churn","android-ws-churn-timing","android-vless-transports","android-vless-mtu-ab","android-udp-spike","android-udp-mtu","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
     uses: ./.github/workflows/android-vless-transports.yml
     permissions:
       contents: read

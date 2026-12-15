@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,6 +25,7 @@ import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -133,12 +135,103 @@ class OwnedUdpSpikeDeviceTest {
                                 byteArrayOf((PORT shr 8).toByte(), PORT.toByte())
                             check(request.address == local && request.length == HEADER + trigger.size &&
                                 request.data.copyOf(request.length).contentEquals(header + trigger))
-                            stream(relay, client, header, request.port)
+                            val mtu = InstrumentationRegistry.getArguments().getString("ownedUdpMtu")
+                            if (mtu == null) {
+                                stream(relay, client, header, request.port)
+                            } else {
+                                check(mtu == "4000")
+                                verifyMtuAndStream(relay, client, header, request.port)
+                            }
                             check(captured())
                         }
                     }
                 } finally { stop() }
             }
+        }
+    }
+
+    private fun linkIdentity(): JSONObject {
+        val link = requireNotNull(manager.getLinkProperties(manager.activeNetwork))
+        val name = requireNotNull(link.interfaceName)
+        check(captured() && name.matches(Regex("tun[0-9]+")))
+        val iface = requireNotNull(NetworkInterface.getByName(name))
+        check(iface.index > 0 && iface.getMTU() == 4000)
+        return JSONObject().put("name", name).put("index", iface.index).put("mtu", iface.getMTU())
+    }
+
+    // Only the active TUN row is used. Sample outside the paced transfer via
+    // the instrumentation shell, just like the independent host CPU sampler.
+    private fun counters(name: String): List<Long> {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val descriptor = automation.executeShellCommand("cat /proc/net/dev")
+        return ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().useLines { lines ->
+            val row = lines.single { it.substringBefore(':').trim() == name }
+            val stats = row.substringAfter(':').trim().split(Regex("\\s+")).map(String::toLong)
+            check(stats.size == 16)
+            // rx and tx, each as bytes, packets, errors, dropped.
+            stats.take(4) + stats.subList(8, 12)
+        }
+    }
+
+    private fun verifyMtuAndStream(relay: DatagramSocket, client: DatagramSocket, header: ByteArray, port: Int) {
+        val initial = linkIdentity()
+        val name = initial.getString("name")
+        val batches = JSONArray()
+        val proof = JSONObject().put("before", initial).put("batches", batches)
+        val file = File(context.filesDir, "udp-spike.json")
+        val random = SecureRandom()
+        val trials = runCatching {
+            client.soTimeout = 2000
+            relay.soTimeout = 2000
+            for (size in listOf(SIZE, 3952)) {
+                val batch = JSONObject().put("size", size).put("requests", 0).put("replies", 0)
+                batches.put(batch)
+                // Let API 35 finish its initial connectivity probes. Only the
+                // idle wait is retried, never a test datagram or failed batch.
+                val deadline = now() + 2 * SECOND
+                var before = counters(name)
+                while (now() < deadline) {
+                    Thread.sleep(150)
+                    val current = counters(name)
+                    if (current == before) break
+                    before = current
+                }
+                batch.put("start", JSONArray(before))
+                repeat(8) { id ->
+                    val payload = ByteArray(size).also(random::nextBytes)
+                    ByteBuffer.wrap(payload).putInt(id)
+                    client.send(DatagramPacket(payload, size, target, PORT))
+                    val request = DatagramPacket(ByteArray(HEADER + size + 1), HEADER + size + 1)
+                    relay.receive(request)
+                    check(request.address == local && request.port == port && request.length == HEADER + size &&
+                        request.data.copyOf(request.length).contentEquals(header + payload)) { "changed uplink size=$size id=$id" }
+                    batch.put("requests", id + 1)
+                    val answer = ByteArray(size).also(random::nextBytes)
+                    ByteBuffer.wrap(answer).putInt(id.inv())
+                    relay.send(DatagramPacket(header + answer, HEADER + size, local, port))
+                    val returned = DatagramPacket(ByteArray(size + 1), size + 1)
+                    client.receive(returned)
+                    check(returned.address == target && returned.port == PORT && returned.length == size &&
+                        returned.data.copyOf(size).contentEquals(answer)) { "changed downlink size=$size id=$id" }
+                    batch.put("replies", id + 1)
+                }
+                batch.put("end", JSONArray(counters(name)))
+            }
+        }
+        client.soTimeout = 100
+        relay.soTimeout = 8000
+        // Preserve the boundary evidence even if the transfer fails, and
+        // still run the original speed test if a boundary datagram failed.
+        try {
+            stream(relay, client, header, port)
+            val lastLink = linkIdentity()
+            proof.put("after", lastLink)
+            check(initial.getString("name") == lastLink.getString("name") &&
+                initial.getInt("index") == lastLink.getInt("index")) { "TUN changed during UDP transfer" }
+            trials.getOrThrow()
+        } finally {
+            val receipt = if (file.isFile) JSONObject(file.readText()) else JSONObject()
+            file.writeText(receipt.put("mtu_probe", proof).toString())
         }
     }
 

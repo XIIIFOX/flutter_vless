@@ -1,5 +1,6 @@
 """Offline gates for the isolated Android UDP downlink and owned process counters."""
 import json
+import re
 from pathlib import Path
 import sys
 import unittest
@@ -67,11 +68,58 @@ def check_downlink(receipt, samples):
                 intervals=intervals)
 
 
-def report(path):
+def mtu_evidence(receipt, samples):
+    """Fail closed on fragmentation, truncation or unrelated traffic in a TUN snapshot."""
+    proof = receipt['mtu_probe']
+    link = proof['before']
+    if (link != proof['after'] or link['mtu'] != 4000 or link['index'] <= 0
+            or not re.fullmatch(r'tun[0-9]+', link['name'])):
+        raise ValueError('wrong or replaced active VPN interface')
+    batches = proof['batches']
+    if [batch['size'] for batch in batches] != [1280, 3952]:
+        raise ValueError('missing MTU boundary case')
+    checks = []
+    for batch in batches:
+        size = batch['size']
+        if batch['requests'] != 8 or batch['replies'] != 8:
+            raise ValueError('incomplete bidirectional payload check')
+        if any(len(row) != 8 or any(type(x) is not int or x < 0 for x in row)
+               for row in (batch['start'], batch['end'])):
+            raise ValueError('invalid TUN counters')
+        delta = [b - a for a, b in zip(batch['start'], batch['end'])]
+        # IPv6 40 + UDP 8. An extra fragment or extension header cannot
+        # satisfy both packet and byte totals, even with correct reassembly.
+        expected = [8 * (size + 48), 8, 0, 0]
+        if delta != expected * 2:
+            raise ValueError(f'not an isolated unfragmented TUN exchange at {size} bytes: {delta}')
+        checks.append(dict(payload=size, ipv6_bytes=size + 48, each_way=8,
+                           rx_bytes=delta[0], tx_bytes=delta[4]))
+    start, end = receipt['started_ms'], receipt['started_ms'] + receipt['elapsed_ms']
+    owned = [r for r in samples if start <= r['guest_uptime_ms'] <= end and r.get('tun')]
+    if len(owned) < 2 or owned[-1]['guest_uptime_ms'] - owned[0]['guest_uptime_ms'] < 45000:
+        raise ValueError('missing worker-owned TUN coverage')
+    for row in owned:
+        tun, proc = row['tun'], row['workers']['libtun2socks.so']
+        if (tun['ifname'] != link['name'] or tun['ifindex'] != link['index']
+                or tun['sysfs_identity'] != owned[0]['tun']['sysfs_identity']
+                or (tun['worker_pid'], tun['worker_start_ticks']) != (proc['pid'], proc['start_ticks'])):
+            raise ValueError('kernel TUN identity mismatch')
+    return dict(link=link, batches=checks, owned_tun_samples=len(owned))
+
+
+def report(path, mtu=False):
     def read(name):
         return json.loads((path / name).read_text())
     rows = [json.loads(v) for v in (path / 'vless-resources.jsonl').read_text().splitlines()]
-    result = check_downlink(read('udp-spike.json'), rows)
+    receipt = read('udp-spike.json')
+    result = check_downlink(receipt, rows)
+    if mtu:
+        try:
+            result['mtu_probe'] = mtu_evidence(receipt, rows)
+        except (KeyError, TypeError, ValueError) as error:
+            result['issues'].append(f'UDP MTU proof failed: {error}')
+        if receipt.get('reordered') != 0:
+            result['issues'].append('UDP order changed')
     runtime = read('published-runtime.json')
     if runtime['version'] != '26.11.9-protect2' or runtime['tun_diagnostic_overlay'] or runtime['abi'] != 'x86_64':
         result['issues'].append('wrong runtime')
@@ -108,6 +156,32 @@ class OwnedUdpSpikeTest(unittest.TestCase):
         self.assertEqual(peak['peak_cpu_pct'], 50)
         self.assertFalse(peak['passed'])
 
+    def test_mtu_boundary_requires_wire_evidence(self):
+        link = dict(name='tun0', index=18, mtu=4000)
+        batches = [dict(size=size, requests=8, replies=8, start=[0]*8,
+                        end=[8*(size+48), 8, 0, 0]*2) for size in (1280, 3952)]
+        proof = dict(before=link, after=link.copy(), batches=batches)
+        self.data['mtu_probe'] = proof
+        for row in self.samples:
+            worker = row['workers']['libtun2socks.so']
+            row['tun'] = dict(ifname='tun0', ifindex=18, sysfs_identity='1:20',
+                              worker_pid=worker['pid'], worker_start_ticks=worker['start_ticks'])
+        self.assertEqual(mtu_evidence(self.data, self.samples)['batches'][1]['ipv6_bytes'], 4000)
+        for key, value in (('after', dict(link, index=19)), ('before', dict(link, mtu=1500)),
+                           ('batches', batches[:1]),
+                           ('batches', [batches[0], dict(batches[1], requests=7)])):
+            trial = dict(self.data, mtu_probe=dict(proof, **{key: value}))
+            with self.assertRaises(ValueError):
+                mtu_evidence(trial, self.samples)
+        for field in range(8):
+            batches[1]['end'][field] += 1
+            with self.assertRaises(ValueError):
+                mtu_evidence(self.data, self.samples)
+            batches[1]['end'][field] -= 1
+        self.samples[4]['tun']['sysfs_identity'] = '1:21'
+        with self.assertRaises(ValueError):
+            mtu_evidence(self.data, self.samples)
+
     def test_incomplete_or_corrupt(self):
         for values in (dict(sent=PLANNED-1, received=PLANNED-1, unsent=1),
                        dict(received=PLANNED-1, lost=1), dict(bad=1), dict(duplicates=1),
@@ -121,6 +195,6 @@ class OwnedUdpSpikeTest(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == '--report':
-        raise SystemExit(0 if report(Path(sys.argv[2])) else 1)
+    if len(sys.argv) == 3 and sys.argv[1] in ('--report', '--report-mtu'):
+        raise SystemExit(0 if report(Path(sys.argv[2]), mtu=sys.argv[1] == '--report-mtu') else 1)
     unittest.main()

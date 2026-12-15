@@ -39,6 +39,7 @@ on:
           - macos-tcp-churn-diagnostics
           - macos-video-churn
           - ios-tcp-churn
+          - ios-udp-spike
           - macos-released-default
           - macos-released-pressure
           - macos-released-endpoint
@@ -168,6 +169,12 @@ on:
       - master
 
 jobs:
+  ios-udp-spike:
+    if: github.event_name == 'workflow_dispatch' && inputs.validation == 'ios-udp-spike'
+    uses: ./.github/workflows/udp-ios.yml
+    permissions:
+      contents: read
+
   ios-tcp-churn:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'ios-tcp-churn'
     uses: ./.github/workflows/tcp-churn-ios.yml

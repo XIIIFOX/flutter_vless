@@ -15,6 +15,7 @@ def records(log, tag):
 
 
 def intervals(samples, controls, total):
+    require(len(samples) >= 5 and len(controls) >= 2, 'missing samples or independent control')
     require(samples[0]['state']=='start' and [r['state'] for r in samples[-4:]]==['end','idle','idle','idle'],
             'incomplete sample series')
     require(all(v['state']=='transfer' for v in samples[1:-4]),'unexpected transfer state')
@@ -34,7 +35,8 @@ def intervals(samples, controls, total):
         ticks=[v['max_s'] for v in controls if v['kind']=='ticks' and a['time']<v['to']<=b['time']]
         x,y=a['go'],b['go']
         require(x['gogc']==y['gogc']==100 and x['memory_limit_bytes']==y['memory_limit_bytes']==192*1024**2
-                and y['gc_cycles']>=x['gc_cycles'] and y['gc_cpu_seconds']>=x['gc_cpu_seconds'],
+                and all(y[k]>=x[k] for k in ('gc_cycles','gc_cpu_seconds','heap_allocated_total_bytes',
+                                            'gc_mark_assist_cpu_seconds')),
                 'unexpected runtime policy or counters')
         def delta(k):
             return b[k]-a[k]

@@ -241,6 +241,104 @@ CPU on the generator and verifier rose too. The data support investigating
 wakeups and upstream batch sizes. They cannot establish that the queue,
 GC or runner caused the entire spike.
 
+### Same workload with shorter generator waits
+
+The [Intel](https://github.com/XIIIFOX/flutter_vless/actions/runs/49667140851)
+and [Apple Silicon](https://github.com/XIIIFOX/flutter_vless/actions/runs/49670089352)
+tests keep the same HEV wait build within each comparison. The first job
+did not produce the ARM result, so the ARM job is separate. Both tests
+use the original group deadline and cap of 32 groups of eight in 31.25 ms.
+The sliced generator breaks a long wait into sleeps of at most 1/512 second.
+The offered load and the tunnel have no knowledge of the variation.
+
+| Host | Family | Original / sliced Mbit/s | Original CPU mean / peak % | Sliced CPU mean / peak % | Original / sliced gaps ≥40 ms between group starts |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Intel | ipv6 | 34.1331 / 41.9420 | 38.71 / 64.03 | 52.15 / 66.66 | 324 / 2 |
+| Intel | ipv4 | 30.3228 / 41.9431 | 18.17 / 42.55 | 53.75 / 80.52 | 644 / 10 |
+| Apple Silicon | ipv6 | 25.2006 / 41.9365 | 9.83 / 24.18 | 21.75 / 24.38 | 684 / 11 |
+| Apple Silicon | ipv4 | 23.5795 / 41.9353 | 10.10 / 12.45 | 22.32 / 58.01 | 780 / 2 |
+
+On Apple Silicon IPv4 the whole-wait origin timed out with 15,128 unsent
+packets. All other transfers delivered every expected ID. The 58.01%
+Apple Silicon IPv4 peak was a final 1.779 ms interval. The maximum over
+the twelve full windows was 24.30%. The original failure remains visible.
+On Intel even full windows exceeded 50% at target speed. The waits address
+the generator's shortfall and do not establish a forwarding improvement.
+See the [sender totals](evidence/sustained-2026-12-16/macos-sender.csv)
+and [aligned observations](evidence/sustained-2026-12-16/macos-intervals.csv).
+
+### Letting one active association use the whole existing pool
+
+[Paired experiment](https://github.com/XIIIFOX/flutter_vless/actions/runs/49668034066).
+These two policies use the same binary per architecture with sliced waits.
+Mode 1 admits 128 frames per association. Mode 2 can use the unused half
+of the 256-frame pool when only one pair is active. New admissions return
+to the lower limit while multiple pairs are active. Previously accepted
+frames remain in order. Static registry size stays at 467,296 bytes.
+The extra counter in the later diagnostic is separate. Touching additional
+pages may increase RSS even when the static allocation stays unchanged.
+
+| Host | IP / limit | Mbit/s | Mean / peak CPU % | RSS peak MiB | Missing | Peak slots | First fallback sample s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | ipv6 / 128 | 41.9257 | 13.94 / 15.88 | 40.30 | 0 | 128 | 5.03 |
+| Apple Silicon | ipv6 / 256 | 41.9439 | 10.63 / 11.76 | 40.52 | 0 | 247 | — |
+| Apple Silicon | ipv4 / 256 | 41.9391 | 12.66 / 15.27 | 40.59 | 0 | 191 | — |
+| Apple Silicon | ipv4 / 128 | 40.5673 | 15.63 / 22.72 | 39.66 | 118 | 128 | 32.23 |
+| Intel | ipv6 / 128 | 41.9438 | 40.15 / 49.01 | 29.60 | 0 | 122 | — |
+| Intel | ipv6 / 256 | 41.9411 | 37.91 / 49.77 | 31.37 | 0 | 256 | 54.0 |
+| Intel | ipv4 / 256 | 41.9425 | 43.34 / 55.77 | 30.14 | 0 | 256 | 56.01 |
+| Intel | ipv4 / 128 | 41.9434 | 54.75 / 88.34 | 31.32 | 0 | 128 | 13.01 |
+
+Apple Silicon's two single-pair trials at the larger limit completed
+at target speed, with no fallback. In the 128-frame IPv4 trial the
+system-wide UDP full-buffer counter rose by 118, equal to the missing
+count. The counter alone cannot name a socket. Intel's 256-frame
+IPv4 peak at 5–10 s preceded its fallback. Enlarging the queue does
+not explain or solve all CPU peaks.
+
+### Dispatcher batches and the cost of the same work
+
+[Instrumented Intel repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49669054203).
+The [dispatcher counters](../../tool/fixtures/intel_attribution/channel_batches.py)
+count datagrams already returned in one ReadMultiBuffer. The last column
+estimates how many calls would suffice if each such return were split
+into chunks of at most eight, without waiting to accumulate new data.
+Each row includes one proof packet in addition to the 245,760 data packets.
+The CPU column uses forwarding time after removing the generator and verifier.
+
+| IP / limit | Mbit/s | CPU mean / peak % | RSS peak MiB | Overflows | Singletons | Hypothetical calls / 245,761 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ipv6 / 128 | 41.9074 | 74.54 / 116.38 | 31.55 | 1 | 12,827 | 51,924 |
+| ipv6 / 256 | 41.9428 | 71.95 / 89.95 | 32.72 | 0 | 16,568 | 56,074 |
+| ipv4 / 256 | 41.9435 | 69.33 / 89.33 | 31.38 | 1 | 12,493 | 52,078 |
+| ipv4 / 128 | 41.9428 | 63.67 / 82.99 | 30.82 | 1 | 12,107 | 51,647 |
+
+All packets arrived. The 116.38% IPv6 peak covers a 38 ms tail.
+The maximum over full windows for this arm was 99.61%. Each observed
+fallback in this repeat corresponded to a recorded queue overflow.
+IPv6 at 256 slots reached 89.95% across a full interval with zero overflows.
+
+| Same IPv6 association | CPU % | HEV % included | Native heads | Mean / p90 µs per group | Independent socket / hash µs | GC CPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Window 2 | 89.95 | 15.44 | 2,228 | 991 / 2,570 | 1,173 / 2,797 | 75.95 |
+| Window 12 | 51.99 | 8.41 | 2,047 | 282 / 562 | 807 / 2,434 | 41.58 |
+
+The [per-window join](evidence/sustained-2026-12-16/macos-dispatch.csv)
+uses group completion times and cross-checks the later sender snapshot.
+Native heads count actual sends. They are an imperfect proxy for wakeups.
+Before fallback, the Pearson correlation of CPU and head count was 0.937
+in the first Intel run (35 windows) and 0.287 in the repeat (18 windows).
+The respective correlations with time to send a group were 0.903 and
+0.866. Independent fixed work also became more expensive in the repeat.
+Those controls support a runner contribution. They cannot assign all
+of the extra CPU to the runner. The GC difference is too small to
+explain the jump. No CPU adjustment or discarded peak is used for grading.
+
+To reproduce the last table, give [dispatch_windows.py](../../tool/fixtures/intel_attribution/dispatch_windows.py)
+an output directory and one `run:artifact_directory` per architecture.
+It revalidates the original decisions and log hashes, keeps mixed windows
+and reports the correlations separately for windows before fallback.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

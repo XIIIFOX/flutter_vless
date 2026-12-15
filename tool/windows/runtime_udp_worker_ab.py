@@ -123,7 +123,7 @@ def write(path, data):
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
-def compare(directory, psutil, cycles):
+def compare(directory, psutil, cycles, *, copy_pair=None):
     summary = dict(head=os.environ["GITHUB_SHA"], hashes=hashes(directory), host_cpus=os.cpu_count(),
                    passed=False, trials=[])
     if not PINNED.items() <= summary["hashes"].items():
@@ -131,6 +131,8 @@ def compare(directory, psutil, cycles):
     summary_path = directory / "ab-results.json"
     if summary_path.exists():
         raise FileExistsError("Worker A/B needs fresh outputs")
+    if copy_pair is not None:
+        summary["copy_ab"] = copy_pair.receipt
     for index, (family, arm) in enumerate(ORDER, 1):
         trial = Trial(index, family, arm, cycles)
         path = directory / (trial.name + "-results.json")
@@ -144,12 +146,22 @@ def compare(directory, psutil, cycles):
         try:
             if hashes(directory) != summary["hashes"]:
                 raise AssertionError("Runtime changed between trials")
-            soak.run(directory / "runtime_probe.exe", directory, report, psutil,
+            probe = directory / "runtime_probe.exe"
+            if copy_pair is not None:
+                # Only the tun2socks build varies. Both Go workers retain defaults.
+                trial.setting = "unset"
+                probe = copy_pair.probe(arm)
+                item["tun_sha256"] = report["tun_sha256"] = copy_pair.receipt["arms"][arm]["tun_sha256"]
+            soak.run(probe, directory, report, psutil,
                      1, udp.RATE, False, None, udp_downlink=family, udp_trial=trial)
             if report["cleanup"] != dict(policy_filters=0, workers_remaining=[]):
                 raise AssertionError("Refusing next trial after incomplete teardown")
             result = report["udp"]
             checks = result["checks"]
+            if copy_pair is not None:
+                copy_pair.verify_cleanup()
+                report["cleanup"]["capture_routes_and_addresses_clear"] = True
+                checks["sampled_delivery"] = result["cycles"]["sampled_packets"] == result["verified"]
             checks["original_sender"] = result["limited"] is False
             checks["exact_delivery"] = (report["payload_bytes"] == udp.SIZE * udp.COUNT and
                 result["sent"] == result["origin"]["datagrams"] == result["verified"] == udp.COUNT and

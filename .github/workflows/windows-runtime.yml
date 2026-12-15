@@ -36,6 +36,10 @@ on:
         description: With UDP downlink, run original pacing on one runner with default and single-P Go workers (IPv4/IPv6 ABBA)
         type: boolean
         default: false
+      udp_copy_ab:
+        description: With UDP downlink, compare matched tun2socks builds with and without the SOCKS UDP copy bound (IPv4/IPv6 ABBA)
+        type: boolean
+        default: false
       runtime_source:
         description: Build a candidate or test the public release (r2 for Wintun transports, r1 for previous controls)
         type: choice
@@ -53,7 +57,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}${{ inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -570,6 +574,7 @@ jobs:
       UDP_DOWNLINK: ${{ inputs.udp_downlink }}
       UDP_RECOVERY_PAIR: ${{ inputs.udp_recovery_pair }}
       UDP_WORKER_AB: ${{ inputs.udp_worker_ab }}
+      UDP_COPY_AB: ${{ inputs.udp_copy_ab }}
       TCP_CHURN: ${{ inputs.tcp_churn }}
     steps:
       - run: |
@@ -582,6 +587,11 @@ jobs:
           if [[ "$UDP_WORKER_AB" == true ]]; then
             test "$UDP_DOWNLINK" = true
             test "$UDP_RECOVERY_PAIR" != true
+          fi
+          if [[ "$UDP_COPY_AB" == true ]]; then
+            test "$UDP_DOWNLINK" = true
+            test "$UDP_RECOVERY_PAIR" != true
+            test "$UDP_WORKER_AB" != true
           fi
           if [[ "$UDP_DOWNLINK" == true ]]; then
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
@@ -597,13 +607,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        transport: ${{ fromJSON(inputs.udp_worker_ab && '["udp-worker-ab"]' || inputs.udp_recovery_pair && '["udp-ipv4","udp-ipv6","udp-ipv4-limited","udp-ipv6-limited"]' || inputs.udp_downlink && '["udp-ipv4","udp-ipv6"]' || '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]') }}
+        transport: ${{ fromJSON(inputs.udp_copy_ab && '["udp-copy-ab"]' || inputs.udp_worker_ab && '["udp-worker-ab"]' || inputs.udp_recovery_pair && '["udp-ipv4","udp-ipv6","udp-ipv4-limited","udp-ipv6-limited"]' || inputs.udp_downlink && '["udp-ipv4","udp-ipv6"]' || '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]') }}
     runs-on: ${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
-    timeout-minutes: ${{ inputs.udp_worker_ab && 24 || inputs.soak_minutes == '45' && 55 || inputs.soak_minutes == '10' && 20 || 10 }}
+    timeout-minutes: ${{ inputs.udp_copy_ab && 32 || inputs.udp_worker_ab && 24 || inputs.soak_minutes == '45' && 55 || inputs.soak_minutes == '10' && 20 || 10 }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: inputs.udp_copy_ab && matrix.transport == 'udp-copy-ab'
+        with:
+          repository: xjasonlyu/tun2socks
+          ref: 4127937ea7c450a5230b273f406c9410acec2be7
+          path: build/windows-copy-src
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        if: inputs.udp_copy_ab && matrix.transport == 'udp-copy-ab'
+        with:
+          go-version: '1.23.1'
+          architecture: x64
+          cache: false
       - uses: actions/setup-go@v6
         if: inputs.tcp_churn && matrix.transport == 'vless-xhttp-h2-tls'
         with:
@@ -627,6 +650,7 @@ jobs:
           UDP_DOWNLINK: ${{ inputs.udp_downlink }}
           UDP_RECOVERY_PAIR: ${{ inputs.udp_recovery_pair }}
           UDP_WORKER_AB: ${{ inputs.udp_worker_ab }}
+          UDP_COPY_AB: ${{ inputs.udp_copy_ab }}
         run: |
           if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
             $receipt = Get-Content build/windows-transport/published-runtime-results.json -Raw | ConvertFrom-Json
@@ -651,14 +675,25 @@ jobs:
           if ($env:UDP_DOWNLINK -eq 'true') {
             python tool/windows/test_runtime_udp_downlink.py
             if ($LASTEXITCODE) { throw 'Offline UDP checks failed' }
-            if ($env:UDP_WORKER_AB -eq 'true') {
+            if ($env:UDP_WORKER_AB -eq 'true' -or $env:UDP_COPY_AB -eq 'true') {
               python tool/windows/test_runtime_udp_worker_ab.py
               if ($LASTEXITCODE) { throw 'Offline UDP A/B checks failed' }
-              python tool/windows/runtime_udp_worker_ab.py --directory build/windows-transport
+              if ($env:UDP_COPY_AB -eq 'true') {
+                python tool/windows/test_runtime_udp_copy_ab.py
+                if ($LASTEXITCODE) { throw 'Offline UDP copy checks failed' }
+                python tool/windows/runtime_udp_copy_ab.py --directory build/windows-transport
+              } else {
+                python tool/windows/runtime_udp_worker_ab.py --directory build/windows-transport
+              }
               if ($LASTEXITCODE) { throw 'Wintun UDP A/B failed. See ab-results.json.' }
               $ab = Get-Content build/windows-transport/ab-results.json -Raw | ConvertFrom-Json
               if (!$ab.passed -or $ab.head -ne $env:GITHUB_SHA -or @($ab.trials).Count -ne 8) {
                 throw 'Missing or incomplete Wintun A/B results'
+              }
+              if ($env:UDP_COPY_AB -eq 'true' -and (
+                  $ab.copy_ab.revision -ne '4127937ea7c450a5230b273f406c9410acec2be7' -or
+                  $ab.copy_ab.arms.A.tun_sha256 -eq $ab.copy_ab.arms.B.tun_sha256)) {
+                throw 'Expected independent matched tun2socks builds'
               }
               foreach ($trial in $ab.trials) {
                 if (!$trial.passed -or $trial.verified -ne 245760 -or $trial.missing -ne 0 -or

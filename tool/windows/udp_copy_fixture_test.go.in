@@ -1,0 +1,57 @@
+package proxy
+
+import (
+	"bytes"
+	"net"
+	"os"
+	"testing"
+)
+
+// Only ReadFrom is needed. No socket or network access.
+type fixtureDatagram struct {
+	net.PacketConn
+	body []byte
+}
+
+func (d fixtureDatagram) ReadFrom(dst []byte) (int, net.Addr, error) {
+	return copy(dst, d.body), nil, nil
+}
+
+func TestFlutterVlessCopy(t *testing.T) {
+	arm := os.Getenv("VLESS_COPY_ARM")
+	if arm != "A" && arm != "B" {
+		t.Fatal("unknown comparison arm")
+	}
+	for _, ip := range []net.IP{net.IPv4(203, 0, 113, 10).To4(), net.ParseIP("2001:db8:85::7")} {
+		kind := byte(1)
+		if len(ip) == 16 {
+			kind = 4
+		}
+		header := append([]byte{0, 0, 0, kind}, ip...)
+		header = append(header, 0x12, 0x34)
+		for _, size := range []int{0, 1, 1280, 1400, 8000, 65000} {
+			want := make([]byte, size)
+			for i := range want {
+				want[i] = byte(i*31 + 1)
+			}
+			packet := append(header, want...)
+			pc := &socksPacketConn{PacketConn: fixtureDatagram{body: packet}}
+			buf := make([]byte, 65535, 65536)
+			for i := range buf {
+				buf[i] = byte(i*7 + 1)
+			}
+			tail := bytes.Clone(buf[len(packet):])
+			n, addr, err := pc.ReadFrom(buf)
+			if err != nil || n != size || !bytes.Equal(buf[:n], want) {
+				t.Fatalf("unexpected payload for %v, %d bytes", ip, size)
+			}
+			dst, ok := addr.(*net.UDPAddr)
+			if !ok || !dst.IP.Equal(ip) || dst.Port != 0x1234 {
+				t.Fatalf("unexpected destination for %v", ip)
+			}
+			if bytes.Equal(buf[len(packet):], tail) != (arm == "B") {
+				t.Fatalf("copy length differs from arm %s for %v, %d bytes", arm, ip, size)
+			}
+		}
+	}
+}

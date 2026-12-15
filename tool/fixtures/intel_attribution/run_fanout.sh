@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Isolated processes, owned loopback endpoints, no installed extension.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+[[ "$GITHUB_JOB" == macos-released-default && "$RUNNER_OS" == macOS ]]
+[[ "$GITHUB_REF" == refs/heads/fr/macos-connected-progress-cpu ]]
+[[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
+case "$SCOPE" in
+  macos-udp-fanout-smoke) duration=15 ;;
+  macos-udp-fanout) duration=300 ;;
+  *) exit 2 ;;
+esac
+out="$PWD/build/default-runtime"
+stages=tool/fixtures/intel_attribution
+source tool/fetch_macos_probe_r2.sh
+{ uname -m; sw_vers; xcodebuild -version; sysctl hw.model hw.ncpu hw.memsize; echo "$CONSUMER"; } > "$out/runner.txt"
+python3 "$stages/test_fanout_report.py"
+build_r2
+bash tool/apply_macos_hev_udp.sh "$out/base"
+cp "$out/base/udp-build-info.txt" "$out/udp-build-info.txt"
+python3 "$stages/mtu_queue.py" "$src"
+for mtu in 4000 8000; do
+  batch=10
+  if [[ "$mtu" == 8000 ]]; then
+    batch=5
+    python3 "$stages/mtu_hev.py" "$src"
+  fi
+  rebuild_hev
+  python3 "$stages/test_mtu_queue.py" "$src"
+  udp="$out/UDP-$mtu.swift"
+  python3 "$stages/mtu_fanout.py" tool/fixtures/macos_embedded_udp_probe.swift "$udp" "$batch"
+  xcrun swiftc -O -parse-as-library \
+    -I "$slice/Headers" -L "$slice" -lhev-socks5-tunnel \
+    -D MACOS_HEV_XRAY -D MACOS_HEV_DESKTOP_MEMORY -D MACOS_HEV_EMBEDDED_UDP_PROBE \
+    -I packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/CXRay/include \
+    -lresolv "$xray/libXRay.a" "$bridge" tool/fixtures/macos_packet_bridge_probe.swift \
+    "$udp" -o "$out/probe-$mtu"
+  shasum -a 256 "$xray/libXRay.a" "$bridge" "$src/src/hev-main.c" "$src/src/hev-config-const.h" \
+    "$src/src/hev-socks5-session-udp.c" "$udp" "$out/probe-$mtu" >> "$out/inputs.txt"
+done
+python3 "$stages/fanout_report.py" "$out" --run --seconds "$duration"

@@ -6,6 +6,9 @@ The [earlier controls](udp-attribution-and-xray.md) describe the packet
 format and the CPU accounting. An interval at or above 50% of one core,
 a pause of one second or longer, missing bytes or inadequate coverage
 prevents an overall pass. A short run cannot qualify an hour of load.
+The [Actions manifest](evidence/sustained-2026-12-16/actions.json) records
+the tested commits, conclusions and verified SHA-256 digests of the downloaded
+result archives. Timings in the manifest use UTC.
 
 ## Windows
 
@@ -41,6 +44,87 @@ boundaries and incomplete coverage. A tail received after the final sample
 counts toward final delivery but fails sampled coverage. The service, local
 peer, generator, Python's packet history and the ETW reader are outside
 both worker memory and CPU totals. TCP adds work on top of UDP.
+
+### Portable worker and the two three-minute pilots
+
+The [opt-in overlay](../../third_party/tun2socks-udp-queue/README.md)
+builds a worker without counters for the socket size. This tests the same
+adaptive algorithm against both Android and Windows bases. Verify the seven
+local socket tests in the build receipt before interpreting a run. A separate
+socket readback cannot prove what Winsock granted inside this worker.
+
+The [2022 IPv6 pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49661496874)
+and [2025 IPv4 pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49661506882)
+used `1913fe3a`. IPv4 and IPv6 refer to the inner packet. The outer transport
+used local IPv4 in both. Each verified all 737,280 UDP payloads (900 MiB)
+at 41.943 Mbit/s plus three complete waves of 200 TCP exchanges. CPU is summed
+for both workers. The original process gates and scheduler gates both apply.
+
+| Windows | Process mean / peak % | ETW mean / peak % | Peak RSS MiB | Max verification gap ms | Original failure |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 2022 IPv6 | 35.84 / 55.94 | 28.52 / 45.41 | 80.33 | 151.31 | Three process windows ≥50% |
+| 2025 IPv4 | 7.18 / 21.70 | 25.75 / 32.54 | 78.76 | 164.52 | Two individual worker time gaps |
+
+Every process CPU increment in these two jobs was a multiple of 15.625 ms.
+The intended burst period of 1.953125 ms divides that exactly. Tick sampling
+may be sensitive to the phase of a periodic workload. On 2025 Xray recorded
+zero CPU time in seconds 25–30 and tun2socks in seconds 75–80, although
+each made progress and accumulated over a billion cycles in that interval.
+On 2022 the process peak in seconds 45–50 during TCP churn coincided with
+the ETW peak. The runner alone cannot explain all of this variation.
+[Context switches](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/cswitch)
+provide a second estimate of scheduled time. No correction for ISR/DPC or VM
+preemption was applied. Do not convert [cycles](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryprocesscycletime)
+to elapsed time. All sub-window peaks remain unknown.
+
+[Run totals](evidence/sustained-2026-12-16/windows-sustained.csv),
+[intervals](evidence/sustained-2026-12-16/windows-intervals.csv),
+[Go samples](evidence/sustained-2026-12-16/windows-go.csv) and
+[TCP waves](evidence/sustained-2026-12-16/windows-waves.csv) retain failures.
+Recreate them with [the reporter](../../tool/windows/report_udp_sustained.py)
+using the destination directory followed by one `run:runner:json` per artifact.
+The reporter exits nonzero after writing failed or short trials.
+
+## Mac UDP forwarding
+
+[First comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49660063744)
+on `a35beb59` ran the ordinary bridge from `f5ed9874`, published Xray r2
+and two private HEV builds, first with up to ten ready reads per turn,
+then with direct wait on an empty socket. The order was reversed within
+IPv6. Separate processes on hosted Intel and Apple Silicon Macs used the
+owned loopback origin. No installed Network Extension or physical VPN
+was in this measurement. Forwarding CPU subtracts sender and verifier
+threads. HEV CPU is included in forwarding CPU. RSS covers the test process.
+A nominal minute offers 245,760 packets. A slow sender can extend the run.
+
+| Host | IP / HEV | Sender s | Mbit/s | Mean / peak CPU % | HEV mean % | Peak RSS MiB | Missing | Max receive gap ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Intel | v4 drain | 69.71 | 35.08 | 47.63 / 85.35 | 9.78 | 32.99 | 49 | 451.00 |
+| Intel | v4 wait | 70.23 | 35.83 | 44.00 / 79.34 | 8.14 | 31.28 | 0 | 359.29 |
+| Intel | v6 wait | 60.01 | 41.94 | 57.05 / 70.34 | 9.99 | 27.40 | 0 | 56.23 |
+| Intel | v6 drain | 60.00 | 41.94 | 62.44 / 93.64 | 13.07 | 30.77 | 0 | 117.58 |
+| Apple Silicon | v4 drain | 80.62 | 31.21 | 14.37 / 30.51 | 3.01 | 37.50 | 0 | 231.58 |
+| Apple Silicon | v4 wait | 75.25 | 33.44 | 20.06 / 32.27 | 4.37 | 38.16 | 0 | 407.05 |
+| Apple Silicon | v6 wait | 60.00 | 41.94 | 26.30 / 39.40 | 5.54 | 37.55 | 0 | 52.12 |
+| Apple Silicon | v6 drain | 60.01 | 41.93 | 32.17 / 39.67 | 7.51 | 37.95 | 0 | 55.46 |
+
+Only the two arm64 IPv6 trials passed their short gates. All eight
+transfers had full Xray byte counts at both boundaries. On Intel v4 drain,
+49 missing IDs coincided with an increase of 49 in the host-wide full
+UDP socket buffer counter. The HEV frame count, bridge frame count and
+verified payload agree after accounting for control traffic. This localizes
+the observed difference to the Xray-to-HEV leg. The OS counter is shared
+with the rest of the runner. Low CPU at sub-target rates cannot qualify.
+The first two trials in each job both used IPv4. Order and IP family
+are confounded.
+
+[Trials](evidence/sustained-2026-12-16/macos-trials.csv),
+[aligned windows](evidence/sustained-2026-12-16/macos-intervals.csv) and
+[post-load samples](evidence/sustained-2026-12-16/macos-idle.csv) come from
+[the Mac reporter](../../tool/fixtures/intel_attribution/report_udp_comparison.py).
+Pass an output directory and one `run:artifact_directory` per architecture.
+It rechecks log hashes and payload counts, keeps fractional final samples,
+and returns a failing status after exporting any failed trial.
 
 ## Physical iPhone fixture 157
 

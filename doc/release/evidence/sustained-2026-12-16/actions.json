@@ -1,0 +1,65 @@
+[
+  {
+    "id": 49660063744,
+    "head_sha": "a35beb59267e94dcf0d01b8e85d2e912b1052d8f",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-15T22:10:31Z",
+    "updated_at": "2026-12-15T22:24:36Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49660063744",
+    "artifacts": [
+      {
+        "id": 16937727416,
+        "name": "default-release-macos-26-1",
+        "digest": "sha256:1fd1fef828135d6845e6c47584274b8c44aa10919360bdb5dc7512f894d9dfdb",
+        "size_in_bytes": 224805
+      },
+      {
+        "id": 16935509251,
+        "name": "default-release-macos-26-intel-1",
+        "digest": "sha256:ed6190c3c74d4b26c9e631217329c667b1d52ca6f6932d9d2b8f29e9283313f5",
+        "size_in_bytes": 230457
+      }
+    ]
+  },
+  {
+    "id": 49661496874,
+    "head_sha": "1913fe3af4e5a3546ecc162f1372bc6336aa8d1b",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-15T22:17:59Z",
+    "updated_at": "2026-12-15T22:27:55Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49661496874",
+    "artifacts": [
+      {
+        "id": 16935909067,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:8bcd799098406690bf62669f3bd4227ee1a8db863151a5c8685d281152138ace",
+        "size_in_bytes": 46131
+      }
+    ]
+  },
+  {
+    "id": 49661506882,
+    "head_sha": "1913fe3af4e5a3546ecc162f1372bc6336aa8d1b",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-15T22:18:02Z",
+    "updated_at": "2026-12-15T22:29:51Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49661506882",
+    "artifacts": [
+      {
+        "id": 16936948396,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:28c0643b1008d86cd60a19259d48740239967bb35b3d1ab47cc2fe2a365bb17e",
+        "size_in_bytes": 47094
+      }
+    ]
+  }
+]

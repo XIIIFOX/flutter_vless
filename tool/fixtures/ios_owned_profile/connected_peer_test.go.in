@@ -1,0 +1,82 @@
+// Run from the repository root with the probe SDK's Go toolchain on PATH.
+// ROUTING must point to a fresh disposable iOS metrics tree.
+//
+//	python3 -B tool/fixtures/ios_owned_profile/connected_peer.py "$ROUTING"
+//	cp tool/fixtures/ios_owned_profile/connected_peer_test.go.in "$ROUTING/Core/proxy/socks/connected_peer_test.go"
+//	(cd "$ROUTING/Core/proxy/socks" && GOWORK=off go test -mod=readonly -v temp_udp_listen.go connected_peer_test.go)
+package socks
+
+import (
+	"fmt"
+	"net"
+	"testing"
+	"time"
+)
+
+func TestConnectedPeer(t *testing.T) {
+	t.Cleanup(func() { SetProbePeer(false) })
+	for trial, enabled := range []bool{false, true, true, false} {
+		for _, known := range []bool{false, true} {
+			name := fmt.Sprintf("trial=%d/peer=%t/portKnown=%t", trial, enabled, known)
+			t.Run(name, func(t *testing.T) {
+				SetProbePeer(enabled)
+				server, client, other := openProbeSocket(t), openProbeSocket(t), openProbeSocket(t)
+				a, b := net.Pipe()
+				defer b.Close()
+				expected := *client.LocalAddr().(*net.UDPAddr)
+				if !known {
+					expected.Port = 0
+				}
+				conn := NewTempUDPConn(server, a, &expected)
+				defer conn.Close()
+				attempts, success, writes := ProbePeerMetrics()
+				buf := make([]byte, 16)
+				dst := server.LocalAddr().(*net.UDPAddr)
+				for i := 0; i < 5; i++ {
+					// Queue a wrong-port packet as soon as the port is fixed.
+					if known || i > 0 {
+						if _, err := other.WriteToUDP([]byte("reject"), dst); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if _, err := client.WriteToUDP([]byte("ping"), dst); err != nil {
+						t.Fatal(err)
+					}
+					n, err := conn.Read(buf)
+					if err != nil || string(buf[:n]) != "ping" {
+						t.Fatalf("association read %q, err=%v", buf[:n], err)
+					}
+					if n, err := conn.Write([]byte("pong")); err != nil || n != 4 {
+						t.Fatalf("association write n=%d, err=%v", n, err)
+					}
+					n, source, err := client.ReadFromUDP(buf)
+					if err != nil || string(buf[:n]) != "pong" || source.String() != dst.String() {
+						t.Fatalf("client read %q from %v, want pong from %v, err=%v", buf[:n], source, dst, err)
+					}
+				}
+				if enabled {
+					attempts++
+					success++
+					writes += 5
+				}
+				x, y, z := ProbePeerMetrics()
+				if x != attempts || y != success || z != writes {
+					t.Fatalf("attempts/success/writes = %d/%d/%d, want %d/%d/%d", x, y, z, attempts, success, writes)
+				}
+			})
+		}
+	}
+}
+
+func openProbeSocket(t *testing.T) *net.UDPConn {
+	t.Helper()
+	socket, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { socket.Close() })
+	if err := socket.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	return socket
+}

@@ -1,0 +1,289 @@
+diff --git a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+--- a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+@@ -10,6 +10,11 @@
+     public static let group = "group.dev.tfox.flutterXray"
+     public static let secretProvider = provider + ".owned-performance." + identity
+     public static let destination = "198.18.0.10"
++#if FLUTTER_VLESS_IOS_UDP_443
++    public static let udpFixturePort = 443
++#else
++    public static let udpFixturePort = 18080
++#endif
+     public static let diagnosticsDirectory = "owned-performance-" + identity
+
+     public static func matches(_ configuration: NETunnelProviderProtocol) -> Bool {
+@@ -120,7 +125,7 @@
+             return settings
+         }
+
+-        public func configuration(peer: Bool, credentials: Credentials? = nil) throws -> Data {
++        public func configuration(peer: Bool, credentials: Credentials? = nil, localUDP: Bool = false) throws -> Data {
+             let address = OwnedPerformanceLoopback.address
+             let wire = try stream(peer: peer, credentials: credentials)
+             var nodes = [("a", id, OwnedPerformanceLoopback.peerPort, OwnedPerformanceLoopback.originPort)]
+@@ -130,7 +135,7 @@
+             var outbounds: [[String: Any]] = [blocked]
+             let datagram = transport == .webSocketTLSUDP
+             let service = datagram ? "udp" : "tcp"
+-            let fixtureRoute: [String: Any] = ["type": "field", "network": service, "ip": [OwnedPerformanceProfile.destination + "/32"], "port": "18080"]
++            let fixtureRoute: [String: Any] = ["type": "field", "network": service, "ip": [OwnedPerformanceProfile.destination + "/32"], "port": datagram ? String(OwnedPerformanceProfile.udpFixturePort) : "18080"]
+             var routing: [String: Any] = ["domainStrategy": "AsIs"]
+             var rules: [[String: Any]] = []
+             if !peer { inbounds.append(["listen": address, "port": 10808, "protocol": "socks", "settings": ["udp": datagram]]) }
+@@ -148,6 +153,12 @@
+                     outbounds.append(destination)
+                     rules.append(fixtureRoute.merging(["inboundTag": [inbound], "outboundTag": outbound]) { first, _ in first })
+                 } else {
++                    if localUDP {
++                        guard datagram, !transport.balancing, node == "a" else { throw CocoaError(.fileReadCorruptFile) }
++                        let allow: [String: Any] = ["action": "allow", "ip": [address + "/32"], "port": String(originPort), "network": "udp"]
++                        let redirect: [String: Any] = ["redirect": "\(address):\(originPort)", "finalRules": [allow, ["action": "block", "delay": 0]]]
++                        outbounds.append(["protocol": "freedom", "tag": "owned-udp-local", "settings": redirect, "sendThrough": address])
++                    }
+                     client["encryption"] = "none"
+                     let endpoint: [String: Any] = ["address": address, "port": inboundPort, "users": [client]]
+                     outbounds.append(["protocol": "vless", "tag": "owned-node-" + node, "settings": ["vnext": [endpoint]], "streamSettings": wire])
+@@ -158,7 +169,7 @@
+                 if transport.balancing {
+                     rule["balancerTag"] = "owned-round-robin"
+                     routing["balancers"] = [["tag": "owned-round-robin", "selector": ["owned-node-a", "owned-node-b"], "strategy": ["type": "roundRobin"]]]
+-                } else { rule["outboundTag"] = "owned-node-a" }
++                } else { rule["outboundTag"] = localUDP ? "owned-udp-local" : "owned-node-a" }
+                 rules.append(rule)
+             }
+             routing["rules"] = rules
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -481,10 +481,11 @@
+       let choices = ProcessInfo.processInfo.arguments.filter { $0.hasPrefix(prefix) }
+       let udpArm = choices.first.map { String($0.dropFirst(prefix.count)) }
+       if phase == .loopbackUDP {
+-        guard choices.count == 1, let arm = udpArm, ["stock", "p1", "p1gc50"].contains(arm) else {
++        guard choices.count == 1, let arm = udpArm, ["stock", "p1", "p1gc50", "p1gc200", "local", "peer", "queue"].contains(arm) else {
+           throw Failure.input
+         }
+         startDiagnostics["goArm"] = arm
++        startDiagnostics["udpFixturePort"] = OwnedPerformanceProfile.udpFixturePort
+       } else if !choices.isEmpty { throw Failure.input }
+ #endif
+       if phase == .direct {
+@@ -658,6 +659,7 @@
+             throw error
+           }
+           receipt["goArm"] = arm
++          receipt["udpFixturePort"] = OwnedPerformanceProfile.udpFixturePort
+           receipt["goBefore"] = first
+           let last = await goReading(manager, ticket, arm)
+           receipt["goAfter"] = last
+@@ -759,8 +761,8 @@
+     guard let raw = await ownedHEVMessage(manager, action: "udp-go", ticket: ticket, timeout: 3),
+           let row = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+           row["arm"] as? String == arm, let stats = row["metrics"] as? [String: Any],
+-          stats["gomaxprocs"] as? Int == (arm == "stock" ? 6 : 1),
+-          stats["gogc"] as? Int == (arm == "p1gc50" ? 50 : 10),
++          stats["gomaxprocs"] as? Int == ((arm == "stock" || arm == "local") ? 6 : 1),
++          stats["gogc"] as? Int == (arm == "p1gc50" ? 50 : (arm == "p1gc200" ? 200 : 10)),
+           stats["memory_limit_bytes"] as? Int == 30 * 1024 * 1024 else { return nil }
+     return row
+   }
+@@ -1181,7 +1183,7 @@
+   // A UDP connect selects a route without sending a datagram. Check that
+   // route, then scope a fresh socket to the same utun before emitting data.
+   static func scopedClient() throws -> Int32 {
+-    let target = address(OwnedPerformanceProfile.destination, 18080)
++    let target = address(OwnedPerformanceProfile.destination, OwnedPerformanceProfile.udpFixturePort)
+     let probe = try openSocket(target, bind: false)
+     defer { Darwin.close(probe) }
+     func source(_ fd: Int32) throws -> in_addr_t {
+@@ -1250,7 +1252,7 @@
+     try send(origin, echo)
+     let source = try receive(client, echo)
+     guard source.sin_addr.s_addr == inet_addr(OwnedPerformanceProfile.destination),
+-          source.sin_port == UInt16(18080).bigEndian else { throw Failure.response }
++          source.sin_port == UInt16(OwnedPerformanceProfile.udpFixturePort).bigEndian else { throw Failure.response }
+     receipt["setupRTTMs"] = (now - start) * 1000
+   }
+
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+--- a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+@@ -85,6 +85,7 @@
+     #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+     // Owned by watchdogQueue and set only by the explicit loopback start option.
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB
++    private let ownedCPU = OwnedThreadCPU()
+     private var ownedUDPGo: (epoch: TunnelSessionAdmission.Epoch, ticket: UUID, arm: String)?
+ #endif
+     private var ownedHEVTest: (epoch: TunnelSessionAdmission.Epoch, ticket: UUID, used: Bool)?
+@@ -328,7 +329,11 @@
+                   providerConfiguration["vpnRouting"] == nil else {
+                 throw tunnelError("Invalid owned loopback fixture options")
+             }
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++            config = try session.configuration(peer: false, localUDP: options?["ownedUDPGoArm"] as? String == "local")
++#else
+             config = try session.configuration(peer: false)
++#endif
+             ownedLoopbackSession = session
+         } else {
+             config = storedConfig
+@@ -346,7 +351,7 @@
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB
+         let udpArm = options?["ownedUDPGoArm"] as? String
+         if ownedLoopbackSession?.transport == .webSocketTLSUDP {
+-            guard ownedPerformance, let arm = udpArm, ["stock", "p1", "p1gc50"].contains(arm) else {
++            guard ownedPerformance, let arm = udpArm, ["stock", "p1", "p1gc50", "p1gc200", "local", "peer", "queue"].contains(arm) else {
+                 throw tunnelError("Missing or invalid owned UDP policy")
+             }
+         } else if options?["ownedUDPGoArm"] != nil {
+@@ -1397,7 +1402,7 @@
+                     completion?(nil); return
+                 }
+                 let row: [String: Any] = ["arm": test.arm, "pid": getpid(), "generation": spec.token.generation,
+-                                          "uptime_ns": uptime, "metrics": metrics]
++                                          "uptime_ns": uptime, "metrics": metrics, "cpu": self.ownedCPU.report()]
+                 completion?(try? JSONSerialization.data(withJSONObject: row))
+                 return
+             }
+@@ -1587,7 +1592,13 @@
+                 self.hevLifecycle.markExited(code: 0)
+                 return
+             }
++#if FLUTTER_VLESS_IOS_UDP_GO_AB && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++            self.ownedCPU.setHEV(true)
++#endif
+             let exitCode = Socks5Tunnel.run(withConfig: .string(content: config))
++#if FLUTTER_VLESS_IOS_UDP_GO_AB && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++            self.ownedCPU.setHEV(false)
++#endif
+             let exitedUnexpectedly = self.hevLifecycle.markExited(code: exitCode)
+             let outcome: NativeDiagnosticMessage = exitedUnexpectedly ? "unexpected" : "requested"
+             let message: NativeDiagnosticMessage = "HEV socks5 tunnel exited with code \(exitCode) outcome=\(outcome) generation=\(token.generation)"
+@@ -1632,7 +1643,7 @@
+                   sessionAdmission.permitsRuntime(probe.epoch) else { return nil }
+             return probe.arm
+         }
+-        if let arm = udpPolicy, !XRaySetProbePolicy(arm) {
++        if let arm = udpPolicy, !XRaySetProbePolicy(arm == "local" ? "stock" : arm) {
+             throw tunnelError("Owned UDP policy rejected")
+         }
+ #endif
+@@ -1767,6 +1778,9 @@
+                   spec.epoch == epoch else { return }
+             let running = self.hevLifecycle.isRunning
+             let stats = Socks5Tunnel.stats
++#if FLUTTER_VLESS_IOS_UDP_GO_AB && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++            if self.ownedUDPGo != nil && running && self.isForwardingReady() { self.ownedCPU.take() }
++#endif
+             recorder.append(generation: spec.token.generation, ready: self.isForwardingReady(),
+                             hevRunning: running, upPackets: stats.up.packets,
+                             upBytes: stats.up.bytes, downPackets: stats.down.packets,
+@@ -2019,3 +2033,106 @@
+         }
+     }
+ }
++
++#if FLUTTER_VLESS_IOS_UDP_GO_AB && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++// Only the signed development fixture includes this sampler. No thread names,
++// kernel IDs or credentials are returned to the app. A thread can disappear
++// between polls. Keep its last counter and leave unmeasured work in residual CPU.
++private final class OwnedThreadCPU {
++    private let lock = NSLock()
++    private var hevID: UInt64 = 0
++    private var baseline = [UInt64: (UInt64, UInt64, Bool)]()
++    private var totals: [UInt64] = [0, 0]
++    private var kernelTotals: [UInt64] = [0, 0]
++    private var last = Set<UInt64>()
++    private var history = [[String: UInt64]]()
++
++    func setHEV(_ active: Bool) {
++        var id: UInt64 = 0
++        if active { pthread_threadid_np(nil, &id) }
++        lock.lock()
++        hevID = id
++        lock.unlock()
++    }
++
++    private static func read<T>(_ target: thread_t, _ flavor: Int32, _ info: inout T) -> Bool {
++        let n = MemoryLayout<T>.size / MemoryLayout<integer_t>.size
++        var count = mach_msg_type_number_t(n)
++        let result = withUnsafeMutablePointer(to: &info) {
++            $0.withMemoryRebound(to: integer_t.self, capacity: n) {
++                thread_info(target, thread_flavor_t(flavor), $0, &count)
++            }
++        }
++        return result == KERN_SUCCESS && Int(count) == n
++    }
++
++    // Only the serial watchdog queue accesses the cumulative counters.
++    func take() {
++        guard history.count < 24 else { return }
++        lock.lock()
++        let currentHEV = hevID
++        lock.unlock()
++        var list: thread_act_array_t?
++        var n: mach_msg_type_number_t = 0
++        guard task_threads(mach_task_self_, &list, &n) == KERN_SUCCESS, let threads = list else { return }
++        defer {
++            for i in 0..<Int(n) { mach_port_deallocate(mach_task_self_, threads[i]) }
++            vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: threads)),
++                          vm_size_t(Int(n) * MemoryLayout<thread_t>.stride))
++        }
++        var found = Set<UInt64>()
++        var missed: UInt64 = 0
++        var hev: UInt64 = 0
++        var go: UInt64 = 0
++        let now = DispatchTime.now().uptimeNanoseconds
++        for i in 0..<Int(n) {
++            let t = threads[i]
++            var identity = thread_identifier_info_data_t()
++            var ext = thread_extended_info_data_t()
++            guard Self.read(t, THREAD_IDENTIFIER_INFO, &identity),
++                  Self.read(t, THREAD_EXTENDED_INFO, &ext) else { missed += 1; continue }
++            let id = identity.thread_id
++            let bridge = id == currentHEV && currentHEV != 0
++            let tagged = withUnsafeBytes(of: &ext.pth_name) {
++                $0.prefix(while: { $0 != 0 }).elementsEqual("fv-xray-owner".utf8)
++            }
++            if !bridge && !tagged { continue }
++            if bridge && tagged { missed += 1; continue }
++            var b = thread_basic_info_data_t()
++            guard Self.read(t, THREAD_BASIC_INFO, &b) else { missed += 1; continue }
++            let micros = UInt64(b.user_time.seconds + b.system_time.seconds) * 1_000_000 +
++                         UInt64(b.user_time.microseconds + b.system_time.microseconds)
++            let sys = UInt64(b.system_time.seconds) * 1_000_000 + UInt64(b.system_time.microseconds)
++            if let (prior, priorSys, oldRole) = baseline[id] {
++                if oldRole == bridge && micros >= prior && sys >= priorSys {
++                    totals[bridge ? 0 : 1] += micros - prior
++                    kernelTotals[bridge ? 0 : 1] += sys - priorSys
++                } else { missed += 1 }
++            } else if tagged && !history.isEmpty {
++                // A new Go-owned thread has its marker from thread creation.
++                totals[1] += micros
++                kernelTotals[1] += sys
++            }
++            baseline[id] = (micros, sys, bridge)
++            if bridge { hev += 1 } else { go += 1 }
++            found.insert(id)
++        }
++        var usage = rusage()
++        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return }
++        let user = UInt64(usage.ru_utime.tv_sec) * 1_000_000 + UInt64(usage.ru_utime.tv_usec)
++        let kernel = UInt64(usage.ru_stime.tv_sec) * 1_000_000 + UInt64(usage.ru_stime.tv_usec)
++        history.append(["uptime_ns": now, "hev_us": totals[0], "go_us": totals[1],
++                        "hev_sys_us": kernelTotals[0], "go_sys_us": kernelTotals[1],
++                        "user_us": user, "system_us": kernel, "threads": UInt64(n),
++                        "hev": hev, "go": go, "missed": missed,
++                        "left": UInt64(last.subtracting(found).count),
++                        "added": UInt64(found.subtracting(last).count)])
++        last = found
++    }
++
++    func report() -> [[String: UInt64]] {
++        take()
++        return history
++    }
++}
++#endif

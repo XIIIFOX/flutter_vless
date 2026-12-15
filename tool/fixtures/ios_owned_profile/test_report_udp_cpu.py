@@ -1,0 +1,47 @@
+"""Offline tests for the Go/HEV thread attribution report."""
+import unittest
+
+from report_udp_cpu import series
+
+
+def samples():
+    # 10% HEV and 40% Go. 1% of the process is deliberately unattributed.
+    return [dict(uptime_ns=i * 5_000_000_000, hev=1, go=3, missed=0, left=0, added=0,
+                 hev_us=i * 500_000, go_us=i * 2_000_000, user_us=i * 800_000,
+                 system_us=i * 1_750_000, hev_sys_us=i * 300_000, go_sys_us=i * 1_400_000)
+            for i in range(14)]
+
+
+class Attribution(unittest.TestCase):
+    def test_only_full_windows_and_independent_totals(self):
+        rows = series(samples(), 1, 61)
+        self.assertEqual(len(rows), 11)
+        self.assertEqual((rows[0]["start_s"], rows[-1]["end_s"]), (4, 59))
+        for w in rows:
+            self.assertEqual((w["cpu"], w["other"], w["go"], w["hev"]), (51, 1, 40, 10))
+            self.assertEqual((w["go_sys"], w["hev_sys"]), (28, 6))
+
+    def test_counts_have_actual_wall_time_denominator(self):
+        data = samples()
+        data[4]["uptime_ns"] += 500_000_000
+        self.assertAlmostEqual(series(data, 0, 60)[3]["cpu"], 51 * 5 / 5.5)
+
+    def test_reject_incomplete_thread_counts(self):
+        for key, value in (("go", 0), ("hev", 2), ("missed", 1), ("go_us", 0),
+                           ("system_us", 1), ("hev_sys_us", 4_000_000)):
+            data = samples()
+            data[6][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                series(data, 1, 61)
+
+    def test_no_interpolation(self):
+        data = samples()
+        del data[4]
+        with self.assertRaises(ValueError):
+            series(data, 1, 61)
+        with self.assertRaises(ValueError):
+            series(samples(), 1, 41)
+
+
+if __name__ == "__main__":
+    unittest.main()

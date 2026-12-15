@@ -11,6 +11,7 @@ on:
           - all
           - android-emulator
           - android-vless-transports
+          - android-udp-spike
           - android-tcp-session-churn
           - android-vless-observer-ab
           - android-wifi-scan-control
@@ -2226,7 +2227,7 @@ jobs:
           retention-days: 7
 
   android-vless-transports:
-    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-tcp-session-churn","android-vless-transports","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["android-tcp-session-churn","android-vless-transports","android-udp-spike","android-vless-observer-ab","android-wifi-scan-control","android-vless-cellular"]'), inputs.validation)
     uses: ./.github/workflows/android-vless-transports.yml
     permissions:
       contents: read

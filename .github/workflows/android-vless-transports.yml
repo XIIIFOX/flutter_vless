@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        transport: ${{ fromJSON(inputs.validation == 'android-wifi-scan-control' && '["vless-raw-reality-vision"]' || (inputs.android_vless_transport == '' || inputs.android_vless_transport == 'all') && '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]' || format('["{0}"]', inputs.android_vless_transport)) }}
+        transport: ${{ fromJSON(inputs.validation == 'android-udp-spike' && '["udp-spike"]' || inputs.validation == 'android-wifi-scan-control' && '["vless-raw-reality-vision"]' || (inputs.android_vless_transport == '' || inputs.android_vless_transport == 'all') && '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]' || format('["{0}"]', inputs.android_vless_transport)) }}
         smaps: ${{ fromJSON(inputs.validation == 'android-vless-observer-ab' && '["on","off"]' || '["on"]') }}
         scan: ${{ fromJSON(inputs.validation == 'android-wifi-scan-control' && '["direct","vpn"]' || '["none"]') }}
     steps:
@@ -59,6 +59,14 @@ jobs:
       - name: Verify the Android short-connection fixture
         if: inputs.validation == 'android-tcp-session-churn'
         run: python3 tool/test_android_vless_churn.py
+      - name: Check the hosted UDP control and reject diagnostic overlays
+        if: inputs.validation == 'android-udp-spike'
+        env:
+          TUN_DIAGNOSTICS: ${{ inputs.android_vless_tun_diagnostics }}
+        run: |
+          test -n "$ANDROID_CONSUMER_SHA"
+          test "$TUN_DIAGNOSTICS" = false
+          python3 tool/test_android_udp_spike.py
       - name: Require an exact Android consumer revision
         if: inputs.runtime_consumer_sha != ''
         run: '[[ "$ANDROID_CONSUMER_SHA" =~ ^[0-9a-f]{40}$ ]]'
@@ -121,7 +129,8 @@ jobs:
             echo "NDK installation attempt $attempt failed." >&2
           done
           exit 1
-      - name: Install the pinned loopback fixture Core and enable KVM
+      - name: Install the pinned loopback fixture Core
+        if: inputs.validation != 'android-udp-spike'
         run: |
           directory="$RUNNER_TEMP/android-vless-core"
           mkdir "$directory"
@@ -130,6 +139,8 @@ jobs:
           printf '%s  %s\n' b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82 "$directory/core.zip" | sha256sum --check --status
           unzip -q "$directory/core.zip" xray -d "$directory"
           chmod +x "$directory/xray"
+      - name: Enable KVM
+        run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -150,7 +161,10 @@ jobs:
           emulator-build: '16740729'
           profile: pixel_6
           disable-linux-hw-accel: false
-          script: ANDROID_SERIAL=emulator-5554 bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"
+          script: ANDROID_SERIAL=emulator-5554 bash tool/test_android_security_emulator.sh ${{ inputs.validation == 'android-udp-spike' && '--owned-udp-spike' || '--local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"' }}
+      - name: Validate downlink receipts and report isolated VPN process costs
+        if: always() && inputs.validation == 'android-udp-spike' && hashFiles('build/android-security-emulator.*/udp-spike.json') != ''
+        run: python3 tool/test_android_udp_spike.py --report build/android-security-emulator.*
       - name: Verify the Android TCP churn memory and integrity receipts
         if: always() && inputs.validation == 'android-tcp-session-churn' && hashFiles('build/android-security-emulator.*/tcp-churn.json') != ''
         run: python3 tool/android_churn_report.py build/android-security-emulator.*

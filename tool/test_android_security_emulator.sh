@@ -12,6 +12,7 @@ NATIVE_TUN_PREVIEW_SHA=""
 NATIVE_ROUTING_PREVIEW=""
 NATIVE_ROUTING_PREVIEW_SHA=""
 VLESS_TRANSPORT=""
+UDP_SPIKE=0
 VLESS_CORE=""
 VLESS_INPUT_DIR=""
 VLESS_SAMPLER_PID=""
@@ -29,6 +30,7 @@ usage() {
   cat <<'USAGE'
 Usage: tool/test_android_security_emulator.sh [--no-capture] [--native-dns-preview BUILD_DIRECTORY] [--native-tun-preview BUILD_DIRECTORY] [--native-routing-preview BUILD_DIRECTORY]
 
+Use --owned-udp-spike alone on a fresh hosted API 35 emulator for a 60-second UDP downlink.
 The hosted-only soak accepts --local-vless-transport NAME --vless-fixture-core PATH.
 Use an already booted, dedicated emulator. ANDROID_SERIAL selects it explicitly;
 otherwise exactly one online emulator must be present. Physical devices are refused.
@@ -50,6 +52,7 @@ USAGE
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --no-capture) CAPTURE_DNS=0 ;;
+    --owned-udp-spike) UDP_SPIKE=1 ;;
     --native-dns-preview)
       shift
       if [ "$#" -eq 0 ] || [ -z "$1" ]; then usage >&2; exit 2; fi
@@ -76,6 +79,17 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+if (( UDP_SPIKE )); then
+  if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
+        "${RUNNER_OS:-}" != Linux || "${GITHUB_REF:-}" != refs/heads/fr/macos-connected-progress-cpu ||
+        "${ANDROID_SERIAL:-}" != emulator-5554 || ! "${ANDROID_CONSUMER_SHA:-}" =~ ^[0-9a-f]{40}$ ||
+        -n "$VLESS_TRANSPORT$VLESS_CORE$NATIVE_DNS_PREVIEW$NATIVE_TUN_PREVIEW$NATIVE_ROUTING_PREVIEW" ||
+        "$VLESS_TUN_DIAGNOSTICS" != false || "$VLESS_CHURN" != false || "$VLESS_SCAN" != none ]]; then
+    echo "Owned UDP requires a pinned runtime, an isolated hosted emulator and no other fixture." >&2
+    exit 2
+  fi
+  CAPTURE_DNS=0
+fi
 case "$VLESS_TUN_DIAGNOSTICS" in true|false) ;; *) echo 'Invalid Android TUN diagnostics flag.' >&2; exit 2 ;; esac
 case "$VLESS_SMAPS" in on|off) ;; *) echo 'Invalid Android smaps mode.' >&2; exit 2 ;; esac
 case "$VLESS_SCAN" in
@@ -336,7 +350,7 @@ PY
     fi
     bounded 20 "$OUT_DIR/cleanup-vpn-permission.log" "$ADB" -s "$SERIAL" shell appops set "$PACKAGE" ACTIVATE_VPN default
     [ "$?" -eq 0 ] || result=1
-    if [ -n "$VLESS_TRANSPORT" ]; then
+    if [ -n "$VLESS_TRANSPORT" ] || (( UDP_SPIKE )); then
       bounded 30 "$OUT_DIR/cleanup-owned-vless-apk.log" "$ADB" -s "$SERIAL" uninstall "$PACKAGE"
       [ "$?" -eq 0 ] || result=1
       bounded 20 "$OUT_DIR/cleanup-owned-vless-readback.log" "$ADB" -s "$SERIAL" shell pm list packages "$PACKAGE"
@@ -463,7 +477,7 @@ if '[sys.boot_completed]: [1]' not in text:
     raise SystemExit('Selected emulator has not completed boot.')
 PY
 EMULATOR_VALIDATED=1
-if [ -n "$VLESS_TRANSPORT" ]; then
+if [ -n "$VLESS_TRANSPORT" ] || (( UDP_SPIKE )); then
   bounded 20 "$OUT_DIR/vless-package-baseline.log" "$ADB" -s "$SERIAL" shell pm list packages "$PACKAGE"
   bounded 20 "$OUT_DIR/vless-owner-baseline.log" "$ADB" -s "$SERIAL" shell settings --user 0 get secure always_on_vpn_app
   if grep -Fq "package:$PACKAGE" "$OUT_DIR/vless-package-baseline.log" ||
@@ -560,7 +574,7 @@ fi
 PHASE=install
 bounded 90 "$OUT_DIR/install.log" "$ADB" -s "$SERIAL" install -r -t "$APK"
 TEST_INSTALLED=1
-if [ -n "$VLESS_TRANSPORT" ] && [ -n "${ANDROID_CONSUMER_SHA:-}" ]; then
+if [[ -n "$VLESS_TRANSPORT" || "$UDP_SPIKE" == 1 ]] && [ -n "${ANDROID_CONSUMER_SHA:-}" ]; then
   PHASE=verify-published-android-runtime
   bounded 60 "$OUT_DIR/published-runtime.json" python3 "$ROOT_DIR/tool/verify_android_soak_runtime.py" \
     "$APK" "$ADB" "$SERIAL" "$PACKAGE"
@@ -574,7 +588,7 @@ if not re.search(r'ACTIVATE_VPN:\s*allow\b', pathlib.Path(sys.argv[1]).read_text
     raise SystemExit('ACTIVATE_VPN was not granted to the test APK.')
 PY
 
-if [ -z "$VLESS_TRANSPORT" ]; then
+if [[ -z "$VLESS_TRANSPORT" && "$UDP_SPIKE" == 0 ]]; then
 PHASE=fixtures
 # Refuse occupied fixture ports instead of reusing, replacing, or killing any
 # existing listener. Bind checks include the UDP socket used by the native test.
@@ -631,6 +645,7 @@ instrument() {
   PHASE="$label"
   echo "Running $label..."
   local timeout=600
+  if [ "$label" = owned-udp-spike ]; then timeout=160; fi
   if [ "$label" = local-vless-soak ]; then timeout=$((VLESS_SECONDS + VLESS_IDLE_SECONDS + 120)); fi
   bounded "$timeout" "$OUT_DIR/$label.log" "$ADB" -s "$SERIAL" shell am instrument -w -r \
     -e class "$selection" "$@" "$RUNNER" || return "$?"
@@ -687,6 +702,22 @@ PY
   # Require a real cellular transport before starting a WAN-only packet capture.
   instrument capture-transport "$CLASS_PREFIX.ProtectedHostTrafficTest#emulatorCellularCaptureTransportReady" 1 0
 }
+
+if (( UDP_SPIKE )); then
+  python3 "$ROOT_DIR/tool/android_vless_resources.py" --adb "$ADB" --serial "$SERIAL" \
+    --seconds 180 --transport owned-udp-downlink --out "$OUT_DIR" > "$OUT_DIR/vless-resource-sampler.log" 2>&1 &
+  VLESS_SAMPLER_PID=$!
+  status=0
+  instrument owned-udp-spike "$CLASS_PREFIX.OwnedUdpSpikeDeviceTest#pacedUdpDownlink" 1 0 \
+    -e ownedUdpSpike true || status=$?
+  # Keep the byte and sequence accounting even if instrumentation rejected loss.
+  bounded 20 "$OUT_DIR/udp-spike.json" "$ADB" -s "$SERIAL" exec-out run-as "$PACKAGE" cat files/udp-spike.json
+  python3 -m json.tool "$OUT_DIR/udp-spike.json" >/dev/null
+  cp "$OUT_DIR/udp-spike.json" "$OUT_DIR/vless-receipt.json"
+  if (( status != 0 )); then exit "$status"; fi
+  PHASE=complete
+  exit 0
+fi
 
 if [ -n "$VLESS_TRANSPORT" ]; then
   if [[ "$VLESS_CHURN" == true ]]; then

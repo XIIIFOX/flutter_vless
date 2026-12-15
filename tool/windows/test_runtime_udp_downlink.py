@@ -30,6 +30,91 @@ class Downlink(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 udp.admit(Path("."), None, False, False)
 
+    def test_scoped_counter_rejects_missing_duplicate_or_foreign_data(self):
+        our = {"name": udp.ORIGIN_KEY, "value": "1290"}
+        other = {"name": "inbound>>>udp-origin>>>traffic>>>downlink", "value": 500}
+        self.assertEqual(udp.origin_bytes({"stat": [our, other]}), 1290)
+        for entries in ([other], [our, our], [dict(our, value=True)], [dict(our, value="-1")]):
+            with self.assertRaises(ValueError):
+                udp.origin_bytes({"stat": entries})
+
+    def test_scope_accepts_only_the_existing_workers_api(self):
+        worker = Mock()
+        worker.net_connections.return_value = [Mock(status="LISTEN", laddr=Mock(ip="127.0.0.1", port=10086))]
+        document = '{"stat":[{"name":"outbound>>>udp-origin>>>traffic>>>downlink","value":"8192"}]}'
+        with patch.object(udp.subprocess, "check_output", return_value=document) as read:
+            with self.assertRaises(AssertionError):
+                udp.read_origin(worker, "xray.exe", 10087)
+            read.assert_not_called()
+            self.assertEqual(udp.read_origin(worker, "xray.exe", 10086), 8192)
+            self.assertEqual(read.call_args.args[0], ["xray.exe", "api", "statsquery", "-server=127.0.0.1:10086", "-timeout=2"])
+
+    def test_calibrated_deltas_exclude_setup_and_split_missing_data(self):
+        for unit in (1280, 1290):
+            counter = udp.OriginCounter(Mock(), "xray.exe")
+            counter.port = 10086
+            endpoint = self.endpoint()
+            client = Mock()
+            client.recv.return_value = udp.payload(NONCE, 0xfffffffe)
+            endpoint.relay.sendto.return_value = udp.SIZE + 10
+            with patch.object(udp, "read_origin", side_effect=[2031, 2031 + unit, 2031 + 8 * unit]):
+                counter.calibrate(client, endpoint, PEER, NONCE)
+                self.assertTrue(counter.finish(10, sent=10, verified=5))
+            self.assertEqual(counter.data["datagrams"], 7)
+            self.assertEqual(counter.data["before_counter_missing"], 3)
+            self.assertEqual(counter.data["after_counter_missing"], 2)
+
+    def test_uncalibrated_or_impossible_counts_never_pass(self):
+        for unit, delta in [(0, 0), (1290, -1290), (1290, 1289), (1302, 13020), (1280, 14080), (1280, 1280)]:
+            counter = udp.OriginCounter(Mock(), "xray.exe")
+            counter.port = 10086
+            counter.data.update(before_calibration=100, before_load=100+unit)
+            with patch.object(udp, "read_origin", return_value=100+unit+delta):
+                self.assertFalse(counter.finish(10, sent=10, verified=5))
+            self.assertIn("error", counter.data)
+
+    def test_loss_ranges_follow_completed_sends_and_exclude_unsent_tail(self):
+        sender = udp.Sender(trace=True)
+        sender.completed.extend([0.001, 0.002, 0.022, 0.023, 0.024, 0.025, 0.026])
+        sender.sent = len(sender.completed)
+        receiver = udp.Receiver(0, trace=True)
+        for number in [1, 2, 5]:
+            receiver.accept(udp.payload(NONCE, number), NONCE, sender.completed[number] + 0.001, [0])
+        result = udp.timeline(0, sender, receiver)
+        self.assertEqual(result["missing_ids"], 4)
+        self.assertEqual(result["sender_pauses"][0]["first_id_after_gap"], 2)
+        self.assertEqual(result["receiver_pauses"][0]["first_id_after_gap"], 2)
+        self.assertEqual(result["sent_within_100ms_of_resume"], 5)
+        self.assertEqual(result["missing_within_100ms_of_resume"], 3)
+        missing = result["missing_ranges"]
+        self.assertEqual([(r["first_id"], r["last_id"]) for r in missing], [(0, 0), (3, 4), (6, 6)])
+        self.assertIsNone(missing[0]["since_resume_ms"])
+        self.assertAlmostEqual(missing[1]["since_resume_ms"], 1)
+        self.assertAlmostEqual(missing[1]["prior_pause_ms"], 20)
+
+    def test_limited_pacing_can_recover_after_200ms_and_keeps_all_ids(self):
+        endpoint = self.endpoint()
+        clock = [0.0]
+        sender = udp.Sender(limited=True, trace=True)
+
+        def sleep(seconds):
+            if clock[0] < 15 <= clock[0] + seconds:
+                seconds += 0.200
+            clock[0] += seconds
+
+        class Relay:
+            @staticmethod
+            def sendto(data, peer):
+                return len(data)
+
+        endpoint.relay = Relay()
+        with patch.object(udp.time, "sleep", sleep), patch.object(udp.time, "perf_counter", lambda: clock[0]):
+            sender.run(0, endpoint, PEER, NONCE)
+        self.assertEqual(len(sender.completed), 245760)
+        self.assertAlmostEqual(sender.completed[-1], 60 - 8 / 4096)
+        self.assertGreater(max(b-a for a, b in zip(sender.began, sender.began[1:])), 0.2)
+        self.assertTrue(all(b-a >= 0.00625 - 1e-10 for a, b in zip(sender.began, sender.began[4:])))
+
     def test_route_is_only_the_owned_udp_target(self):
         for family, target, suffix in (("udp-ipv4", udp.smoke.PROFILE_TUN_TARGET, "/32"),
                                        ("udp-ipv6", udp.smoke.IPV6_PAYLOAD_TARGET, "/128")):

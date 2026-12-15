@@ -28,6 +28,10 @@ on:
         description: Run isolated IPv4 and IPv6 UDP on Wintun (wintun-transports, published, 60s each)
         type: boolean
         default: false
+      udp_recovery_pair:
+        description: With UDP downlink, trace loss and compare original pacing against limited catch-up
+        type: boolean
+        default: false
       runtime_source:
         description: Build a candidate or test the public release (r2 for Wintun transports, r1 for previous controls)
         type: choice
@@ -560,6 +564,7 @@ jobs:
       VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
       CHURN_PUSH: ${{ github.event_name == 'push' && inputs.tcp_churn }}
       UDP_DOWNLINK: ${{ inputs.udp_downlink }}
+      UDP_RECOVERY_PAIR: ${{ inputs.udp_recovery_pair }}
       TCP_CHURN: ${{ inputs.tcp_churn }}
     steps:
       - run: |
@@ -568,6 +573,7 @@ jobs:
             echo 'Dispatch the transport fixtures from fr/macos-connected-progress-cpu with build or published.' >&2
             exit 1
           fi
+          if [[ "$UDP_RECOVERY_PAIR" == true ]]; then test "$UDP_DOWNLINK" = true; fi
           if [[ "$UDP_DOWNLINK" == true ]]; then
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
             test "$VLESS_FIXTURE_RUNTIME_SOURCE" = published
@@ -582,7 +588,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        transport: ${{ fromJSON(inputs.udp_downlink && '["udp-ipv4","udp-ipv6"]' || '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]') }}
+        transport: ${{ fromJSON(inputs.udp_recovery_pair && '["udp-ipv4","udp-ipv6","udp-ipv4-limited","udp-ipv6-limited"]' || inputs.udp_downlink && '["udp-ipv4","udp-ipv6"]' || '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]') }}
     runs-on: ${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
     timeout-minutes: ${{ inputs.soak_minutes == '45' && 55 || inputs.soak_minutes == '10' && 20 || 10 }}
     steps:
@@ -610,6 +616,7 @@ jobs:
           VLESS_FIXTURE_MINUTES: ${{ inputs.soak_minutes }}
           TCP_CHURN: ${{ inputs.tcp_churn }}
           UDP_DOWNLINK: ${{ inputs.udp_downlink }}
+          UDP_RECOVERY_PAIR: ${{ inputs.udp_recovery_pair }}
         run: |
           if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
             $receipt = Get-Content build/windows-transport/published-runtime-results.json -Raw | ConvertFrom-Json
@@ -643,6 +650,11 @@ jobs:
                 $result.udp.verified -ne 245760 -or $result.udp.missing -ne 0 -or $result.udp.peak_cpu_pct -ge 50 -or
                 $result.cleanup.policy_filters -ne 0 -or @($result.cleanup.workers_remaining).Count -ne 0) {
               throw 'UDP receipt or teardown did not match the admitted probe'
+            }
+            if ($env:UDP_RECOVERY_PAIR -eq 'true' -and (!$result.udp.checks.origin_counter -or
+                $result.udp.origin.datagrams -ne 245760 -or $result.udp.timeline.missing_ids -ne 0 -or
+                $result.udp.limited -ne ($env:VLESS_FIXTURE_TRANSPORT -like '*-limited'))) {
+              throw 'UDP recovery diagnostic evidence is incomplete'
             }
             "$($result.transport) verified $($result.udp.verified) UDP datagrams, peak CPU $($result.udp.peak_cpu_pct)%." |
               Add-Content $env:GITHUB_STEP_SUMMARY

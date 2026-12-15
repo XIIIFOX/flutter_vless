@@ -4,13 +4,17 @@ The SOCKS peer is a test origin. It never forwards a datagram. It accepts a
 single nonce-bearing setup packet for one documentation IP and sends numbered
 replies to that same local client while its association is live.
 """
+from array import array
+from bisect import bisect_right
 from collections import deque
 from dataclasses import dataclass
 import ipaddress
+import json
 import math
 import os
 import socket
 import struct
+import subprocess
 import threading
 import time
 
@@ -20,6 +24,8 @@ import runtime_smoke as smoke
 SIZE, RATE, SECONDS = 1280, 4096, 60
 COUNT = RATE * SECONDS
 BURST, GROUPS = 8, 32
+PAUSE = 0.010
+ORIGIN_KEY = "outbound>>>udp-origin>>>traffic>>>downlink"
 DRAIN = 2
 PORT = smoke.IPV6_PAYLOAD_PORT
 TAIL = tuple(bytes((start + n * 31) & 255 for n in range(20, SIZE)) for start in range(256))
@@ -60,6 +66,7 @@ class Endpoint:
 
 
 def prepare(servers, config, address, family):
+    family = family.removesuffix("-limited")
     target = {"udp-ipv4": smoke.PROFILE_TUN_TARGET, "udp-ipv6": smoke.IPV6_PAYLOAD_TARGET}[family]
     # Like the existing IPv6 smoke test, the outer peer must be reachable on
     # Xray's pinned underlay. No packet is forwarded to the documentation IP.
@@ -96,10 +103,79 @@ def qualify(client, endpoint, source, nonce):
     return peer
 
 
+def origin_bytes(document):
+    # Protobuf JSON serializes 64-bit counters as decimal strings. Ambiguous
+    # names, missing values and foreign outbound counters must never count.
+    values = [row.get("value") for row in document["stat"] if row.get("name") == ORIGIN_KEY]
+    if len(values) != 1 or not str(values[0]).isascii() or not str(values[0]).isdigit():
+        raise ValueError("Missing or ambiguous UDP origin downlink")
+    return int(values[0])
+
+
+def read_origin(worker, core, port):
+    if not worker.is_running() or not any(c.status == "LISTEN" and c.laddr.ip == "127.0.0.1"
+            and c.laddr.port == port for c in worker.net_connections(kind="tcp")):
+        raise AssertionError("Lost the serving worker's StatsService")
+    raw = subprocess.check_output([str(core), "api", "statsquery", f"-server=127.0.0.1:{port}", "-timeout=2"],
+                                  timeout=5, text=True)
+    return origin_bytes(json.loads(raw))
+
+
+class OriginCounter:
+    """Observe the existing managed StatsService without resetting any counters."""
+
+    def __init__(self, worker, core):
+        self.worker, self.core, self.port = worker, core, None
+        self.data = {"key": ORIGIN_KEY, "datagrams": None}
+
+    def snapshot(self, stage):
+        if "error" in self.data:
+            return
+        try:
+            if self.port is None:
+                from runtime_tcp_churn import owned_stats_port
+                self.port = owned_stats_port(self.worker, self.core)
+            self.data[stage] = read_origin(self.worker, self.core, self.port)
+        except (OSError, ValueError, AssertionError, subprocess.SubprocessError, KeyError, TypeError, AttributeError) as error:
+            self.data.update(error=type(error).__name__, failed_stage=stage)
+
+    def calibrate(self, client, endpoint, peer, nonce):
+        # Exclude SOCKS setup bytes and measure exactly one full-size reply
+        # over the warmed association. This is outside the measured minute.
+        self.snapshot("before_calibration")
+        endpoint.verify_peer(peer)
+        body = payload(nonce, 0xfffffffe)
+        packet = endpoint.header() + body
+        if endpoint.relay.sendto(packet, peer) != len(packet) or client.recv(65535) != body:
+            raise AssertionError("UDP calibration reply was not returned intact")
+        self.snapshot("before_load")
+
+    def finish(self, header_size, sent, verified):
+        self.snapshot("after_drain")
+        data = self.data
+        if "error" in data:
+            return False
+        unit = data["unit_bytes"] = data["before_load"] - data["before_calibration"]
+        delta = data["delta_bytes"] = data["after_drain"] - data["before_load"]
+        if unit not in (SIZE, SIZE + header_size) or delta < 0 or delta % unit:
+            data["error"] = "Uncalibrated or non-integral byte delta"
+            return False
+        packets = data["datagrams"] = delta // unit
+        if not verified <= packets <= sent:
+            data["error"] = "Counter outside sent and verified bounds"
+            return False
+        data.update(before_counter_missing=sent - packets, after_counter_missing=packets - verified)
+        return True
+
+
 class Sender:
     """Absolute deadlines and the same bounded catch-up as the Mac recovery run."""
 
-    def __init__(self):
+    def __init__(self, *, limited=False, trace=False):
+        # At 4096 packets/s the original can start 32 groups per 31.25 ms
+        # (2x recovery), the limited variant four per 6.25 ms (1.25x).
+        self.groups, self.multiplier = (4, 1.25) if limited else (GROUPS, 2)
+        self.completed = array("d") if trace else None
         self.sent = 0
         self.began = []
         self.end = None
@@ -107,13 +183,13 @@ class Sender:
         self.cancel = threading.Event()
 
     def run(self, start, endpoint, peer, nonce):
-        recent = deque(maxlen=GROUPS)
+        recent = deque(maxlen=self.groups)
         header = endpoint.header()
         try:
             for base in range(0, COUNT, BURST):
                 due = start + base / RATE
-                if len(recent) == GROUPS:
-                    due = max(due, recent[0] + GROUPS * BURST / (2 * RATE))
+                if len(recent) == self.groups:
+                    due = max(due, recent[0] + self.groups * BURST / (self.multiplier * RATE))
                 while (remaining := due - time.perf_counter()) > 0:
                     time.sleep(remaining)
                 endpoint.verify_peer(peer)
@@ -126,6 +202,8 @@ class Sender:
                     packet = header + payload(nonce, number)
                     if endpoint.relay.sendto(packet, peer) != len(packet):
                         raise AssertionError("Short datagram send")
+                    if self.completed is not None:
+                        self.completed.append(time.perf_counter())
                     self.sent += 1
         except Exception as error:
             self.error = type(error).__name__
@@ -134,7 +212,8 @@ class Sender:
 
 
 class Receiver:
-    def __init__(self, start):
+    def __init__(self, start, *, trace=False):
+        self.pauses = [] if trace else None
         self.seen = bytearray(COUNT)
         self.received = self.duplicates = self.reordered = self.bad = 0
         self.last = start
@@ -156,11 +235,54 @@ class Receiver:
         self.seen[number] = 1
         self.received += 1
         self.reordered += number < self.highest
+        if self.pauses is not None and now - self.last >= PAUSE:
+            self.pauses.append((number, self.last, now))
         self.highest = max(number, self.highest)
         self.gap = max(self.gap, now - self.last)
         self.last = now
         if number % BURST == 0:
             self.delays.append((now - begins[number // BURST]) * 1000)
+
+
+def timeline(start, sender, rx):
+    """Relate missing IDs to sendto returns, without claiming a kernel timestamp."""
+    completed = sender.completed
+    assert len(completed) == sender.sent
+
+    def event(number, previous, now):
+        return dict(first_id_after_gap=number, resumed_ms=(now - start) * 1000, gap_ms=(now - previous) * 1000)
+
+    send_pauses, ends = [], []
+    sent_near = missing_near = 0
+    previous = start
+    for number, now in enumerate(completed):
+        if now - previous >= PAUSE:
+            send_pauses.append(event(number, previous, now))
+            ends.append(now)
+        if ends and now - ends[-1] < 0.1:
+            sent_near += 1
+            missing_near += not rx.seen[number]
+        previous = now
+
+    missing, begin, count = [], 0, 0
+    while begin < sender.sent:
+        if rx.seen[begin]:
+            begin += 1
+            continue
+        end = begin
+        while end + 1 < sender.sent and not rx.seen[end + 1]:
+            end += 1
+        count += end - begin + 1
+        first = completed[begin]
+        prior = bisect_right(ends, first) - 1
+        missing.append(dict(first_id=begin, last_id=end, first_send_ms=(first - start) * 1000,
+                            last_send_ms=(completed[end] - start) * 1000,
+                            prior_pause_ms=send_pauses[prior]["gap_ms"] if prior >= 0 else None,
+                            since_resume_ms=(first - ends[prior]) * 1000 if prior >= 0 else None))
+        begin = end + 1
+    return dict(pause_threshold_ms=PAUSE * 1000, sender_clock="sendto return", sender_pauses=send_pauses,
+                receiver_pauses=[event(*row) for row in rx.pauses], missing_ids=count, missing_ranges=missing,
+                sent_within_100ms_of_resume=sent_near, missing_within_100ms_of_resume=missing_near)
 
 
 def summarize(start, sender, rx, rows):
@@ -200,7 +322,7 @@ def summarize(start, sender, rx, rows):
                 checks=checks)
 
 
-def measure(report, endpoint, workers, sample):
+def measure(report, endpoint, workers, sample, *, core=None):
     ipv6 = ":" in endpoint.target
     source = smoke.tunnel_ipv6_address() if ipv6 else "10.0.85.2"
     nonce = os.urandom(16)
@@ -209,13 +331,19 @@ def measure(report, endpoint, workers, sample):
         client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2 * 1024 * 1024)
         report["client_receive_capacity"] = client.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
         peer = qualify(client, endpoint, source, nonce)
+        trace = core is not None
+        limited = report["transport"].endswith("-limited")
+        if trace:
+            counter = OriginCounter(workers["xray"], core)
+            report["origin_setup"] = counter.data
+            counter.calibrate(client, endpoint, peer, nonce)
         endpoint.relay.settimeout(0.5)
         client.settimeout(0.05)
-        sender = Sender()
+        sender = Sender(limited=limited, trace=trace)
         rows = report["samples"]["udp"] = []
         epoch = time.monotonic()
         start = time.perf_counter()
-        rx = Receiver(start)
+        rx = Receiver(start, trace=trace)
         rows.append(dict(sample(workers, epoch, 0), sent=0))
         thread = threading.Thread(target=sender.run, args=(start, endpoint, peer, nonce), daemon=True)
         thread.start()
@@ -241,5 +369,10 @@ def measure(report, endpoint, workers, sample):
             if thread.is_alive():
                 raise TimeoutError("UDP origin did not stop")
         report["payload_bytes"] = rx.received * SIZE
-        report["udp"] = summarize(start, sender, rx, rows)
+        result = report["udp"] = summarize(start, sender, rx, rows)
+        if trace:
+            result.update(limited=limited, clock_groups=sender.groups, max_recovery_rate=sender.multiplier,
+                          origin=report.pop("origin_setup"), timeline=timeline(start, sender, rx))
+            result["checks"]["origin_counter"] = counter.finish(len(endpoint.header()), sender.sent, rx.received)
+            result["checks"]["id_balance"] = result["timeline"]["missing_ids"] == result["missing"]
         endpoint.verify_peer(peer)

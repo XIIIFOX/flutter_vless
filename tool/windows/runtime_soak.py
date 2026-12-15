@@ -398,7 +398,8 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 if udp_downlink:
                     for role in ("xray", "tun2socks"):
                         require_owned_worker(probe, process.pid, workers[role], role)
-                    udp.measure(report, endpoint, workers, sample)
+                    core = probe.with_name("xray.exe") if os.environ.get("UDP_RECOVERY_PAIR") == "true" else None
+                    udp.measure(report, endpoint, workers, sample, core=core)
                 elif tcp_churn:
                     core = probe.with_name("xray.exe")
                     api_port = churn.owned_stats_port(workers["xray"], core)
@@ -445,8 +446,11 @@ def main():
     parser.add_argument("--transport", choices=protocols.TRANSPORTS)
     parser.add_argument("--exercise-stalls", action="store_true", help="Suspend each owned worker after the short soak")
     parser.add_argument("--tcp-churn", action="store_true", help="Three 20-second series of short verified TCP exchanges")
-    parser.add_argument("--udp-downlink", choices=("udp-ipv4", "udp-ipv6"), help="One isolated 60-second UDP run")
+    parser.add_argument("--udp-downlink", choices=("udp-ipv4", "udp-ipv6", "udp-ipv4-limited", "udp-ipv6-limited"),
+                        help="One isolated 60-second UDP run")
     args = parser.parse_args()
+    if args.udp_downlink and args.udp_downlink.endswith("-limited") and os.environ.get("UDP_RECOVERY_PAIR") != "true":
+        parser.error("Limited pacing requires the paired UDP workflow")
     if args.tcp_churn and (not args.transport or args.exercise_stalls):
         parser.error("--tcp-churn needs an owned VLESS transport without injected stalls")
     if args.exercise_stalls and args.load_minutes != 3:

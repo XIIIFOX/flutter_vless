@@ -1,5 +1,43 @@
 [
   {
+    "id": 49657760979,
+    "head_sha": "655412bfcd2ded6ae7927088eb604da57aadb2a7",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-15T21:58:52Z",
+    "updated_at": "2026-12-15T23:06:08Z",
+    "run_attempt": 1,
+    "conclusion": "success",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49657760979",
+    "artifacts": [
+      {
+        "id": 16940748966,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:98771bc2cb858ed99ad5e4c3d2e2da28693dd839412d4d1d4e5c3813063f1220",
+        "size_in_bytes": 209348
+      }
+    ]
+  },
+  {
+    "id": 49657770313,
+    "head_sha": "655412bfcd2ded6ae7927088eb604da57aadb2a7",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-15T21:58:55Z",
+    "updated_at": "2026-12-15T23:06:44Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49657770313",
+    "artifacts": [
+      {
+        "id": 16939668663,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:945d985986e7216131852b5dc21e9e29da33f6681c6ac13893ed3b7d6f7b7550",
+        "size_in_bytes": 233907
+      }
+    ]
+  },
+  {
     "id": 49660063744,
     "head_sha": "a35beb59267e94dcf0d01b8e85d2e912b1052d8f",
     "head_branch": "fr/macos-connected-progress-cpu",
@@ -122,6 +160,25 @@
         "name": "default-release-macos-26-1",
         "digest": "sha256:a3db7e64d3498b97100703e10500b418aa297f0f91e72da5d2103549243401c7",
         "size_in_bytes": 266592
+      }
+    ]
+  },
+  {
+    "id": 49667140851,
+    "head_sha": "d238ac815dbe973f1b05e74a98fa1703b8c777ea",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-15T22:48:42Z",
+    "updated_at": "2026-12-15T23:03:47Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49667140851",
+    "artifacts": [
+      {
+        "id": 16939987399,
+        "name": "default-release-macos-26-intel-1",
+        "digest": "sha256:8fd53793a0bdf90042520e0789d9ec4115b4bd41f6bfce94c488b07f3d065493",
+        "size_in_bytes": 3152614
       }
     ]
   }

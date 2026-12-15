@@ -49,6 +49,21 @@ def data(seconds=180, first_cpu=(1.375, 1.375), first_cycles=(100, 100)):
 
 
 class Tables(unittest.TestCase):
+    def test_loss_runs_and_pause_alignment(self):
+        r = dict(transport='udp-ipv6',udp=dict(sent=600,missing=507,reordered=0,
+                 timeline=dict(missing_ids=507,receiver_pauses=[dict(first_id_after_gap=520,
+                 gap_ms=125.,resumed_ms=1000.)],missing_ranges=[dict(first_id=13,last_id=519,
+                 first_send_ms=875.,last_send_ms=998.,prior_pause_ms=None,since_resume_ms=None)])))
+        def replay():
+            return report.loss_rows(r,'2','windows-2025')[0]
+        self.assertEqual(replay()['missing_bytes'],648960)
+        self.assertEqual(replay()['receive_gap_ms'],125.)
+        r['udp']['reordered']=1
+        self.assertIsNone(replay()['receive_gap_ms'])
+        r['udp']['timeline']['missing_ranges'] *= 2
+        with self.assertRaises(ValueError):
+            replay()
+
     def test_synthetic_hour_and_shorter_controls(self):
         for seconds in (180, 3600):
             summary, windows, go, waves = report.tables(data(seconds), "1", "windows-2022")

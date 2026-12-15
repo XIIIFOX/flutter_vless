@@ -198,20 +198,45 @@ def tables(data, run, runner):
     return [summary], windows, go, waves
 
 
+def loss_rows(data, run, runner):
+    u = data['udp']
+    timeline = u['timeline']
+    pauses = {v['first_id_after_gap']: v for v in timeline['receiver_pauses']}
+    rows = []
+    prior_id = -2
+    for gap in timeline['missing_ranges']:
+        first, last = gap['first_id'], gap['last_id']
+        check(prior_id+1<first<=last<u['sent'] and 0<=gap['first_send_ms']<=gap['last_send_ms'],
+              'invalid missing range')
+        prior_id = last
+        # The receiver logs pauses >=10 ms. With reordering the next numeric
+        # ID need not be the packet that arrived after a receive pause.
+        pause = {} if u['reordered'] else pauses.get(last+1,{})
+        row = dict(run=run,runner=runner,ip=data['transport'],first_id=first,last_id=last,
+                   missing=last-first+1,missing_bytes=1280*(last-first+1),
+                   receive_gap_ms=pause.get('gap_ms'),resumed_ms=pause.get('resumed_ms'))
+        for key in ('first_send_ms','last_send_ms','prior_pause_ms','since_resume_ms'):
+            row[key] = gap[key]
+        rows.append(row)
+    check(sum(r['missing'] for r in rows)==timeline['missing_ids']==u['missing'], 'loss total')
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("inputs", nargs="+", help="run:runner:receipt.json")
     args = parser.parse_args()
-    outputs = [[], [], [], []]
+    outputs = [[], [], [], [], []]
     for spec in args.inputs:
         run, runner, path = spec.split(":", 2)
         check(run.isdecimal() and runner in ("windows-2022", "windows-2025"), "run identity")
         check(not any(r["run"] == run for r in outputs[0]), "duplicate run")
-        for group, rows in zip(outputs, tables(json.loads(Path(path).read_bytes()), run, runner)):
+        data = json.loads(Path(path).read_bytes())
+        for group, rows in zip(outputs, (*tables(data,run,runner),loss_rows(data,run,runner))):
             group.extend(rows)
     args.out.mkdir(exist_ok=True, parents=True)
-    for kind, rows in zip(("sustained", "intervals", "go", "waves"), outputs):
+    for kind, rows in zip(("sustained", "intervals", "go", "waves", "losses"), outputs):
         if rows:
             write(args.out / f"windows-{kind}.csv", rows)
     if not all(row["passed"] and row["duration_s"] == 3600 for row in outputs[0]):

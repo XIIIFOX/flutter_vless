@@ -85,6 +85,42 @@ Recreate them with [the reporter](../../tool/windows/report_udp_sustained.py)
 using the destination directory followed by one `run:runner:json` per artifact.
 The reporter exits nonzero after writing failed or short trials.
 
+### Instrumented hour on Wintun
+
+The first pair used the diagnostic worker with Winsock readback. Each
+completed three waves of 200 TCP exchanges and 720 five-second samples.
+The test records aggregate UDP goodput, and keeps the individual windows
+so short delivery rate dips remain visible. RSS is the sum of both worker
+working sets. Go heap samples are from Xray alone.
+
+| Windows | UDP received / planned | Mbit/s | Process mean / peak % | ETW mean / peak % | RSS warm / late / peak MiB | Max receive gap ms | Result |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 2022 IPv4 | 14,745,600 / 14,745,600 | 41.943 | 8.12 / 19.69 | 15.45 / 21.39 | 65.95 / 34.37 / 67.27 | 179.42 | Pass |
+| 2025 IPv6 | 14,745,093 / 14,745,600 | 41.942 | 31.00 / 42.19 | 10.00 / 15.19 | 70.09 / 36.95 / 72.22 | 152.68 | Failed delivery |
+
+No corrupt, duplicate, reordered or unsent packets were recorded in
+either run. Five-second goodput reached minima of 40.686 and 40.905 Mbit/s.
+Xray allocated heap peaked at 5.59 and 6.70 MiB, with 2,745 and 2,744 GC
+cycles from preparation through drain. Initial and late private memory
+measured 89.10 / 92.76 MiB and 90.33 / 94.63 MiB. A drop in RSS alone
+cannot establish that allocations were released.
+
+[The missing interval](evidence/sustained-2026-12-16/windows-losses.csv)
+spans IDs 10,213,013 through 10,213,519 on Server 2025. All 507 UDP
+payloads (648,960 bytes) crossed the calibrated Xray outbound counter.
+The sender recorded them between 2,493.411 and 2,493.534 s. Verification
+paused for 125.060 ms. The previous sender pause of at least 10 ms had
+ended 1.110 s before the first missing ID. The second TCP wave ended over
+72 s earlier. Xray's recorded GC pause time stayed flat across the
+surrounding samples. There was no preceding large verification pause
+followed by old buffered IDs. A stalled reader filling its receive queue
+has yet to be demonstrated for this event.
+
+The initial counter only narrows the loss to the path after Xray accepted
+the replies. Its shared inbound byte count also includes TCP and cannot
+reconstruct individual datagrams. The aggregate speed and CPU gates
+passed while delivery failed. Preserve that distinction.
+
 ## Mac UDP forwarding
 
 [First comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49660063744)

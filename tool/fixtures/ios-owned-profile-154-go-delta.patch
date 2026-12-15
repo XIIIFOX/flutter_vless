@@ -1,0 +1,176 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -476,6 +476,17 @@
+     }
+     defer { NotificationCenter.default.removeObserver(lifecycle) }
+     do {
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++      let prefix = "--flutter-vless-owned-udp-policy="
++      let choices = ProcessInfo.processInfo.arguments.filter { $0.hasPrefix(prefix) }
++      let udpArm = choices.first.map { String($0.dropFirst(prefix.count)) }
++      if phase == .loopbackUDP {
++        guard choices.count == 1, let arm = udpArm, ["stock", "p1", "p1gc50"].contains(arm) else {
++          throw Failure.input
++        }
++        startDiagnostics["goArm"] = arm
++      } else if !choices.isEmpty { throw Failure.input }
++#endif
+       if phase == .direct {
+         let foregroundDeadline = ProcessInfo.processInfo.systemUptime + 12
+         while UIApplication.shared.applicationState != .active, ProcessInfo.processInfo.systemUptime < foregroundDeadline {
+@@ -577,7 +588,16 @@
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+         if let peer {
+           guard let tunnel = manager.connection as? NETunnelProviderSession else { throw Failure.start }
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++          var startOptions = peer.session.override
++          if let arm = udpArm {
++            guard phase == .loopbackUDP, peer.session.transport == .webSocketTLSUDP else { throw Failure.input }
++            startOptions["ownedUDPGoArm"] = arm as NSString
++          }
++          try tunnel.startTunnel(options: startOptions)
++#else
+           try tunnel.startTunnel(options: peer.session.override)
++#endif
+         } else {
+           try manager.connection.startVPNTunnel()
+         }
+@@ -611,7 +631,29 @@
+           guard peer?.session.transport == .webSocketTLSUDP, UIApplication.shared.applicationState == .active else {
+             throw Failure.start
+           }
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++          guard let arm = udpArm, let ticket = peer?.session.id,
++                let first = await goReading(manager, ticket, arm) else { throw Failure.start }
++          startDiagnostics["goBefore"] = first
++          do {
++            receipt = try await OwnedPerformanceUDP.run()
++          } catch {
++            startDiagnostics["goAfter"] = await goReading(manager, ticket, arm)
++            throw error
++          }
++          receipt["goArm"] = arm
++          receipt["goBefore"] = first
++          let last = await goReading(manager, ticket, arm)
++          receipt["goAfter"] = last
++          guard let last, let pid = first["pid"] as? Int, pid == last["pid"] as? Int,
++                let gen = first["generation"] as? UInt64, gen == last["generation"] as? UInt64,
++                let start = first["uptime_ns"] as? UInt64, let end = last["uptime_ns"] as? UInt64,
++                end > start else {
++            throw OwnedPerformanceTransfer.Incomplete(cause: Failure.response, receipt: receipt)
++          }
++#else
+           receipt = try await OwnedPerformanceUDP.run()
++#endif
+           guard manager.connection.status == .connected, lastAppBackground == nil,
+                 UIApplication.shared.applicationState == .active else {
+             throw OwnedPerformanceTransfer.Incomplete(cause: Failure.transport, receipt: receipt)
+@@ -695,6 +737,19 @@
+   }
+
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++  @MainActor private static func goReading(_ manager: NETunnelProviderManager, _ ticket: UUID,
++                                            _ arm: String) async -> [String: Any]? {
++    guard let raw = await ownedHEVMessage(manager, action: "udp-go", ticket: ticket, timeout: 3),
++          let row = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
++          row["arm"] as? String == arm, let stats = row["metrics"] as? [String: Any],
++          stats["gomaxprocs"] as? Int == (arm == "stock" ? 6 : 1),
++          stats["gogc"] as? Int == (arm == "p1gc50" ? 50 : 10),
++          stats["memory_limit_bytes"] as? Int == 30 * 1024 * 1024 else { return nil }
++    return row
++  }
++
++#endif
+   private struct HEVState {
+     let generation: UInt64
+     let ready: Bool
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+--- a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+@@ -84,6 +84,9 @@
+     private var nativeRuntimeToken: TunnelEndpointPlanAdmission.Token?
+     #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+     // Owned by watchdogQueue and set only by the explicit loopback start option.
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++    private var ownedUDPGo: (epoch: TunnelSessionAdmission.Epoch, ticket: UUID, arm: String)?
++#endif
+     private var ownedHEVTest: (epoch: TunnelSessionAdmission.Epoch, ticket: UUID, used: Bool)?
+     #endif
+
+@@ -340,6 +343,16 @@
+         try NativeRoutingSpec.validateSource(config, intent: routingIntent)
+         var optionValues = providerConfiguration["options"] as? [String: Any]
+         #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++        let udpArm = options?["ownedUDPGoArm"] as? String
++        if ownedLoopbackSession?.transport == .webSocketTLSUDP {
++            guard ownedPerformance, let arm = udpArm, ["stock", "p1", "p1gc50"].contains(arm) else {
++                throw tunnelError("Missing or invalid owned UDP policy")
++            }
++        } else if options?["ownedUDPGoArm"] != nil {
++            throw tunnelError("UDP policy outside its test session")
++        }
++#endif
+         let testingReplacement = ownedLoopbackSession?.replaceHEV == true
+         if testingReplacement {
+             optionValues?["reconnect"] = ["enabled": true, "initialDelayMs": 500, "maxDelayMs": 2_000, "maxAttempts": 3]
+@@ -381,6 +394,13 @@
+             guard sessionAdmission.isCurrent(epoch) else { throw CancellationError() }
+             _ = try endpointAdmission.begin(epoch)
+             #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++            if let arm = udpArm, let session = ownedLoopbackSession {
++                ownedUDPGo = (epoch, session.id, arm)
++            } else {
++                ownedUDPGo = nil
++            }
++#endif
+             ownedHEVTest = ownedLoopbackSession.flatMap { $0.replaceHEV ? (epoch, $0.id, false) : nil }
+             #endif
+             runtimeSource = source; physicalPath = nil; observedPhysicalPath = false
+@@ -1363,6 +1383,25 @@
+               let config = protocolConfiguration as? NETunnelProviderProtocol,
+               OwnedPerformanceProfile.matches(config) else { completion?(nil); return true }
+         watchdogQueue.async {
++#if FLUTTER_VLESS_IOS_UDP_GO_AB
++            if fields[0] == "owned-loopback-hev-udp-go" {
++                guard let test = self.ownedUDPGo, test.ticket == ticket,
++                      self.sessionAdmission.permitsRuntime(test.epoch),
++                      let spec = self.runtimeSpec, spec.epoch == test.epoch,
++                      self.endpointAdmission.ownsRuntime(spec.token), self.isForwardingReady(),
++                      self.hevLifecycle.isRunning else { completion?(nil); return }
++                let uptime = DispatchTime.now().uptimeNanoseconds
++                let raw = Data(XRayGetProbeRuntimeMetrics().utf8)
++                guard raw.count <= 4096,
++                      let metrics = try? JSONSerialization.jsonObject(with: raw) as? [String: NSNumber] else {
++                    completion?(nil); return
++                }
++                let row: [String: Any] = ["arm": test.arm, "pid": getpid(), "generation": spec.token.generation,
++                                          "uptime_ns": uptime, "metrics": metrics]
++                completion?(try? JSONSerialization.data(withJSONObject: row))
++                return
++            }
++#endif
+             guard let test = self.ownedHEVTest, test.ticket == ticket,
+                   self.sessionAdmission.permitsRuntime(test.epoch),
+                   let spec = self.runtimeSpec, spec.epoch == test.epoch,
+@@ -1586,6 +1625,17 @@
+         // This limits the Go runtime only. HEV session caps and bounded Swift/C
+         // diagnostics below protect the rest of the extension memory budget.
+         XRaySetMemoryLimit()
++#if FLUTTER_VLESS_IOS_UDP_GO_AB && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++        let admittedEpoch = nativeRuntimeEpoch
++        let udpPolicy: String? = watchdogQueue.sync {
++            guard let probe = ownedUDPGo, probe.epoch == admittedEpoch,
++                  sessionAdmission.permitsRuntime(probe.epoch) else { return nil }
++            return probe.arm
++        }
++        if let arm = udpPolicy, !XRaySetProbePolicy(arm) {
++            throw tunnelError("Owned UDP policy rejected")
++        }
++#endif
+
+         // Create an error pointer
+         var error: NSError?

@@ -69,7 +69,7 @@
          val acknowledgement = java.util.concurrent.CountDownLatch(1)
          var result = -1
          context.startService(Intent(context, XrayVPNService::class.java)
-@@ -246,16 +248,25 @@
+@@ -246,14 +248,23 @@
      }
  
      @Test fun positiveSustainedControlledVpnTraffic() {
@@ -87,9 +87,7 @@
 +        require(idleSeconds in 0..120)
 +        require(fixture != null || (!traceTunGc && idleSeconds == 0))
          if (fixture != null) {
-             assertFalse("Expected an idle owned emulator", captured())
-             assertTrue("The physical control must not serve the tunneled body",
-                 directProbe().contains("flutter-vless-direct-bypass"))
+             awaitVlessHost()
 +        }
 +        if (traceTunGc) {
 +            check(context.packageName == "com.github.tfox.flutter_vless.test")

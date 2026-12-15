@@ -283,6 +283,36 @@ class SessionRecoveryDeviceTest {
         }
     }
 
+    private fun awaitVlessHost() {
+        val alias = java.net.InetAddress.getByAddress(byteArrayOf(10, 0, 2, 2))
+        awaitOwnedHost(
+            path = {
+                val active = manager.activeNetwork
+                val caps = active?.let(manager::getNetworkCapabilities)
+                val link = active?.let(manager::getLinkProperties)
+                HostPath(
+                    active = caps != null,
+                    vpn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true,
+                    ipv4 = link?.routes?.any { it.type == android.net.RouteInfo.RTN_UNICAST && it.matches(alias) } == true,
+                    wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
+                    cellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true,
+                    validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                )
+            },
+            probe = ::directProbe,
+            unreachable = { failure ->
+                val cause = generateSequence<Throwable>(failure) { it.cause }
+                    .filterIsInstance<android.system.ErrnoException>().firstOrNull()
+                when (cause?.errno) {
+                    OsConstants.ENETUNREACH -> "ENETUNREACH"
+                    OsConstants.EHOSTUNREACH -> "EHOSTUNREACH"
+                    else -> null
+                }
+            },
+            log = { android.util.Log.i("FlutterVlessRecoveryTest", it) }
+        )
+    }
+
     @Test fun positiveSustainedControlledVpnTraffic() {
         val requestedDuration = InstrumentationRegistry.getArguments().getString("durationSeconds")
         assumeNotNull(requestedDuration)
@@ -291,9 +321,7 @@ class SessionRecoveryDeviceTest {
         val fixture = encoded?.let(::LocalVlessFixture)
         require(duration in 10..600 || (duration == 2700 && fixture != null))
         if (fixture != null) {
-            assertFalse("Expected an idle owned emulator", captured())
-            assertTrue("The physical control must not serve the tunneled body",
-                directProbe().contains("flutter-vless-direct-bypass"))
+            awaitVlessHost()
         }
         val scanMode = InstrumentationRegistry.getArguments().getString("wifiScanControl")
         if (scanMode != null) {

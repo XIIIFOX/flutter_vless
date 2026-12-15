@@ -8,7 +8,28 @@ from intel_history import require
 from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
-from udp_video import channel_receipt, validate, wait_receipt
+from udp_video import CHANNEL_KEYS, CHANNEL_MODES, channel_receipt, validate, wait_receipt
+
+
+def observe_channel(trial, frames, arm):
+    """Keep fallback evidence without granting a pass to mixed transport."""
+    try:
+        extra = channel_receipt(frames, arm, trial['total'])
+    except ValueError as exc:
+        require(not trial['passed'] and str(exc) in trial['issues'] and 'channels' not in trial,
+                'unrecorded channel failure')
+        observed = frames[-4]['go']
+        extra = {k:observed[k] for k in CHANNEL_KEYS}
+        if 'queue_mode' in observed:
+            extra['queue_mode'] = observed['queue_mode']
+        extra['channel_verified'] = False
+    else:
+        require(extra == trial['channels'], 'channel counters')
+        extra['channel_verified'] = True
+    extra['first_error_sample_s'] = next((f['time']-frames[0]['time'] for f in frames[:-3]
+                                          if f['go']['queue_errors']),None)
+    extra['writes_outside_queue'] = extra['peer_writes']-extra['queue_heads']-extra['queue_queued']
+    return extra
 
 
 def extract(folder, run):
@@ -18,7 +39,7 @@ def extract(folder, run):
     controls = records((folder/'fanout-spike-control.log').read_text(), '')
     trials = json.loads((folder/'fanout-video.json').read_bytes())
     variants = {v['mode'].split('-')[1] for v in trials}
-    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}), 'unexpected builds')
+    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'}), 'unexpected builds')
     require(set(paths) == {f'ipv{v}-{arm}' for v in [4,6] for arm in variants}, 'pairing')
     totals, samples, idle = [], [], []
     for trial in trials:
@@ -37,9 +58,8 @@ def extract(folder, run):
                 'inconsistent original gate')
         peak = max(w['remaining_cpu_pct'] for w in windows)
         require(peak == trial['peak_cpu_pct'] and counters(log, True, total) == trial['reads'], 'worker mismatch')
-        if arm in ('control','channels'):
-            extra = channel_receipt(frames, arm, total)
-            require(extra == trial['channels'], 'channel counters')
+        if arm in CHANNEL_MODES:
+            extra = observe_channel(trial, frames, arm)
         else:
             extra = wait_receipt(log, 'wait' if arm in ('whole','sliced') else arm)
             require(extra == trial['native_wait'], 'native wait counters')
@@ -59,6 +79,9 @@ def extract(folder, run):
             for key in ('sent','received','duplicates','reordered','bad_packets','origin_cpu_pct',
                         'client_cpu_pct','max_send_gap_ms','max_lag_ms','max_wake_lag_ms','max_burst_ms'):
                 sample[key] = source[key]
+            if arm in CHANNEL_MODES:
+                end, = [f for f in frames[:-3] if abs(f['time']-frames[0]['time']-window['end_s']) < 1e-6]
+                sample.update({'go_'+k:end['go'][k] for k in CHANNEL_KEYS})
             samples.append(sample)
         for r in raw:
             if r['state']=='idle':

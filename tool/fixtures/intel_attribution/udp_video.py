@@ -149,15 +149,22 @@ def wait_receipt(log, binary):
     return dict(enabled=bool(enabled), eligible=eligible, direct=direct, watch_errors=failures)
 
 
-def channel_receipt(samples, binary, total):
+CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2}
+CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
+                'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
+
+
+def channel_receipt(samples, binary, total, *, check_mode=False):
     """Check the selected path through the entire transfer, including its initial proof."""
-    require(binary in ('control','channels') and len(samples)>=5 and
+    require(binary in CHANNEL_MODES and len(samples)>=5 and
             samples[0]['state']=='start' and samples[-4]['state']=='end', 'missing channel samples')
-    keys = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
-            'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
+    check_mode = check_mode or binary=='borrow' or any('queue_mode' in s['go'] for s in samples[:-3])
     before = None
     for sample in samples[:-3]:
-        m = {k:sample['go'][k] for k in keys}
+        m = {k:sample['go'][k] for k in CHANNEL_KEYS}
+        if check_mode:
+            require(type(sample['go'].get('queue_mode')) is int and
+                    sample['go']['queue_mode']==CHANNEL_MODES[binary], 'wrong queue mode')
         require(all(type(v) is int and v>=0 and (before is None or before[k]<=v)
                     for k,v in m.items()), 'invalid channel telemetry')
         if binary=='control':
@@ -167,10 +174,13 @@ def channel_receipt(samples, binary, total):
                     m['queue_errors']==m['queue_stale']==m['queue_disposed']==0,
                     'inactive or invalid channel')
         before = m
-    if binary=='channels':
+    if binary!='control':
         require(m['peer_writes']==m['queue_heads']+m['queue_queued']==total['sent']+1 and
                 m['queue_queued']==m['queue_popped']>0 and m['queue_empty']>0 and
-                m['queue_heads']>0 and 0<m['queue_peak']<=256, 'unreconciled channel')
+                m['queue_heads']>0 and 0<m['queue_peak']<=(256 if binary=='borrow' else 128),
+                'unreconciled channel')
+    if check_mode:
+        m['queue_mode'] = CHANNEL_MODES[binary]
     return m
 
 
@@ -200,20 +210,23 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
         require(channels or native_wait, 'trace requires a paired recovery comparison')
         cases.reverse()
     slices = os.getenv('FV_SENDER_SLICES') == 'true'
-    if slices:
+    if slices and channels:
+        require(tracing, 'paired channel limits require sender trace')
+        cases = [('ipv6',0,'channels'),('ipv6',0,'borrow'),('ipv4',0,'borrow'),('ipv4',0,'channels')]
+    elif slices:
         require(native_wait and tracing, 'sender comparison requires traced HEV wait')
         cases = [('ipv6',0,'whole'),('ipv6',0,'sliced'),('ipv4',0,'sliced'),('ipv4',0,'whole')]
     for mode, capacity, arm in cases:
-        binary = 'wait' if slices else arm
+        binary = ('channels' if channels else 'wait') if slices else arm
         bound = '3972' if mode=='ipv4' else '3952'
         name = f'{mode}-{arm}' if drain else f'{mode}-{capacity}' if buffers else mode
         path = folder / f'fanout-video-{name}.log'
         if run:
             env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(SECONDS))
-            env['FV_SENDER_SLICED'] = '1' if arm=='sliced' else '0'
+            env['FV_SENDER_SLICED'] = '1' if arm=='sliced' or (slices and channels) else '0'
             if tracing:
                 env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
-            env['FV_MAC_CHANNELS'] = '1' if binary=='channels' else '0'
+            env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if channels else '0'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -249,7 +262,10 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 from udp_drain_stats import counters
                 item['reads'] = counters(log, binary in ('drain','wait','control','channels'),total)
                 if channels:
-                    item['channels'] = channel_receipt(extract('FV_SPIKE'),binary,total)
+                    try:
+                        item['channels'] = channel_receipt(extract('FV_SPIKE'),arm,total,check_mode=True)
+                    except (ValueError, KeyError) as exc:
+                        item['issues'].append(str(exc))
                     if total['mbit_s'] < 41.93 or total['reordered']:
                         item['issues'].append('channel delivery target')
                 if native_wait:

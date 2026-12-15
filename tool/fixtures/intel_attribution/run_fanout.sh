@@ -12,7 +12,7 @@ if [[ "${FV_UDP_CHANNELS:-false}" == true ]]; then
   [[ "$SCOPE" == macos-udp-fanout-spike && "${FV_UDP_NATIVE_WAIT:-false}" == false ]]
 fi
 if [[ "${FV_SENDER_SLICES:-false}" == true ]]; then
-  [[ "${FV_SENDER_TRACE:-false}" == true && "${FV_UDP_NATIVE_WAIT:-false}" == true ]]
+  [[ "${FV_SENDER_TRACE:-false}" == true && ( "${FV_UDP_NATIVE_WAIT:-false}" == true || "${FV_UDP_CHANNELS:-false}" == true ) ]]
 fi
 case "$SCOPE" in
   macos-udp-fanout-smoke) duration=15 ;;

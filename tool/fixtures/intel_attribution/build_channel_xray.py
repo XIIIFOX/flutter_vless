@@ -40,7 +40,7 @@ subprocess.run([sys.executable, '-B', os.environ['FV_CHANNEL_PATCH'], 'install',
 
 
 def ring(output):
-    """Reuse the checked iPhone registry. Enlarge only native startup heads."""
+    """Keep the original pool. Mode 2 lets a sole pair use its free slots."""
     sys.path.insert(0, str(FIXTURES))
     from connected_peer import replace
     source = checked(FIXTURES / "udp_channels.c",
@@ -48,11 +48,21 @@ def ring(output):
     source = replace(source, "#include <unistd.h>", """#include <unistd.h>
 #include <stdatomic.h>
 
-static atomic_int fv_mac_enabled;
-void fv_mac_channels_enable(int enabled) { atomic_store(&fv_mac_enabled, enabled != 0); }
+static atomic_int fv_mac_mode;
+void fv_mac_channels_enable(int mode) {
+    atomic_store(&fv_mac_mode, (mode == 1 || mode == 2) ? mode : 0);
+}
 enum { FV_PROOF_MAX = 4234 };""")
     source = replace(source, "    uint16_t src, dst;\n    if (!fv_socket",
-                     "    if (!atomic_load(&fv_mac_enabled)) return 0;\n    uint16_t src, dst;\n    if (!fv_socket")
+                     "    if (!atomic_load(&fv_mac_mode)) return 0;\n    uint16_t src, dst;\n    if (!fv_socket")
+    source = replace(source, "        if (s->count == FV_PER_PAIR || fv.in_use == FV_POOL) {", """
+        /* Registration, retirement, allocation and pop use this same lock.
+         * A second pair can arrive with >128 frames already admitted.
+         * Retain those frames and drain them ahead of any native fallback.
+         * A retired TX may also have an unread prefix occupying the pool. */
+        if (fv.in_use >= FV_POOL ||
+            (s->count >= FV_PER_PAIR &&
+             (fv.stats[FV_ACTIVE] != 1 || atomic_load(&fv_mac_mode) != 2))) {""")
     source = replace(source, "    struct fv_frame head;", """    struct { unsigned short len; unsigned char data[FV_PROOF_MAX]; } head;
     unsigned short native_len[FV_PER_PAIR];
     unsigned proof_seen;""")
@@ -113,11 +123,9 @@ def install(out):
         bridge = peer.replace(bridge, "extern uint64_t fv_tx_register(int);",
                               "extern void fv_mac_channels_enable(int);\nextern uint64_t fv_tx_register(int);")
         bridge = peer.replace(bridge, "func SetProbeQueue(enable bool) { probeQueueEnabled.Store(enable) }", """
-func SetProbeQueue(enable bool) {
-    var flag C.int
-    if enable { flag = 1 }
-    C.fv_mac_channels_enable(flag)
-    probeQueueEnabled.Store(enable)
+func SetProbeQueue(mode int) {
+    C.fv_mac_channels_enable(C.int(mode))
+    probeQueueEnabled.Store(mode == 1 || mode == 2)
 }
 """)
         with (root / peer.SOCKS).with_name("fixture_channels_darwin.go").open("x") as target:
@@ -126,12 +134,23 @@ func SetProbeQueue(enable bool) {
         metrics = (scratch / peer.METRICS).read_text().replace("//go:build ios", BUILD_TAG)
         metrics = metrics.replace("GetProbeRuntimeMetrics", "GetDesktopVPNRuntimeMetrics")
     metrics = peer.replace(metrics, "import (", 'import (\n"os"')
+    metrics = peer.replace(metrics, "type desktopVPNRuntimeMetrics struct {",
+                           'type desktopVPNRuntimeMetrics struct {\nQueueMode int `json:"queue_mode"`')
+    metrics = peer.replace(metrics, "snapshot := desktopVPNRuntimeMetrics{",
+                           "snapshot := desktopVPNRuntimeMetrics{\nQueueMode: macQueueMode,")
     metrics += """
 // A process-lifetime choice. Do not change scheduler or memory policy here.
+var macQueueMode int
+
 func init() {
-    enabled := os.Getenv("FV_MAC_CHANNELS") == "1"
-    socks.SetProbePeer(enabled)
-    socks.SetProbeQueue(enabled)
+    switch os.Getenv("FV_MAC_CHANNELS") {
+    case "1":
+        macQueueMode = 1
+    case "2":
+        macQueueMode = 2
+    }
+    socks.SetProbePeer(macQueueMode != 0)
+    socks.SetProbeQueue(macQueueMode)
 }
 """
     if not metrics.startswith(BUILD_TAG) or "func GetDesktopVPNRuntimeMetrics() string {" not in metrics:
@@ -158,7 +177,7 @@ def verify(out):
             thin = Path(stage) / "libXRay.a"
             subprocess.run(["lipo", archive, "-thin", arch, "-o", thin], check=True)
             payload = thin.read_bytes()
-        if any(name not in payload for name in (b"FV_MAC_CHANNELS", b"peer_writes", b"queue_stale")):
+        if any(name not in payload for name in (b"FV_MAC_CHANNELS", b"peer_writes", b"queue_stale", b"queue_mode")):
             raise ValueError(f"Missing diagnostic SDK markers for {arch}")
 
 

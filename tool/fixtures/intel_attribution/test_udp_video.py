@@ -28,6 +28,13 @@ class VideoTest(unittest.TestCase):
             samples = [dict(state=state,go=values) for state in ('start','end','idle','idle','idle')]
             return channel_receipt(samples,arm,dict(sent=100))
         self.assertEqual(full,trial('channels',full))
+        upgraded = dict(full,queue_mode=2,queue_peak=230,peer_writes=401,queue_queued=390,queue_popped=390)
+        samples = [dict(state=s,go=upgraded) for s in ('start','end','idle','idle','idle')]
+        self.assertEqual(upgraded,channel_receipt(samples,'borrow',dict(sent=400)))
+        with self.assertRaises(ValueError):
+            channel_receipt(samples,'channels',dict(sent=400))
+        with self.assertRaises(ValueError):
+            trial('borrow',full)
         self.assertEqual(empty,trial('control',empty))
         with self.assertRaises(ValueError):
             trial('control',full)
@@ -38,6 +45,20 @@ class VideoTest(unittest.TestCase):
                      ('queue_empty',0), ('queue_disposed',1), ('queue_peak',True)):
             with self.subTest(key=k), self.assertRaises(ValueError):
                 trial('channels',dict(full,**{k:v}))
+
+    def test_fallback_is_recorded_and_never_accepted(self):
+        from report_udp_comparison import observe_channel
+        m = dict(peer_attempts=1,peer_success=1,peer_writes=201,queue_heads=3,queue_peak=128,
+                 queue_queued=128,queue_popped=128,queue_active=1,queue_errors=1,queue_empty=1,
+                 queue_stale=0,queue_disposed=0)
+        frames = [dict(state=s,time=i,go=m) for i,s in enumerate(('start','end','idle','idle','idle'))]
+        t = dict(total=dict(sent=200),issues=['inactive or invalid channel'],passed=False)
+        row = observe_channel(t,frames,'channels')
+        self.assertFalse(row['channel_verified'])
+        self.assertEqual(row['writes_outside_queue'],70)
+        for override in (dict(passed=True),dict(issues=[])):
+            with self.assertRaises(ValueError):
+                observe_channel(dict(t,**override),frames,'channels')
 
     def test_native_wait_identifies_both_binaries(self):
         tag = "FV_HEV_NATIVE_WAIT="

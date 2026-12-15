@@ -1,7 +1,12 @@
 // Only the synthetic source changes pace. Each pair transfers 150 MiB in 30 s.
 // Alternate the order to avoid making the recovery arm consistently later.
 private func replayDeadline(_ index: Int, total: Int, window673: Bool) -> Double {
-    precondition(total == 14400 || total == 800)
+    precondition(total == 14400 || total == 800 || (window673 && total == 288000))
+    // The experimental hour has one three-minute replay at each end.
+    // The intervening 54 minutes retain uniform deadlines.
+    if total == 288000 && index >= 14400 && index < total - 14400 {
+        return Double(index) / 80
+    }
     let pair = index / 2400
     let position = index % 2400
     let second = position >= 1200

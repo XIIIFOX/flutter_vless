@@ -51,16 +51,21 @@ def check_library(archive):
 #include "hev-main.h"
 #include "hev-config.h"
 
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argv;
     const unsigned char yaml[] =
         "tunnel:\n  mtu: 8000\nmisc:\n  task-stack-size: 86016\n  tcp-buffer-size: 65536\n";
-    if (hev_config_init_from_str(yaml, sizeof(yaml) - 1) != 0) return 1;
+    const unsigned char limited[] =
+        "tunnel:\n  mtu: 8000\nmisc:\n  task-stack-size: 86016\n  tcp-buffer-size: 65536\n  udp-copy-buffer-nums: 5\n";
+    int bounded = argc == 2;
+    if (hev_config_init_from_str(bounded ? limited : yaml,
+            (bounded ? sizeof(limited) : sizeof(yaml)) - 1) != 0) return 1;
     unsigned mtu = hev_socks5_tunnel_flutter_vless_max_mtu();
     int batch = hev_config_get_misc_udp_copy_buffer_nums();
     int stack = hev_config_get_misc_task_stack_size();
     printf("HEV max MTU %u, UDP batch %d, task stack %d\n", mtu, batch, stack);
     int ok = mtu == 8000 && hev_config_get_tunnel_mtu() == mtu &&
-             batch == 10 && stack == 20480 + 8234 * batch;
+             batch == (bounded ? 5 : 10) && stack == (bounded ? 86016 : 20480 + 8234 * batch);
     hev_config_fini();
     return ok ? 0 : 1;
 }
@@ -69,6 +74,7 @@ int main(void) {
         subprocess.run(['xcrun', 'clang', '-Wall', '-Wextra', '-Werror', '-I', src,
                         program, archive, '-o', binary], check=True)
         subprocess.run([binary], check=True, timeout=10)
+        subprocess.run([binary, 'bounded'], check=True, timeout=10)
 
 
 if __name__ == '__main__':

@@ -19,8 +19,8 @@ parser.add_argument('--shipped-runtime', action='store_true', help='Verify the p
 parser.add_argument('--long-shipped-normal', action='store_true', help='Verify the one-hour published normal profile')
 parser.add_argument('--long-prepared-normal', action='store_true', help='Verify the one-hour prepared normal profile')
 args = parser.parse_args()
-if args.study_mtu and args.endpoint != 'steady':
-    parser.error('An experimental MTU is valid only for the endpoint replay')
+if args.study_mtu and not (args.endpoint == 'steady' or (args.long_prepared_normal and args.study_mtu == 8000)):
+    parser.error('An experimental MTU requires an endpoint replay or candidate hour')
 if args.legacy_30 and args.vision:
     parser.error('The legacy policy is only available for the original native TCP fixture')
 if args.shipped_runtime and not args.vision:

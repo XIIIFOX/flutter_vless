@@ -16,10 +16,10 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Keep the release probe and the TCP build unmodified. Use its exact UDP parser,
 # loopback peer, authenticated SOCKS relay and worker lifecycle.
-python3 - "$root/tool/fixtures/macos_embedded_udp_probe.swift" "$tmp/UDP.swift" <<'PY'
+python3 - "$root/tool/fixtures/macos_embedded_udp_probe.swift" "$tmp/UDP.swift" "${UDP_BATCH:-10}" <<'PY'
 from pathlib import Path
 import sys
-src, target = map(Path, sys.argv[1:])
+src, target = map(Path, sys.argv[1:3])
 text = src.read_text()
 def replace(old, new):
     global text
@@ -36,6 +36,10 @@ replace('payload exceeds MTU 4000', 'payload exceeds configured MTU')
 replace('MTU=4000 REQUEST=', r'MTU=\(mtu) REQUEST=')
 replace('flow: flow, mtu: 4000', 'flow: flow, mtu: mtu')
 replace('          mtu: 4000', r'          mtu: \(mtu)')
+if sys.argv[3] == '5':
+    replace('          task-stack-size: 86016', '          task-stack-size: 86016\n          udp-copy-buffer-nums: 5')
+elif sys.argv[3] != '10':
+    raise ValueError('Unexpected UDP batch size')
 replace('try flow.send(udpPacket(from: source, to: target, payload: request), family: family)', r'''let packet = udpPacket(from: source, to: target, payload: request)
         let oversize = udpPacket(from: source, to: target, payload: request + [0])
         guard packet.count == mtu, oversize.count == mtu + 1,
@@ -63,6 +67,7 @@ root, probe, out, hev, xray, bridge = map(Path, sys.argv[1:])
 paths = [hev/'libhev-socks5-tunnel.a', xray/'libXRay.a', bridge, probe]
 rows = []
 result = {'scope': 'one experimental HEV archive, loopback, synthetic packet flow',
+          'udp_batch': int(os.environ.get('UDP_BATCH', '10')),
           'sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths},
           'expected_hev_max_mtu': 8000, 'cases': rows, 'passed': False}
 report = out/'mtu-udp.json'

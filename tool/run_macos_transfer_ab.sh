@@ -20,7 +20,7 @@ curl --retry 3 -fsSL "https://github.com/XTLS/Xray-core/releases/download/v26.11
 printf '%s  %s\n' "$peer_digest" "$out/peer.zip" | shasum -a 256 --check
 unzip -p "$out/peer.zip" xray > "$out/peer"
 chmod 755 "$out/peer"
-if [[ "${1:-}" == --mtu-study ]]; then
+if [[ "${1:-}" == --mtu-study || "${1:-}" == --mtu-hour ]]; then
   source tool/fixtures/intel_attribution/mtu_study.sh
   exit 0
 fi

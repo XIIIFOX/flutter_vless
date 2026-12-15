@@ -147,7 +147,7 @@ on:
         description: Catch-up speed for the six paired Intel CPU comparisons
         type: choice
         default: window-368
-        options: [window-368, window-673, mtu-abba]
+        options: [window-368, window-673, mtu-abba, mtu-hour]
       runtime_consumer_sha:
         description: Exact Example commit for macOS release checks or Android VLESS release tests
         type: string
@@ -320,7 +320,7 @@ jobs:
         if: inputs.validation == 'macos-intel-batch-hour'
         run: bash tool/run_macos_transfer_ab.sh --prepare-batch-hour
       - name: Compare six matched steady and recovery pairs on published Intel libraries
-        if: inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery != 'mtu-abba'
+        if: inputs.validation == 'macos-intel-cpu-replay' && !startsWith(inputs.intel_cpu_recovery, 'mtu-')
         timeout-minutes: 10
         env:
           INTEL_CPU_RECOVERY: ${{ inputs.intel_cpu_recovery }}
@@ -332,6 +332,13 @@ jobs:
         if: inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-abba'
         timeout-minutes: 32
         run: bash tool/run_macos_transfer_ab.sh --mtu-study
+      - name: Check the MTU comparison against all 152 windows
+        if: "!cancelled() && inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-abba'"
+        run: python3 tool/fixtures/intel_attribution/mtu_report.py build/default-runtime build/default-runtime/mtu-report
+      - name: Verify the bounded MTU candidate for one hour with early and late recoveries
+        if: inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-hour'
+        timeout-minutes: 86
+        run: bash tool/run_macos_transfer_ab.sh --mtu-hour
       - name: Measure one uniform hour and reconnect on both published r2 archives
         if: inputs.validation == 'macos-intel-published-hour'
         timeout-minutes: 82
@@ -368,7 +375,7 @@ jobs:
       - name: Require CPU coverage of the adapter, transfer and reconnect
         if: "!cancelled() && ((inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery != 'mtu-abba') || inputs.validation == 'macos-intel-published-hour' || inputs.validation == 'macos-published-memory-hour')"
         env:
-          FIRST_WINDOWS: ${{ inputs.validation == 'macos-intel-cpu-replay' && 36 || 720 }}
+          FIRST_WINDOWS: ${{ inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery != 'mtu-hour' && 36 || 720 }}
         run: |
           set -euo pipefail
           dir=build/default-runtime/vision-normal
@@ -533,6 +540,7 @@ jobs:
             build/default-runtime/*.txt
             build/default-runtime/*.json
             build/default-runtime/startup.csv
+            build/default-runtime/mtu-report.csv
             build/default-runtime/mtu-*/direct.json*
             build/default-runtime/mtu-*/vision-normal/*.json
             build/default-runtime/mtu-*/vision-normal/native-tcp-utun.log

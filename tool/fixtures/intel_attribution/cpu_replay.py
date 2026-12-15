@@ -72,12 +72,24 @@ def prepare(source, uniform_hour=False, recovery='window-368', study_mtu=None):
     return instrument_adapter(swift)
 
 
+def confirmation(source):
+    source = prepare(source, recovery='window-673', study_mtu=8000)
+    source = replace(source, '              tcp-buffer-size: 65536',
+                     '              tcp-buffer-size: 65536\n              udp-copy-buffer-nums: 5')
+    return time_receives(source)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('--study-mtu', type=int, choices=(4000, 8000))
     pacing = parser.add_mutually_exclusive_group()
     pacing.add_argument('--uniform-hour', action='store_true')
+    pacing.add_argument('--mtu-hour', action='store_true')
     pacing.add_argument('--recovery', choices=('window-368', 'window-673'), default='window-368')
     args = parser.parse_args()
-    args.source.write_text(prepare(args.source.read_text(), args.uniform_hour, args.recovery, args.study_mtu))
+    if args.mtu_hour and args.study_mtu is not None:
+        parser.error('The candidate hour uses a fixed MTU')
+    swift = args.source.read_text()
+    args.source.write_text(confirmation(swift) if args.mtu_hour else
+                           prepare(swift, args.uniform_hour, args.recovery, args.study_mtu))

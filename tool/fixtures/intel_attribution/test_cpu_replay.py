@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from cpu_replay import prepare
+from cpu_replay import confirmation, prepare
 
 
 def test_schedule():
@@ -22,6 +22,10 @@ def test_schedule():
     small, large = (prepare(original, recovery='window-673', study_mtu=n) for n in (4000, 8000))
     assert small == prepare(original, recovery='window-673')
     assert small.replace('private let mtu = 4000', 'private let mtu = 8000') == large
+    candidate = confirmation(original)
+    assert 'udp-copy-buffer-nums: 5' in candidate and 'udp-copy-buffer-nums: 5' not in large
+    for token in ('private let mtu = 8000', 'row["interior_reads"]', 'let scheduledAt = started + replayDeadline('):
+        assert candidate.count(token) == 1
     try:
         prepare(original, uniform_hour=True, recovery='window-673', study_mtu=8000)
     except ValueError:
@@ -42,6 +46,13 @@ for fast in [false, true] {
         precondition(abs(dt * 400 - expected[i / 400 % 12]) < 1e-8)
     }
     precondition(replayDeadline(14400, total: 14400, window673: fast) == 180)
+}
+for i in 0...288000 {
+    let deadline = replayDeadline(i, total: 288000, window673: true)
+    let start = i < 14400 ? 0 : 273600
+    let expected = (14400..<273600).contains(i) ? Double(i) / 80 :
+        Double(start) / 80 + replayDeadline(i - start, total: 14400, window673: true)
+    precondition(abs(deadline - expected) < 1e-8)
 }
 ''')
         subprocess.run(['xcrun', 'swift', str(program)], check=True, timeout=60)

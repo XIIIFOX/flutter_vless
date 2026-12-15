@@ -99,7 +99,7 @@ def startup_pairs(folder, proc):
 def main():
     import run_macos_native_vision as vision
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('direct', 'paired', 'smoke', 'reconnect', 'memory'))
+    parser.add_argument('mode', choices=('direct', 'paired', 'smoke', 'reconnect', 'memory', 'mtu-hour'))
     parser.add_argument('--study-trial', choices=('01-4000', '02-8000', '03-8000', '04-4000'))
     args = parser.parse_args()
     if args.study_trial and args.mode != 'smoke':
@@ -138,6 +138,8 @@ def main():
             cmd += ['--endpoint', 'steady'] if smoke else ['--long-prepared-normal', '--calibrate-host']
             if args.study_trial:
                 cmd.extend(['--study-mtu', args.study_trial[-4:]])
+            elif args.mode == 'mtu-hour':
+                cmd.extend(['--study-mtu', '8000'])
             status = subprocess.run(cmd).returncode
             pause(proc, 5 if smoke else 60)
             if args.mode == 'memory' and os.uname().machine == 'x86_64':
@@ -160,7 +162,7 @@ def main():
                                  key=lambda r:r['to']-r['from'], default=None)
     print(json.dumps(result), flush=True)
     (folder/'direct.json').write_text(json.dumps(result, indent=2)+'\n')
-    if args.mode in ('paired','smoke','memory'):
+    if args.mode in ('paired','smoke','memory','mtu-hour'):
         data = json.loads((folder/'vision-normal/native-tcp-utun.json').read_text())
         for phase in data['phases']:
             timer = phase['origin_timer']

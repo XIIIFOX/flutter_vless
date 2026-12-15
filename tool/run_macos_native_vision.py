@@ -159,8 +159,9 @@ def main():
     modes.add_argument('--video-churn', action='store_true', help='Replay the hourly field trace with three late short TCP waves')
     modes.add_argument('--churn', action='store_true', help='Three 20-second waves of ten short TCP connections/s')
     args = parser.parse_args()
-    if args.study_mtu and (args.endpoint != 'steady' or os.environ.get('RUNNER_ARCH') != 'X64'):
-        parser.error('MTU comparison requires the dedicated Intel endpoint replay')
+    if args.study_mtu and (os.environ.get('RUNNER_ARCH') != 'X64' or
+            not (args.endpoint == 'steady' or (args.long_prepared_normal and args.study_mtu == '8000'))):
+        parser.error('The MTU study requires an explicit Intel endpoint replay or candidate hour')
     any_churn = args.churn or args.video_churn
     if any_churn and (args.profile != 'normal' or args.endpoint or args.lldb or args.shipped_runtime or
                        args.long_shipped_normal or args.long_prepared_normal or args.calibrate_host):

@@ -13,6 +13,7 @@ from startup_report import split
 
 
 ABBA = (4000, 8000, 8000, 4000)
+GROUPS = ('plain', 'group', 'group', 'plain')
 WINDOW_BYTES = 25 * 1024**2
 RATE = 41.94304
 STAGES = ('steady', 'slow', 'intermediate', 'catchup', 'reconnected')
@@ -60,12 +61,13 @@ def groups(rows):
     return result
 
 
-def sensitivity(root, rows):
+def sensitivity(root, rows, variants=ABBA):
     """Post-hoc descriptive comparison. Never change the CSV, the gates or the pairing."""
     limits = dict(socket_us=1.10, hash_us=1.10, mbit_s=1.05)
     legs = []
-    for i, mtu in enumerate(ABBA, 1):
-        trial_name = f'mtu-{i:02d}-{mtu}'
+    a_name, b_name = map(str, variants[:2])
+    for i, variant in enumerate(variants, 1):
+        trial_name = f'mtu-{i:02d}-{variant}'
         control = Controls(root/trial_name)
         leg = []
         for w in rows:
@@ -86,31 +88,31 @@ def sensitivity(root, rows):
             require(x['window'] == y['window'], 'misaligned ABBA pair')
             if all(0 < min(x[k], y[k]) and max(x[k], y[k]) <= limit*min(x[k], y[k])
                    for k, limit in limits.items()):
-                pairs.append(dict(trial_4000=x['trial'], trial_8000=y['trial'],
-                                  window=x['window'], stage=x['stage'],
-                                  ratios={k:max(x[k],y[k])/min(x[k],y[k]) for k in limits}))
+                pairs.append({f'trial_{a_name}':x['trial'], f'trial_{b_name}':y['trial'],
+                              'window':x['window'], 'stage':x['stage'],
+                              'ratios':{k:max(x[k],y[k])/min(x[k],y[k]) for k in limits}})
                 matched.append((x, y))
     result = dict(scope='Post-hoc first-connection comparison only. The full gates remain unchanged.',
                   rule='Same window of adjacent AB and BA legs. Larger/smaller per-window means.',
                   max_ratios=limits, total_pairs=72, matched_pairs=len(pairs), pairs=pairs)
     if not matched:
         return result
-    by_mtu = {}
-    for arm in zip(*matched):
+    by_variant = {}
+    for name, arm in zip((a_name, b_name), zip(*matched)):
         stats = aggregate(arm)
         stats['mean_window_control_ms'] = mean(w['control_ms'] for w in arm)
         outside = mean(w['outside_adapter_ms'] for w in arm)
         stats['outside_adapter_ms_per_25mib'] = outside
         stats['outside_adapter_pct'] = outside * len(arm) / (10*stats['seconds'])
         stats['outside_adapter_and_hev_ms_per_25mib'] = outside - stats['hev_ms_per_25mib']
-        by_mtu[str(arm[0]['mtu'])] = stats
-    a, b = by_mtu['4000'], by_mtu['8000']
-    result.update(by_mtu=by_mtu,
-                  lower_cpu_pairs=sum(y['cpu_ms'] < x['cpu_ms'] for x, y in matched),
-                  lower_outside_adapter_pairs=sum(y['outside_adapter_ms'] < x['outside_adapter_ms']
-                                                  for x, y in matched),
-                  change_pct_8000_vs_4000={k:100*(b[k]/v-1) for k,v in a.items()
-                                            if k.endswith('_ms_per_25mib') and v > 0})
+        by_variant[name] = stats
+    a, b = by_variant[a_name], by_variant[b_name]
+    result['by_mtu' if variants == ABBA else 'by_variant'] = by_variant
+    result['lower_cpu_pairs'] = sum(y['cpu_ms'] < x['cpu_ms'] for x, y in matched)
+    result['lower_outside_adapter_pairs'] = sum(y['outside_adapter_ms'] < x['outside_adapter_ms']
+                                                for x, y in matched)
+    result[f'change_pct_{b_name}_vs_{a_name}'] = {
+        k:100*(b[k]/v-1) for k,v in a.items() if k.endswith('_ms_per_25mib') and v > 0}
     return result
 
 
@@ -206,12 +208,34 @@ def trial(folder, mtu, hour=False):
     return report, rows
 
 
-def collect(root):
+def check_grouping(folder, variant):
+    import mtu_batch
+    log = folder/'vision-normal/native-tcp-utun.log'
+    receipts = [json.loads(line[len(mtu_batch.MARKER):]) for line in log.read_text().splitlines()
+                if line.startswith(mtu_batch.MARKER)]
+    phases = json.loads(log.with_suffix('.json').read_text())['phases']
+    if variant == 'plain':
+        require(not receipts, 'grouping active in control')
+        return []
+    require(len(receipts) == len(phases) == 2, 'missing grouped transfer or reconnect')
+    return [mtu_batch.validate(s, phase) for s, phase in zip(receipts, phases)]
+
+
+def collect(root, batch=False):
     trials, rows = {}, []
-    for i, mtu in enumerate(ABBA, 1):
-        name = f'mtu-{i:02d}-{mtu}'
+    variants = GROUPS if batch else ABBA
+    for i, variant in enumerate(variants, 1):
+        name = f'mtu-{i:02d}-{variant}'
+        mtu = 8000 if batch else variant
         try:
             item, measurements = trial(root/name, mtu)
+            if batch:
+                try:
+                    item['batch'] = check_grouping(root/name, variant)
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    item['issues'].append(f'batch accounting: {error}')
+                for row in measurements:
+                    row['variant'] = variant
             if rows and measurements[0]['start'] < rows[-1]['end']:
                 item['issues'].append('reused or out-of-order guest interval')
             # Validate the leg before adding it, so a corrupt file cannot spoil the other three.
@@ -220,24 +244,26 @@ def collect(root):
         except (OSError, ValueError, KeyError, TypeError, IndexError, ArithmeticError) as error:
             item = dict(issues=[f'{type(error).__name__}: {error}'])
         trials[name] = dict(mtu=mtu, passed=not item['issues'], **item)
-    by_mtu = {}
-    for mtu in sorted(set(ABBA)):
-        selected = [w for w in rows if w['mtu'] == mtu]
+    by_variant = {}
+    for variant in variants[:2]:
+        names = {f'mtu-{i:02d}-{v}' for i,v in enumerate(variants, 1) if v == variant}
+        selected = [w for w in rows if w['trial'] in names]
         complete = len(selected) == 76
-        passed = complete and all(t['passed'] for t in trials.values() if t['mtu'] == mtu)
-        by_mtu[str(mtu)] = dict(complete=complete, passed=passed, groups=groups(selected) if complete else {})
-    report = dict(passed=all(t['passed'] for t in by_mtu.values()), trials=trials, by_mtu=by_mtu,
+        passed = complete and all(trials[k]['passed'] for k in names)
+        by_variant[str(variant)] = dict(complete=complete, passed=passed, groups=groups(selected) if complete else {})
+    report = dict(passed=all(t['passed'] for t in by_variant.values()), trials=trials,
                   cpu_scope='Percent of one core excluding client and origin, including the utun adapter',
                   schedule='window-673', window_bytes=WINDOW_BYTES, phase_target_mbit_s=RATE)
+    report['by_variant' if batch else 'by_mtu'] = by_variant
     try:
-        report['sensitivity'] = sensitivity(root, rows)
+        report['sensitivity'] = sensitivity(root, rows, variants)
     except (OSError, ValueError, KeyError, TypeError, IndexError, ArithmeticError) as error:
         report['sensitivity'] = dict(unavailable=str(error))
     return report, rows
 
 
-def write(root, prefix, hour=False):
-    report, rows = trial(root, 8000, True) if hour else collect(root)
+def write(root, prefix, hour=False, batch=False):
+    report, rows = trial(root, 8000, True) if hour else collect(root, batch)
     prefix.parent.mkdir(parents=True, exist_ok=True)
     with prefix.with_suffix('.csv').open('w', newline='') as stream:
         fields = ['trial', 'mtu', 'mss', 'stage', 'phase', 'window']
@@ -255,6 +281,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('prefix', type=Path)
-    parser.add_argument('--hour', action='store_true', help='Bounded MTU candidate with early and late recoveries')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--hour', action='store_true', help='Bounded MTU candidate with early and late recoveries')
+    mode.add_argument('--batch', action='store_true', help='Single frames vs up to four frames per datagram')
     args = parser.parse_args()
-    raise SystemExit(0 if write(args.root, args.prefix, args.hour) else 1)
+    raise SystemExit(0 if write(args.root, args.prefix, args.hour, args.batch) else 1)

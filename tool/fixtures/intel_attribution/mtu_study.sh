@@ -14,6 +14,9 @@ build_r2
 bash tool/apply_macos_hev_udp.sh "$out/base"
 cp "$out/base/udp-build-info.txt" "$out/udp-build-info.txt"
 python3 "$stages/mtu_hev.py" "$src"
+if [[ "$1" == --mtu-batch ]]; then
+  python3 "$stages/mtu_batch.py" "$src" "$bridge" "$out/TunnelPacketBridge.swift"
+fi
 rebuild_hev
 python3 "$stages/test_mtu_hev.py" "$slice/libhev-socks5-tunnel.a" | tee "$out/mtu-config.txt"
 
@@ -41,11 +44,26 @@ if [[ "$1" == --mtu-hour ]]; then
   python3 tool/measure_intel_attribution.py mtu-hour
   exit 0
 fi
-for mtu in 4000 8000; do
+variants=(4000 8000)
+trials=(01-4000 02-8000 03-8000 04-4000)
+if [[ "$1" == --mtu-batch ]]; then
+  variants=(plain group)
+  trials=(01-plain 02-group 03-group 04-plain)
+  python3 "$stages/test_mtu_batch.py" "$src" "$slice" "$out/TunnelPacketBridge.swift" "$out/batch-smoke"
+  shasum -a 256 "$out/TunnelPacketBridge.swift" "$src/src/fv-tcp-batch.h" >> "$out/inputs.txt"
+fi
+for variant in "${variants[@]}"; do
   cp "$out/original.swift" "$swift"
-  python3 "$stages/cpu_replay.py" "$swift" --recovery window-673 --study-mtu "$mtu"
-  bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/tcp-$mtu" "$bridge"
-  shasum -a 256 "$swift" "$out/tcp-$mtu/probe" >> "$out/inputs.txt"
+  trial_bridge="$bridge"
+  if [[ "$1" == --mtu-batch ]]; then
+    # Same five UDP buffers and sender schedule as in the previous hour.
+    python3 "$stages/cpu_replay.py" "$swift" --mtu-hour
+    if [[ "$variant" == group ]]; then trial_bridge="$out/TunnelPacketBridge.swift"; fi
+  else
+    python3 "$stages/cpu_replay.py" "$swift" --recovery window-673 --study-mtu "$variant"
+  fi
+  bash tool/test_macos_packet_bridge.sh "$slice" --compile-native-tcp-utun "$xray" "$out/tcp-$variant" "$trial_bridge"
+  shasum -a 256 "$swift" "$out/tcp-$variant/probe" >> "$out/inputs.txt"
 done
 cp "$out/original.swift" "$swift"
 trap - EXIT
@@ -53,7 +71,7 @@ trap - EXIT
 # Keep all four legs even if an earlier leg misses a performance threshold.
 # A failed worker shutdown or route cleanup stops further runs immediately.
 failed=0
-for trial in 01-4000 02-8000 03-8000 04-4000; do
+for trial in "${trials[@]}"; do
   dir="$out/mtu-$trial/vision-normal"
   python3 tool/measure_intel_attribution.py smoke --study-trial "$trial" || failed=1
   report="$dir/native-tcp-utun.json"
@@ -63,5 +81,9 @@ for trial in 01-4000 02-8000 03-8000 04-4000; do
   jq -e 'length == 38 and all(.[]; .read_cpu_ms > 0 and .write_cpu_ms > 0)' "$dir/adapter.json"
   python3 tool/check_macos_release_cpu_peaks.py "$report" || failed=1
 done
-bash "$stages/mtu_udp.sh" "$slice" "$xray" "$bridge" "$out"
+if [[ "$1" == --mtu-batch ]]; then
+  UDP_BATCH=5 UDP_TRAINS=1 bash "$stages/mtu_udp.sh" "$slice" "$xray" "$out/TunnelPacketBridge.swift" "$out" || failed=1
+else
+  bash "$stages/mtu_udp.sh" "$slice" "$xray" "$bridge" "$out"
+fi
 exit "$failed"

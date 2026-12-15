@@ -149,7 +149,7 @@ on:
         description: Intel CPU replay or experimental MTU study
         type: choice
         default: window-368
-        options: [window-368, window-673, mtu-abba, mtu-hour, mtu-udp]
+        options: [window-368, window-673, mtu-abba, mtu-hour, mtu-udp, mtu-batch]
       runtime_consumer_sha:
         description: Exact Example commit for macOS release checks or Android VLESS release tests
         type: string
@@ -343,6 +343,13 @@ jobs:
       - name: Check the MTU comparison against all 152 windows
         if: "!cancelled() && inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-abba'"
         run: python3 tool/fixtures/intel_attribution/mtu_report.py build/default-runtime build/default-runtime/mtu-report
+      - name: Compare single frames and groups of four at MTU 8000 on the same guest
+        if: inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-batch'
+        timeout-minutes: 32
+        run: bash tool/run_macos_transfer_ab.sh --mtu-batch
+      - name: Validate grouping, reconnects and CPU for all four legs
+        if: "!cancelled() && inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-batch'"
+        run: python3 tool/fixtures/intel_attribution/mtu_report.py build/default-runtime build/default-runtime/mtu-report --batch
       - name: Verify the bounded MTU candidate for one hour with early and late recoveries
         if: inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery == 'mtu-hour'
         timeout-minutes: 86
@@ -385,7 +392,7 @@ jobs:
             python3 tool/check_macos_release_cpu_peaks.py build/default-runtime/endpoint-startup-*/native-tcp-utun.json
           fi
       - name: Require CPU coverage of the adapter, transfer and reconnect
-        if: "!cancelled() && ((inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery != 'mtu-abba' && inputs.intel_cpu_recovery != 'mtu-udp') || inputs.validation == 'macos-intel-published-hour' || inputs.validation == 'macos-published-memory-hour')"
+        if: "!cancelled() && ((inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery != 'mtu-abba' && inputs.intel_cpu_recovery != 'mtu-batch' && inputs.intel_cpu_recovery != 'mtu-udp') || inputs.validation == 'macos-intel-published-hour' || inputs.validation == 'macos-published-memory-hour')"
         env:
           FIRST_WINDOWS: ${{ inputs.validation == 'macos-intel-cpu-replay' && inputs.intel_cpu_recovery != 'mtu-hour' && 36 || 720 }}
         run: |

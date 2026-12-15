@@ -100,7 +100,8 @@ def main():
     import run_macos_native_vision as vision
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('direct', 'paired', 'smoke', 'reconnect', 'memory', 'mtu-hour'))
-    parser.add_argument('--study-trial', choices=('01-4000', '02-8000', '03-8000', '04-4000'))
+    parser.add_argument('--study-trial', choices=('01-4000', '02-8000', '03-8000', '04-4000',
+                                                 '01-plain', '02-group', '03-group', '04-plain'))
     args = parser.parse_args()
     if args.study_trial and args.mode != 'smoke':
         parser.error('MTU comparison requires the 180 second replay')
@@ -120,7 +121,9 @@ def main():
     probe = root/'tcp/probe'
     if args.study_trial:
         (folder/'runner.txt').write_bytes((root/'runner.txt').read_bytes())
-        probe = root/('tcp-' + args.study_trial[-4:])/'probe'
+        variant = args.study_trial.split('-')[1]
+        mtu = '8000' if variant in ('group', 'plain') else variant
+        probe = root/('tcp-' + variant)/'probe'
     status = 0
     with controls(folder) as proc:
         if args.mode == 'direct':
@@ -137,7 +140,7 @@ def main():
                    '--probe', str(probe), '--profile', 'normal', '--output', str(folder/'vision-normal')]
             cmd += ['--endpoint', 'steady'] if smoke else ['--long-prepared-normal', '--calibrate-host']
             if args.study_trial:
-                cmd.extend(['--study-mtu', args.study_trial[-4:]])
+                cmd.extend(['--study-mtu', mtu])
             elif args.mode == 'mtu-hour':
                 cmd.extend(['--study-mtu', '8000'])
             status = subprocess.run(cmd).returncode

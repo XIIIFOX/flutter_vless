@@ -64,6 +64,30 @@ class StudyTest(unittest.TestCase):
         self.root = Path(temp.name)
         self.files = [fixture(self.root, i, mtu) for i, mtu in enumerate(ABBA, 1)]
 
+    def test_grouping_keeps_the_same_mtu_and_checks_both_connections(self):
+        names = ('plain', 'group', 'group', 'plain')
+        for i, (path, name) in enumerate(zip(self.files, names), 1):
+            data = json.loads(path.read_text())
+            for phase in data['phases']:
+                phase.update(tunnel_mtu=8000, tcp_client_snd_mss=7960, down_packets=16)
+            path.write_text(json.dumps(data))
+            line = 'FV_HEV_BATCH_STATS=' + json.dumps(dict(
+                packets=12, bytes=48000, datagrams=4, groups=3, fallbacks=1, aborts=0,
+                waits=0, recoveries=0, cancelled=0)) + '\n'
+            path.with_suffix('.log').write_text(line*2 if name=='group' else '')
+            path.parents[1].rename(self.root/f'mtu-{i:02d}-{name}')
+        report, rows = collect(self.root, True)
+        self.assertTrue(report['passed'], report['trials'])
+        self.assertEqual(len(rows), 152)
+        self.assertEqual(report['sensitivity']['matched_pairs'], 72)
+        self.assertEqual(set(report['sensitivity']['by_variant']), set(names))
+        for label in ('01-plain', '02-group'):
+            (self.root/f'mtu-{label}/vision-normal/native-tcp-utun.log').write_text(line)
+        report, rows = collect(self.root, True)
+        self.assertEqual(len(rows), 152)
+        for name in set(names):
+            self.assertFalse(report['by_variant'][name]['passed'])
+
     def test_schedule_and_coverage(self):
         report, rows = collect(self.root)
         self.assertTrue(report['passed'], report['trials'])

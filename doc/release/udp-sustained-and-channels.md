@@ -164,6 +164,47 @@ packets in three trials matched the increases in host full-buffer drops.
 Xray accounted for the complete volume. These are separate failures of
 paced load and delivery. Keep the CPU peaks even when the target rate fails.
 
+### The local channel on Intel and Apple Silicon
+
+[The Intel job](https://github.com/XIIIFOX/flutter_vless/actions/runs/49664011380)
+used `e2e8339c`. GitHub cancelled the arm64 job for lack of capacity before
+it acquired a runner. [A dedicated arm64 repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49666853608)
+used `6c240a70` with sender tracing disabled. Both use a private rebuild
+from `369900f8` with the original desktop runtime policy and header.
+For each paired trial a fresh process runs the same executable. The native
+control disables registration. The second arm pins the local SOCKS peer and
+uses the bounded queue after checking the complete native response.
+The relay then has two descriptors for one connected socket. The checker
+requires both to point at the HEV client. The setup exchange is excluded
+from payload counts.
+
+| Host | IP / policy | Mbit/s | Mean / peak CPU % | RSS MiB peak | Missing | Enqueued | First fallback sample s | Later native writes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Intel | v4 control | 41.94 | 59.95 / 82.28 | 28.55 | 0 | 0 | — | — |
+| Intel | v4 channels | 41.94 | 44.34 / 67.16 | 28.79 | 0 | 198,065 | 56.01 | 19,028 |
+| Intel | v6 channels | 36.06 | 39.31 / 59.96 | 31.21 | 0 | 16,628 | 5.00 | 225,503 |
+| Intel | v6 control | 41.94 | 62.09 / 77.91 | 28.23 | 0 | 0 | — | — |
+| Apple Silicon | v4 control | 26.58 | 7.68 / 17.57 | 38.33 | 0 | 0 | — | — |
+| Apple Silicon | v4 channels | 41.94 | 11.63 / 14.24 | 38.22 | 0 | 7,075 | 2.01 | 238,178 |
+| Apple Silicon | v6 channels | 32.72 | 8.86 / 13.29 | 38.36 | 0 | 35,157 | 9.02 | 209,092 |
+| Apple Silicon | v6 control | 24.86 | 13.56 / 28.43 | 38.88 | 40 | 0 | — | — |
+
+All four channel trials hit the per-association high-water mark of 128,
+reported one fallback and drained every queued packet. The original build
+had no dedicated overflow counter. A fallback permanently selects native
+sends for that association. All four mixed trials fail the channel gate.
+Native writes after fallback are total peer writes less successful heads
+and enqueues. Idle and forwarding counters include a single proof packet.
+
+The worst five-second Intel IPv4 channel window occurred at 5–10 s, well
+before fallback. Peak queue occupancy was only 55. Native head frequency
+increased from about 480 to 1,128 per second compared with 0–5 s. HEV
+increased from 6.93% to 9.84% and total forwarding CPU from 42.81% to
+67.16%. The Go collector recorded about 0.73% of one core in this window.
+CPU on the generator and verifier rose too. The data support investigating
+wakeups and upstream batch sizes. They cannot establish that the queue,
+GC or runner caused the entire spike.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

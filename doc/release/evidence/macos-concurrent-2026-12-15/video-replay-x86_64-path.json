@@ -1,0 +1,166 @@
+{
+  "ipv4-drain": {
+    "bridge_packets": 209577,
+    "capacity_verified": true,
+    "full_xray_volume": true,
+    "hev_bytes": 274963780,
+    "hev_packets": 209577,
+    "hev_rcvbuf": 524288,
+    "matched_egress": true,
+    "matches_missing_ids": true,
+    "reads": {
+      "blocked": 0,
+      "dropped": 0,
+      "packets": 209577,
+      "turns": [
+        4172,
+        1954,
+        1552,
+        1366,
+        1922,
+        1320,
+        1222,
+        1111,
+        1158,
+        980,
+        15294
+      ]
+    },
+    "requested": 0,
+    "udp_full_buffer_delta": 0,
+    "xray": {
+      "inbound>>>hev>>>traffic>>>downlink": 270353040,
+      "inbound>>>hev>>>traffic>>>uplink": 0,
+      "outbound>>>block>>>traffic>>>downlink": 0,
+      "outbound>>>block>>>traffic>>>uplink": 0,
+      "outbound>>>dns>>>traffic>>>downlink": 0,
+      "outbound>>>dns>>>traffic>>>uplink": 0,
+      "outbound>>>loopback>>>traffic>>>downlink": 268257280,
+      "outbound>>>loopback>>>traffic>>>uplink": 0
+    },
+    "xray_rcvbuf": 786896
+  },
+  "ipv4-plain": {
+    "bridge_packets": 238722,
+    "capacity_verified": true,
+    "full_xray_volume": true,
+    "hev_bytes": 313202020,
+    "hev_packets": 238722,
+    "hev_rcvbuf": 524288,
+    "matched_egress": true,
+    "matches_missing_ids": true,
+    "reads": {
+      "blocked": 0,
+      "dropped": 0,
+      "packets": 238722,
+      "turns": [
+        1533,
+        238722,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "requested": 0,
+    "udp_full_buffer_delta": 7039,
+    "xray": {
+      "inbound>>>hev>>>traffic>>>downlink": 317030400,
+      "inbound>>>hev>>>traffic>>>uplink": 0,
+      "outbound>>>block>>>traffic>>>downlink": 0,
+      "outbound>>>block>>>traffic>>>uplink": 0,
+      "outbound>>>dns>>>traffic>>>downlink": 0,
+      "outbound>>>dns>>>traffic>>>uplink": 0,
+      "outbound>>>loopback>>>traffic>>>downlink": 314572800,
+      "outbound>>>loopback>>>traffic>>>uplink": 0
+    },
+    "xray_rcvbuf": 786896
+  },
+  "ipv6-drain": {
+    "bridge_packets": 213449,
+    "capacity_verified": true,
+    "full_xray_volume": true,
+    "hev_bytes": 284312804,
+    "hev_packets": 213449,
+    "hev_rcvbuf": 524288,
+    "matched_egress": true,
+    "matches_missing_ids": true,
+    "reads": {
+      "blocked": 0,
+      "dropped": 0,
+      "packets": 213449,
+      "turns": [
+        5007,
+        2751,
+        1623,
+        1278,
+        2014,
+        1202,
+        1227,
+        1110,
+        1110,
+        990,
+        15663
+      ]
+    },
+    "requested": 0,
+    "udp_full_buffer_delta": 0,
+    "xray": {
+      "inbound>>>hev>>>traffic>>>downlink": 277909296,
+      "inbound>>>hev>>>traffic>>>uplink": 0,
+      "outbound>>>block>>>traffic>>>downlink": 0,
+      "outbound>>>block>>>traffic>>>uplink": 0,
+      "outbound>>>dns>>>traffic>>>downlink": 0,
+      "outbound>>>dns>>>traffic>>>uplink": 0,
+      "outbound>>>loopback>>>traffic>>>downlink": 273213440,
+      "outbound>>>loopback>>>traffic>>>uplink": 0
+    },
+    "xray_rcvbuf": 786896
+  },
+  "ipv6-plain": {
+    "bridge_packets": 244582,
+    "capacity_verified": true,
+    "full_xray_volume": true,
+    "hev_bytes": 325781960,
+    "hev_packets": 244582,
+    "hev_rcvbuf": 524288,
+    "matched_egress": true,
+    "matches_missing_ids": true,
+    "reads": {
+      "blocked": 0,
+      "dropped": 0,
+      "packets": 244582,
+      "turns": [
+        1903,
+        244582,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "requested": 0,
+    "udp_full_buffer_delta": 1179,
+    "xray": {
+      "inbound>>>hev>>>traffic>>>downlink": 319979520,
+      "inbound>>>hev>>>traffic>>>uplink": 0,
+      "outbound>>>block>>>traffic>>>downlink": 0,
+      "outbound>>>block>>>traffic>>>uplink": 0,
+      "outbound>>>dns>>>traffic>>>downlink": 0,
+      "outbound>>>dns>>>traffic>>>uplink": 0,
+      "outbound>>>loopback>>>traffic>>>downlink": 314572800,
+      "outbound>>>loopback>>>traffic>>>uplink": 0
+    },
+    "xray_rcvbuf": 786896
+  }
+}

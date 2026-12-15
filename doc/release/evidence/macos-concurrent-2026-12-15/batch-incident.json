@@ -1,0 +1,307 @@
+{
+  "run": 49533303096,
+  "units": "Guest uptime in seconds and CPU time in milliseconds",
+  "stall": {
+    "verified": {
+      "block_index": 10499,
+      "client_first_recv_uptime_s": 1398.584243814,
+      "client_last_recv_uptime_s": 1401.1156790300001,
+      "client_previous_progress_uptime_s": 1398.58414409,
+      "client_read_started_uptime_s": 1398.584198923,
+      "client_verified_uptime_s": 1401.1157796890002,
+      "gap_s": 2.531635599000083,
+      "origin_generated_uptime_s": 1398.577463198,
+      "origin_scheduled_uptime_s": 1398.5081763590001,
+      "origin_send_returned_uptime_s": 1398.5775006820002,
+      "stream_offset": 688062464,
+      "verified_at_elapsed_s": 133.84536373100013
+    },
+    "wait": {
+      "block": 10499,
+      "ge1s": 1,
+      "ge100ms": 6,
+      "ge250ms": 2,
+      "max_s": 2.5296201570001813,
+      "prefix": 65512,
+      "start": 1398.586058354
+    },
+    "write": {
+      "after_write_completed_uptime_s": 1401.502336488,
+      "after_write_started_uptime_s": 1401.502284459,
+      "before_write_completed_uptime_s": 1398.587317319,
+      "before_write_started_uptime_s": 1398.5873146440001,
+      "gap_s": 2.915019169000061,
+      "tcp_payload_bytes_after": 688199616,
+      "tcp_payload_bytes_before": 688191656
+    },
+    "origin": {
+      "block": 10506,
+      "late_250ms": 4,
+      "max_overshoot_ms": 2791.8439619998026,
+      "mode": "mach_wait_until",
+      "waits": 5303
+    },
+    "bytes_past_block": 63656,
+    "timer": {
+      "late_ms": 2528.744035,
+      "longest_ms": 2528.744035,
+      "background_median_ms": 1276.223501,
+      "background_at_least_pct": 0.0
+    },
+    "direct": {
+      "late_ms": 2512.229684,
+      "longest_ms": 2512.229684,
+      "background_median_ms": 1269.642468,
+      "background_at_least_pct": 0.0
+    },
+    "late_ticks": [
+      {
+        "kind": "late_tick",
+        "from": 1398.577035654,
+        "due": 1398.587035654,
+        "to": 1401.333548468
+      }
+    ],
+    "direct_gaps": [
+      {
+        "kind": "direct_gap",
+        "index": 11049,
+        "from": 1398.588739534,
+        "to": 1401.113469218,
+        "prev_send": 1398.586290856,
+        "due": 1398.576663427,
+        "sleep": 1398.58629282,
+        "generated": 1398.586292875
+      },
+      {
+        "kind": "direct_gap",
+        "index": 11050,
+        "from": 1401.113469218,
+        "to": 1401.38476838,
+        "prev_send": 1398.586425363,
+        "due": 1398.589163427,
+        "sleep": 1398.58642838,
+        "generated": 1401.333876904
+      }
+    ]
+  },
+  "peaks": [
+    {
+      "trial": "mtu-01-plain",
+      "window": 20,
+      "observed": {
+        "cpu_ms": 1971.8369999999986,
+        "hev_ms": 507.6689999999999,
+        "adapter_ms": 456.132552,
+        "client_ms": 621.893,
+        "origin_ms": 386.01300000000015,
+        "process_system_ms": 2280.4159999999993,
+        "control_ms": 7.124127857142857,
+        "above_50_ms": 222.90225050000413,
+        "gc_envelope_ms": 74.542857
+      },
+      "leg_median": {
+        "cpu_ms": 961.0789999999996,
+        "hev_ms": 258.03149999999994,
+        "adapter_ms": 215.49754049999999,
+        "client_ms": 163.22799999999995,
+        "origin_ms": 76.82099999999991,
+        "process_system_ms": 917.1805000000006,
+        "control_ms": 3.1098349,
+        "above_50_ms": 0.0,
+        "gc_envelope_ms": 13.351827
+      },
+      "samples": [
+        {
+          "kind": "work",
+          "from": 1155.972030693,
+          "to": 1155.973845078,
+          "socket_us": 493.498,
+          "hash_us": 1317.529
+        },
+        {
+          "kind": "work",
+          "from": 1156.216177776,
+          "to": 1156.218474174,
+          "socket_us": 589.689,
+          "hash_us": 1703.785
+        },
+        {
+          "kind": "work",
+          "from": 1156.473064539,
+          "to": 1156.482080088,
+          "socket_us": 1523.096,
+          "hash_us": 6933.271
+        },
+        {
+          "kind": "work",
+          "from": 1156.779545456,
+          "to": 1156.782407051,
+          "socket_us": 937.242,
+          "hash_us": 1861.974
+        },
+        {
+          "kind": "work",
+          "from": 1157.03113362,
+          "to": 1157.033236697,
+          "socket_us": 700.864,
+          "hash_us": 1398.808
+        },
+        {
+          "kind": "work",
+          "from": 1157.250773891,
+          "to": 1157.266041823,
+          "socket_us": 4311.863,
+          "hash_us": 9414.922
+        },
+        {
+          "kind": "work",
+          "from": 1157.480249922,
+          "to": 1157.484199741,
+          "socket_us": 1120.466,
+          "hash_us": 1923.139
+        },
+        {
+          "kind": "work",
+          "from": 1157.811420124,
+          "to": 1157.8173796,
+          "socket_us": 2938.378,
+          "hash_us": 2635.919
+        },
+        {
+          "kind": "work",
+          "from": 1158.039381531,
+          "to": 1158.053465213,
+          "socket_us": 5111.678,
+          "hash_us": 8380.105
+        },
+        {
+          "kind": "work",
+          "from": 1158.276683741,
+          "to": 1158.297354523,
+          "socket_us": 4109.737,
+          "hash_us": 16536.782
+        },
+        {
+          "kind": "work",
+          "from": 1158.598194092,
+          "to": 1158.61488619,
+          "socket_us": 7256.985,
+          "hash_us": 9409.921
+        },
+        {
+          "kind": "work",
+          "from": 1158.718367129,
+          "to": 1158.721430571,
+          "socket_us": 812.184,
+          "hash_us": 2247.382
+        },
+        {
+          "kind": "work",
+          "from": 1159.02892968,
+          "to": 1159.032653681,
+          "socket_us": 1002.523,
+          "hash_us": 2425.275
+        },
+        {
+          "kind": "work",
+          "from": 1159.282360585,
+          "to": 1159.285021305,
+          "socket_us": 641.525,
+          "hash_us": 1999.25
+        }
+      ]
+    },
+    {
+      "trial": "mtu-02-group",
+      "window": 6,
+      "observed": {
+        "cpu_ms": 1301.1840000000002,
+        "hev_ms": 310.0630000000002,
+        "adapter_ms": 319.091824,
+        "client_ms": 284.24,
+        "origin_ms": 229.21300000000002,
+        "process_system_ms": 1377.39,
+        "control_ms": 3.453577,
+        "above_50_ms": 90.05246900002193,
+        "gc_envelope_ms": 5.210783
+      },
+      "leg_median": {
+        "cpu_ms": 828.469999999999,
+        "hev_ms": 227.41200000000018,
+        "adapter_ms": 189.579391,
+        "client_ms": 142.00649999999982,
+        "origin_ms": 65.46500000000012,
+        "process_system_ms": 797.0894999999998,
+        "control_ms": 2.5844484,
+        "above_50_ms": 0.0,
+        "gc_envelope_ms": 7.821144
+      },
+      "samples": [
+        {
+          "kind": "work",
+          "from": 1294.973422243,
+          "to": 1294.975569603,
+          "socket_us": 604.0,
+          "hash_us": 1537.704
+        },
+        {
+          "kind": "work",
+          "from": 1295.33427734,
+          "to": 1295.337826462,
+          "socket_us": 1008.686,
+          "hash_us": 2455.463
+        },
+        {
+          "kind": "work",
+          "from": 1295.481504592,
+          "to": 1295.484960106,
+          "socket_us": 839.371,
+          "hash_us": 2544.102
+        },
+        {
+          "kind": "work",
+          "from": 1295.778568316,
+          "to": 1295.781921271,
+          "socket_us": 868.944,
+          "hash_us": 2415.013
+        },
+        {
+          "kind": "work",
+          "from": 1295.990128826,
+          "to": 1295.994013038,
+          "socket_us": 1259.648,
+          "hash_us": 2506.741
+        },
+        {
+          "kind": "work",
+          "from": 1296.276828211,
+          "to": 1296.280187739,
+          "socket_us": 1028.885,
+          "hash_us": 2195.212
+        },
+        {
+          "kind": "work",
+          "from": 1296.532284427,
+          "to": 1296.537926361,
+          "socket_us": 1383.94,
+          "hash_us": 3960.549
+        },
+        {
+          "kind": "work",
+          "from": 1296.84484873,
+          "to": 1296.84820739,
+          "socket_us": 740.289,
+          "hash_us": 2418.724
+        },
+        {
+          "kind": "work",
+          "from": 1297.043873101,
+          "to": 1297.047238943,
+          "socket_us": 1114.777,
+          "hash_us": 2200.145
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Intel recovery peaks and packet size on 15 December 2026
 
+The [follow-up on TCP grouping and concurrent UDP](macos-concurrent-udp-and-tcp.md) checks queue allocations, isolates CPU by process and separates one-way delivery from bidirectional load.
+
 **The candidate failed the one-hour CPU and continuity requirements.** All three CPU breaches occurred during early recoveries at 86–87 Mbit/s. A separate 1.063 s interruption coincided with delayed controls outside the tunnel. Increasing the tunnel MTU reduced CPU cost per byte in a crossover. The change remains experimental.
 
 These runs follow the [window 673 investigation](macos-intel-catchup-startup.md). They use a private macOS kernel utun, a local Vision peer, the consumer's Swift packet bridge and published r2 Xray on GitHub-hosted Intel. HEV was rebuilt in each job with a higher MTU limit and room for the larger UDP replies. The Swift bridge and Xray hashes match the published comparison. See the [artifact and input hashes](evidence/intel-mtu-2026-12-15/manifest.json) and [reproduction instructions](../../tool/fixtures/intel_attribution/README.md#intel-mtu-experiments). The installed Network Extension uses a different adapter. This experiment leaves the released framework and Example unchanged.

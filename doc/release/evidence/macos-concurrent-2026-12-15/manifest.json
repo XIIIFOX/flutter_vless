@@ -1,0 +1,1573 @@
+{
+  "smoke": {
+    "x86_64": {
+      "run": 49532839177,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16876401765,
+      "sha256": "sha256:2e40255f1d38522c5ffe80435fe7069869056baa6828ce79a495102b5744c47e",
+      "commit": "f7365b5e12b8ec4ed11e6403c7fb0925e80deea8",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "a8e1dfcc345083b2b6df32cdd0cf8cfe0451dbdd59131e8e73f45ff69804cc47"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "fba22922c095c484a61a6aeaab9813dbcec67c4c8c2625b92f3785d9542364bd"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "fc0a92b545c7836f3e7a20764c676491fae09fd8e43f2d7df95799e558fb78d5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc8f624c7a058fef206c4c5568f31e546f7abfe62b44fd92907faf3864a32acf"
+        },
+        {
+          "name": "UDP-4000.swift",
+          "sha256": "5b268406f99a465c24a5c6985477955aa3c979f6cf0d8e570b1aad13bb634991"
+        },
+        {
+          "name": "probe-4000",
+          "sha256": "be0b28af8eb5e599581988eb49672419f3de66e93e67430134f5502261c6e514"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "f244d99c3d51cd9e97a04de4b023f7985f3edf7cf0c6957afad0ee6ecb3cb931"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "b4885b6352ab441651b9d23ebdea044d6270bd6c720f01cf3a4ed8da12ddc873"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "ef216908f9a9809be12163bb3aede620d7066a339be4dfea270e25f813b0acc5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc8f624c7a058fef206c4c5568f31e546f7abfe62b44fd92907faf3864a32acf"
+        },
+        {
+          "name": "UDP-8000.swift",
+          "sha256": "b4f86c49fb5a46f6d13339db9c07f17e53715172211f7742cbaa538d1f32fe6b"
+        },
+        {
+          "name": "probe-8000",
+          "sha256": "eaf21e271cd45dc116c5aa5498469a8a26963171f18b433cbe63e7c6311411ed"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "smoke-x86_64.json": "111c635ed21bb3ffd9f29a2ea101825b0e59e93f9811c323ef17e490dc7ce526",
+        "smoke-x86_64.csv": "30d77caceb6cb68b1c6315d392e9f2fdae9e1f2f5231515edfc663bed0af937c"
+      }
+    },
+    "arm64": {
+      "run": 49532839177,
+      "job_name": "default-release-macos-26-1",
+      "artifact_id": 16876301341,
+      "sha256": "sha256:ed45dfa315ac49eabe9bf9c4bf68f3adf971b9ff5d34743d8cac4fea5ff41f3e",
+      "commit": "f7365b5e12b8ec4ed11e6403c7fb0925e80deea8",
+      "runner": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: VirtualMac2,1",
+        "hw.ncpu: 3",
+        "hw.memsize: 7516192768"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "0d1aeef296a13b9e6c19986d5814ba24ad5e2b120a8a3e67c343885c4ce982c5"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "fba22922c095c484a61a6aeaab9813dbcec67c4c8c2625b92f3785d9542364bd"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "fc0a92b545c7836f3e7a20764c676491fae09fd8e43f2d7df95799e558fb78d5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc8f624c7a058fef206c4c5568f31e546f7abfe62b44fd92907faf3864a32acf"
+        },
+        {
+          "name": "UDP-4000.swift",
+          "sha256": "5b268406f99a465c24a5c6985477955aa3c979f6cf0d8e570b1aad13bb634991"
+        },
+        {
+          "name": "probe-4000",
+          "sha256": "6e7fd369471e834c2efc466ad815acd96e6daf11a61893d5773e1a5ae3240b4e"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "a91121d84270fb30308c8ad0573f74df3b0a6f809cba7eaa1191d16365bdd147"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "b4885b6352ab441651b9d23ebdea044d6270bd6c720f01cf3a4ed8da12ddc873"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "ef216908f9a9809be12163bb3aede620d7066a339be4dfea270e25f813b0acc5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc8f624c7a058fef206c4c5568f31e546f7abfe62b44fd92907faf3864a32acf"
+        },
+        {
+          "name": "UDP-8000.swift",
+          "sha256": "b4f86c49fb5a46f6d13339db9c07f17e53715172211f7742cbaa538d1f32fe6b"
+        },
+        {
+          "name": "probe-8000",
+          "sha256": "eefcea4c89fb660c20fc09a08ad5adef9771f90b52869b6ad21a71c1fcaec0da"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "smoke-arm64.json": "6a7db850e3bca77e372fb722a7cda1e892f4aee42d29d6a0c9ca01ab008ed1c3",
+        "smoke-arm64.csv": "0c7b6e94574094282bf223192ad7931543279f8f2cab86443db43f25d0094401"
+      }
+    }
+  },
+  "batch": {
+    "x86_64": {
+      "run": 49533303096,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16877804731,
+      "sha256": "sha256:06a691ff7a43e49a6c2edd81f91bfc4511a91fac7c528a4ecbcc6f97fb5bbd53",
+      "commit": "fa2babd62402046dc7c82fb334f122b015c7925b",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "df903d63390a12477410f4d06705abc2d83e90b4a56b2f0c16a9ffea70ce0100"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "b4885b6352ab441651b9d23ebdea044d6270bd6c720f01cf3a4ed8da12ddc873"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "ef216908f9a9809be12163bb3aede620d7066a339be4dfea270e25f813b0acc5"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "ced43dbd3d10949d592debd7a5f7dd3fbfc04d74d05e194c9c013575875c51f9"
+        },
+        {
+          "name": "fv-tcp-batch.h",
+          "sha256": "2aeaa9240081223d3678f2591744394dc9e601ceff9cc504a9ba5f77cc3507dd"
+        },
+        {
+          "name": "macos_native_tcp_utun_probe.swift",
+          "sha256": "f817b47c659d04dedf42ab9a127639840731a05ef5431c7beefbe39975383dd1"
+        },
+        {
+          "name": "probe",
+          "sha256": "9e70a955a98abeb0b55f3c387be49b426dccf8ea6e5b9635e2e8c507f80df9d6"
+        },
+        {
+          "name": "macos_native_tcp_utun_probe.swift",
+          "sha256": "f817b47c659d04dedf42ab9a127639840731a05ef5431c7beefbe39975383dd1"
+        },
+        {
+          "name": "probe",
+          "sha256": "3ad9b9008d0ef05748a7320f2c9e9a0e83d936aa712a4a5b3935615f0307e43f"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "batch-x86_64.json": "a0e85dc7d71d77c6033b9c8cc7939f93ab1085e24f16c9abdc22cf14f3dd1f22",
+        "batch-x86_64.csv": "01af2db889b856bec0e1a8cbcd0b0be7b52d767915d1ddd2cf0bb784b29411da",
+        "batch-x86_64-udp.json": "dd715a264907aa6b65b86e832603ac32174512f3f28d44716a526a2329e59f96"
+      }
+    }
+  },
+  "cost_initial_intel_failure": {
+    "run": 49534801069,
+    "job": 152508215712,
+    "artifact": 16876342957,
+    "sha": "sha256:c81c6993f9284d500050dda05cb73fcf68e9a756946bce8a4ea8ed833f9afafa",
+    "failure": "curl 56 on archive download, no transfer started"
+  },
+  "cost": {
+    "x86_64": {
+      "run": 49534801069,
+      "job_name": "default-release-macos-26-intel-2",
+      "artifact_id": 16878175677,
+      "sha256": "sha256:b4eb97e75ee2f187f84cf2739aee32616504adf9719ff720e8895564476733ef",
+      "commit": "f36ff5648f3631f6acdbd0003b7ae688c36e8798",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "8af28260c87a7688744421e85fe32322fe3a07d48c56a2fe8259e373a090b586"
+        },
+        {
+          "name": "cost",
+          "sha256": "0b0c45fa1c51cd6827e2b48dff84cfffcf17c19ce6adb362fd15f31a176e012b"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "cost-x86_64.json": "2f4ad34281af70bf047f93606aa1a5e5517839d955728deb2278695c9dd357cf",
+        "cost-x86_64.csv": "df8ff2bb33e8caebf1dc407a18155368de1a59862db3725a965da12b102f3719"
+      }
+    },
+    "arm64": {
+      "run": 49534801069,
+      "job_name": "default-release-macos-26-1",
+      "artifact_id": 16876878851,
+      "sha256": "sha256:9bc8609fda99d2c8186f6713fc618d1ad3a4614e4a461b8dfaf04f27b5fd1672",
+      "commit": "f36ff5648f3631f6acdbd0003b7ae688c36e8798",
+      "runner": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: VirtualMac2,1",
+        "hw.ncpu: 3",
+        "hw.memsize: 7516192768"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "8af28260c87a7688744421e85fe32322fe3a07d48c56a2fe8259e373a090b586"
+        },
+        {
+          "name": "cost",
+          "sha256": "52d4800a8447b050556c6dee22a45af65725c20513e089195fe53aa1151fe640"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "cost-arm64.json": "23c660553c654aa5f64eed50d9816e931b37c621c268856dd26e69a0ecb87b99",
+        "cost-arm64.csv": "7541d6ebf810af65b1765a54a1044962265f0c332eb4687dceb3883fbc2910e1"
+      }
+    }
+  },
+  "long": {
+    "arm64": {
+      "run": 49534245795,
+      "job_name": "default-release-macos-26-1",
+      "artifact_id": 16878721751,
+      "sha256": "sha256:74b379a477bf134379697576047640c87adb289c4ac7fe15aeec18bfdf946f74",
+      "commit": "f34f71ef71fae6e0eacc8e1a4238c0731bd3affa",
+      "runner": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: VirtualMac2,1",
+        "hw.ncpu: 3",
+        "hw.memsize: 7516192768"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "c7345c1029d306ab840973a436d0c8f6a8855981187ab3296423ee56b69a8bde"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "fba22922c095c484a61a6aeaab9813dbcec67c4c8c2625b92f3785d9542364bd"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "fc0a92b545c7836f3e7a20764c676491fae09fd8e43f2d7df95799e558fb78d5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc8f624c7a058fef206c4c5568f31e546f7abfe62b44fd92907faf3864a32acf"
+        },
+        {
+          "name": "UDP-4000.swift",
+          "sha256": "484d5d4c7a6e15975cd1077cd6c4d40c9a4dd36b95414aad03c491f4bfff8e9d"
+        },
+        {
+          "name": "probe-4000",
+          "sha256": "ff70bca552d1a7172f93265018ea2da3969b6b6cca48589e3c22f13a588bd2a3"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "03d136141e9970febeb9d88fb76fe358bcfc63306b7cd1fda62344687c23a1c5"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "e803b9b4ab4354431c25a147b58d5bedb276856435fe1bb045f12c01977d3907"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "b4885b6352ab441651b9d23ebdea044d6270bd6c720f01cf3a4ed8da12ddc873"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "ef216908f9a9809be12163bb3aede620d7066a339be4dfea270e25f813b0acc5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "c777cf7d8e40b93eea9ae4dcd71130f7a41476f0fd3d9035750b47e4ef289ebe"
+        },
+        {
+          "name": "UDP-8000.swift",
+          "sha256": "005fddc69f8761ffe54c8c50146c1e2b46b15578a9296ba93ce119c11e61f2f9"
+        },
+        {
+          "name": "probe-8000",
+          "sha256": "01208e479f512d41355a692459c2ecdf9d55d0160c83580eb6a5c5c3919ba88c"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "long-arm64.json": "62aee31a50237a7bda95fc7f0da9f489db033585edfc8559dfdd6243fb9cc3c8",
+        "long-arm64.csv": "584cb476ecdc23b2172b1f5d326a40e6deeebf2127a6fe0e00beee2d4acb6bea",
+        "long-arm64-pressure.json": "18ada9c289903286f4b78375b3d2099d080196131dbccd7e56b28b45809d3fc7",
+        "long-arm64-queue.json": "1eb32452c2128c08c33ade3159488ad33ca90f2f55963a1eb63d427e3b8daadd"
+      }
+    },
+    "x86_64": {
+      "run": 49534245795,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16878247805,
+      "sha256": "sha256:2669522c6b90c3ccbcdcb4d69cc428feee2aa10910c8724d056ededfac2b1f1e",
+      "commit": "f34f71ef71fae6e0eacc8e1a4238c0731bd3affa",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "a255bcc8c7ef771eff5fa5a62f1c6ee7ac7cf144726e5709d99518a950c4bd6e"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "fba22922c095c484a61a6aeaab9813dbcec67c4c8c2625b92f3785d9542364bd"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "fc0a92b545c7836f3e7a20764c676491fae09fd8e43f2d7df95799e558fb78d5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc8f624c7a058fef206c4c5568f31e546f7abfe62b44fd92907faf3864a32acf"
+        },
+        {
+          "name": "UDP-4000.swift",
+          "sha256": "484d5d4c7a6e15975cd1077cd6c4d40c9a4dd36b95414aad03c491f4bfff8e9d"
+        },
+        {
+          "name": "probe-4000",
+          "sha256": "640a6a7aa9ff317838b43cc7664c64891617f84e77d8f41c2fa926211d1fc9fc"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "918413902103e039fc75b750f8d8e122de004f376b89191b74c3f8adbde89b8e"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "ff980fc143df280b4ad9de6dc4162293f0ccedfec8f74de3a69bda76879d626d"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "hev-main.c",
+          "sha256": "b4885b6352ab441651b9d23ebdea044d6270bd6c720f01cf3a4ed8da12ddc873"
+        },
+        {
+          "name": "hev-config-const.h",
+          "sha256": "ef216908f9a9809be12163bb3aede620d7066a339be4dfea270e25f813b0acc5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "c777cf7d8e40b93eea9ae4dcd71130f7a41476f0fd3d9035750b47e4ef289ebe"
+        },
+        {
+          "name": "UDP-8000.swift",
+          "sha256": "005fddc69f8761ffe54c8c50146c1e2b46b15578a9296ba93ce119c11e61f2f9"
+        },
+        {
+          "name": "probe-8000",
+          "sha256": "6fbdb107c28366ce15e9c8b6d74fce8a9fd3ed76cdb96ea8e14837fe2d1f6da4"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "long-x86_64.json": "7f9377655dc5ad1039d919fbabebb7aa283c9c263daadd596c12e1155851a563",
+        "long-x86_64.csv": "fd2a7dbaeb580e7911cdf21c3ea30fa0320b52a48d0cd024ce5dc86f3bafb93e",
+        "long-x86_64-pressure.json": "9a9702377c3e8567ba685cc4657f8b8ee679f69d466800e4617d5206984056ee",
+        "long-x86_64-queue.json": "7c86237ff0535b908723af33b4d3969a713cbc3fb7509cbc1f29df87b4781801"
+      }
+    }
+  },
+  "video_initial_intel_failure": {
+    "run": 49536596819,
+    "job": 152514431925,
+    "artifact": 16879130164,
+    "sha": "sha256:297415b3851e77628474fa713df167518ea44eae2aef2ad1a8f1a44e3427f247",
+    "failure": "curl 6 on archive download, no transfer started"
+  },
+  "video": {
+    "arm64": {
+      "run": 49536596819,
+      "job_name": "default-release-macos-26-1",
+      "artifact_id": 16880010317,
+      "sha256": "sha256:a1791cc9d160ec082b6d26a432d7498d4b5fe2951d58ba9c97600a6e36f7ce7d",
+      "commit": "9fa86bf6d6d07ec91c17d6d12b0c4d7110ba888d",
+      "runner": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: VirtualMac2,1",
+        "hw.ncpu: 3",
+        "hw.memsize: 7516192768"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "5a394a025d230b75828d972dc533040a052bc0490a11bd2a6af2b46c515ca355"
+        },
+        {
+          "name": "cost",
+          "sha256": "e4c7d1fa3be62282eb64bec1fe05e03f5083cd4bffefd082c5aca67204021398"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-arm64.json": "f7840c80aa943eb7cfc8653220f7baab96b40a78f7911c843bc203a11a912095",
+        "video-arm64.csv": "72e99ec357531e787d8f2e59873dda4a4951bc20512095c3ad3ac71f57279732"
+      }
+    }
+  },
+  "video-retry": {
+    "x86_64": {
+      "run": 49537262936,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16879640586,
+      "sha256": "sha256:8ecdc9fb4066a3c4a8088cae32f5029e55186e5f3ca60f13c7a1f2c7488c8100",
+      "commit": "3578e8c5cd9777ee92d98507603bb46bbd542601",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "22909380b4f114c20c4e57b86095d8a5d1aa9923225facb9834c1a03114748d0"
+        },
+        {
+          "name": "cost",
+          "sha256": "7c786bcae143f783a851c26e59196c7eebe952874151fe5f3bb7ce2a47d301e0"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-retry-x86_64.json": "17c4578e69b0d032d0ea7d084d54ee1928c4def478561d5eb15c708bea2d0cb1",
+        "video-retry-x86_64.csv": "5195395dbe608e4cb384a4bc18577c3547102af0ec5888d4f5382fba5b4f3d32"
+      }
+    }
+  },
+  "procs": {
+    "x86_64": {
+      "run": 49537706608,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16880025705,
+      "sha256": "sha256:9d4baad0b22cf3c11da412192211fd668fd129ac67aee564b9dab5f8c43f126f",
+      "commit": "b4c5e6150b7b3fe668c24085b67c5501bdcf83e0",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "82d9329a9721e79ac1083fe95a5b6d9e3e55ae08a9237ef721dd47b94abbba45"
+        },
+        {
+          "name": "cost",
+          "sha256": "367121f7cacdc217d9197fc8befa0dfedf0cbf30bc126ff371a2301b6c086a47"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "procs-x86_64.json": "6ded6b0ae064fc369c24ac28825f2e62ff4d43b6847c74ae3f9af2ac93701dec",
+        "procs-x86_64.csv": "4e62c452564612f22a38f5efee18b9d5ed490d7f3f94ac3fcf74fe101ac5610f"
+      }
+    },
+    "arm64": {
+      "run": 49537706608,
+      "job_name": "default-release-macos-26-1",
+      "artifact_id": 16879610976,
+      "sha256": "sha256:901c72d24ae71553c8e08fb420f81e02f269c2c6d47947497770b9d8345d5d5f",
+      "commit": "b4c5e6150b7b3fe668c24085b67c5501bdcf83e0",
+      "runner": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: VirtualMac2,1",
+        "hw.ncpu: 3",
+        "hw.memsize: 7516192768"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "82d9329a9721e79ac1083fe95a5b6d9e3e55ae08a9237ef721dd47b94abbba45"
+        },
+        {
+          "name": "cost",
+          "sha256": "15ad2ccf4a1eb26b45545b634e775ded6727917df5a6720a7b5b74356d42185e"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "procs-arm64.json": "18d874fc107c263ea13ca1f47d15f4f3227a43bc6316a12d84fb19ac57c59ceb",
+        "procs-arm64.csv": "bd6ce184a1c7ad2d37611f344745086009ccb80c246c0b5d25a91df899576976"
+      }
+    }
+  },
+  "video-paced": {
+    "x86_64": {
+      "run": 49539174701,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16879262627,
+      "sha256": "sha256:f54b4c81d643588e9017e0ae0a87ef30671eb92fdf93c1433392112eac7ad119",
+      "commit": "5dc83ac3fa70a5c4266fb602052ff924207bd2f7",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "97f17b106bbe53049d10b93bfff264ba2a572a19eb9eb102d1f01f29abe54818"
+        },
+        {
+          "name": "cost",
+          "sha256": "fc292ba1e716dd63bf9356b1499dd0ca04229a4cd1cdded579fc753099054481"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-paced-x86_64-ipv4-before.txt": "6ba7c79c1bf13769d429da977812edc03d65bd1f370228b8b117baaa3dd48423",
+        "video-paced-x86_64-ipv4-after.txt": "4022021e0cc34070319886081c916d662b477e8305c5d25c1904ec54fa7f5101",
+        "video-paced-x86_64-ipv6-before.txt": "4022021e0cc34070319886081c916d662b477e8305c5d25c1904ec54fa7f5101",
+        "video-paced-x86_64-ipv6-after.txt": "a6ceb1f526205e4b6f29d2ac6b718ac72390a816d2911dfeb093aa2b2720c159",
+        "video-paced-x86_64.json": "988b7d06ecfc68cd7a4fb0a47c3b212937af32e062882d16f167e0fd9113387c",
+        "video-paced-x86_64.csv": "6f24629caf4b09816b8deb091b139af2d45b95363c09a6c89773566b3e63ebaf"
+      }
+    }
+  },
+  "video-buffer": {
+    "x86_64": {
+      "run": 49540320206,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16880173159,
+      "sha256": "sha256:b0fc8cbc4f075a7425e3539575a474352206b3e28cc892a4638801b42c62f18d",
+      "commit": "c23085cc935d4bbc8b03eacb535c91ef2ffbd80e",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "977124e04c5e262001a8b29b118a51a3bcae1b5ccf68b0c54e4a0f4e7f30e87a"
+        },
+        {
+          "name": "cost",
+          "sha256": "454e8f941c8687bc4c8de6a2857bb479b53f31b6f4bf33feb0b74ea1ab433458"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-buffer-x86_64-ipv4-0-before.txt": "b1004069b17db68ccd08a8ed4a6ab9c49e46d5ff9fe272d60f5361646255e5d5",
+        "video-buffer-x86_64-ipv4-0-after.txt": "be9c63b3efdb8b49a94b31a9eecad7041f0df1369a2b2f0a74aec7979b1b68a1",
+        "video-buffer-x86_64-ipv4-2097152-before.txt": "be9c63b3efdb8b49a94b31a9eecad7041f0df1369a2b2f0a74aec7979b1b68a1",
+        "video-buffer-x86_64-ipv4-2097152-after.txt": "fe18f0b373f4cc0bfdddc60947e02ef88b6952b9b6c6fb056148302ea9f34a75",
+        "video-buffer-x86_64-ipv6-2097152-before.txt": "fe18f0b373f4cc0bfdddc60947e02ef88b6952b9b6c6fb056148302ea9f34a75",
+        "video-buffer-x86_64-ipv6-2097152-after.txt": "b2d5f702dd5165f414b4bdc8e1e119fe22aa01f9a0a70d7a73848ae57f825112",
+        "video-buffer-x86_64-ipv6-0-before.txt": "b2d5f702dd5165f414b4bdc8e1e119fe22aa01f9a0a70d7a73848ae57f825112",
+        "video-buffer-x86_64-ipv6-0-after.txt": "34a1b0cf7f8ef513e8ea43777a9c1e670545099998d607df744c0109bb9b4a36",
+        "video-buffer-x86_64-path.json": "95704ad13daed1a0eeec2bf7ab702fd7b81278eb385912c4341da1b400ba6816",
+        "video-buffer-x86_64.json": "5f788c7e2db4800583dc39bffa77a66cb7b3b9d22fbb170b3bd48310c16fdaf6",
+        "video-buffer-x86_64.csv": "2fe6fa8f6ab19f377d5df1d6919f4c643cb65abfaad086779cf6e413ec7f3a81"
+      }
+    }
+  },
+  "video-drain": {
+    "x86_64": {
+      "run": 49541207889,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16881435656,
+      "sha256": "sha256:0abcc4ebed14e63bd07ba8f0334cdeadeba3beb272676ff7b2c262c754df8222",
+      "commit": "0159bd9950fe3d5f19251612b4e72439b1b23068",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "ad89d33b8bb7ba6aa3d7bf9f63895c2c6437c5ec8b310e14fe60bf580df65ef6"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "fc2b68c295972e12a4d00e4b0e8caf0f4b33e00f3ae80723a3e97154df8ac707"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "ad89d33b8bb7ba6aa3d7bf9f63895c2c6437c5ec8b310e14fe60bf580df65ef6"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "d797bc57c787faf05a0f70e25249e98a3686264aa838e1b40a23eb746250c611"
+        },
+        {
+          "name": "plain",
+          "sha256": "e95d3e57d7e6acd3be9c3b898f5260412be084e857cac1164996e87c84850c16"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "17301db00ba880f49e04960aa93ad2cf451836fce72c8b3817464b4be83ee880"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc162ade3a51c85f58b47fea0ea679c11c5878c21f39c31f18b323a84707acfa"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "17301db00ba880f49e04960aa93ad2cf451836fce72c8b3817464b4be83ee880"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "d797bc57c787faf05a0f70e25249e98a3686264aa838e1b40a23eb746250c611"
+        },
+        {
+          "name": "drain",
+          "sha256": "966a9270fca56ffb3ed915ee1958e10a0b9210e34c26415d8aa1cf7107f195b4"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-drain-x86_64-ipv4-plain-before.txt": "2ad3904d0521bfc2f155dad880029bb1c44c1c2b7330aae33813d1e1dcd70b98",
+        "video-drain-x86_64-ipv4-plain-after.txt": "979b1bf2286fcb746964159859a1838f6cb920d95b04472f29cf788c315941c8",
+        "video-drain-x86_64-ipv4-drain-before.txt": "979b1bf2286fcb746964159859a1838f6cb920d95b04472f29cf788c315941c8",
+        "video-drain-x86_64-ipv4-drain-after.txt": "6495950ca13e742a4c6cf3489e02b019a90796d85efb8021637d9606d4a2fa9b",
+        "video-drain-x86_64-ipv6-drain-before.txt": "6495950ca13e742a4c6cf3489e02b019a90796d85efb8021637d9606d4a2fa9b",
+        "video-drain-x86_64-ipv6-drain-after.txt": "61c9fe577527364850b71004547c5340c9acc8202f37f3a960a8cbed7e439113",
+        "video-drain-x86_64-ipv6-plain-before.txt": "61c9fe577527364850b71004547c5340c9acc8202f37f3a960a8cbed7e439113",
+        "video-drain-x86_64-ipv6-plain-after.txt": "c3e397ce9838c65210bf229a4cd0927fad6f24675411800aecd97b35468b3d48",
+        "video-drain-x86_64-path.json": "c5408d97df8afb6babf2f3f83697e8a58113d23694344c18915be449afb3c10d",
+        "video-drain-x86_64.json": "f4dc957b9f2ec6f6da26689bdf349d1b39c7fcac8769afbee265938fa9af61ea",
+        "video-drain-x86_64.csv": "7530ce8a6aa2cf3a011bba08cbf74843402034abaf31deb9c2f11fe0254ea532"
+      }
+    }
+  },
+  "video-recheck": {
+    "x86_64": {
+      "run": 49541913962,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16880433384,
+      "sha256": "sha256:726e51fab8688f671a68a46ecc5bf07df03bed53b9b0ec9af560eaa0953f6ac6",
+      "commit": "68c55633e380116b8af78d9d701581fdf31c436a",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "be47694a1182646c2daa3e879167b2294609d95f17bbc0a4e53751fdc40c513f"
+        },
+        {
+          "name": "cost",
+          "sha256": "307c52f67331307b50e0838af24bedc1208921f920d9a1827e1028729d07f8b7"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-recheck-x86_64-ipv4-0-before.txt": "5fb731498363e998fc98bb1466afc297b855833e6b31284348b173118215be8f",
+        "video-recheck-x86_64-ipv4-0-after.txt": "9f7aab28fb0df44e51ff642eccde5454150cf70cbbe13cd9d681dd2eebca33c5",
+        "video-recheck-x86_64-ipv4-2097152-before.txt": "9f7aab28fb0df44e51ff642eccde5454150cf70cbbe13cd9d681dd2eebca33c5",
+        "video-recheck-x86_64-ipv4-2097152-after.txt": "48f8ae1fe5738c1d1bb292fe20d885aec12f09a49f811c609224740cd953afb7",
+        "video-recheck-x86_64-ipv6-2097152-before.txt": "48f8ae1fe5738c1d1bb292fe20d885aec12f09a49f811c609224740cd953afb7",
+        "video-recheck-x86_64-ipv6-2097152-after.txt": "758aaa651bcdc525b670f248fab88ff1c3f81cddb25eba495e563605a1aa801b",
+        "video-recheck-x86_64-ipv6-0-before.txt": "758aaa651bcdc525b670f248fab88ff1c3f81cddb25eba495e563605a1aa801b",
+        "video-recheck-x86_64-ipv6-0-after.txt": "a295834d24117ec61755306a3e220cd170798d31013896e945c780bcb7c77c1f",
+        "video-recheck-x86_64-path.json": "003420458c21f428a2bd23dd4fd87a5cf9792bf66a349f4f42e1a27629732ac2",
+        "video-recheck-x86_64.json": "367e7f8bdc6df0a74e311aecb157b0f4600b8221767344b36a7b6e0d3453365f",
+        "video-recheck-x86_64.csv": "aee904681a0832318c8e5a6701d2b9c12fd10899856114e06449721c3460b602"
+      },
+      "socket_role_checks": {
+        "ipv4-0": [
+          "1,1,0,false,true"
+        ],
+        "ipv4-2097152": [
+          "1,1,0,false,true"
+        ],
+        "ipv6-2097152": [
+          "1,1,0,false,true"
+        ],
+        "ipv6-0": [
+          "1,1,0,false,true"
+        ]
+      }
+    }
+  },
+  "video-m": {
+    "arm64": {
+      "run": 49542002550,
+      "job_name": "default-release-macos-26-1",
+      "artifact_id": 16881957051,
+      "sha256": "sha256:441cd00c1a3d36cc60b20d9f2680b4e3c52f42e75b4a489e8748bb3943737ad0",
+      "commit": "68c55633e380116b8af78d9d701581fdf31c436a",
+      "runner": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: VirtualMac2,1",
+        "hw.ncpu: 3",
+        "hw.memsize: 7516192768"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8013c1a4405fa4ba6ab39923732e7addacc75bb24f09c2554fed15501c2d4c69"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "be47694a1182646c2daa3e879167b2294609d95f17bbc0a4e53751fdc40c513f"
+        },
+        {
+          "name": "cost",
+          "sha256": "937c4acb62d45d9347b01c1f9fd699d50fb89e24bfcc3a077fafb78f452f7e30"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-m-arm64-ipv4-0-before.txt": "be7fa49195ad81bed6e748d35af395bb80485120ec1ff12640df965c918faaad",
+        "video-m-arm64-ipv4-0-after.txt": "de8b6a90ed1dfa555dfbe00f68e56b7766854b0322e020861f00c8a65ccbaf8c",
+        "video-m-arm64-ipv4-2097152-before.txt": "de8b6a90ed1dfa555dfbe00f68e56b7766854b0322e020861f00c8a65ccbaf8c",
+        "video-m-arm64-ipv4-2097152-after.txt": "ffa9fc53bff6e68f8ccc7cea549256bd955a3a46af00f8b8c5b98a3061b9e1e4",
+        "video-m-arm64-ipv6-2097152-before.txt": "ffa9fc53bff6e68f8ccc7cea549256bd955a3a46af00f8b8c5b98a3061b9e1e4",
+        "video-m-arm64-ipv6-2097152-after.txt": "f5201fafb4774fc9c7fe0b1e0aa36b321751c504530c4627b9b7075b8d1b79a8",
+        "video-m-arm64-ipv6-0-before.txt": "f5201fafb4774fc9c7fe0b1e0aa36b321751c504530c4627b9b7075b8d1b79a8",
+        "video-m-arm64-ipv6-0-after.txt": "d4ec0d3bc624efc084cc25161db42b57294effbcd4b717b73407029e1107ee17",
+        "video-m-arm64-path.json": "5d89985e89bb9b0082fc295459b3493f35c389852b09fec4d84235afc984b517",
+        "video-m-arm64.json": "aec4522f19fd515ca50960acc99543d2588ebce46edee3067e01218327348293",
+        "video-m-arm64.csv": "57e4cd49bf85dbfc3f4a265e079c980f0416d6a199a473d5af821746c09f60b2"
+      },
+      "socket_role_checks": {
+        "ipv4-0": [
+          "1,1,0,false,true"
+        ],
+        "ipv4-2097152": [
+          "1,1,0,false,true"
+        ],
+        "ipv6-2097152": [
+          "1,1,0,false,true"
+        ],
+        "ipv6-0": [
+          "1,1,0,false,true"
+        ]
+      }
+    }
+  },
+  "video-replay": {
+    "x86_64": {
+      "run": 49543442652,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16881957270,
+      "sha256": "sha256:4e01976f8caccf220f3d36493f1123680feb4fd8f81c13550abe3320c0c2060c",
+      "commit": "eac3d8e803e3f0149ad2f96749837a42cbf71cf6",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "e6e6c0c7450ff3781415e41fb426db5285f48f271dbcc565c440bd20c15d1446"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "fc2b68c295972e12a4d00e4b0e8caf0f4b33e00f3ae80723a3e97154df8ac707"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "e6e6c0c7450ff3781415e41fb426db5285f48f271dbcc565c440bd20c15d1446"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "862ec506df955f9d8cff54283ff622997c215a01e10ade7ccc3a9c1484faa7c3"
+        },
+        {
+          "name": "plain",
+          "sha256": "0ac0a4d1b465716ad1b509397ba3fed4cbc6441b78428d685fb13045ce581297"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "f0fc9fcaba49685741ade15adcd7dda55e90e70831fb58996eb8ee17ea0f6396"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc162ade3a51c85f58b47fea0ea679c11c5878c21f39c31f18b323a84707acfa"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "f0fc9fcaba49685741ade15adcd7dda55e90e70831fb58996eb8ee17ea0f6396"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "862ec506df955f9d8cff54283ff622997c215a01e10ade7ccc3a9c1484faa7c3"
+        },
+        {
+          "name": "drain",
+          "sha256": "419af162baab40a675cdf5efb9799c786ae9b42a7c58c5b0730b0977ea398916"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-replay-x86_64-ipv4-plain-before.txt": "38a8be3cd69a1afba004359e88392588b45524302644f5b1f7e3732f96326b8c",
+        "video-replay-x86_64-ipv4-plain-after.txt": "4e2958fd22475289a56665eb2bff63362a14cc9c0a202a8fabf9ba87c7761ddf",
+        "video-replay-x86_64-ipv4-drain-before.txt": "4e2958fd22475289a56665eb2bff63362a14cc9c0a202a8fabf9ba87c7761ddf",
+        "video-replay-x86_64-ipv4-drain-after.txt": "411cdeaef7ffecc831f0b5638cec453a806d6ce31ba6c9c375e330ae3342881f",
+        "video-replay-x86_64-ipv6-drain-before.txt": "411cdeaef7ffecc831f0b5638cec453a806d6ce31ba6c9c375e330ae3342881f",
+        "video-replay-x86_64-ipv6-drain-after.txt": "94949929ede47a77fb16297d23f24c5bc559c5947e8126f404f5d1b846884c3e",
+        "video-replay-x86_64-ipv6-plain-before.txt": "94949929ede47a77fb16297d23f24c5bc559c5947e8126f404f5d1b846884c3e",
+        "video-replay-x86_64-ipv6-plain-after.txt": "6135061436de618486ba8a4248b60383411e2e4d24db615f13381ac8592e1886",
+        "video-replay-x86_64-path.json": "c1b3e4f29f3692d0ac74ee59f4e655d281427798a20f59234b43c05d53ec379f",
+        "video-replay-x86_64.json": "ad8b0b9e93779ac24b69ed65082646c907bdbb3bb79b5f9bd3f55d76d1766153",
+        "video-replay-x86_64.csv": "4fdc10eadfe7553875d973eb2ac4a4663ac06575ff3bb5075a005ab1ff19b2e3"
+      },
+      "socket_role_checks": {
+        "ipv4-plain": [
+          "1,1,1,false,true"
+        ],
+        "ipv4-drain": [
+          "1,1,1,false,true"
+        ],
+        "ipv6-drain": [
+          "1,1,1,false,true"
+        ],
+        "ipv6-plain": [
+          "1,1,1,false,true"
+        ]
+      }
+    }
+  },
+  "video-recovery": {
+    "arm64": {
+      "run": 49545883957,
+      "job_name": "default-release-macos-26-1",
+      "artifact_id": 16883453345,
+      "sha256": "sha256:7887573348a6bfc6793a18cf4f500e3715275b821cae9c4b2f832d7c761564d6",
+      "commit": "fffeb90b1d7ecb2c15a146004d216748961d14b1",
+      "runner": [
+        "arm64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: VirtualMac2,1",
+        "hw.ncpu: 3",
+        "hw.memsize: 7516192768"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "bc8e6d4e29534e5ee847a711cdc68fce58b3fcd49b1a7e981afc9103c24e95a9"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "fc2b68c295972e12a4d00e4b0e8caf0f4b33e00f3ae80723a3e97154df8ac707"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "bc8e6d4e29534e5ee847a711cdc68fce58b3fcd49b1a7e981afc9103c24e95a9"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "345fa862a279bb65ff0d10c7b8eca167b1252f520dfce8ebfda8b27fd1d487a8"
+        },
+        {
+          "name": "plain",
+          "sha256": "5ea68a2ca14feb921d9e288545066a0c058eb34449994d5fe408114f659243a2"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8e7bb37d9f4a80876c908834bad918e4d53c5f4a51b247fc7ef5ca229d5eff89"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc162ade3a51c85f58b47fea0ea679c11c5878c21f39c31f18b323a84707acfa"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "8e7bb37d9f4a80876c908834bad918e4d53c5f4a51b247fc7ef5ca229d5eff89"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "345fa862a279bb65ff0d10c7b8eca167b1252f520dfce8ebfda8b27fd1d487a8"
+        },
+        {
+          "name": "drain",
+          "sha256": "24e376071df6ab851a99ee0eb0de0a9fc78571b0dd8d332617c0c34e54c3e2fb"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-recovery-arm64-ipv4-plain-before.txt": "fb26392257e0175788cee2607709821c242b313ced4829635fce6781a2ca0844",
+        "video-recovery-arm64-ipv4-plain-after.txt": "7007c77168d6811adbe7b52febeddf38566ae03339bfbe8733d6d50a0efffa58",
+        "video-recovery-arm64-ipv4-drain-before.txt": "7007c77168d6811adbe7b52febeddf38566ae03339bfbe8733d6d50a0efffa58",
+        "video-recovery-arm64-ipv4-drain-after.txt": "0e90e790c5fa49720a7d96e776029fade25911c4cfdf9d29b0159e5a3d6bdcc4",
+        "video-recovery-arm64-ipv6-drain-before.txt": "0e90e790c5fa49720a7d96e776029fade25911c4cfdf9d29b0159e5a3d6bdcc4",
+        "video-recovery-arm64-ipv6-drain-after.txt": "6b16bf9f28b997411db2d4aa5f98e4f285fe50ba4fe4634c97e2eb57ed9408de",
+        "video-recovery-arm64-ipv6-plain-before.txt": "6b16bf9f28b997411db2d4aa5f98e4f285fe50ba4fe4634c97e2eb57ed9408de",
+        "video-recovery-arm64-ipv6-plain-after.txt": "9ffa3096d06600a47b47913df4392c28124195dc9c94f9762ce5eebc78901163",
+        "video-recovery-arm64-path.json": "e080aaacd42be549e02e37810aa3010dbc80fc0eed7162dfa17f16d2fa6518f7",
+        "video-recovery-arm64.json": "62f798ffdc16624af9fdcca24b6bedb08345cfb94cf7bb2f75466cdad7de6472",
+        "video-recovery-arm64.csv": "8005591be324978e970c157b7bf68e281bf03ba9eba87db95306c718a89c5ef1"
+      },
+      "socket_role_checks": {
+        "ipv4-plain": [
+          "1,1,1,false,true"
+        ],
+        "ipv4-drain": [
+          "1,1,1,false,true"
+        ],
+        "ipv6-drain": [
+          "1,1,1,false,true"
+        ],
+        "ipv6-plain": [
+          "1,1,1,false,true"
+        ]
+      }
+    },
+    "x86_64": {
+      "run": 49545883957,
+      "job_name": "default-release-macos-26-intel-1",
+      "artifact_id": 16881519682,
+      "sha256": "sha256:5b12e679bc5bf53b6338d5231292e4608d1f7fbf6ab750bceb21699b07904542",
+      "commit": "fffeb90b1d7ecb2c15a146004d216748961d14b1",
+      "runner": [
+        "x86_64",
+        "ProductName:\t\tmacOS",
+        "ProductVersion:\t\t26.7.3",
+        "BuildVersion:\t\t25G342",
+        "Xcode 26.6",
+        "Build version 17F113",
+        "hw.model: Macmini6,2",
+        "hw.ncpu: 4",
+        "hw.memsize: 15032385536"
+      ],
+      "consumer": "f5ed9874b5de238a6a839706690e39bb0b859696",
+      "downloads": {
+        "hev-macos-v2.15.0-r2": "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb",
+        "xray-macos-v26.11.9-r2": "697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96"
+      },
+      "linked_and_source_hashes": [
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "51feb6f3d6e35d517808bb97297d60faf6a8350d4c2c00a163918a39cbf699b5"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "fc2b68c295972e12a4d00e4b0e8caf0f4b33e00f3ae80723a3e97154df8ac707"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "51feb6f3d6e35d517808bb97297d60faf6a8350d4c2c00a163918a39cbf699b5"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "345fa862a279bb65ff0d10c7b8eca167b1252f520dfce8ebfda8b27fd1d487a8"
+        },
+        {
+          "name": "plain",
+          "sha256": "377d425fd331cd90472052dcc6c06fc13cc0b18762200ebd561b07b697dcb4cf"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "945685566b8b4e0f03e171b841330b69510382ca153a8454cc6f9a1b60ad8f51"
+        },
+        {
+          "name": "hev-socks5-session-udp.c",
+          "sha256": "dc162ade3a51c85f58b47fea0ea679c11c5878c21f39c31f18b323a84707acfa"
+        },
+        {
+          "name": "libhev-socks5-tunnel.a",
+          "sha256": "945685566b8b4e0f03e171b841330b69510382ca153a8454cc6f9a1b60ad8f51"
+        },
+        {
+          "name": "libXRay.a",
+          "sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4"
+        },
+        {
+          "name": "TunnelPacketBridge.swift",
+          "sha256": "a1b88349f582a048750d29a4b0ae26373de355dbd1390ced90258c9edc36e545"
+        },
+        {
+          "name": "BridgeProbe.swift",
+          "sha256": "f7284a1ccd97d1809659f055485a6488e75952880cd308bc95bad1677a8efe58"
+        },
+        {
+          "name": "Cost.swift",
+          "sha256": "345fa862a279bb65ff0d10c7b8eca167b1252f520dfce8ebfda8b27fd1d487a8"
+        },
+        {
+          "name": "drain",
+          "sha256": "736540ce20d0d6a68c7152426b878316c103af5902fc997c3baa1aed636f0e4f"
+        }
+      ],
+      "signed_extension": false,
+      "files": {
+        "video-recovery-x86_64-ipv4-plain-before.txt": "245a333fafe81d571f317403f9d516371f353e7a9e817c1b23f2f488b63ba29a",
+        "video-recovery-x86_64-ipv4-plain-after.txt": "719b258e5302cedfef1389676e8506f78761deb6471bfd4415911e889b061253",
+        "video-recovery-x86_64-ipv4-drain-before.txt": "719b258e5302cedfef1389676e8506f78761deb6471bfd4415911e889b061253",
+        "video-recovery-x86_64-ipv4-drain-after.txt": "fdf24734467ca95d4351fa808ea2d881659bc4956081c4a90d64ef419130b58b",
+        "video-recovery-x86_64-ipv6-drain-before.txt": "fdf24734467ca95d4351fa808ea2d881659bc4956081c4a90d64ef419130b58b",
+        "video-recovery-x86_64-ipv6-drain-after.txt": "688a60ff43977c9aca7f5bc01009a617d36b900949205dc7287da002d14c62b7",
+        "video-recovery-x86_64-ipv6-plain-before.txt": "688a60ff43977c9aca7f5bc01009a617d36b900949205dc7287da002d14c62b7",
+        "video-recovery-x86_64-ipv6-plain-after.txt": "55c1035762706e8d0dbaee2872549f38c631eeec509ca38168f4680faee78e95",
+        "video-recovery-x86_64-path.json": "866c3dd612029562745492f609f11027e948dcd09015fc5851d544acdeb4a4a5",
+        "video-recovery-x86_64.json": "21d7443c494e57044b361fd42c0989683800997c4cb2ceba69c4e6405b4fde4e",
+        "video-recovery-x86_64.csv": "fddc67e54818a685a357a77192ea7e477e498b3870f3c71cd7a05c579ebc11a3"
+      },
+      "socket_role_checks": {
+        "ipv4-plain": [
+          "1,1,1,false,true"
+        ],
+        "ipv4-drain": [
+          "1,1,1,false,true"
+        ],
+        "ipv6-drain": [
+          "1,1,1,false,true"
+        ],
+        "ipv6-plain": [
+          "1,1,1,false,true"
+        ]
+      }
+    }
+  },
+  "video_apple_capacity_failure": {
+    "run": 49539174701,
+    "job": 152523447552,
+    "conclusion": "cancelled",
+    "cause": "Hosted runner was not acquired after multiple attempts. No transfer or artifact."
+  },
+  "supplemental": {
+    "same-pcb.json": "c3930731477608812be203d14dfa03570d4d93cebcfed40683d93971510d7e0c",
+    "batch-incident.json": "12c95fc3479fcb31faf0bf6ad735b29c85a1ff18fc27a20649f6868a7827e9ad",
+    "video-recovery-x86_64-timeline.csv": "b2fb5db715815420002d68f53eb46c479e243ae95e935c73d2c19df0c889d58e",
+    "video-recovery-arm64-timeline.csv": "61ad0935d90afe411854499b1b5d265a3785db4175324f365912c4ac52ad7381",
+    "one-way.csv": "3507951353d12e10eacbad400ac6e1bad564239930eb7b1a71872426952fcd2c"
+  }
+}

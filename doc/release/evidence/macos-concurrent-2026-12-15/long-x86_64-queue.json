@@ -1,0 +1,203 @@
+{
+  "scope": "Offline HEV queues at MTU 8000, no sockets. Allocator bytes, not RSS.",
+  "cases": {
+    "shallow": {
+      "baseline": {
+        "sessions": 16,
+        "frames_each": 5,
+        "peak_queued_bytes": 682240,
+        "queued_bytes_after": 0,
+        "verified": 80,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 0,
+        "attempts": 0,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 697696,
+        "malloc_drained": 50528,
+        "malloc_after_allocator_release": 12128
+      },
+      "candidate": {
+        "sessions": 16,
+        "frames_each": 5,
+        "peak_queued_bytes": 682240,
+        "queued_bytes_after": 0,
+        "verified": 80,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 0,
+        "attempts": 0,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 697696,
+        "malloc_drained": 50528,
+        "malloc_after_allocator_release": 12128
+      },
+      "saved_bytes": 0
+    },
+    "short": {
+      "baseline": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 69997824,
+        "queued_bytes_after": 0,
+        "verified": 8208,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 16,
+        "attempts": 0,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 70021472,
+        "malloc_drained": 354272,
+        "malloc_after_allocator_release": 18272
+      },
+      "candidate": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 15897856,
+        "queued_bytes_after": 0,
+        "verified": 8208,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 16,
+        "attempts": 8128,
+        "copies": 8128,
+        "malloc_before": 15456,
+        "malloc_full": 15921504,
+        "malloc_drained": 591936,
+        "malloc_after_allocator_release": 11616
+      },
+      "saved_bytes": 54099968
+    },
+    "mixed": {
+      "baseline": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 69997824,
+        "queued_bytes_after": 0,
+        "verified": 8208,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 16,
+        "attempts": 0,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 70021472,
+        "malloc_drained": 378848,
+        "malloc_after_allocator_release": 42848
+      },
+      "candidate": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 40855680,
+        "queued_bytes_after": 0,
+        "verified": 8208,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 16,
+        "attempts": 4920,
+        "copies": 4920,
+        "malloc_before": 15456,
+        "malloc_full": 40879328,
+        "malloc_drained": 2117632,
+        "malloc_after_allocator_release": 11616
+      },
+      "saved_bytes": 29142144
+    },
+    "oom": {
+      "baseline": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 69997824,
+        "queued_bytes_after": 0,
+        "verified": 8208,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 16,
+        "attempts": 0,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 70021472,
+        "malloc_drained": 370656,
+        "malloc_after_allocator_release": 28512
+      },
+      "candidate": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 69997824,
+        "queued_bytes_after": 0,
+        "verified": 8208,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 16,
+        "attempts": 8128,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 70021472,
+        "malloc_drained": 354272,
+        "malloc_after_allocator_release": 18272
+      },
+      "saved_bytes": 0
+    },
+    "copy_error": {
+      "baseline": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 69997824,
+        "queued_bytes_after": 0,
+        "verified": 8208,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 16,
+        "attempts": 0,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 70021472,
+        "malloc_drained": 362464,
+        "malloc_after_allocator_release": 26464
+      },
+      "candidate": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 69997824,
+        "queued_bytes_after": 0,
+        "verified": 8208,
+        "discarded_on_close": 0,
+        "extra_packets_rejected": 16,
+        "attempts": 8128,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 70023008,
+        "malloc_drained": 354272,
+        "malloc_after_allocator_release": 18272
+      },
+      "saved_bytes": 0
+    },
+    "close": {
+      "baseline": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 69997824,
+        "queued_bytes_after": 0,
+        "verified": 48,
+        "discarded_on_close": 8160,
+        "extra_packets_rejected": 16,
+        "attempts": 0,
+        "copies": 0,
+        "malloc_before": 15456,
+        "malloc_full": 70021472,
+        "malloc_drained": 354272,
+        "malloc_after_allocator_release": 18272
+      },
+      "candidate": {
+        "sessions": 16,
+        "frames_each": 513,
+        "peak_queued_bytes": 15897856,
+        "queued_bytes_after": 0,
+        "verified": 48,
+        "discarded_on_close": 8160,
+        "extra_packets_rejected": 16,
+        "attempts": 8128,
+        "copies": 8128,
+        "malloc_before": 15456,
+        "malloc_full": 15921504,
+        "malloc_drained": 591936,
+        "malloc_after_allocator_release": 11616
+      },
+      "saved_bytes": 54099968
+    }
+  }
+}

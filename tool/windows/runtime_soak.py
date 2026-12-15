@@ -327,7 +327,11 @@ def stop_owned(child, stop_path, timeout):
             child.wait(timeout=5)
 
 
-def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport, tcp_churn=False):
+def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport, tcp_churn=False,
+        *, udp_downlink=None):
+    if udp_downlink:
+        import runtime_udp_downlink as udp
+        udp.admit(directory, transport, tcp_churn, inject_stalls)
     if tcp_churn:
         import runtime_tcp_churn as churn
     # Select the same underlay as the native fixture without sending a packet.
@@ -352,12 +356,14 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
         smoke.start_profile_server(servers, dns)
         origin_port, dns_port = origin.server_address[1], dns.server_address[1]
         config = load_profile(address, origin_port, dns_port, transport_outbound)
+        if udp_downlink:
+            endpoint = udp.prepare(servers, config, address, udp_downlink)
         heap_port = None
         if tcp_churn and transport == "vless-xhttp-h2-tls":
             heap_port = protocols.port_on("127.0.0.1")
             config["metrics"] = {"tag": "churn-heap", "listen": f"127.0.0.1:{heap_port}"}
         profile.write_text(json.dumps(config), encoding="utf-8")
-        load_seconds = 300 if tcp_churn else load_minutes * 60
+        load_seconds = udp.SECONDS if udp_downlink else 300 if tcp_churn else load_minutes * 60
         worker_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 45)
         guard_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 90)
         with (directory / "soak-service.log").open("w") as log:
@@ -389,7 +395,11 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 start = time.monotonic()
                 run_phase(report, "idle", 10, workers, start)
                 before = smoke.await_traffic_baseline(state, True)
-                if tcp_churn:
+                if udp_downlink:
+                    for role in ("xray", "tun2socks"):
+                        require_owned_worker(probe, process.pid, workers[role], role)
+                    udp.measure(report, endpoint, workers, sample)
+                elif tcp_churn:
                     core = probe.with_name("xray.exe")
                     api_port = churn.owned_stats_port(workers["xray"], core)
                     churn.measure(report, workers, core, api_port, target, origin_tls, origin, heap_port)
@@ -398,6 +408,13 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                         run_phase(report, label, load_seconds // 3, workers, start, transfer, **traffic_options)
                     run_phase(report, "post_load_idle", 15, workers, start)
                 after = smoke.await_traffic_counters(state, before, True, True)
+                if udp_downlink:
+                    # State updates are asynchronous. A fresh tick may still
+                    # describe an earlier point in the one-way transfer.
+                    deadline = time.monotonic() + 5
+                    while after["download"] - before["download"] < report["payload_bytes"] and time.monotonic() < deadline:
+                        time.sleep(0.1)
+                        after = smoke.await_traffic_counters(state, before, True, True)
                 report["tunnel_downlink_bytes"] = after["download"] - before["download"]
                 report["tunnel_uplink_bytes"] = after["upload"] - before["upload"]
                 assert report["tunnel_downlink_bytes"] >= report["payload_bytes"], "Owned counters missed the payload"
@@ -428,6 +445,7 @@ def main():
     parser.add_argument("--transport", choices=protocols.TRANSPORTS)
     parser.add_argument("--exercise-stalls", action="store_true", help="Suspend each owned worker after the short soak")
     parser.add_argument("--tcp-churn", action="store_true", help="Three 20-second series of short verified TCP exchanges")
+    parser.add_argument("--udp-downlink", choices=("udp-ipv4", "udp-ipv6"), help="One isolated 60-second UDP run")
     args = parser.parse_args()
     if args.tcp_churn and (not args.transport or args.exercise_stalls):
         parser.error("--tcp-churn needs an owned VLESS transport without injected stalls")
@@ -444,8 +462,12 @@ def main():
                   recovery=[], planned_worker_stalls=args.exercise_stalls, transport=args.transport, passed=False,
                   cpu_scope="Owned long-lived workers only; one-shot stats queries are separate processes.")
     try:
+        if args.udp_downlink:
+            report.update(transport=args.udp_downlink, load_minutes=1, transfers_per_second=4096)
         run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes,
-            args.transfers_per_second, args.exercise_stalls, args.transport, args.tcp_churn)
+            args.transfers_per_second, args.exercise_stalls, args.transport, args.tcp_churn, udp_downlink=args.udp_downlink)
+        if args.udp_downlink and not all(report["udp"]["checks"].values()):
+            raise AssertionError("UDP downlink failed a measurement gate; see soak-results.json")
         report["passed"] = True
     finally:
         (directory / "soak-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

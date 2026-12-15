@@ -16,6 +16,7 @@ import socket
 import struct
 import subprocess
 import threading
+import runtime_udp_phase as phase
 import time
 
 import runtime_smoke as smoke
@@ -171,7 +172,8 @@ class OriginCounter:
 class Sender:
     """Absolute deadlines and the same bounded catch-up as the Mac recovery run."""
 
-    def __init__(self, *, limited=False, trace=False):
+    def __init__(self, *, limited=False, trace=False, phase_arm=None):
+        self.phase_arm = phase_arm
         # At 4096 packets/s the original can start 32 groups per 31.25 ms
         # (2x recovery), the limited variant four per 6.25 ms (1.25x).
         self.groups, self.multiplier = (4, 1.25) if limited else (GROUPS, 2)
@@ -187,7 +189,7 @@ class Sender:
         header = endpoint.header()
         try:
             for base in range(0, COUNT, BURST):
-                due = start + base / RATE
+                due = start + (phase.deadline(base, self.phase_arm) if self.phase_arm else base / RATE)
                 if len(recent) == self.groups:
                     due = max(due, recent[0] + self.groups * BURST / (self.multiplier * RATE))
                 while (remaining := due - time.perf_counter()) > 0:
@@ -347,7 +349,7 @@ def measure(report, endpoint, workers, sample, *, core=None):
             counter.calibrate(client, endpoint, peer, nonce)
         endpoint.relay.settimeout(0.5)
         client.settimeout(0.05)
-        sender = Sender(limited=limited, trace=trace)
+        sender = Sender(limited=limited, trace=trace, phase_arm=report.get("phase_arm"))
         rows = report["samples"]["udp"] = []
         epoch = time.monotonic()
         start = time.perf_counter()
@@ -378,6 +380,9 @@ def measure(report, endpoint, workers, sample, *, core=None):
                 raise TimeoutError("UDP origin did not stop")
         report["payload_bytes"] = rx.received * SIZE
         result = report["udp"] = summarize(start, sender, rx, rows)
+        if sender.phase_arm:
+            result["phase"] = phase.summarize(start, sender.completed, sender.phase_arm)
+            result["checks"]["phase_observed"] = result["phase"]["observed"]
         if trace:
             result.update(limited=limited, clock_groups=sender.groups, max_recovery_rate=sender.multiplier,
                           origin=report.pop("origin_setup"), timeline=timeline(start, sender, rx))

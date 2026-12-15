@@ -67,12 +67,12 @@ class CopyFixtureTest(unittest.TestCase):
         source.mkdir()
         (source / "go.sum").write_text("test data")
 
-    def pair(self, identical=False, mode="copy"):
+    def pair(self, identical=False, mode="copy", factor="queue"):
         def fake_build(source, target, arm, mode):
             (target / cp.TUN).write_bytes(b"same" if identical else arm.encode())
             return dict(tun_sha256=cp.digest(target / cp.TUN))
         with patch.object(cp, "require_clean"), patch.object(cp, "build", fake_build):
-            return cp.CopyPair(self.directory, mode)
+            return cp.CopyPair(self.directory, mode, factor=factor)
 
     def test_refuse_identical_rebuilds(self):
         with self.assertRaises(AssertionError):
@@ -201,14 +201,35 @@ class CopyFixtureTest(unittest.TestCase):
 
     @patch.dict(os.environ, {"GITHUB_SHA": "abc"})
     def test_origin_pair_keeps_both_adaptive_and_retains_failures(self):
-        pair = self.pair(mode="origin")
+        self.exercise_origin("queue")
+
+    @patch.dict(os.environ, {"GITHUB_SHA": "abc"})
+    def test_origin_parallel_changes_only_workers(self):
+        self.exercise_origin("parallelism")
+
+    @patch.dict(os.environ, {"GITHUB_SHA": "abc"})
+    def test_origin_phase_changes_only_group_timing(self):
+        self.exercise_origin("phase")
+
+    def test_foreign_factor_rejected(self):
+        with self.assertRaises(ValueError):
+            self.pair(mode="adaptive", factor="phase")
+        with self.assertRaises(ValueError):
+            self.pair(mode="origin", factor="invalid")
+
+    def exercise_origin(self, factor):
+        pair = self.pair(mode="origin", factor=factor)
         self.assertEqual(pair.probe("A"), pair.probe("B"))
         def run(*args, **kwargs):
             report = args[2]
             trial = kwargs["udp_trial"]
-            self.assertEqual(trial.origin_arm, report["arm"])
-            self.assertNotIn("GOMAXPROCS", trial.environment())
+            self.assertEqual(trial.origin_arm, report["arm"] if factor == "queue" else "B")
+            self.assertEqual(trial.environment().get("GOMAXPROCS"),
+                             "1" if factor == "parallelism" and report["arm"] == "B" else None)
+            self.assertEqual(report.get("phase_arm"), report["arm"] if factor == "phase" else None)
             synthetic_run(*args, **kwargs)
+            if factor == "phase":
+                report["udp"]["phase"] = dict(arm=report["arm"], observed=True)
             report["origin_socket"] = dict(before=True, after=True)
             data = report["udp"]
             data["cycles"]["sampled_packets"] = 245760

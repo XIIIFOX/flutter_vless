@@ -110,7 +110,7 @@ def build(source, target, arm, mode):
                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
     print(output.stdout, flush=True)
     if output.returncode or "--- PASS: TestFlutterVlessCopy " not in output.stdout:
-        raise AssertionError("Real SOCKS decoder copy check failed or missing")
+        raise AssertionError("SOCKS decoder or socket admission tests failed or missing")
     waves = []
     if adaptive:
         waves = [json.loads(line.split("=", 1)[1]) for line in output.stdout.splitlines()
@@ -135,10 +135,13 @@ def build(source, target, arm, mode):
 
 
 class CopyPair:
-    def __init__(self, directory, mode="copy"):
+    def __init__(self, directory, mode="copy", *, factor="queue"):
         if mode not in ("copy", "receive", "adaptive", "origin"):
             raise ValueError("Unexpected tun2socks experiment")
         self.mode = mode
+        self.factor = factor
+        if self.factor not in ("queue", "parallelism", "phase") or (self.factor != "queue" and mode != "origin"):
+            raise ValueError("Invalid origin comparison")
         source = directory.parent / "windows-copy-src"
         require_clean(source)
         self.directory = directory
@@ -161,8 +164,14 @@ class CopyPair:
                             control_matches_release=arms["A"]["tun_sha256"] == ab.PINNED[TUN],
                             gomaxprocs_env="unset", scope="Two rebuilt tun2socks binaries, published Xray and Wintun")
         if origin:
-            self.receipt.update(scope="One adaptive tun2socks build. B requests SO_RCVBUF on the Xray SOCKS UDP outbound.",
-                                xray_capacity_readback=False)
+            scopes = {
+                "queue": "Only B requests 512 KiB SO_RCVBUF on the Xray SOCKS UDP outbound.",
+                "parallelism": "Both request 512 KiB on Xray. B sets GOMAXPROCS=1 for both workers.",
+                "phase": "Both request 512 KiB on Xray. B shifts group phase by up to 0.977 ms.",
+            }
+            self.receipt.update(scope=scopes[self.factor], factor=self.factor, xray_capacity_readback=False)
+            if self.factor == "parallelism":
+                self.receipt["gomaxprocs_env"] = {"A": "unset", "B": "1"}
         ab.write(directory / (mode + "-build-results.json"), self.receipt)
 
     def probe(self, arm):
@@ -213,7 +222,7 @@ def main():
     directory = parser.parse_args().directory.resolve()
     mode = admit(directory)
     import psutil
-    pair = CopyPair(directory, mode)
+    pair = CopyPair(directory, mode, factor=os.getenv("UDP_ORIGIN_FACTOR") or "queue")
     if not ab.compare(directory, psutil, ab.ProcessCycles(), copy_pair=pair)["passed"]:
         raise SystemExit(f"UDP {mode} ABBA gates failed. See ab-results.json.")
 

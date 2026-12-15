@@ -44,7 +44,9 @@ func TestAdaptiveAdmission(t *testing.T) {
 
 // Separate Winsock stress check. No Wintun or proxy, no non-loopback address.
 func TestAdaptiveLoopback(t *testing.T) {
-	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("UDP_ADAPTIVE_AB") != "true" {
+	adaptive := os.Getenv("UDP_ADAPTIVE_AB") == "true"
+	origin := os.Getenv("UDP_ORIGIN_AB") == "true"
+	if os.Getenv("GITHUB_ACTIONS") != "true" || adaptive == origin {
 		t.Fatal("requires adaptive runner")
 	}
 	for wave := 1; wave <= 2; wave++ {

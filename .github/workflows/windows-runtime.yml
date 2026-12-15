@@ -44,6 +44,11 @@ on:
         description: With UDP downlink, compare the default and a verified 512 KiB receive buffer on one local tun2socks association
         type: boolean
         default: false
+      origin_factor:
+        description: With udp_origin_ab only, choose which single variable changes
+        type: choice
+        options: [queue, parallelism, phase]
+        default: queue
       udp_origin_ab:
         description: With UDP downlink, run one adaptive tun2socks build and request a 512 KiB Xray SOCKS UDP buffer in B
         type: boolean
@@ -69,7 +74,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}${{ inputs.udp_origin_ab && format('-udp-origin-ab-{0}', inputs.runner) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -589,6 +594,7 @@ jobs:
       UDP_COPY_AB: ${{ inputs.udp_copy_ab }}
       UDP_RECEIVE_AB: ${{ inputs.udp_receive_ab }}
       UDP_ORIGIN_AB: ${{ inputs.udp_origin_ab }}
+      UDP_ORIGIN_FACTOR: ${{ inputs.origin_factor }}
       UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
       TCP_CHURN: ${{ inputs.tcp_churn }}
     steps:
@@ -608,6 +614,9 @@ jobs:
             test "$UDP_RECOVERY_PAIR" != true
             test "$UDP_WORKER_AB" != true
             test "$UDP_COPY_AB" != "$UDP_RECEIVE_AB"
+          fi
+          if [[ "$UDP_ORIGIN_FACTOR" == phase || "$UDP_ORIGIN_FACTOR" == parallelism ]]; then
+            test "$UDP_ORIGIN_AB" = true
           fi
           if [[ "$UDP_ADAPTIVE_AB" == true || "$UDP_ORIGIN_AB" == true ]]; then
             test "$UDP_ADAPTIVE_AB" != "$UDP_ORIGIN_AB"
@@ -677,6 +686,7 @@ jobs:
           UDP_COPY_AB: ${{ inputs.udp_copy_ab }}
           UDP_RECEIVE_AB: ${{ inputs.udp_receive_ab }}
           UDP_ORIGIN_AB: ${{ inputs.udp_origin_ab }}
+          UDP_ORIGIN_FACTOR: ${{ inputs.origin_factor }}
           UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
         run: |
           if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
@@ -708,6 +718,10 @@ jobs:
               if ($env:UDP_COPY_AB -eq 'true' -or $env:UDP_RECEIVE_AB -eq 'true' -or $env:UDP_ADAPTIVE_AB -eq 'true' -or $env:UDP_ORIGIN_AB -eq 'true') {
                 python tool/windows/test_runtime_udp_copy_ab.py
                 if ($LASTEXITCODE) { throw 'Offline UDP build-pair checks failed' }
+                if ($env:UDP_ORIGIN_FACTOR -eq 'phase') {
+                  python tool/windows/test_runtime_udp_phase.py
+                  if ($LASTEXITCODE) { throw 'Phase timing tests failed' }
+                }
                 python tool/windows/runtime_udp_copy_ab.py --directory build/windows-transport
               } else {
                 python tool/windows/runtime_udp_worker_ab.py --directory build/windows-transport
@@ -718,7 +732,8 @@ jobs:
                 @(
                   '### Wintun UDP adaptive buffer, 60s per trial'
                   if ($env:UDP_ORIGIN_AB -eq 'true') {
-                    'Both use adaptive tun2socks. B requests 512 KiB on Xray UDP SOCKS. Actual Xray receive capacity is unknown.'
+                    "Adaptive tun2socks, factor $($env:UDP_ORIGIN_FACTOR). Actual Xray receive capacity is unknown."
+                    $snapshot.origin_ab.scope
                   } else {
                     'A uses the upstream default. B promotes a busy socket within an 8 MiB process budget.'
                   }
@@ -757,7 +772,15 @@ jobs:
                   $ab.origin_ab.arms.A.tun_sha256 -ne $ab.origin_ab.arms.B.tun_sha256 -or
                   @($ab.origin_ab.arms.B.loopback_waves).Count -ne 2 -or
                   @($ab.trials | Where-Object { $_.arm -eq 'B' -and $_.origin_socket.requested -eq 524288 }).Count -ne 4 -or
-                  @($ab.trials | Where-Object { $_.arm -eq 'A' -and $null -eq $_.origin_socket.requested }).Count -ne 4 -or
+                  $ab.origin_ab.factor -ne $env:UDP_ORIGIN_FACTOR -or
+                  @($ab.trials | Where-Object { $_.arm -eq 'A' -and (
+                    ($env:UDP_ORIGIN_FACTOR -eq 'queue' -and $null -eq $_.origin_socket.requested) -or
+                    ($env:UDP_ORIGIN_FACTOR -ne 'queue' -and $_.origin_socket.requested -eq 524288)
+                  ) }).Count -ne 4 -or
+                  ($env:UDP_ORIGIN_FACTOR -eq 'phase' -and @($ab.trials | Where-Object { $_.phase.observed -and $_.phase.arm -eq $_.arm }).Count -ne 8) -or
+                  ($env:UDP_ORIGIN_FACTOR -eq 'parallelism' -and @($ab.trials | Where-Object {
+                     ($_.arm -eq 'B' -and $_.go_env.expected -eq '1' -or $_.arm -eq 'A' -and $_.go_env.expected -eq 'unset') -and $_.go_env.inherited
+                  }).Count -ne 8) -or
                   @($ab.trials | Where-Object { $_.checks.origin_peer -and $_.receive_buffer.after -eq 524288 -and $_.receive_buffer.burst -eq 32 }).Count -ne 8)) {
                 throw 'Missing matched adaptive sockets or Xray peer evidence'
               }

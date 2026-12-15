@@ -144,7 +144,7 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
     for index, (family, arm) in enumerate(ORDER, 1):
         trial = Trial(index, family, arm, cycles)
         if copy_pair is not None and copy_pair.mode == "origin":
-            trial.origin_arm = arm
+            trial.origin_arm = arm if copy_pair.factor == "queue" else "B"
         if copy_pair is not None and copy_pair.mode in ("receive", "adaptive", "origin"):
             trial.name = f"udp-{copy_pair.mode}-ab-{index:02d}-{family}-{arm}"
         path = directory / (trial.name + "-results.json")
@@ -160,8 +160,10 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
                 raise AssertionError("Runtime changed between trials")
             probe = directory / "runtime_probe.exe"
             if copy_pair is not None:
-                # Both Go workers retain their ordinary GOMAXPROCS setting.
-                trial.setting = "unset"
+                if trial.origin_arm and copy_pair.factor == "phase":
+                    report["phase_arm"] = arm
+                if not (trial.origin_arm and copy_pair.factor == "parallelism"):
+                    trial.setting = "unset"
                 probe = copy_pair.probe(arm)
                 item["experiment"] = report["experiment"] = copy_pair.mode
                 item["tun_sha256"] = report["tun_sha256"] = copy_pair.receipt["arms"][arm]["tun_sha256"]
@@ -176,13 +178,20 @@ def compare(directory, psutil, cycles, *, copy_pair=None):
                 report["cleanup"]["capture_routes_and_addresses_clear"] = True
                 checks["sampled_delivery"] = result["cycles"]["sampled_packets"] == result["verified"]
                 if trial.origin_arm:
+                    item["go_env"] = report.get("gomaxprocs")
+                    if copy_pair.factor == "phase":
+                        item["phase"] = result["phase"]
                     item["origin_socket"] = report["origin_socket"]
                     item["cpu_diagnostics"] = result["cpu_diagnostics"]
                     checks["origin_peer"] = all(report["origin_socket"].get(k) for k in ("before", "after"))
                 if trial.origin_arm or (copy_pair.mode in ("receive", "adaptive") and arm == "B"):
                     item["receive_buffer"] = report["receive_buffer"] = copy_pair.receive_receipt(report, trial)
                     checks["receive_buffer"] = True
-            checks["original_sender"] = result["limited"] is False
+            if "phase_arm" in report:
+                checks["matched_phase_sender"] = (result["limited"] is False and
+                    result["phase"]["arm"] == report["phase_arm"] and result["phase"]["observed"])
+            else:
+                checks["original_sender"] = result["limited"] is False
             checks["exact_delivery"] = (report["payload_bytes"] == udp.SIZE * udp.COUNT and
                 result["sent"] == result["origin"]["datagrams"] == result["verified"] == udp.COUNT and
                 result["missing"] == result["timeline"]["missing_ids"] == 0)

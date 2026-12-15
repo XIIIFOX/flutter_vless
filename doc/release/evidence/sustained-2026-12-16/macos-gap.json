@@ -1,0 +1,106 @@
+{
+  "run": 49674091041,
+  "artifact_sha256": "0d8309e18c6f26ef636b9626267591bf6cd875beeebe1edf561843029834a576",
+  "arch": "arm64",
+  "mode": "ipv4-borrow",
+  "passed": false,
+  "timeline": "Seconds from transfer start. IDs and group indices start at zero.",
+  "balance": {
+    "sent": 245760,
+    "xray_payload_bytes": 314572800,
+    "xray_socks_bytes": 317030400,
+    "peer_writes": 245760,
+    "native_heads": 8390,
+    "enqueued": 152542,
+    "popped": 152542,
+    "native_after_fallback": 84828,
+    "hev_reads": 245759,
+    "hev_counted_drops": 0,
+    "bridge_payloads": 245759,
+    "verified": 245759,
+    "host_udp_full_buffer_delta": 1
+  },
+  "sender_s": 60.000529,
+  "measured_s": 62.049771,
+  "drain_ms": 2049.24175,
+  "received_mbps": 40.557316,
+  "forwarding_cpu_mean_pct": 13.745693,
+  "forwarding_cpu_peak_pct": 20.670147,
+  "gap": {
+    "window": 9,
+    "duration_ms": 1003.186625,
+    "group_heads_measured": 30720,
+    "head_latency_max_ms": 611.12625,
+    "minimum_start_gap_ms": 392.060375,
+    "adjacent_starts_s": [
+      39.221646,
+      39.653435
+    ],
+    "next_group": 20082,
+    "begin_bounds_s": [
+      39.221646,
+      39.261374
+    ],
+    "end_bounds_s": [
+      40.224832,
+      40.264561
+    ],
+    "inside_sample_s": 40.061889,
+    "verified_prefix": 160656,
+    "control_inside_certain_gap": {
+      "late_ticks": 3,
+      "max_lateness_ms": 461.938625,
+      "overlap_ms": 943.458125,
+      "completed_work_checks": 2
+    },
+    "runtime": {
+      "sample_range_s": [
+        39.018764,
+        41.00636
+      ],
+      "gc_cycles": 3,
+      "gc_cpu_ms": 8.825873,
+      "gc_pauses": 6,
+      "gc_pauses_ge_1048576ns": 0,
+      "runnable_samples": 831,
+      "runnable_ge_1048576ns": 0
+    }
+  },
+  "overflow": {
+    "previous_sample_s": 40.061889,
+    "first_observed_s": 41.00636,
+    "peak_frames": 256,
+    "count": 1
+  },
+  "loss": {
+    "packet_id": 213549,
+    "group": 26693,
+    "group_send_s": [
+      52.188977,
+      52.192383
+    ],
+    "control_during_group": {
+      "late_ticks": 1,
+      "max_lateness_ms": 54.146916,
+      "overlap_ms": 0.880416,
+      "completed_work_checks": 0
+    },
+    "runtime": {
+      "sample_range_s": [
+        52.013059,
+        53.005396
+      ],
+      "gc_cycles": 1,
+      "gc_cpu_ms": 1.954834,
+      "gc_pauses": 2,
+      "gc_pauses_ge_1048576ns": 0,
+      "runnable_samples": 393,
+      "runnable_ge_1048576ns": 0
+    }
+  },
+  "limits": [
+    "Timer delays overlap both episodes. Independent work continued during the gap.",
+    "Only the send group is timed. The drop time is unknown. Full-buffer counts are host-wide.",
+    "Runtime samples bracket each episode. GC CPU and elapsed pauses measure different quantities."
+  ]
+}

@@ -513,6 +513,22 @@ fallen back by the latter event. The independent timer was late in both
 periods. The system-wide full-buffer counter rose by one. Its scope is
 insufficient to attribute the loss to a particular socket.
 
+[Reconstruction from the pinned archive](evidence/sustained-2026-12-16/macos-gap.json)
+places the verification gap after 160,656 packets. It ended by 40.264561 s.
+Independent timer delays overlapped at least 943.46 ms of the gap. That
+process also completed two work checks inside it. The evidence cannot
+establish a complete VM freeze. The first fallback sample was at 41.006360 s.
+All 152,542 queued datagrams drained.
+
+The sole missing ID, 213,549, belonged to a group sent between 52.188977
+and 52.192383 s on the native path. Only 0.88 ms of the send group overlaps
+a late timer event. The exact drop time is unknown. After removing setup,
+Xray counted 245,760 successful writes, HEV read 245,759 packets and the
+bridge forwarded 245,759. The missing packet falls between the successful
+write and the HEV read counter. Neither interval contained a recorded
+GC pause of 1.048576 ms or longer. Run [mac_gap_evidence.py](../../tool/fixtures/intel_attribution/mac_gap_evidence.py)
+with the ARM artifact ZIP, the saved JSON and `--check` to replay the bounds.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

@@ -1,5 +1,6 @@
 """Offline regressions for the API 35 same-emulator MTU trials."""
 import contextlib
+import csv
 from datetime import datetime, timedelta
 import io
 import json
@@ -20,12 +21,12 @@ def fixture(root, trial):
     folder.mkdir()
     start = int(trial[:2]) * 300000
     mtu = int(trial[-4:])
-    transport = ab.TRANSPORTS[0]
+    transport = ab.XHTTP if trial in ab.SCOPE_TRIALS else ab.TRANSPORTS[0]
     dump(folder / "summary.json", dict(passed=True, emulator="emulator-5554",
                                       checks=[dict(name="local-vless-soak", passed_tests=1, skipped_tests=0)]))
     dump(folder / "published-runtime.json", dict(tun_diagnostic_overlay=False, abi="x86_64", version="26.11.9-protect2",
                                                  entries={w: {"apk_sha256": "f"*64} for w in ab.WORKERS[1:]},
-                                                 consumer="c"*40, aar_sha256="b"*64))
+                                                 consumer="c"*40, aar_sha256="b"*64, installed_apk_sha256="1"*64))
     dump(folder / "vless-receipt.json", dict(transport=transport, seconds=180, requested_underlay="wifi",
                                             verified_bytes=900 * ab.MIB, started_ms=start, elapsed_ms=180000,
                                             head="a"*40))
@@ -35,6 +36,10 @@ def fixture(root, trial):
         f"eofStartMs={start+180000} eofAtMs={start+180000} bytes={ab.BYTES} peakMiB=80 "
         f"peakStartMs={start+15800} gapMs=201 gapEndMs={start+15999} gapWaitMs=190 "
         f"gapOffset={79*ab.MIB} gapBytes=8192\n")
+    if trial in ab.SCOPE_TRIALS:
+        allowed = "com.github.tfox.flutter_vless.test" if "-fixture-" in trial else "none"
+        with (folder / "vless-device.log").open("a") as log:
+            print(f"MtuScope id={trial} allowed={allowed} uid=10245 startedAtMs={start}", file=log)
     (folder / "vless-peer.log").write_text("".join(f"SUSTAINED SENT bytes={m * ab.MIB}\n" for m in range(50,901,50)))
     dump(folder / "vless-resource-coverage.json", dict(samples=37, failed_samples=0, transport=transport,
                                                       tun=dict(load_normalized_cpu_intervals=36)))
@@ -106,6 +111,89 @@ class AndroidMtu(unittest.TestCase):
         self.assertTrue(result["candidate_passed"])
         self.assertEqual(result["trials"][0]["cpu_peak_pct"]["combined"], 50)
         self.assertEqual(len(result["trials"]), 4)
+
+    def test_scope_controller_one_scratch_build_no_checkout_edits_and_hosted_only(self):
+        original = (ab.ROOT / ab.SERVICE).read_text()
+        copies = [self.root / ab.SERVICE, self.root / "build/consumer" / ab.SERVICE]
+        for path in copies:
+            path.parent.mkdir(parents=True)
+            path.write_text(original)
+        env = dict(GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted", RUNNER_OS="Linux",
+                   GITHUB_REF="refs/heads/fr/macos-connected-progress-cpu", ANDROID_SERIAL="emulator-5554",
+                   ANDROID_VLESS_SOAK_SECONDS="180", ANDROID_VLESS_TUN_DIAGNOSTICS="false", ANDROID_VLESS_SMAPS="on",
+                   ANDROID_VLESS_TCP_CHURN="false", ANDROID_VLESS_SCAN="none", ANDROID_VLESS_CELLULAR="false",
+                   ANDROID_VLESS_GUEST_SYN="false", ANDROID_CONSUMER_SHA="c"*40, FIXTURE_TRANSPORT=ab.XHTTP,
+                   RUNNER_TEMP=str(self.root))
+        calls = []
+        def record(*args, **kwargs):
+            self.assertTrue(all(path.read_text() == original for path in copies))
+            self.assertIn(ab.XHTTP, args[0])
+            calls.append(kwargs["env"]["ANDROID_VLESS_MTU_TRIAL"])
+        with mock.patch.object(ab, "ROOT", self.root), mock.patch.dict(ab.os.environ, env, clear=True), \
+                mock.patch.object(ab.subprocess, "run", side_effect=record):
+            for key, invalid in (("FIXTURE_TRANSPORT", ab.TRANSPORTS[1]), ("GITHUB_REF", "refs/heads/main"),
+                                 ("ANDROID_SERIAL", "physical"), ("ANDROID_VLESS_TUN_DIAGNOSTICS", "true")):
+                with mock.patch.dict(ab.os.environ, {key: invalid}), self.assertRaises(ValueError):
+                    ab.run(scope=True)
+            ab.run(scope=True)
+        self.assertEqual(calls, ["01-all-1500", "02-all-1500", "03-fixture-1500", "04-all-1500", "05-fixture-1500"])
+        src = (self.root / "build/android-xhttp-scope-host" / ab.SERVICE).read_text()
+        self.assertEqual(ab.variant(src, 1500), src)
+        self.assertIn("current.BLOCKED_APPS.isEmpty()", src)
+        self.assertEqual(src.count("builder.addAllowedApplication(packageName)"), 1)
+        self.assertLess(src.index("builder.addAllowedApplication"), src.index("builder.establish()"))
+        self.assertLess(src.index("builder.establish()"), src.index("scopeRequest.writeText"))
+
+    def test_scope_table_keeps_all_trials_and_failed_controls(self):
+        folders = [fixture(self.root, trial) for trial in ab.SCOPE_TRIALS]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(ab.report(self.root, scope=True))
+        path = folders[3] / "vless-resources.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        rows[3].pop("tun")
+        rows[-1]["workers"][ab.WORKERS[2]]["cpu_ticks"] += 99
+        rows[-1]["workers"][ab.WORKERS[2]]["rss_kib"] = 4096
+        path.write_text("".join(json.dumps(r)+"\n" for r in rows))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(ab.report(self.root, scope=True))
+        data = ab.read(self.root / "comparison.json")
+        self.assertTrue(data["candidate_passed"])
+        self.assertEqual([p["baseline"] for p in data["pairs"]], ["04-all-1500"]*2)
+        self.assertEqual([p["candidate"] for p in data["pairs"]], ["03-fixture-1500", "05-fixture-1500"])
+        windows = data["trials"][3]["windows"]
+        self.assertEqual([i for i, row in enumerate(windows) if "tun" not in row], [2, 3])
+        self.assertEqual(windows[4]["tun"]["rx"]["packets"], 19000)
+        with (self.root / "comparison.csv").open() as stream:
+            table = list(csv.DictReader(stream))
+        self.assertTrue(all(None not in row and None not in row.values() for row in table))
+        self.assertEqual([row["scope"] for row in table], ["all","all","fixture","all","fixture"])
+        self.assertTrue(all(row["mtu"] == "1500" and row["body_ms"] == "180000" for row in table))
+        self.assertEqual(table[3]["combined_peak_pct"], "50.0")
+        self.assertEqual(table[3]["tun2socks_peak_rss_mib"], "4.0")
+        self.assertEqual(table[3]["status"], "cpu body_samples")
+        self.assertEqual(table[3]["tun_missing"], "1")
+        self.assertEqual(table[3]["tx_packets"], "108000")
+        self.assertEqual(table[3]["rx_packets_per_sec"], "3800.0")
+
+    def test_scope_needs_established_mode_matching_clock_and_same_apk(self):
+        folders = [fixture(self.root, trial) for trial in ab.SCOPE_TRIALS]
+        receipt = folders[1] / "published-runtime.json"
+        dump(receipt, {**ab.read(receipt), "installed_apk_sha256":"2"*64})
+        with self.assertRaisesRegex(ValueError, "runtime"):
+            ab.compare([ab.trial_result(f) for f in folders], scope=True)
+        path = folders[2] / "vless-device.log"
+        original = path.read_text()
+        for change in ("allowed=none uid=10245", "allowed=com.github.tfox.flutter_vless.test uid=0"):
+            path.write_text(original.replace("allowed=com.github.tfox.flutter_vless.test uid=10245", change))
+            with self.assertRaisesRegex(ValueError, "scope"):
+                ab.trial_result(folders[2])
+        path.write_text(original.replace("uid=10245 startedAtMs=900000", "uid=10245 startedAtMs=899999"))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertFalse(ab.report(self.root, scope=True))
+        with (self.root / "comparison.csv").open() as stream:
+            table = list(csv.DictReader(stream))
+        self.assertEqual(len(table), 5)
+        self.assertEqual(table[2]["status"], "invalid")
 
     def test_reject_underdelivery_and_wrong_observation(self):
         folder = fixture(self.root, ab.TRIALS[0])

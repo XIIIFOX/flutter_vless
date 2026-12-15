@@ -22,6 +22,7 @@ VLESS_SECONDS="${ANDROID_VLESS_SOAK_SECONDS:-600}"
 VLESS_TUN_DIAGNOSTICS="${ANDROID_VLESS_TUN_DIAGNOSTICS:-false}"
 VLESS_SMAPS="${ANDROID_VLESS_SMAPS:-on}"
 MTU_TRIAL="${ANDROID_VLESS_MTU_TRIAL:-}"
+XHTTP_SCOPE=0
 VLESS_SCAN="${ANDROID_VLESS_SCAN:-none}"
 VLESS_IDLE_SECONDS=0
 VLESS_CHURN="${ANDROID_VLESS_TCP_CHURN:-false}"
@@ -84,7 +85,13 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 if [[ -n "$MTU_TRIAL" ]]; then
-  case "$MTU_TRIAL" in 01-1500|02-4000|03-4000|04-1500) ;; *) exit 2 ;; esac
+  case "$MTU_TRIAL" in
+    01-1500|02-4000|03-4000|04-1500) ;;
+    01-all-1500|02-all-1500|03-fixture-1500|04-all-1500|05-fixture-1500)
+      [[ "$VLESS_TRANSPORT" == vless-xhttp-h2-tls && "$VLESS_SMAPS" == on ]] || exit 2
+      XHTTP_SCOPE=1 ;;
+    *) exit 2 ;;
+  esac
   [[ -n "$VLESS_TRANSPORT" && "$VLESS_SECONDS" == 180 && "$VLESS_TUN_DIAGNOSTICS" == false &&
       "$VLESS_CHURN" == false && "$VLESS_SCAN" == none && "${ANDROID_VLESS_CELLULAR:-false}" == false &&
       "${ANDROID_CONSUMER_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || exit 2
@@ -594,12 +601,17 @@ BUILD_ROOT="$ROOT_DIR"
 if (( UDP_MTU )); then
   BUILD_ROOT="$ROOT_DIR/build/android-udp-mtu-host-$ANDROID_UDP_MTU_TRIAL"
   python3 "$ROOT_DIR/tool/fixtures/android_udp_mtu.py"
+elif (( XHTTP_SCOPE )); then
+  BUILD_ROOT="$ROOT_DIR/build/android-xhttp-scope-host"
 fi
-(cd "$BUILD_ROOT/example" && bounded 300 "$OUT_DIR/flutter-pub-get.log" flutter pub get)
-(cd "$BUILD_ROOT/example/android" && bounded 1200 "$OUT_DIR/gradle-build.log" ./gradlew \
-  :flutter_vless_android:assembleDebugAndroidTest \
-  ${PREVIEW_GRADLE_ARGS[@]+"${PREVIEW_GRADLE_ARGS[@]}"} \
-  -PflutterVlessOfficialRuntimeVerification=true --dependency-verification=strict --console=plain --stacktrace)
+# Reinstall and verify exactly the first scope APK for all five phases.
+if (( ! XHTTP_SCOPE )) || [[ "$MTU_TRIAL" == 01-all-1500 ]]; then
+  (cd "$BUILD_ROOT/example" && bounded 300 "$OUT_DIR/flutter-pub-get.log" flutter pub get)
+  (cd "$BUILD_ROOT/example/android" && bounded 1200 "$OUT_DIR/gradle-build.log" ./gradlew \
+    :flutter_vless_android:assembleDebugAndroidTest \
+    ${PREVIEW_GRADLE_ARGS[@]+"${PREVIEW_GRADLE_ARGS[@]}"} \
+    -PflutterVlessOfficialRuntimeVerification=true --dependency-verification=strict --console=plain --stacktrace)
+fi
 APK="$BUILD_ROOT/example/build/flutter_vless_android/outputs/apk/androidTest/debug/flutter_vless_android-debug-androidTest.apk"
 if [ ! -f "$APK" ]; then echo "Expected freshly built AndroidTest APK is missing: $APK" >&2; exit 1; fi
 if [ -n "$NATIVE_DNS_PREVIEW" ]; then

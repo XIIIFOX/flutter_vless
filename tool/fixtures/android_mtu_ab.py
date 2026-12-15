@@ -1,9 +1,11 @@
-"""Hosted API 35 ABBA test, report from monotonic receipts, and retrospective logcat replay."""
+"""Hosted API 35 MTU ABBA and XHTTP app scope controls, plus historical ABBA replay."""
+import csv
 from datetime import datetime
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -11,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVICE = Path("packages/flutter_vless_android/android/src/main/kotlin/com/github/tfox/"
                "flutter_vless/xray/service/XrayVPNService.kt")
 TRIALS = ("01-1500", "02-4000", "03-4000", "04-1500")
+SCOPE_TRIALS = ("01-all-1500", "02-all-1500", "03-fixture-1500", "04-all-1500", "05-fixture-1500")
+XHTTP = "vless-xhttp-h2-tls"
 TRANSPORTS = ("vless-raw-reality-vision", "vless-websocket-tls", "vless-xhttp-h2-tls")
 WORKERS = ("com.github.tfox.flutter_vless.test:RunSoLibXrayDaemon", "libxray.so", "libtun2socks.so")
 ROLES = ("daemon", "xray", "tun2socks")
@@ -35,13 +39,45 @@ def variant(original, mtu):
     return original
 
 
-def run():
+def stage_scope(root):
+    # One test APK for the whole sequence. Only a separate, disposable build
+    # tree sees this hook. No change to either checkout or the two workers.
+    source = (root / SERVICE).read_text()
+    establish = '        tun = builder.establish() ?: error("TUN establishment denied")'
+    require(source == (root / "build/consumer" / SERVICE).read_text() == variant(source, 1500) and
+            source.count(establish) == 1 and "addAllowedApplication" not in source and
+            ".allowBypass(" not in source, "unexpected scope fixture source")
+    replacement = """        check(Build.VERSION.SDK_INT == 35 && packageName == "com.github.tfox.flutter_vless.test")
+        check(current.BLOCKED_APPS.isEmpty() && current.REMARK == "Owned VLESS test")
+        val scopeRequest = File(noBackupFilesDir, "xhttp-scope")
+        val allowed = when (scopeRequest.readText()) {
+            "all" -> "none"
+            "fixture" -> {
+                builder.addAllowedApplication(packageName)
+                packageName
+            }
+            else -> error("Missing XHTTP scope request")
+        }
+""" + establish + """
+        scopeRequest.writeText("allowed=$allowed uid=${android.os.Process.myUid()}")"""
+    host = root / "build/android-xhttp-scope-host"
+    shutil.copytree(root, host, symlinks=True,
+                    ignore=shutil.ignore_patterns(".git", "build", ".gradle", ".dart_tool", "__pycache__"))
+    target = host / SERVICE
+    require(target.resolve().is_relative_to(host.resolve()) and target.read_text() == source,
+            "invalid scope scratch service")
+    target.write_text(source.replace(establish, replacement))
+
+
+def run(scope=False):
     env = os.environ
     expected = dict(GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted", RUNNER_OS="Linux",
                     GITHUB_REF="refs/heads/fr/macos-connected-progress-cpu", ANDROID_SERIAL="emulator-5554",
                     ANDROID_VLESS_SOAK_SECONDS=str(SECONDS), ANDROID_VLESS_TUN_DIAGNOSTICS="false",
                     ANDROID_VLESS_TCP_CHURN="false", ANDROID_VLESS_SCAN="none", ANDROID_VLESS_CELLULAR="false",
                     ANDROID_VLESS_GUEST_SYN="false")
+    if scope:
+        expected.update(FIXTURE_TRANSPORT=XHTTP, ANDROID_VLESS_SMAPS="on")
     require(all(env.get(k) == v for k, v in expected.items()), "only the isolated hosted MTU fixture may run")
     require(re.fullmatch("[0-9a-f]{40}", env["ANDROID_CONSUMER_SHA"]) and env["FIXTURE_TRANSPORT"] in TRANSPORTS,
             "select one transport and an exact published consumer")
@@ -49,12 +85,14 @@ def run():
     original = source.read_text()
     require(original == (ROOT / "build/consumer" / SERVICE).read_text(), "unexpected service overlay")
     (ROOT / "build/android-mtu-ab").mkdir()
+    if scope:
+        stage_scope(ROOT)
     core = Path(env["RUNNER_TEMP"]) / "android-vless-core/xray"
     current = original
     try:
-        for trial in TRIALS:
+        for trial in (SCOPE_TRIALS if scope else TRIALS):
             print("Starting Android MTU trial", trial, flush=True)
-            desired = variant(original, int(trial[-4:]))
+            desired = original if scope else variant(original, int(trial[-4:]))
             require(source.read_text() == current, "concurrent service edit")
             if desired != current:
                 source.write_text(desired)
@@ -120,7 +158,16 @@ def measure(samples, start, duration, name, index):
             cpu = {role: value * 100000 / hz / dt for role, value in zip(ROLES, ticks)}
             windows.append(dict(end_ms=s["guest_uptime_ms"] - start, dt_ms=dt,
                                 cpu_pct={**cpu, "combined": sum(ticks) * 100000 / hz / dt},
+                                tun2socks_rss_mib=workers[-1]["rss_kib"] / 1024,
                                 rss_mib=sum(w["rss_kib"] for w in workers) / 1024))
+            # TUN and process reads have different timestamps. Only pair
+            # adjacent, observed endpoints, never merge across a missing poll.
+            a, b = previous.get("tun"), s.get("tun")
+            if a and b and start <= a["guest_uptime_ms"] < b["guest_uptime_ms"] <= end:
+                windows[-1]["tun"] = dict(
+                    start_ms=a["guest_uptime_ms"] - start, end_ms=b["guest_uptime_ms"] - start,
+                    **{d: {k: b[d][k] - a[d][k] for k in ("bytes", "packets", "errors", "dropped")}
+                       for d in ("rx", "tx")})
         previous = s
     covered = sum(w["dt_ms"] for w in windows)
     require(covered > 0, "no complete CPU window")
@@ -142,6 +189,9 @@ def measure(samples, start, duration, name, index):
     peaks = {k: max(w["cpu_pct"][k] for w in windows) for k in roles}
     return dict(cpu_mean_pct=means, cpu_peak_pct=peaks, windows=windows, cpu_covered_ms=covered,
                 peak_summed_rss_mib=max(sum(s["workers"][w]["rss_kib"] for w in WORKERS) for s in complete) / 1024,
+                tun2socks_peak_rss_mib=max(s["workers"][WORKERS[-1]]["rss_kib"] for s in complete) / 1024,
+                tun2socks_end_rss_mib=complete[-1]["workers"][WORKERS[-1]]["rss_kib"] / 1024,
+                missing_tun_samples_ms=[s["guest_uptime_ms"] - start for s in rows if "tun" not in s],
                 cpu_incomplete_samples=incomplete, excluded_cpu_intervals=len(rows)-1-len(windows),
                 coverage_passed=(covered >= .90*duration and sampled >= .90*duration and
                                  all(x["boundary"] for x in incomplete)),
@@ -250,16 +300,33 @@ def trial_result(folder, replay=False):
                            cpu=max(m["cpu_peak_pct"]["combined"] for m in (full, result)) < 50,
                            tun=all(not (v["errors"] or v["dropped"]) for m in (full, result)
                                    for v in m["tun"].values()))
+    if trial in SCOPE_TRIALS:
+        mode = trial.split("-")[1]
+        markers = re.findall(rf"MtuScope id={trial} allowed=([a-z0-9._]+) uid=(\d+) startedAtMs=(\d+)", text)
+        allowed = "none" if mode == "all" else "com.github.tfox.flutter_vless.test"
+        require(not replay and r["transport"] == XHTTP and len(markers) == 1 and
+                markers[0][0] == allowed and int(markers[0][1]) >= 10000 and markers[0][2] == started,
+                "wrong or missing established VPN scope")
+        require(re.fullmatch("[0-9a-f]{64}", rt["installed_apk_sha256"]), "missing APK identity")
+        result.update(scope=mode, allowed_application=allowed, fixture_uid=int(markers[0][1]))
+        result["runtime"]["installed_apk_sha256"] = rt["installed_apk_sha256"]
+        # Do not extrapolate a missing interior TUN observation from a pair
+        # of CPU samples. Preserve the raw rows and the original thresholds.
+        result["gates"]["body_samples"] = not (result["cpu_incomplete_samples"] or result["missing_tun_samples_ms"])
     return result
 
 
-def compare(rows):
-    require([r["trial"] for r in rows] == list(TRIALS), "incomplete ABBA sequence")
+def compare(rows, scope=False):
+    require([r["trial"] for r in rows] == list(SCOPE_TRIALS if scope else TRIALS), "incomplete trial sequence")
     for a, b in zip(rows, rows[1:]):
         require(all(a[k] == b[k] for k in ("transport", "runtime", "head")), "non-identical build or runtime")
         require(a["started_ms"] + a["elapsed_ms"] < b["started_ms"], "guest time reset or overlapping trials")
     pairs = []
-    for a, b in ((rows[0], rows[1]), (rows[3], rows[2])):
+    # Compare both isolated trials with the intervening all-apps trial.
+    # Warm-ups retain all gates but are not the matched reference.
+    indices = ((3, 2), (3, 4)) if scope else ((0, 1), (3, 2))
+    for base, candidate in indices:
+        a, b = rows[base], rows[candidate]
         def pct(k):
             return 100 * (b["cpu_mean_pct"][k] / a["cpu_mean_pct"][k] - 1)
         pairs.append(dict(baseline=a["trial"], candidate=b["trial"], combined_change_pct=pct("combined"),
@@ -269,13 +336,42 @@ def compare(rows):
                           to_verified_speed_change_pct=100*(b["timing"]["to_verified_mbit_s"] /
                                                            a["timing"]["to_verified_mbit_s"] - 1),
                           speed_change_pct=100*(b["mbit_s"] / a["mbit_s"] - 1)))
-    return dict(pairs=pairs, candidate_passed=all(all(row["gates"].values()) for row in rows[1:3]),
+    return dict(pairs=pairs, candidate_passed=all(all(rows[i]["gates"].values()) for _, i in indices),
                 passed=all(all(row["gates"].values()) for row in rows))
 
 
-def report(root, replay=False):
+def scope_table(root, rows):
+    by_trial = {r["trial"]: r for r in rows}
+    with (root / "comparison.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["trial", "status", "scope", "mtu", "verified_bytes", "body_ms", "verified_ms",
+                         "elapsed_ms", "body_mbit_s", "longest_mib_ms", "read_gap_ms", "combined_mean_pct",
+                         "combined_peak_pct", "full_peak_pct", "daemon_mean_pct", "xray_mean_pct",
+                         "tun2socks_mean_pct", "tun2socks_peak_pct", "tun2socks_peak_rss_mib", "tun2socks_end_rss_mib",
+                         "rx_packets_per_sec", "tx_packets_per_sec", "rx_bytes", "tx_bytes", "rx_packets",
+                         "tx_packets", "rx_errors", "tx_errors", "rx_dropped", "tx_dropped",
+                         "cpu_covered_ms", "tun_covered_ms", "cpu_missing", "tun_missing"])
+        for trial in SCOPE_TRIALS:
+            if trial not in by_trial:
+                writer.writerow([trial, "invalid"])
+                continue
+            row = by_trial[trial]
+            times, mean, peak = row["timing"], row["cpu_mean_pct"], row["cpu_peak_pct"]
+            failed = [key for key, value in row["gates"].items() if not value]
+            writer.writerow([trial, " ".join(failed) or "passed", row["scope"], row["mtu"], row["verified_bytes"],
+                             times["body_ms"], times["to_verified_ms"], row["elapsed_ms"], times["body_mbit_s"],
+                             row["longest_mib_read_ms"], times["longest_read_gap"]["duration_ms"], mean["combined"],
+                             peak["combined"], row["full_operation"]["cpu_peak_pct"]["combined"],
+                             mean["daemon"], mean["xray"], mean["tun2socks"], peak["tun2socks"],
+                             row["tun2socks_peak_rss_mib"], row["tun2socks_end_rss_mib"],
+                             *(row["tun"][d][k] for k in ("packets_per_sec", "bytes", "packets", "errors", "dropped")
+                               for d in ("rx", "tx")), row["cpu_covered_ms"], row["tun_covered_ms"],
+                             len(row["cpu_incomplete_samples"]), len(row["missing_tun_samples_ms"])])
+
+
+def report(root, replay=False, scope=False):
     data = {"trials": [], "errors": [], "passed": False, "historical_logcat_replay": replay}
-    for trial in TRIALS:
+    for trial in (SCOPE_TRIALS if scope else TRIALS):
         try:
             row = trial_result(root / trial, replay)
             data["trials"].append(row)
@@ -284,20 +380,22 @@ def report(root, replay=False):
             data["errors"].append(f"{trial}: {exc}")
     if not data["errors"]:
         try:
-            data.update(compare(data["trials"]))
+            data.update(compare(data["trials"], scope=scope))
         except (ValueError, ZeroDivisionError) as exc:
             data["errors"].append(str(exc))
     output = "comparison-replay.json" if replay else "comparison.json"
     (root / output).write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+    if scope:
+        scope_table(root, data["trials"])
     for err in data["errors"]:
         print(err, file=sys.stderr)
     return data["passed"]
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["run"]:
-        run()
-    elif len(sys.argv) == 3 and sys.argv[1] in ("report", "replay"):
-        sys.exit(0 if report(Path(sys.argv[2]), replay=sys.argv[1] == "replay") else 1)
+    if sys.argv[1:] in (["run"], ["run-scope"]):
+        run(scope=sys.argv[1] == "run-scope")
+    elif len(sys.argv) == 3 and sys.argv[1] in ("report", "replay", "report-scope"):
+        sys.exit(0 if report(Path(sys.argv[2]), replay=sys.argv[1] == "replay", scope=sys.argv[1] == "report-scope") else 1)
     else:
-        sys.exit("usage: android_mtu_ab.py run | report ARTIFACT_ROOT | replay ARTIFACT_ROOT")
+        sys.exit("usage: android_mtu_ab.py run[-scope] | report[-scope] ARTIFACT_ROOT | replay ARTIFACT_ROOT")

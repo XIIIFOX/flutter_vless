@@ -39,6 +39,11 @@ if 'logcat' in args or 'exit-info' in args:
         print('private-context-canary')
 elif 'always_on_vpn_app' in args:
     print(os.environ.get('FAKE_ALWAYS_ON_OWNER', 'null'))
+elif 'uninstall' in args:
+    print('Success')
+elif args[2:6] == ['shell', 'pm', 'list', 'packages']:
+    if mode == 'retained':
+        print('package:' + args[-1])
 else:
     print('OK')
 '''
@@ -132,7 +137,7 @@ class AndroidFailureCaptureTest(unittest.TestCase):
         self.assertEqual([], list(self.output.iterdir()))
 
     def run_actual_cleanup(self, code, *, installed=1, validated=1, browser_owned=False, tun_requested=False,
-                           tun_wifi_restore=False, vless_requested=False, udp_requested=False):
+                           tun_wifi_restore=False, vless_requested=False, udp_requested=False, udp_mtu=False):
         # Exercise the actual production cleanup and timeout functions without
         # sourcing the harness preflight/build/device actions.
         source = HARNESS.read_text()
@@ -154,6 +159,7 @@ class AndroidFailureCaptureTest(unittest.TestCase):
             "VLESS_INPUT_DIR": "", "VLESS_SAMPLER_PID": "",
             "VLESS_CHURN": "false", "CHURN_MOBILE_DATA_DISABLED": "0",
             "GUEST_SYN_DIR": "", "GUEST_SYN_PID": "", "UDP_SPIKE": "1" if udp_requested else "0",
+            "UDP_MTU": "1" if udp_mtu else "0",
         }
         script = "set -u\n" + "\n".join(f"{key}={shlex.quote(value)}" for key, value in variables.items())
         script += "\n" + bounded + "\n" + cleanup + f"\ntrap cleanup EXIT\nexit {code}\n"
@@ -237,6 +243,19 @@ class AndroidFailureCaptureTest(unittest.TestCase):
                 uninstalls = [args[2:] for args in self.recorded_calls() if "uninstall" in args]
                 self.assertEqual([["uninstall", TEST_PACKAGE]] if installed else [], uninstalls)
                 self.assertFalse(json.loads((self.output / "summary.json").read_text())["passed"])
+
+    def test_udp_pair_records_cleanup_independently_of_delivery(self):
+        for retained in (True, False):
+            with self.subTest(retained=retained):
+                os.environ["FAKE_ADB_MODE"] = "retained" if retained else ""
+                self.output = self.base / ("paired-" + str(retained))
+                self.output.mkdir()
+                result = self.run_actual_cleanup(31, udp_requested=True, udp_mtu=True)
+                self.assertEqual(31, result.returncode, result.stderr)
+                summary = json.loads((self.output / "summary.json").read_text())
+                self.assertFalse(summary["passed"])
+                self.assertEqual(31, summary["exit_code"])
+                self.assertEqual(not retained, (self.output / "cleanup-verified.log").exists())
 
     def test_failure_before_validation_or_install_skips_collection_but_cleans_up(self):
         for installed, validated in ((0, 1), (1, 0)):

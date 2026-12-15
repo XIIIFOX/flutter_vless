@@ -320,7 +320,7 @@ class SessionRecoveryDeviceTest {
         val device = requireNotNull(java.net.NetworkInterface.getByName(name))
         val mtu = device.getMTU()
         check(captured() && name.matches(Regex("tun[0-9]+")) && device.index > 0)
-        check(mtu == trial.substringAfter('-').toInt()) { "Unexpected VPN interface MTU $mtu" }
+        check(mtu == trial.substringAfterLast('-').toInt()) { "Unexpected VPN interface MTU $mtu" }
         return "name=$name index=${device.index} mtu=$mtu"
     }
 
@@ -376,9 +376,22 @@ class SessionRecoveryDeviceTest {
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
         }
         val mtuTrial = InstrumentationRegistry.getArguments().getString("mtuTrial")
+        val scope = when (mtuTrial) {
+            "01-all-1500", "02-all-1500", "04-all-1500" -> "all"
+            "03-fixture-1500", "05-fixture-1500" -> "fixture"
+            else -> null
+        }
+        val scopeReceipt = scope?.let {
+            require(android.os.Build.VERSION.SDK_INT == 35 && fixture?.transport == "vless-xhttp-h2-tls")
+            check(context.packageName == "com.github.tfox.flutter_vless.test")
+            java.io.File(context.noBackupFilesDir, "xhttp-scope").apply {
+                check(createNewFile())
+                writeText(it)
+            }
+        }
         if (mtuTrial != null) {
             require(fixture != null && scanMode == null && duration == 180)
-            require(mtuTrial in setOf("01-1500", "02-4000", "03-4000", "04-1500"))
+            require(scope != null || mtuTrial in setOf("01-1500", "02-4000", "03-4000", "04-1500"))
             check(manager.getNetworkCapabilities(manager.activeNetwork)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
         }
@@ -389,6 +402,12 @@ class SessionRecoveryDeviceTest {
             await("initial ready") { snapshot().lineSequence().any { it == "CONNECTED" } && captured() }
         }
         val initialMtu = mtuTrial?.let(::observedMtu)
+        // Only the disposable scope APK writes this after builder.establish().
+        val establishedScope = scopeReceipt?.readText()
+        if (scope != null) {
+            val allowed = if (scope == "fixture") context.packageName else "none"
+            check(establishedScope == "allowed=$allowed uid=${android.os.Process.myUid()}")
+        }
         val initialGeneration = snapshot().lineSequence().count { it == "CONNECTED" }
         val initialFailures = snapshot().lineSequence().count(::isProbeFailure)
         val requestedMss = InstrumentationRegistry.getArguments().getString("fixtureTcpMaxSeg")?.toInt()
@@ -510,6 +529,11 @@ class SessionRecoveryDeviceTest {
                 if (mtuTrial != null) {
                     val eofAt = android.os.SystemClock.elapsedRealtime()
                     check(initialMtu == observedMtu(mtuTrial)) { "VPN interface changed during MTU trial" }
+                    if (scopeReceipt != null) {
+                        check(scopeReceipt.readText() == establishedScope)
+                        android.util.Log.i("FlutterVlessRecoveryTest",
+                            "MtuScope id=$mtuTrial $establishedScope startedAtMs=$now")
+                    }
                     android.util.Log.i("FlutterVlessRecoveryTest",
                         "MtuTransfer id=$mtuTrial startedAtMs=$now bodyAtMs=$bodyAt verifiedAtMs=$verifiedAt " +
                             "eofStartMs=$eofStart eofAtMs=$eofAt bytes=$total peakMiB=$peakBlock " +

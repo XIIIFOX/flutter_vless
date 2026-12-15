@@ -27,7 +27,7 @@ jobs:
     if: github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
     name: Android owned VLESS (${{ matrix.transport }}${{ matrix.scan != 'none' && format(', Wi-Fi scan {0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format(', smaps {0}', matrix.smaps) || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.validation == 'android-vless-mtu-ab' && 65 || inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
+    timeout-minutes: ${{ inputs.validation == 'android-xhttp-scope' && 70 || inputs.validation == 'android-vless-mtu-ab' && 65 || inputs.android_vless_soak_seconds == '2700' && 70 || 45 }}
     permissions:
       contents: read
     env:
@@ -56,8 +56,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Require one pinned transport and validate the same-AVD MTU comparison
-        if: inputs.validation == 'android-vless-mtu-ab'
+      - name: Require one pinned transport and validate the same-AVD comparison
+        if: inputs.validation == 'android-vless-mtu-ab' || inputs.validation == 'android-xhttp-scope'
         env:
           TRANSPORT: ${{ matrix.transport }}
           SECONDS_PER_TEST: ${{ inputs.android_vless_soak_seconds }}
@@ -176,7 +176,10 @@ jobs:
           emulator-build: '16740729'
           profile: pixel_6
           disable-linux-hw-accel: false
-          script: ANDROID_SERIAL=emulator-5554 ${{ inputs.validation == 'android-vless-mtu-ab' && 'python3 tool/fixtures/android_mtu_ab.py run' || inputs.validation == 'android-udp-mtu' && 'python3 tool/fixtures/android_udp_mtu.py run' || inputs.validation == 'android-udp-spike' && 'bash tool/test_android_security_emulator.sh --owned-udp-spike' || 'bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"' }}
+          script: ANDROID_SERIAL=emulator-5554 ${{ inputs.validation == 'android-xhttp-scope' && 'python3 tool/fixtures/android_mtu_ab.py run-scope' || inputs.validation == 'android-vless-mtu-ab' && 'python3 tool/fixtures/android_mtu_ab.py run' || inputs.validation == 'android-udp-mtu' && 'python3 tool/fixtures/android_udp_mtu.py run' || inputs.validation == 'android-udp-spike' && 'bash tool/test_android_security_emulator.sh --owned-udp-spike' || 'bash tool/test_android_security_emulator.sh --local-vless-transport "$FIXTURE_TRANSPORT" --vless-fixture-core "$RUNNER_TEMP/android-vless-core/xray"' }}
+      - name: Check every XHTTP scope trial on the same APK and AVD
+        if: always() && inputs.validation == 'android-xhttp-scope' && hashFiles('build/android-mtu-ab/**/summary.json') != ''
+        run: python3 tool/fixtures/android_mtu_ab.py report-scope build/android-mtu-ab
       - name: Check every MTU trial, including CPU, packet size, link identity and payload
         if: always() && inputs.validation == 'android-vless-mtu-ab' && hashFiles('build/android-mtu-ab/**/summary.json') != ''
         run: python3 tool/fixtures/android_mtu_ab.py report build/android-mtu-ab
@@ -201,5 +204,5 @@ jobs:
         if: always()
         with:
           name: android-vless-${{ matrix.transport }}${{ matrix.scan != 'none' && format('-wifi-{0}', matrix.scan) || inputs.validation == 'android-vless-observer-ab' && format('-smaps-{0}', matrix.smaps) || '' }}
-          path: ${{ inputs.validation == 'android-vless-mtu-ab' && 'build/android-mtu-ab/' || inputs.validation == 'android-udp-mtu' && 'build/android-udp-mtu/' || 'build/android-security-emulator.*/' }}
+          path: ${{ (inputs.validation == 'android-vless-mtu-ab' || inputs.validation == 'android-xhttp-scope') && 'build/android-mtu-ab/' || inputs.validation == 'android-udp-mtu' && 'build/android-udp-mtu/' || 'build/android-security-emulator.*/' }}
           retention-days: 7

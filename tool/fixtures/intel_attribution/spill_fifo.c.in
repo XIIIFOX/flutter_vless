@@ -1,0 +1,136 @@
+/* Private mode 2, opt-in. The normal native head still wakes HEV. Once
+ * confirmed, only this registry owns the overflow suffix. No datagram is
+ * sent to a socket merely to make room. All mutations hold fv_lock.
+ * Slots are shared across associations and touched only as needed. */
+enum { FV_FIFO_LIMIT = 1024, FV_FIFO_POOL = 2048 };
+struct fv_fifo_list { unsigned first, last; };
+static struct {
+    struct fv_frame slots[FV_FIFO_POOL];
+    struct fv_fifo_list lists[FV_PAIRS];
+    unsigned next, available, used;
+    unsigned long long rejected, disposed;
+    int enabled;
+} fv_fifo;
+void fv_fifo_snapshot(unsigned long long *dst)
+{
+    pthread_mutex_lock(&fv_lock);
+    dst[0] = fv_fifo.enabled;
+    dst[1] = fv_fifo.used;
+    dst[2] = fv_fifo.rejected;
+    dst[3] = fv_fifo.disposed;
+    pthread_mutex_unlock(&fv_lock);
+}
+_Static_assert(FV_FIFO_POOL <= UINT16_MAX && sizeof(fv_fifo) < 3100 * 1024,
+               "FIFO storage budget");
+
+static void fv_fifo_select(void)
+{
+    const char *selected = getenv("FV_MAC_SPILL_FIFO");
+    fv_fifo.enabled = fv_guard.credit && selected && !strcmp(selected, "1");
+    if (fv_fifo.enabled) fprintf(stderr, "FV_SPILL_FIFO=1024,2048,750000000\n");
+}
+
+static int fv_fifo_full(const struct fv_channel *s)
+{
+    return s->spill.pending >= FV_FIFO_LIMIT || fv_fifo.used == FV_FIFO_POOL;
+}
+
+/* Return an explicit unaccepted write on exhaustion. Never turn a
+ * timeout into an acknowledgement or disable this association. A reader
+ * can retire or rearm the pair while this thread releases the lock. */
+static int fv_fifo_wait(struct fv_channel *s)
+{
+    const uint64_t tx = s->tx, rx = s->rx;
+    const uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    const uint64_t budget = 750000000ULL;
+    uint64_t elapsed = 0;
+    int result = 1;
+    unsigned outcome;
+    ++fv_guard.waiting;
+    ++fv_guard.stats[FV_GUARD_WAITS];
+    for (;;) {
+        const struct timespec limit = { .tv_nsec = (long)(budget - elapsed) };
+        int rc = pthread_cond_timedwait_relative_np(&fv_guard.available, &fv_lock, &limit);
+        elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+        if (s->tx != tx || s->rx != rx || s->disabled) {
+            outcome = FV_GUARD_CANCELLED;
+            result = -1;
+            break;
+        }
+        if (!fv_fifo_full(s) || (!s->spill.pending &&
+            (s->state == FV_IDLE || (fv.in_use < FV_POOL &&
+             s->count < fv_mac_admission_limit(s, 2))))) {
+            outcome = FV_GUARD_RESUMED;
+            break;
+        }
+        if (rc || elapsed >= budget) {
+            outcome = rc && rc != ETIMEDOUT ? FV_GUARD_CANCELLED : FV_GUARD_EXPIRED;
+            ++fv_fifo.rejected;
+            result = -3;
+            break;
+        }
+    }
+    --fv_guard.waiting;
+    ++fv_guard.stats[outcome];
+    fv_guard.stats[FV_GUARD_NS] += elapsed;
+    if (elapsed > fv_guard.stats[FV_GUARD_MAX_NS]) fv_guard.stats[FV_GUARD_MAX_NS] = elapsed;
+    return result;
+}
+
+static int fv_fifo_push(struct fv_channel *s, const void *buf, size_t len)
+{
+    if (fv_fifo_full(s)) {
+        ++fv_fifo.rejected;
+        return -3;
+    }
+    struct fv_fifo_list *q = &fv_fifo.lists[s - fv.channels];
+    unsigned index = fv_fifo.available;
+    if (index) fv_fifo.available = fv_fifo.slots[index - 1].next;
+    else index = ++fv_fifo.next;
+    struct fv_frame *frame = &fv_fifo.slots[index - 1];
+    frame->len = (unsigned short)len;
+    frame->next = 0;
+    memcpy(frame->data, buf, len);
+    if (q->last) fv_fifo.slots[q->last - 1].next = index;
+    else {
+        q->first = index;
+        ++fv_spill[FV_SPILL_STARTED];
+    }
+    q->last = index;
+    ++fv_fifo.used;
+    ++s->spill.pending;
+    ++fv_spill[FV_SPILL_SENT];
+    if (++fv_spill[FV_SPILL_PENDING] > fv_spill[FV_SPILL_PEAK])
+        fv_spill[FV_SPILL_PEAK] = fv_spill[FV_SPILL_PENDING];
+    return 1;
+}
+
+/* A teardown discard must remain visible as an unverified deficit.
+ * Do not turn queue disposal into successful consumption. */
+static void fv_fifo_remove(struct fv_channel *s, int delivered)
+{
+    struct fv_fifo_list *q = &fv_fifo.lists[s - fv.channels];
+    unsigned index = q->first;
+    struct fv_frame *frame = &fv_fifo.slots[index - 1];
+    q->first = frame->next;
+    if (!q->first) q->last = 0;
+    frame->next = fv_fifo.available;
+    fv_fifo.available = index;
+    --fv_fifo.used;
+    --s->spill.pending;
+    if (delivered) {
+        ++fv_spill[FV_SPILL_SEEN];
+        --fv_spill[FV_SPILL_PENDING];
+        if (!s->spill.pending) ++fv_spill[FV_SPILL_RESUMED];
+    } else ++fv_fifo.disposed;
+    /* Recheck predicates under the lock after a wake. Broadcast for
+     * unrelated pairs that were waiting on the shared capacity. */
+    if (fv_guard.waiting && (s->spill.pending == FV_FIFO_LIMIT - 1 ||
+        !s->spill.pending || fv_fifo.used == FV_FIFO_POOL - 1))
+        fv_guard_notify();
+}
+
+static void fv_fifo_discard(struct fv_channel *s)
+{
+    while (s->spill.pending) fv_fifo_remove(s, 0);
+}

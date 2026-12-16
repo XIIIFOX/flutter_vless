@@ -11,6 +11,7 @@ import statistics
 from channel_latency import latency_delta
 from intel_history import require
 from sender_trace import policy
+from udp_fifo_cpu import fifo_cpu
 from udp_path import reconcile, udp_full
 from udp_spike import aligned_windows, cpu_context, intervals, records
 from udp_video import PAYLOAD, PPS, SOAK_PROFILES, measure, validate
@@ -79,7 +80,7 @@ def enrich(samples, data):
     return pauses
 
 
-def interval_gate(data, seconds):
+def interval_gate(data, seconds, *, fifo=False):
     active = [r for r in data if r['state'] != 'idle']
     issues = []
     if (len(active) < seconds or active[-1]['end_s'] < seconds - .1 or
@@ -87,7 +88,7 @@ def interval_gate(data, seconds):
             any(not (i <= r['end_s'] <= i + .5) for i, r in enumerate(active[:-1], 1))):
         issues.append('incomplete one-second clock')
     for i, r in enumerate(active, 1):
-        if not 0 <= r['cpu_pct'] < 50:
+        if not 0 <= r['cpu_pct'] < (300 if fifo else 50):
             issues.append(f'CPU limit in sample {i}')
         if r['dt'] >= 1 and (not r['sent'] or not r['received']):
             issues.append(f'empty sample {i}')
@@ -161,6 +162,9 @@ def export(folder, profile, result):
     markers = [line for line in log.splitlines() if line.startswith('FV_CREDIT_EXTENDED_NS=')]
     require(markers == (['FV_CREDIT_EXTENDED_NS=750000000'] if '-extended-' in profile else []),
             'credit budget mismatch')
+    fifo_markers = [line for line in log.splitlines() if line.startswith('FV_SPILL_FIFO=')]
+    require(fifo_markers == (['FV_SPILL_FIFO=1024,2048,750000000'] if '-fifo-' in profile else []),
+            'FIFO mode or budget mismatch')
     samples = records(log, 'FV_SPIKE=')
     windows = records(log, 'FV_UDP_VIDEO_WINDOW=')
     total, = records(log, 'FV_UDP_VIDEO=')
@@ -181,8 +185,16 @@ def export(folder, profile, result):
             writer.writerows(dict(mode=mode, **r) for r in rows)
     # Write the time series before evaluating the limits so failed runs keep
     # their full peak, timing and GC context. No host-stall exemption.
-    result['issues'].extend(interval_gate(data, seconds))
-    for issue in validate(windows, total, delivery='channel', seconds=seconds):
+    fifo = '-fifo-' in profile
+    result['issues'].extend(interval_gate(data, seconds, fifo=fifo))
+    if fifo:
+        active = ((r['dt'], r['cpu_pct']) for r in data if r['state'] != 'idle')
+        one, issues = fifo_cpu(active, 1, seconds)
+        five, _ = fifo_cpu(((r['seconds'], r['remaining_cpu_pct']) for r in windows), 5, seconds)
+        result['issues'].extend(issues)
+        result['fifo_cpu'] = dict(one_second=one, five_seconds=five,
+                                  mean_target_warning=total['remaining_cpu_pct'] >= 35)
+    for issue in validate(windows, total, delivery='channel', seconds=seconds, fifo=fifo):
         if issue not in result['issues']:
             result['issues'].append(issue)
     before, after = [udp_full((folder/f'{stem}-{t}.txt').read_text()) for t in ('before', 'after')]

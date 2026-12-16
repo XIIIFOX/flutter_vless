@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from test_udp_spike import sample
 from test_udp_video import receipts, spill_samples
+from udp_fifo_cpu import fifo_cpu
 from udp_soak import interval_gate, report, sender_receipt
 from udp_video import (GUARD_KEYS, PAYLOAD, PPS, QUEUE_WAIT_KEYS, SOAK_PROFILES,
                        channel_environment, generate, measure, validate)
@@ -89,6 +90,35 @@ def fixture(folder, seconds=180, family='ipv4'):
 
 
 class SoakTest(unittest.TestCase):
+    def test_fifo_cpu_nearest_rank_per_clock_and_raw_tail(self):
+        for step, allowed in ((1, 36), (5, 7)):
+            rows = [(step, 49.9)]*(3600//step-allowed) + [(step, 51)]*allowed
+            summary, issues = fifo_cpu(rows+[(.003, 156)], step, 3600)
+            self.assertEqual(issues, [])
+            self.assertEqual(summary, dict(full_windows=3600//step, full_ge50=allowed, p99_pct=49.9,
+                                           raw_peak_pct=156, tail_pct=156))
+            self.assertIn(f'{step}s CPU runaway', fifo_cpu(rows+[(.001, 300)], step, 3600)[1])
+            rows[0] = (step, 50)
+            self.assertIn(f'{step}s CPU p99 limit', fifo_cpu(rows, step, 3600)[1])
+
+    def test_fifo_invalid_clock_or_cpu_cannot_pass(self):
+        rows = [(1, 45)]*180
+        self.assertTrue(fifo_cpu(rows[:-1], 1, 180)[1])
+        self.assertTrue(fifo_cpu([(.01, 299), (1.99, 45)]+rows[2:], 1, 180)[1])
+        for cpu in (-1, float('nan'), float('inf'), True):
+            with self.assertRaises(ValueError):
+                fifo_cpu(rows+[(.01, cpu)], 1, 180)
+
+    def test_fifo_cpu_spike_does_not_remove_delivery_failure(self):
+        rows, total, _ = video(3600)
+        for i, delta in ((0, 10), (1, -10)):
+            for key in ('cpu_pct', 'remaining_cpu_pct'):
+                rows[i][key] += delta
+        self.assertIn('CPU limit in 1', validate(rows, total, seconds=3600))
+        self.assertEqual(validate(rows, total, seconds=3600, fifo=True), [])
+        total['passed'] = False
+        self.assertIn('inexact delivery', validate(rows, total, seconds=3600, fifo=True))
+
     def test_retry_counters(self):
         from udp_soak import gather_receipt
         start = dict(gather_enabled=True, gather_calls=0, gather_joined=0, gather_extra=0,
@@ -147,8 +177,37 @@ class SoakTest(unittest.TestCase):
                 self.assertTrue(measure(folder, False, drain=True, recovery=True))
                 self.assertEqual(report(folder, profile), prefix == marker)
 
+    def test_fifo_replay_and_accounting(self):
+        for family in ('ipv4', 'ipv6'):
+            profile = 'credit-pilot-fifo-' + family
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                    os.environ, dict(FV_UDP_CHANNELS='true', FV_SENDER_TRACE='true', FV_SENDER_SLICES='true',
+                                     FV_QUEUE_RELIEF=profile), clear=True), contextlib.redirect_stdout(io.StringIO()):
+                folder = Path(tmp)
+                fixture(folder, family=family)
+                path = folder / f'fanout-video-{family}-guard.log'
+                lines = []
+                for line in path.read_text().splitlines():
+                    if line.startswith('FV_SPIKE='):
+                        frame = json.loads(line.split('=', 1)[1])
+                        frame['go'].update(fifo_enabled=True, fifo_used=0, fifo_disposed=0, fifo_rejected=0)
+                        frame['go'].update(dict.fromkeys(GUARD_KEYS, 0))
+                        line = 'FV_SPIKE=' + json.dumps(frame)
+                    lines.append(line)
+                body = '\n'.join(lines) + '\n'
+                marker = 'FV_SPILL_FIFO=1024,2048,750000000\n'
+                for prefix in ('', marker, marker*2):
+                    path.write_text(prefix + body)
+                    self.assertTrue(measure(folder, False, drain=True, recovery=True))
+                    self.assertEqual(report(folder, profile), prefix == marker)
+                path.write_text(marker + body.replace('"fifo_rejected": 0', '"fifo_rejected": 1', 1))
+                self.assertFalse(measure(folder, False, drain=True, recovery=True))
+        env = dict(FV_MAC_SPILL_FIFO='1')
+        channel_environment(env, 'guard', 'single', credit=True)
+        self.assertNotIn('FV_MAC_SPILL_FIFO', env)
+
     def test_limits_and_accounting(self):
-        self.assertEqual(len(SOAK_PROFILES), 12)
+        self.assertEqual(len(SOAK_PROFILES), 16)
         for seconds, _ in set(SOAK_PROFILES.values()):
             rows, end, log = video(seconds)
             self.assertEqual(validate(rows, end, delivery='channel', seconds=seconds), [])

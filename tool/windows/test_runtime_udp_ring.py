@@ -1,6 +1,10 @@
 """Receipt integrity checks for the Wintun pressure experiment."""
 from unittest.mock import patch
 import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 import runtime_udp_ring as ring
@@ -19,6 +23,22 @@ def fixture(mode="queue"):
 
 
 class PressureTest(unittest.TestCase):
+    def test_queue_recovery_on_host(self):
+        # Run the same queue as the diagnostic worker with a fake allocator.
+        # Only the Windows pressure workflow requires Go on the host.
+        if not shutil.which("go") and os.getenv("UDP_RING", "off") in ("", "off"):
+            self.skipTest("Go is required for the portable Wintun queue tests")
+        env = dict(os.environ, GOWORK="off", GOFLAGS="")
+        for key in ("GOOS", "GOARCH"):
+            env.pop(key, None)
+        with tempfile.TemporaryDirectory() as work:
+            files = ("udp_ring_queue.go", "udp_ring_queue_test.go")
+            for name in files:
+                shutil.copyfile(Path(__file__).with_name(name + ".in"), Path(work) / name)
+            subprocess.run(["go", "test", "-count=1", "-run",
+                            "^TestRing(RecoveryAcrossLosses|PersistentRefusal)$", *files],
+                           cwd=work, env=env, check=True, timeout=180)
+
     def test_refusals_do_not_become_a_sender_phase_estimate(self):
         d = controlled()
         windows = report.tables(d, "1234", "windows-2025")[1]
@@ -62,6 +82,17 @@ class PressureTest(unittest.TestCase):
         raw["ring"] = fixture()
         with self.assertRaises(ValueError):
             checkpoint.validate(raw, 5, d)
+
+    def test_completed_queue_does_not_certify_downstream_delivery(self):
+        d = controlled()
+        d["ring_mode"] = "queue"
+        raw = {k: v for k, v in d["checkpoint"].items() if k not in ("valid", "verified")}
+        raw["ring"] = fixture()
+        self.assertTrue(checkpoint.validate(raw, 5, d)["verified"])
+        d["udp"]["verified"] -= 1
+        receipt = checkpoint.validate(raw, 5, d)
+        self.assertTrue(receipt["valid"])
+        self.assertFalse(receipt["verified"])
 
     def test_matched_but_incomplete(self):
         self.assertTrue(ring.validate(fixture(), "queue"))

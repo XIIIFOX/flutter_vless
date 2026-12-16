@@ -37,7 +37,16 @@ struct fv_spill_proof {
 struct fv_channel {
     struct fv_spill_proof spill;""")
     anchor = "static uint16_t fv_port("
-    text = replace(text, anchor, (HERE / "spill.c.in").read_text() + "\n" + anchor)
+    spill = (HERE / "spill.c.in").read_text()
+    fifo = (HERE / "spill_fifo.c.in").read_text()
+    spill = replace(spill, "/* FV_FIFO_IMPLEMENTATION */", fifo)
+    # Keep the new storage independent of the historical registry budget.
+    spill = replace(spill, "void fv_mac_credit_enable(", "static void fv_fifo_select(void);\nvoid fv_mac_credit_enable(")
+    spill = replace(spill, "fv_guard.extended = extended;", "fv_guard.extended = extended;\n    fv_fifo_select();")
+    text = replace(text, anchor, spill + "\n" + anchor)
+    text = replace(text, "    fv.in_use--;", """    fv.in_use--;
+    if (fv_fifo.enabled && fv_guard.waiting && fv_fifo.used == FV_FIFO_POOL)
+        fv_guard_notify();""")
 
     # Both paths enforce one admission bound. The original scalar offer
     # owns overflow accounting after every partial group and handoff.
@@ -53,12 +62,27 @@ struct fv_channel {
     for spaces in (4, 8):
         prefix = "\n" + " " * spaces
         anchor = prefix + "s->disabled = 1;"
-        text = replace(text, anchor, anchor + prefix + "if (s->spill.pending) fv_guard_notify();" +
-                       prefix + "memset(&s->spill, 0, sizeof(s->spill));")
+        text = replace(text, anchor, anchor + prefix + "if (s->spill.pending || fv_fifo.enabled) fv_guard_notify();" +
+                       prefix + "if (!fv_fifo.enabled) memset(&s->spill, 0, sizeof(s->spill));")
+    text = replace(text, "    fv.stats[FV_DISPOSED] += s->count;",
+                   "    if (fv_fifo.enabled) fv_fifo_discard(s);\n    fv.stats[FV_DISPOSED] += s->count;")
     anchor = "    if (s->state == FV_DRAIN || s->state == FV_HEAD) {"
     # This guard must precede the state switch. HEV may have verified
     # the whole spill and entered IDLE while this producer was asleep.
-    text = replace(text, anchor, """    if (s->spill.pending >= FV_GUARD_LIMIT &&
+    text = replace(text, anchor, """    if (fv_fifo.enabled && fv_fifo_full(s) &&
+        (s->state == FV_DRAIN || s->state == FV_HEAD) &&
+        (s->spill.pending || fv.in_use >= FV_POOL || s->count >= fv_mac_admission_limit(s, 2))) {
+        if (!retry) {
+            result = 2;
+            goto end;
+        }
+        int decision = fv_fifo_wait(s);
+        if (decision != 1) {
+            result = decision;
+            goto end;
+        }
+    }
+    if (!fv_fifo.enabled && s->spill.pending >= FV_GUARD_LIMIT &&
         fv_guard.stats[FV_GUARD_ENABLED] && s->spill.guard_spent < FV_GUARD_BUDGET_NS &&
         atomic_load(&fv_mac_mode) == 2) {
         if (!retry) {
@@ -89,12 +113,23 @@ struct fv_channel {
     # Preserve the original HEAD confirmation, then the original DRAIN
     # prefix. Consume a socket suffix only once both have completed.
     anchor = "    } else if (s->state != FV_NEW || s->tx) {"
-    text = replace(text, anchor, """    } else if (s->state == FV_DRAIN && s->spill.pending && !s->disabled) {
+    text = replace(text, anchor, """    } else if (s->state == FV_DRAIN && s->spill.pending && !s->disabled && !fv_fifo.enabled) {
         if (!fv_spill_seen(s, msg, actual)) fv_fallback(s);
 """ + anchor)
     anchor = """        if (!s->count) {
             /* The next producer observes IDLE"""
-    text = replace(text, anchor, """        if (!s->count && s->spill.pending) {
+    text = replace(text, anchor, """        if (!s->count && s->spill.pending && fv_fifo.enabled) {
+            struct fv_fifo_list *q = &fv_fifo.lists[s - fv.channels];
+            const struct fv_frame *frame = &fv_fifo.slots[q->first - 1];
+            if (!fv_transfer(msg, frame->data, frame->len, 1)) {
+                result = -2;
+            } else {
+                msg->msg_flags = 0;
+                msg->msg_namelen = msg->msg_controllen = 0;
+                result = frame->len;
+                fv_fifo_remove(s, 1);
+            }
+        } else if (!s->count && s->spill.pending) {
             /* No synthetic EAGAIN or immediate WAITIO before socket drain. */
             result = 0;
         } else if (!s->count) {
@@ -121,12 +156,21 @@ def install(root):
 extern void fv_mac_pressure64_enable(int);
 extern int fv_mac_pressure64_enabled(void);
 extern void fv_mac_guard_enable(int);
+extern void fv_fifo_snapshot(unsigned long long *);
 extern void fv_mac_credit_enable(int, int);
 extern void fv_credit_snapshot(unsigned long long *);
 extern void fv_guard_snapshot(unsigned long long *);
 extern void fv_mac_spill_enable(int);
 extern void fv_spill_snapshot(unsigned long long *);""")
+    bridge = replace(bridge, '"net"', '"net"\n"syscall"')
+    bridge = replace(bridge, "switch n {", "switch n {\ncase -3:\nreturn 0, syscall.ENOBUFS")
     bridge += """
+func ProbeFIFOMetrics() (bool, uint64, uint64, uint64) {
+    var counts [4]C.ulonglong
+    C.fv_fifo_snapshot(&counts[0])
+    return counts[0] == 1, uint64(counts[1]), uint64(counts[2]), uint64(counts[3])
+}
+
 func SetProbePressure64(enabled bool) {
     var selected C.int
     if enabled { selected = 1 }
@@ -189,6 +233,8 @@ func ProbeSpillMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) 
                                         "max_ns" if key == "MaxNS" else key.lower())
         for key in GUARD_FIELDS)
     metrics = replace(metrics, anchor, anchor + declarations +
+                      '\nFIFOEnabled bool `json:"fifo_enabled"`\nFIFOUsed uint64 `json:"fifo_used"`'
+                      '\nFIFORejected uint64 `json:"fifo_rejected"`\nFIFODisposed uint64 `json:"fifo_disposed"`'
                       '\nGuardCredit bool `json:"guard_credit"`\nReaderStall bool `json:"reader_stall"`'
                       '\nReaderNS [3]uint64 `json:"reader_ns"`' +
                       '\nPressure64Enabled bool `json:"pressure64_enabled"`'
@@ -205,6 +251,7 @@ func ProbeSpillMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) 
                       '\nGatherMax uint64 `json:"gather_max"`')
     anchor = "encoded, err := json.Marshal(snapshot)"
     metrics = replace(metrics, anchor,
+        "snapshot.FIFOEnabled, snapshot.FIFOUsed, snapshot.FIFORejected, snapshot.FIFODisposed = socks.ProbeFIFOMetrics()\n" +
         ", ".join("snapshot.Spill" + key for key in FIELDS) + " = socks.ProbeSpillMetrics()\n" +
         ", ".join("snapshot.Guard" + key for key in GUARD_FIELDS) + " = socks.ProbeGuardMetrics()\n" +
         "snapshot.GuardCredit, snapshot.ReaderStall, snapshot.ReaderNS = socks.ProbeCreditMetrics()\n" +

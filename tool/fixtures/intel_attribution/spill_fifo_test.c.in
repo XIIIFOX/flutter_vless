@@ -1,0 +1,111 @@
+/* Run against the generated registry. No fake success or manual ACKs. */
+static void fifo_take(struct link *l, unsigned seq)
+{
+    struct input in;
+    prepare(&in);
+    assert(fv_rx_pop(l->rx, &in.msg) == SIZE && burst_id(&in) == seq);
+}
+
+static void fifo_shared(void)
+{
+    struct link a, b, c;
+    setup(&a, 2);
+    setup(&b, 3);
+    setup(&c, 4);
+    struct link *pairs[] = {&a, &b, &c};
+    for (unsigned i = 0; i < 3; i++) {
+        assert(burst_offer(pairs[i], 0, 0) == 1);
+        guard_native(pairs[i], 0);
+    }
+    /* Two active pairs own all ordinary slots and the global reserve.
+     * The third pair can resume on a normal pop without a FIFO pop. */
+    for (unsigned i = 0; i < 2; i++)
+        for (unsigned n = 1; n <= FV_PER_PAIR + FV_FIFO_LIMIT; n++)
+            assert(burst_offer(pairs[i], n, 0) == 1);
+    assert(fv.in_use == FV_POOL && fv_fifo.used == FV_FIFO_POOL);
+    assert(burst_offer(&c, 1, 0) == 2);
+    struct guard_offer o;
+    wait_for_guard(&o, &c, 1);
+    fifo_take(&a, 1);
+    assert(!pthread_join(o.thread, NULL) && o.result == 1);
+    assert(guard_count(FV_GUARD_RESUMED) == 1 && !guard_count(FV_GUARD_EXPIRED));
+    fifo_take(&c, 1);
+    rearm(&c);
+    for (unsigned i = 0; i < 2; i++) {
+        for (unsigned n = i ? 1 : 2; n <= FV_PER_PAIR + FV_FIFO_LIMIT; n++)
+            fifo_take(pairs[i], n);
+        rearm(pairs[i]);
+    }
+    for (unsigned i = 0; i < 3; i++) retire(pairs[i]);
+    assert(!fv_fifo.used && snapshot().v[RESUMED] == 2);
+}
+
+static void fifo_scenario(const char *scenario)
+{
+    assert(fv_fifo.enabled);
+    if (!strcmp(scenario, "shared")) {
+        fifo_shared();
+        return;
+    }
+    struct link l;
+    burst_start(&l);
+    const int frozen = !strcmp(scenario, "loss");
+    unsigned total = frozen ? LAST_PACKET : REDUCED + FV_FIFO_LIMIT;
+    for (unsigned n = FIRST_NATIVE; n <= total; ++n)
+        assert(burst_offer(&l, n, 0) == 1);
+    unsigned char byte;
+    assert(recv(l.b, &byte, 1, MSG_DONTWAIT) == -1 && errno == EAGAIN);
+    assert(fv_fifo.used == total - REDUCED && !group_send(&l, 0, 1));
+    struct guard_offer o;
+    if (!frozen) {
+        assert(burst_offer(&l, total + 1, 0) == 2);
+        if (!strcmp(scenario, "timeout")) {
+            assert(burst_offer(&l, total + 1, 1) == -3);
+            assert(fv_fifo.rejected == 1 && guard_count(FV_GUARD_EXPIRED) == 1);
+            assert(guard_count(FV_GUARD_NS) >= 750000000 && !channel(&l)->disabled);
+            assert(snapshot().v[SENT] == FV_FIFO_LIMIT && !snapshot().v[SEEN]);
+        } else {
+            wait_for_guard(&o, &l, total + 1);
+            if (!strcmp(scenario, "close-rx") || !strcmp(scenario, "close-tx")) {
+                int rx = !strcmp(scenario, "close-rx");
+                if (rx) fv_rx_unregister(l.rx);
+                else fv_tx_unregister(l.tx);
+                assert(!pthread_join(o.thread, NULL) && o.result == -1);
+                assert(guard_count(FV_GUARD_CANCELLED) == 1);
+                if (rx) {
+                    assert(fv_fifo.disposed == FV_FIFO_LIMIT && !snapshot().v[SEEN]);
+                } else {
+                    for (unsigned n = 1; n <= total; ++n) fifo_take(&l, n);
+                    assert(!fv_fifo.disposed && snapshot().v[SEEN] == FV_FIFO_LIMIT);
+                }
+                uint64_t old = l.rx;
+                retire(&l);
+                setup(&l, 1);
+                assert(l.rx != old && !fv_fifo.used);
+                small_group(&l);
+                retire(&l);
+                return;
+            }
+        }
+    }
+    burst_prefix(&l);
+    struct input in;
+    prepare(&in);
+    in.msg.msg_iovlen = 1;
+    assert(fv_rx_pop(l.rx, &in.msg) == -2 && !snapshot().v[SEEN]);
+    fifo_take(&l, FIRST_NATIVE);
+    if (!frozen && strcmp(scenario, "timeout")) {
+        assert(!strcmp(scenario, "drain"));
+        assert(!pthread_join(o.thread, NULL) && o.result == 1);
+        assert(guard_count(FV_GUARD_RESUMED) == 1);
+        ++total;
+    }
+    for (unsigned n = FIRST_NATIVE + 1; n <= total; ++n) fifo_take(&l, n);
+    assert(!fv_fifo.used && !snapshot().v[PENDING] && snapshot().v[RESUMED] == 1);
+    assert(snapshot().v[SEEN] == total - REDUCED && !fv_udp_stat(FV_FALLBACK));
+    rearm(&l);
+    small_group(&l);
+    printf("FIFO suffix=%u delivered=%llu rejected=%llu resumed=%llu\n",
+           total - REDUCED, snapshot().v[SEEN], fv_fifo.rejected, snapshot().v[RESUMED]);
+    retire(&l);
+}

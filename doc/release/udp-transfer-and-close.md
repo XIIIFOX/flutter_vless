@@ -1,5 +1,8 @@
 # UDP forwarding, TCP close latency and reader stalls
 
+The [updated performance criteria](performance-acceptance.md) apply
+to new FIFO trials. Earlier runs retain their original per-sample gates.
+
 These are experiments on `fr/macos-connected-progress-cpu`. A successful
 test of an instrumented binary does not qualify the ordinary Example.
 The [previous report](udp-sustained-and-channels.md) describes the earlier

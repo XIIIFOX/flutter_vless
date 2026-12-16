@@ -10,6 +10,7 @@ import sys
 
 from instrument import replace
 from intel_history import require
+from udp_fifo_cpu import fifo_cpu
 
 SECONDS = 60
 PPS = 4096
@@ -17,7 +18,7 @@ PAYLOAD = 1280
 TARGET = PPS*PAYLOAD*8/1e6
 SOAK_PROFILES = {f'credit-{kind}-{variant}{family}': (seconds, family)
                  for kind, seconds in [('pilot', 180), ('hour', 3600)]
-                 for variant in ('', 'gather-', 'extended-')
+                 for variant in ('', 'gather-', 'extended-', 'fifo-')
                  for family in ('ipv4', 'ipv6')}
 
 
@@ -61,7 +62,7 @@ def generate(buffers=False):
 ''' + anchor)
 
 
-def validate(rows, end, *, delivery=None, seconds=SECONDS):
+def validate(rows, end, *, delivery=None, seconds=SECONDS, fifo=False):
     issues = []
     require(type(seconds) is int and seconds in (SECONDS, 180, 3600), 'unknown UDP duration')
     n = seconds*PPS
@@ -97,10 +98,13 @@ def validate(rows, end, *, delivery=None, seconds=SECONDS):
         require(abs(w['mbit_s']*w['seconds'] - w['bytes']*8/1e6) < 1e-5 and
                 abs(w['offered_mbit_s']*w['seconds'] - w['sent']*PAYLOAD*8/1e6) < 1e-5,
                 'speed mismatch')
-        if not 0 <= w['remaining_cpu_pct'] < 50:
+        if not 0 <= w['remaining_cpu_pct'] < (300 if fifo else 50):
             issues.append(f'CPU limit in {i}' if w is not end else 'mean CPU limit')
         if not 0 <= w['max_gap_ms'] < 1000:
             issues.append(f'gap in {i}' if w is not end else 'phase gap')
+    if fifo:
+        _, failures = fifo_cpu(((r['seconds'], r['remaining_cpu_pct']) for r in rows), 5, seconds)
+        issues.extend(failures)
     if not (end['sent'] == end['received'] == n and end['passed'] is True
             and end['lost'] == end['bad_packets'] == end['duplicates'] == end['reordered'] == 0):
         issues.append('inexact delivery')
@@ -389,7 +393,7 @@ def budget_receipt(samples, enlarge):
     return first
 
 
-def guard_receipt(samples, arm, comparison='spill-guard'):
+def guard_receipt(samples, arm, comparison='spill-guard', *, fifo=False):
     """Verify the bounded spill wait separately from delivery and HEV rearm."""
     require(arm in SPILL_ARMS, 'unexpected guard arm')
     enabled = arm=='guard'
@@ -402,6 +406,13 @@ def guard_receipt(samples, arm, comparison='spill-guard'):
     require(not any(samples[0]['go'][k] for k in GUARD_KEYS), 'guard before measured transfer')
     for index,frame in enumerate(samples):
         g = frame['go']
+        require(g.get('fifo_enabled', False) is fifo, 'wrong FIFO mode')
+        if fifo:
+            require(enabled and credit and
+                    all(type(g.get(k)) is int and g[k] == 0 for k in ('fifo_rejected', 'fifo_disposed'))
+                    and type(g.get('fifo_used')) is int and 0 <= g['fifo_used'] <= 1024
+                    and (not g['fifo_used'] or (index and frame['state'] != 'idle')),
+                    'invalid FIFO delivery or occupancy')
         require(g.get('guard_credit',False) is (enabled and credit) and
                 g.get('reader_stall',False) is credit, 'wrong reader policy')
         delays = g.get('reader_ns',None if credit else [0,0,0])
@@ -425,7 +436,12 @@ def guard_receipt(samples, arm, comparison='spill-guard'):
         current.update(guard_credit=enabled,reader_stall=True,reader_ns=previous)
         current.update(budget_receipt(samples,comparison=='spill-credit-buffer'))
     require(waits==resumed and not expired and not cancelled, 'incomplete spill guard')
-    if enabled:
+    if fifo:
+        require(g['spill_started'] > 0 and 0 < g['spill_peak'] <= 1024 and
+                (not waits or g['spill_peak'] == 1024) and waits <= g['spill_sent']
+                and g['fifo_used'] == 0, 'unreconciled FIFO overflow')
+        current.update(fifo_enabled=True, fifo_peak=g['spill_peak'])
+    elif enabled:
         require(waits>0, 'spill guard not exercised')
         # Do not impose a time cap on the observed duration: a preemption
         # can delay a resumed sender beyond the requested wait deadline.
@@ -498,6 +514,7 @@ def channel_environment(env, arm, policy, *, pressure=False, credit=False):
     env.pop('FV_MAC_READ8_BUFFER', None)
     env.pop('FV_MAC_SPILL',None)
     env.pop('FV_MAC_SPILL_GUARD',None)
+    env.pop('FV_MAC_SPILL_FIFO',None)
     env.pop('FV_MAC_PRESSURE64',None)
     env.pop('FV_MAC_CREDIT',None)
     env.pop('FV_MAC_READER_STALL',None)
@@ -595,6 +612,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             env.pop('FV_MAC_CREDIT_EXTENDED', None)
             if soak and '-extended-' in soak:
                 env['FV_MAC_CREDIT_EXTENDED'] = '1'
+            if soak and '-fifo-' in soak:
+                env['FV_MAC_SPILL_FIFO'] = '1'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -627,7 +646,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             total, = totals
             item['total'] = total
             delivery = 'channel' if channels else 'native wait' if native_wait else None
-            item['issues'].extend(validate(windows,total,delivery=delivery,seconds=seconds))
+            item['issues'].extend(validate(windows,total,delivery=delivery,seconds=seconds,
+                                           fifo=bool(soak and '-fifo-' in soak)))
             item['peak_cpu_pct'] = max(r['remaining_cpu_pct'] for r in windows)
             if drain:
                 from udp_drain_stats import counters
@@ -663,7 +683,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                                 item['issues'].append(str(exc))
                         if grouping in ('spill-guard',)+CREDIT_COMPARISONS:
                             try:
-                                item['guard'] = guard_receipt(frames,arm,grouping)
+                                item['guard'] = guard_receipt(frames,arm,grouping,
+                                                              fifo=bool(soak and '-fifo-' in soak))
                             except (ValueError, KeyError) as exc:
                                 item['issues'].append(str(exc))
                     if scheduling:

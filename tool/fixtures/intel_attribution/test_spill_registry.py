@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 FIXTURES = HERE.parent / "ios_owned_profile"
 
 
-def check(sanitizer):
+def check(sanitizer, fifo_only=False):
     sys.path.insert(0, str(FIXTURES))
     import build_channel_xray
     import group_sdk
@@ -37,7 +37,7 @@ def check(sanitizer):
                         "-o", exe], cwd=root, check=True, timeout=90)
         # Each process has a fresh registry, including cumulative error counts.
         failures = []
-        for mode in ("legacy", "healthy", "failure", "retirement", "stress",
+        modes = ("legacy", "healthy", "failure", "retirement", "stress",
                      "pressure64-legacy", "pressure64", "pressure64-stress",
                      "pressure64-unguarded", "pressure64-guard", "pressure64-guard-timeout",
                      "pressure64-unguarded-small", "pressure64-guard-timeout-small",
@@ -46,9 +46,13 @@ def check(sanitizer):
                      "pressure64-credit-583", "credit-583", "pressure64-credit-775", "credit-775",
                      "pressure64-credit-timeout", "guard-inject", "credit-inject", "credit-inject-close",
                      "pressure64-credit-extended-timeout", "pressure64-credit-extended-drain",
-                     "pressure64-credit-extended-close"):
+                     "pressure64-credit-extended-close")
+        fifo = tuple("pressure64-credit-fifo-" + kind for kind in
+                     ("loss", "timeout", "drain", "close-tx", "close-rx", "shared"))
+        for mode in fifo if fifo_only else modes + fifo:
             print(f"macOS spill {mode} {sanitizer}", flush=True)
             env = dict(os.environ, FV_MAC_CREDIT_EXTENDED="1" if "-extended-" in mode else "0")
+            env["FV_MAC_SPILL_FIFO"] = "1" if mode in fifo else "0"
             try:
                 subprocess.run([exe, mode], cwd=root, check=True, timeout=90, env=env)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
@@ -61,5 +65,6 @@ def check(sanitizer):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--thread", action="store_true", help="Run TSan instead of ASan + UBSan")
+    cli.add_argument("--fifo-only", action="store_true", help="Run the independent FIFO recovery cases")
     args = cli.parse_args()
-    check("thread" if args.thread else "address,undefined")
+    check("thread" if args.thread else "address,undefined", args.fifo_only)

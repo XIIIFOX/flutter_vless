@@ -191,6 +191,64 @@ func TestRingPersistentRefusal(t *testing.T) {
 		s.Overflows > 1+uint64(time.Since(started)/ringDelay) {
 		t.Fatalf("expiry or busy retry: %+v", s)
 	}
+	ringDirectAfterLoss(t, &q)
+}
+
+// Reuse the same queue and caller storage. Every write must return through
+// the direct callback, without waiting for acknowledgements or allocating
+// another spill worker to forward new traffic.
+func ringDirectAfterLoss(t *testing.T, q *ringQueue) {
+	t.Helper()
+	before := q.snapshot()
+	var frame [1280 + 48]byte
+	next := uint32(0)
+	send := func(p []byte) error {
+		if len(p) != len(frame) || &p[0] != &frame[0] || binary.BigEndian.Uint32(p) != next {
+			return errors.New("copied, deferred or out-of-order direct packet")
+		}
+		next++
+		return nil
+	}
+	for i := uint32(0); i < 4096; i++ {
+		binary.BigEndian.PutUint32(frame[:], i)
+		if err := q.write(frame[:], send); err != nil || next != i+1 {
+			t.Fatalf("direct write %d after loss: %v", i, err)
+		}
+	}
+	if after := q.snapshot(); before != after || after.Pending != 0 || !ringConsistent(after) {
+		t.Fatalf("queue stayed active after loss: before=%+v after=%+v", before, after)
+	}
+}
+
+func TestRingRecoveryAcrossLosses(t *testing.T) {
+	var q ringQueue
+	defer q.close()
+	hard := errors.New("terminal submission error")
+	for i, result := range []error{nil, hard, nil} {
+		// A refused allocation can be retried. Once the driver takes a
+		// frame, simulate a downstream loss by withholding any receipt.
+		// The driver has no delivery acknowledgement to give the queue.
+		var calls atomic.Int32
+		send := func([]byte) error {
+			if calls.Add(1) == 1 {
+				return errRingFull
+			}
+			return result
+		}
+		if err := q.write([]byte{byte(i)}, send); err != nil {
+			t.Fatal(err)
+		}
+		s := ringWait(t, &q, ringEmpty)
+		failures := uint64(0)
+		if i >= 1 {
+			failures = 1
+		}
+		if calls.Load() != 2 || s.Queued != uint64(i+1) || s.Overflows != s.Queued ||
+			s.Errors != failures || s.Dropped != failures || s.Drained != s.Queued-failures {
+			t.Fatalf("retry or loss accounting after episode %d: calls=%d %+v", i, calls.Load(), s)
+		}
+		ringDirectAfterLoss(t, &q)
+	}
 }
 
 func TestRingOutage(t *testing.T) {

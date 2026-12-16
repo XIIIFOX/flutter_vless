@@ -147,6 +147,8 @@ static void fv_guard_notify(void)
     if (fv_guard.waiting) pthread_cond_broadcast(&fv_guard.available);
 }
 
+/* FV_FIFO_IMPLEMENTATION */
+
 /* The first offer returns 2 before sending anything. Only the second offer
  * can enter here, still serialized by ch.send but no longer holding ch.mu.
  * The original close path can retire either token and wake this waiter.
@@ -216,6 +218,7 @@ static int fv_spill_length(CC_SHA256_CTX *ctx, size_t len)
  * A successful send is never retried. */
 static int fv_spill_send(struct fv_channel *s, const void *buf, size_t len)
 {
+    if (fv_fifo.enabled) return fv_fifo_push(s, buf, len);
     struct fv_spill_proof *p = &s->spill;
     if (!p->pending) {
         ++fv_spill[FV_SPILL_STARTED];

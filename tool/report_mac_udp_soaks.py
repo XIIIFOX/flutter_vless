@@ -20,11 +20,13 @@ import sys
 import tempfile
 
 from report_udp_trials import near, paired, read, require, row
+from fixtures.intel_attribution.udp_fifo_cpu import fifo_cpu
 
 
 REPLAY = Path(__file__).resolve().parent / "fixtures/intel_attribution/udp_soak.py"
 ABBA = ("A1", "B1", "B2", "A2")
 ABBA_STATUS = ("abba_passed", "abba_arm_passed")
+FIFO_STATUS = ("p99_1s_pct", "p99_5s_pct", "cpu_mean_warning")
 SUMMARY, INTERVALS = "macos-soaks", "macos-soak-intervals"
 KEY = ("run", "arch", "mode")
 TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reordered",
@@ -34,7 +36,7 @@ TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reorde
 def target(identity):
     profile, _, arm = identity["mode"].partition("/")
     require(re.fullmatch(r"[1-9][0-9]*", identity["run"]) and identity["arch"] in ("x86_64", "arm64")
-            and re.fullmatch(r"credit-(pilot|hour)-(gather-|extended-)?ipv[46]", profile), "invalid Mac UDP identity")
+            and re.fullmatch(r"credit-(pilot|hour)-(gather-|extended-|fifo-)?ipv[46]", profile), "invalid Mac UDP identity")
     if "/" in identity["mode"]:
         require(arm in ABBA and profile == ("credit-pilot-ipv4" if arm.startswith("A")
                                             else "credit-pilot-gather-ipv4"), "wrong ABBA profile")
@@ -72,6 +74,9 @@ def replay(folder, work, profile, family):
             and all(checked[k] == source[k] for k in ("profile", "issues", "passed", "total", "log_sha256"))
             and checked["passed"] is (result.returncode == 0) and checked["passed"] is (not checked["issues"]),
             "Mac UDP source disagrees with replay")
+    if "-fifo-" in profile:
+        require("fifo_cpu" in checked and checked["fifo_cpu"] == source.get("fifo_cpu"),
+                "Mac UDP FIFO CPU receipt differs from replay")
     # A contextual peak can differ from a fractional final window. Neither
     # that combined value nor a rounded display number can replace a raw peak.
     require("overview" in checked and "overview" in source and
@@ -96,6 +101,11 @@ def extract(folder, run, work, arm=None):
                    peak_1s_pct=checked["overview"]["active"]["peak_pct"],
                    peak_5s_pct=checked["five_second_cpu"]["raw_peak"],
                    **{k: checked["total"][k] for k in TOTALS})
+    if "-fifo-" in profile:
+        cpu = checked["fifo_cpu"]
+        summary.update(p99_1s_pct=cpu["one_second"]["p99_pct"],
+                       p99_5s_pct=cpu["five_seconds"]["p99_pct"],
+                       cpu_mean_warning=cpu["mean_target_warning"])
     samples = []
     ticks = [w for w in read(work, "fanout-spike") if w["state"] != "idle"]
     require(len(ticks) == len(frames) - 4, "Mac sample count mismatch")
@@ -152,6 +162,8 @@ def export(out, specs):
                 fields = list(rows[0])
                 if table == SUMMARY and "abba_passed" not in fields and any("abba_passed" in r for r in rows):
                     fields.extend(ABBA_STATUS)
+                if table == SUMMARY and FIFO_STATUS[0] not in fields and any(FIFO_STATUS[0] in r for r in rows):
+                    fields.extend(FIFO_STATUS)
                 writer = csv.DictWriter(stream, fields, lineterminator="\n")
                 writer.writeheader()
                 writer.writerows(rows)
@@ -222,6 +234,25 @@ def indexed(record, samples):
             mean=record["remaining_cpu_pct"], peak=max(p1, p5), short_peak=p1,
             memory=int(record["peak_rss_bytes"])/2**20, windows=[w["cpu"] for w in full],
             rates=[w["count"] * .01024 / w["dt"] for w in full])
+    if "-fifo-" in record["mode"]:
+        # The cross-platform row preserves raw maxima and flags every excursion
+        # by default. Change only this experiment's CPU decision, never the data.
+        failures = []
+        for step, points in ((1, ticks), (5, windows)):
+            cpu, issues = fifo_cpu(((v["dt"], v["cpu"]) for v in points), step, seconds)
+            require(cpu["p99_pct"] == float(record[f"p99_{step}s_pct"]), "Mac UDP FIFO CPU percentile")
+            failures.extend(issues)
+        require(record["cpu_mean_warning"] == str(float(record["remaining_cpu_pct"]) >= 35),
+                "Mac UDP FIFO mean CPU warning")
+        flags = t["flags"].split()
+        if not failures:
+            t["flags"] = " ".join(k for k in flags if k != "cpu")
+        elif "cpu" not in flags:
+            t["flags"] = (t["flags"] + " cpu").strip()
+        if not coverage:
+            require(t["source_passed"] == "False", "Mac UDP FIFO incomplete clock")
+    else:
+        require(not any(record.get(k) for k in FIFO_STATUS), "unexpected FIFO CPU receipt")
     if t["source_passed"] == "True":
         require(not set(t["flags"].split()) - {"short"} and sum(v["pause"] > 0 for v in ticks) == 3,
                 "Mac UDP passed despite failed gates")

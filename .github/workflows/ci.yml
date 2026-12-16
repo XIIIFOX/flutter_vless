@@ -134,7 +134,7 @@ on:
         description: Compare queue waits, grouped I/O or reversible socket spill with default Go scheduling or one P
         type: choice
         default: disabled
-        options: [disabled, default, single, wake32, grouped, grouped-single, read8, read8-single, spill-single, spill-pressure, spill-guard, spill-credit, spill-credit-single, spill-credit-buffer, credit-pilot-ipv4, credit-pilot-ipv6, credit-hour-ipv4, credit-hour-ipv6, credit-pilot-gather-ipv4, credit-pilot-gather-ipv6, credit-hour-gather-ipv4, credit-hour-gather-ipv6, credit-abba-ipv4, credit-pilot-extended-ipv4, credit-pilot-extended-ipv6, credit-hour-extended-ipv4, credit-hour-extended-ipv6]
+        options: [disabled, default, single, wake32, grouped, grouped-single, read8, read8-single, spill-single, spill-pressure, spill-guard, spill-credit, spill-credit-single, spill-credit-buffer, credit-pilot-ipv4, credit-pilot-ipv6, credit-hour-ipv4, credit-hour-ipv6, credit-pilot-gather-ipv4, credit-pilot-gather-ipv6, credit-hour-gather-ipv4, credit-hour-gather-ipv6, credit-abba-ipv4, credit-pilot-extended-ipv4, credit-pilot-extended-ipv6, credit-hour-extended-ipv4, credit-hour-extended-ipv6, credit-pilot-fifo-ipv4, credit-pilot-fifo-ipv6, credit-hour-fifo-ipv4, credit-hour-fifo-ipv6]
       macos_udp_channel_procs:
         description: Compare default Go scheduling and one P on the same single-association queue
         type: boolean
@@ -393,6 +393,9 @@ jobs:
         run: bash tool/fixtures/intel_attribution/run_fanout.sh
       # Collect independent evidence even when the other check fails. Both
       # steps still fail the job, including the original 20 ms controls.
+      - name: Check bounded FIFO drain, timeout, disposal and token reuse
+        if: "!cancelled() && inputs.validation == 'macos-udp-fanout-spike' && inputs.macos_udp_channels && contains(inputs.macos_udp_queue_relief, '-fifo-')"
+        run: python3 -B tool/fixtures/intel_attribution/test_spill_registry.py --fifo-only
       - name: Check reader progress after a 350 ms stall and a full deadline
         if: "!cancelled() && inputs.validation == 'macos-udp-fanout-spike' && inputs.macos_udp_channels && contains(inputs.macos_udp_queue_relief, '-extended-')"
         run: python3 -B tool/fixtures/intel_attribution/test_spill_registry.py

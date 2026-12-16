@@ -96,6 +96,25 @@ abba.execute(folder, simulate)
 
 
 class MacSoaks(unittest.TestCase):
+    def test_fifo_recalculates_both_percentiles_and_preserves_tail(self):
+        artifact(self.source, spike="tail")
+        # Exercise only the CSV gate on a synthetic pair of aligned clocks.
+        # The original synthetic artifact retains the historical, stricter gate.
+        mac.export(self.out, self.specs)
+        record, = mac.read(self.out, mac.SUMMARY)
+        samples = mac.read(self.out, mac.INTERVALS)
+        self.assertIn("cpu", mac.indexed(record, samples)[0]["flags"])
+        record.update(mode="credit-pilot-fifo-ipv4", passed="True", issues="", cpu_mean_warning="True")
+        for step in (1, 5):
+            values = [float(w["cpu_pct"]) for w in samples if w["step_s"] == str(step)]
+            record[f"p99_{step}s_pct"] = str(sorted(values[:-1])[(99*(len(values)-1)-1)//100])
+        trial = mac.indexed(record, samples)[0]
+        self.assertEqual(trial["flags"], "short pilot")
+        self.assertAlmostEqual(trial["cpu_peak_pct"], 83.25)
+        for key in mac.FIFO_STATUS:
+            with self.assertRaises(ValueError):
+                mac.indexed(dict(record, **{key: "0"}), samples)
+
     def test_require_matched_abba_modes_and_both_repeats(self):
         for arm in mac.ABBA:
             ok = "credit-pilot-ipv4" if arm.startswith("A") else "credit-pilot-gather-ipv4"

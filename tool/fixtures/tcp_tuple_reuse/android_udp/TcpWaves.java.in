@@ -1,0 +1,108 @@
+package test.vless.tuple;
+
+import android.os.SystemClock;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.ByteBuffer;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.locks.LockSupport;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Concurrent short TCP exchanges through the same VPN and Xray pair as UDP. */
+final class TcpWaves implements AutoCloseable {
+    private static final long NS = 1_000_000_000L, SLOT = NS / 10;
+    private static final int COUNT = 200;
+    private final int[] offsets;
+    private final byte[] nonce = new byte[12];
+    private final LocalPeer peer;
+    private final ExecutorService pool = Executors.newFixedThreadPool(16);
+    private final List<Future<JSONObject>> rows = new ArrayList<>();
+    private Thread scheduler;
+
+    TcpWaves(ServerSocket listener, int seconds) throws IOException {
+        if (seconds == 3600) offsets = new int[]{1200, 2400, 3300};
+        else if (seconds == 120) offsets = new int[]{10, 40, 70};
+        else throw new IOException("Unexpected mixed-test duration");
+        new SecureRandom().nextBytes(nonce);
+        // The first and only UDP ASSOCIATE has already been authenticated.
+        // Its control socket remains open. Accept only TCP CONNECT from now on.
+        listener.setSoTimeout(0);
+        peer = new LocalPeer(listener);
+    }
+
+    private static long now() { return SystemClock.elapsedRealtimeNanos(); }
+
+    void start(long begin) {
+        scheduler = new Thread(() -> {
+            for (int id = 0; id < offsets.length * COUNT; id++) {
+                final int n = id, wave = n / COUNT, i = n % COUNT;
+                final long due = begin + offsets[wave] * NS + i * SLOT;
+                final int port = 23000 + n - (i >= 100 && i < 120 ? 100 : 0);
+                long left;
+                while ((left = due - now()) > 0) {
+                    LockSupport.parkNanos(left);
+                    if (Thread.interrupted()) return;
+                }
+                if (Thread.interrupted()) return;
+                rows.add(pool.submit(() -> exchange(n, port, due)));
+            }
+        }, "tcp-waves");
+        scheduler.start();
+    }
+
+    private JSONObject exchange(int id, int port, long due) throws Exception {
+        byte[] expected = ByteBuffer.allocate(16).put(nonce).putInt(id).array();
+        byte[] reply = new byte[expected.length];
+        JSONObject row = new JSONObject().put("id", id).put("port", port);
+        long start = now();
+        row.put("start_ns", start);
+        // Keep a missed slot as a failure. Never compress it into the next slot.
+        if (start - due >= SLOT)
+            return row.put("failure", "late").put("error", "MissedSlot").put("end_ns", start);
+        String stage = "bind";
+        try (Socket socket = new Socket()) {
+            socket.setReuseAddress(true);
+            socket.bind(new InetSocketAddress("10.77.0.2", port));
+            stage = "connect";
+            socket.connect(new InetSocketAddress("198.18.0.10", 18083), 8000);
+            row.put("connected_ns", now());
+            stage = "exchange";
+            socket.setSoTimeout(8000);
+            socket.getOutputStream().write(expected);
+            DataInputStream reader = new DataInputStream(socket.getInputStream());
+            reader.readFully(reply);
+            if (!Arrays.equals(expected, reply)) throw new IOException("payload");
+            row.put("payload_ns", now());
+            if (reader.read() != -1) throw new IOException("trailing data");
+        } catch (IOException e) {
+            return row.put("failure", stage).put("error", e.getClass().getSimpleName()).put("end_ns", now());
+        }
+        return row.put("verified", true).put("end_ns", now());
+    }
+
+    JSONObject report() throws Exception {
+        scheduler.join(1000);
+        if (scheduler.isAlive() || rows.size() != offsets.length * COUNT)
+            throw new IOException("Incomplete TCP schedule");
+        pool.shutdown();
+        if (!pool.awaitTermination(1, TimeUnit.SECONDS)) throw new IOException("TCP drain");
+        JSONArray results = new JSONArray();
+        for (Future<JSONObject> f : rows) results.put(f.get());
+        return new JSONObject().put("rows", results).put("replies", peer.replies.get())
+                .put("peerErrors", peer.errors.get());
+    }
+
+    @Override public void close() {
+        if (scheduler != null) scheduler.interrupt();
+        pool.shutdownNow();
+        peer.close();
+    }
+}

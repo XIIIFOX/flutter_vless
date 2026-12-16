@@ -1,0 +1,49 @@
+package test.vless.tuple;
+
+import java.io.IOException;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Positive control for the VLESS client's timer. The default UDP outbound stays intact. */
+final class ClientUplink {
+    private static final String TCP = "fixture-tcp-uplink2";
+    private static JSONObject evidence;
+
+    private static JSONObject user(JSONObject outbound) throws Exception {
+        JSONArray vnext = outbound.getJSONObject("settings").getJSONArray("vnext");
+        JSONObject host = vnext.getJSONObject(0);
+        JSONArray users = host.getJSONArray("users");
+        if (!"vless".equals(outbound.getString("protocol")) ||
+                !"ws".equals(outbound.getJSONObject("streamSettings").getString("network")) ||
+                vnext.length() != 1 || !"127.0.0.1".equals(host.getString("address")) || users.length() != 1)
+            throw new IOException("Unexpected client VLESS target");
+        return users.getJSONObject(0);
+    }
+
+    static String configure(String config) throws Exception {
+        JSONObject root = new JSONObject(config);
+        JSONArray out = root.getJSONArray("outbounds");
+        JSONObject original = out.getJSONObject(0);
+        if (evidence != null || root.has("policy") || root.has("routing") || out.length() != 1 ||
+                original.has("tag") || user(original).has("level"))
+            throw new IOException("Unexpected client policy");
+        // Preserve the full default route at index zero. Xray reads the user
+        // level inside vnext[].users[] for this form of VLESS configuration.
+        JSONObject tcp = new JSONObject(original.toString()).put("tag", TCP);
+        user(tcp).put("level", 1);
+        out.put(tcp);
+        JSONObject rule = new JSONObject().put("type", "field").put("network", "tcp").put("outboundTag", TCP);
+        root.put("routing", new JSONObject().put("rules", new JSONArray().put(rule)));
+        JSONObject level = new JSONObject().put("uplinkOnly", 2);
+        root.put("policy", new JSONObject().put("levels", new JSONObject().put("1", level)));
+        evidence = new JSONObject().put("network", rule.getString("network"))
+                .put("tcp_level", user(tcp).getInt("level")).put("uplinkOnly", level.getInt("uplinkOnly"))
+                .put("udp_level", user(original).optInt("level", 0));
+        return root.toString();
+    }
+
+    static JSONObject report() throws IOException {
+        if (evidence == null) throw new IOException("Missing client policy");
+        return evidence;
+    }
+}

@@ -65,10 +65,29 @@ def observe_tcp(shell, path, digest):
     raise TimeoutError("TCP receipt deadline")
 
 
+def check_tcp_mode(dex, combined, half_close, client_uplink2=False, client_pool32=False):
+    check(sum((half_close, client_uplink2, client_pool32)) <= int(combined), "Wrong TCP client controls")
+    check((b"Ltest/vless/tuple/TcpWaves;" in dex) == combined, "Mixed test APK and --combined must match")
+    check(all((marker in dex) == half_close for marker in (b"client_half_close", b"half_close_ns", b"eof_ns")),
+          "TCP client shutdown APK and --half-close must match")
+    check(all((marker in dex) == client_uplink2 for marker in
+              (b"Ltest/vless/tuple/ClientUplink;", b"client_tcp_policy", b"fixture-tcp-uplink2", b"client-uplink2")),
+          "VLESS client APK and --client-uplink2 must match")
+    check((b"client-pool32" in dex) == client_pool32 and all(
+        (marker in dex) == (client_uplink2 or client_pool32) for marker in (b"client_control", b"tcp_slots")),
+        "Wrong paired TCP pool APK")
+
+
 def run_trial(args):
     check(re.fullmatch(r"emulator-[0-9]{4,5}", args.serial) and 1024 <= args.port <= 65535
           and args.port != 5037, "Use an isolated ADB server and explicit emulator serial")
     check(re.fullmatch(r"[a-z0-9-]+", args.label), "Invalid trial label")
+    check(not (args.half_close or args.client_uplink2 or args.client_pool32) or args.combined,
+          "TCP controls require --combined")
+    if args.combined:
+        check(args.seconds in (120, 3600) and not (args.pressure or args.tcp or args.pause_ms),
+              "Use --combined with 120 or 3600 seconds and no other workload")
+        args.pressure = "steady"
     check(not args.pressure or (args.arm == "candidate" and not args.tcp),
           "Pressure tests need the UDP candidate")
     check(not args.pause_ms or (args.pressure and args.pressure != "steady"), "Unexpected pause")
@@ -108,6 +127,8 @@ def run_trial(args):
         expected = hashlib.sha256(args.apk.read_bytes()).hexdigest()
         check(shell("sha256sum", apk[8:]).split()[0] == expected, "APK mismatch")
         with zipfile.ZipFile(args.apk) as archive:
+            check_tcp_mode(archive.read("classes.dex"), args.combined, args.half_close,
+                           args.client_uplink2, args.client_pool32)
             native = dict(NATIVE)
             if args.arm == "candidate":
                 native["libcandidate.so"] = CANDIDATE_HASH
@@ -203,6 +224,13 @@ def run_trial(args):
             check(receipt["arm"] == args.arm and receipt["seconds"] == args.seconds and
                   receipt["samples"] == seen, "Wrong receipt or incomplete checkpoints")
             check(receipt.get("pressure", {}).get("mode") == args.pressure, "Wrong pressure mode")
+            check(("tcp" in receipt) == args.combined, "Wrong TCP wave workload")
+            check(receipt.get("tcp", {}).get("client_half_close", False) is args.half_close,
+                  "Wrong TCP client shutdown mode")
+            check(("client_tcp_policy" in receipt.get("tcp", {})) == args.client_uplink2,
+                  "Wrong VLESS client timer mode")
+            expected = "client-uplink2" if args.client_uplink2 else "client-pool32" if args.client_pool32 else None
+            check(receipt.get("tcp", {}).get("client_control") == expected, "Wrong TCP client pool test")
             if args.pressure:
                 check(receipt["pressure"]["planned_pause_ms"] == delay_ms, "Wrong pressure delay")
             row, _ = audit(label, receipt)
@@ -226,6 +254,11 @@ if __name__ == "__main__":
     parser.add_argument("--arm", choices=("stock", "patched", "candidate", "pause", "guard", "readback", "tuned"), required=True)
     parser.add_argument("--seconds", type=int, help="UDP only, a multiple of five seconds")
     parser.add_argument("--tcp", action="store_true", help="Repeat the original TCP six-wave workload")
+    parser.add_argument("--combined", action="store_true", help="Run steady UDP and three TCP reuse waves")
+    control = parser.add_mutually_exclusive_group()
+    control.add_argument("--half-close", action="store_true", help="Require client half-close after each TCP send")
+    control.add_argument("--client-uplink2", action="store_true", help="Require VLESS TCP client uplinkOnly=2")
+    control.add_argument("--client-pool32", action="store_true", help="Require default 32-slot TCP timer control")
     parser.add_argument("--pressure", choices=PRESSURE_MODES, help="Separate sender/server experiment")
     parser.add_argument("--pause-ms", choices=(45, 136), type=int,
                         help="Sender delay before packet 8,192 (default 45 ms in pressure trials)")

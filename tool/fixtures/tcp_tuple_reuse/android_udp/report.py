@@ -1,5 +1,6 @@
 """Audit local Android VPN UDP receipts. Retain failed trials and their original metrics."""
 import argparse
+from bisect import bisect_left
 import csv
 import json
 from pathlib import Path
@@ -56,7 +57,163 @@ def pressure(r, trial):
     trial["passed"] = trial["passed"] and trial["by_deadline"]
 
 
-def audit(name, r):
+def schedule(seconds):
+    check(seconds in (120, 3600), "unexpected combined duration")
+    return (1200, 2400, 3300) if seconds == 3600 else (10, 40, 70)
+
+
+def tcp_waves(r, trial, intervals):
+    """Audit the fixed TCP schedule independently of the UDP byte counter."""
+    tcp = r["tcp"]
+    half_close = "client_half_close" in tcp
+    if half_close:
+        check(tcp["client_half_close"] is True, "invalid client half-close label")
+        trial["tcp_client_half_close"] = True
+    if "client_control" in tcp or "tcp_slots" in tcp or "client_tcp_policy" in tcp:
+        expected = "client-uplink2" if "client_tcp_policy" in tcp else "client-pool32"
+        check(not half_close and tcp.get("client_control") == expected and
+              counter(tcp.get("tcp_slots")) and tcp["tcp_slots"] == 32, "invalid paired TCP worker pool")
+        trial.update(tcp_client_control=expected, tcp_slots=32)
+    if "client_tcp_policy" in tcp:
+        policy = tcp["client_tcp_policy"]
+        check(not half_close and policy == dict(network="tcp", tcp_level=1, uplinkOnly=2, udp_level=0)
+              and all(counter(policy[key]) for key in ("tcp_level", "uplinkOnly", "udp_level")),
+              "invalid TCP-only VLESS client timer")
+        trial["tcp_client_uplink_only_s"] = policy["uplinkOnly"]
+    seconds, begin = r["seconds"], r["start_ns"]
+    check(trial.get("pressure") == "steady", "unexpected combined mode")
+    offsets = schedule(seconds)
+    check(len(tcp["rows"]) == 600 and counter(tcp["replies"]) and counter(tcp["peerErrors"]),
+          "incomplete TCP evidence")
+    sent = [s["sent"] for s in r["samples"]]
+    check(all(counter(n) for n in sent) and sent[0] == 0 and sent[-1] == r["sent"] and
+          all(a <= b for a, b in zip(sent, sent[1:])), "inconsistent simultaneous UDP sender")
+    times = [s["ns"] for s in r["samples"][:seconds+1]]
+    for window in intervals:
+        window.update(wave=0, tcp_attempts=0, tcp_verified=0)
+
+    def account(t, key):
+        # Match the actual CPU sample ending at or after this event.
+        index = bisect_left(times, t)
+        check(0 < index <= seconds, "TCP event outside sampled load")
+        intervals[index-1][key] += 1
+        intervals[seconds + (index-1)//5][key] += 1
+
+    waves = []
+    for wave, offset in enumerate(offsets):
+        start = begin + offset * NS
+        stop = start + 20 * NS
+        for w in intervals:
+            i = w["end_s"]
+            if times[i] > start and times[i-w["step_s"]] < stop:
+                w["wave"] = wave + 1
+        overlap = [w for w in intervals[:seconds] if w["wave"] == wave + 1]
+        check(overlap, "no UDP CPU samples during TCP wave")
+        out = dict(trial=trial["trial"], wave=wave+1, offset_s=offset, fresh_ok=0, repeat_ok=0,
+                   connect_timeouts=0, other_errors=0, missed_slots=0, max_late_ms=0,
+                   max_connect_ms=0, max_payload_ms=0, max_total_ms=0,
+                   peak_1s_pct=max(w["cpu_pct"] for w in overlap),
+                   peak_rss_mib=max(w["rss_mib"] for w in overlap),
+                   min_udp_mbps=min(w["verified"] * SIZE * 8 / w["elapsed_s"] / 1e6 for w in overlap))
+        for i in range(200):
+            n = wave * 200 + i
+            row = tcp["rows"][n]
+            repeat = 100 <= i < 120
+            check(all(counter(row[k]) for k in ("id", "port", "start_ns", "end_ns")) and
+                  row["id"] == n and row["port"] == 23000 + n - (100 if repeat else 0),
+                  "incorrect TCP tuple or order")
+            t, end = row["start_ns"], row["end_ns"]
+            late = t - (start + i * (NS//10))
+            check(0 <= late and t <= end, "invalid TCP clock")
+            if "connected_ns" in row:
+                check(counter(row["connected_ns"]) and t <= row["connected_ns"] <= end,
+                      "invalid TCP connect time")
+            if "payload_ns" in row:
+                check("connected_ns" in row and counter(row["payload_ns"]) and
+                      row["connected_ns"] <= row["payload_ns"] <= end, "invalid TCP payload time")
+            if "half_close_ns" in row:
+                check(half_close and "connected_ns" in row and counter(row["half_close_ns"]) and
+                      row["connected_ns"] <= row["half_close_ns"] <= row.get("payload_ns", end),
+                      "invalid TCP client half-close time")
+            if "eof_ns" in row:
+                check(half_close and "payload_ns" in row and counter(row["eof_ns"]) and
+                      row["payload_ns"] <= row["eof_ns"] <= end, "invalid TCP EOF time")
+            if half_close:
+                check(("payload_ns" not in row or "half_close_ns" in row) and
+                      (row.get("verified") is not True or "eof_ns" in row),
+                      "incomplete client shutdown or EOF timing")
+            out["max_late_ms"] = max(out["max_late_ms"], late / 1e6)
+            out["max_total_ms"] = max(out["max_total_ms"], (end - t) / 1e6)
+            if row.get("failure") == "late":
+                check(late >= NS//10 and row.get("error") == "MissedSlot" and
+                      "verified" not in row and end == t, "incorrect missed slot")
+                out["missed_slots"] += 1
+                continue
+            check(late < NS//10, "TCP attempt outside its slot")
+            account(t, "tcp_attempts")
+            if row.get("verified") is True:
+                check("failure" not in row and "error" not in row and
+                      "payload_ns" in row, "invalid TCP exchange")
+                account(end, "tcp_verified")
+                out["repeat_ok" if repeat else "fresh_ok"] += 1
+                out["max_connect_ms"] = max(out["max_connect_ms"], (row["connected_ns"] - t)/1e6)
+                out["max_payload_ms"] = max(out["max_payload_ms"], (row["payload_ns"] - t)/1e6)
+            else:
+                check(row["failure"] in ("bind", "connect", "exchange") and row["error"] and
+                      "verified" not in row, "unknown TCP verdict")
+                timeout = row["failure"] == "connect" and row["error"] == "SocketTimeoutException"
+                out["connect_timeouts" if timeout else "other_errors"] += 1
+        out["passed"] = (out["fresh_ok"] == 180 and out["repeat_ok"] == 20 and out["max_total_ms"] < 1000
+                         and all(w["verified"] > 0 and not w["ge50"] for w in overlap)
+                         and min(r["last_ns"], r["end_ns"]) >= stop)
+        waves.append(out)
+    trial.update(scope="hour" if seconds == 3600 else "screen", tcp_replies=tcp["replies"],
+                 tcp_peer_errors=tcp["peerErrors"], tcp_waves_ok=sum(w["passed"] for w in waves))
+    for key in ("fresh_ok", "repeat_ok", "connect_timeouts", "other_errors", "missed_slots"):
+        trial["tcp_" + key] = sum(w[key] for w in waves)
+    trial["passed"] = (trial["passed"] and r["send_gap_ns"] < NS and trial["tcp_waves_ok"] == 3 and
+                       tcp["replies"] == 600 and tcp["peerErrors"] == 0)
+    return waves
+
+
+def tcp_attempts(name, r):
+    """Keep offsets for each exchange without exposing ports or the guest clock."""
+    begin = r["start_ns"]
+    offsets = schedule(r["seconds"])
+    times = [s["ns"] for s in r["samples"][:r["seconds"]+1]]
+    for row in r["tcp"]["rows"]:
+        wave, slot = divmod(row["id"], 200)
+        planned = offsets[wave] * NS + slot * (NS//10)
+        start, end = row["start_ns"], row["end_ns"]
+        connected, payload = row.get("connected_ns"), row.get("payload_ns")
+        status = row.get("failure", "verified")
+        sample = bisect_left(times, start)
+        yield dict(trial=name, wave=wave+1, slot=slot,
+                   kind="reuse" if 100 <= slot < 120 else "original" if slot < 20 else "fresh",
+                   planned_ms=planned // 10**6, late_ms=(start - begin - planned)/1e6,
+                   status=status, timeout=row.get("error") == "SocketTimeoutException",
+                   connect_ms=(connected-start)/1e6 if connected is not None else None,
+                   payload_ms=(payload-start)/1e6 if payload is not None else None,
+                   total_ms=(end-start)/1e6, sample_1s=sample if sample < len(times) else None)
+
+
+def tcp_phases(name, r):
+    """Compare the post-payload interval on both APKs. Only half-close timed EOF directly."""
+    for row in r["tcp"]["rows"]:
+        wave, slot = divmod(row["id"], 200)
+        start, end = row["start_ns"], row["end_ns"]
+        fin, eof, body = row.get("half_close_ns"), row.get("eof_ns"), row.get("payload_ns")
+        yield dict(trial=name, wave=wave+1, slot=slot, client_half_close="client_half_close" in r["tcp"],
+                   verified=row.get("verified") is True,
+                   shutdown_ms=(fin-start)/1e6 if fin is not None else None,
+                   payload_ms=(body-start)/1e6 if body is not None else None,
+                   post_payload_ms=(end-body)/1e6 if body is not None else None,
+                   eof_wait_ms=(eof-body)/1e6 if eof is not None else None,
+                   local_close_ms=(end-eof)/1e6 if eof is not None else None,
+                   total_ms=(end-start)/1e6, ge1s=end-start >= NS)
+
+
+def audit(name, r, waves=None):
     seconds = r["seconds"]
     check(type(seconds) is int and seconds % 5 == 0 and 5 <= seconds <= 3600, "duration")
     check(r["arm"] in ("stock", "patched", *WITH_COUNTERS) and r["qualified"] is True and
@@ -173,6 +330,10 @@ def audit(name, r):
         trial["tun_sha256"] = NATIVE["lib" + r["arm"] + ".so"]
     trial["xray_sha256"] = NATIVE["libxray.so"]
     pressure(r, trial)
+    if "tcp" in r:
+        groups = tcp_waves(r, trial, intervals)
+        if waves is not None:
+            waves.extend(groups)
     return trial, intervals
 
 
@@ -232,14 +393,35 @@ def write(path, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--require-combined-hour", action="store_true",
+                        help="Require a complete simultaneous one-hour TCP and UDP benchmark")
+    control = parser.add_mutually_exclusive_group()
+    control.add_argument("--require-half-close", action="store_true", help="Reject ordinary full-duplex inputs")
+    control.add_argument("--require-client-uplink2", action="store_true", help="Require the 2 s VLESS client timer")
+    control.add_argument("--require-client-pool32", action="store_true", help="Require the paired 32-slot control")
     parser.add_argument("receipts", nargs="+", type=Path)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    trials, intervals, drops = [], [], []
+    trials, intervals, drops, waves, attempts, phases = [], [], [], [], [], []
     seen = set()
     for path in args.receipts:
         receipt = json.loads(path.read_text(encoding="utf-8"))
-        result, windows = audit(path.stem, receipt)
+        result, windows = audit(path.stem, receipt, waves)
+        check(not args.require_half_close or "tcp_client_half_close" in result,
+              "expected client half-close evidence")
+        check(not args.require_client_uplink2 or "tcp_client_uplink_only_s" in result,
+              "expected TCP client timer evidence")
+        check(not args.require_client_pool32 or result.get("tcp_client_control") == "client-pool32",
+              "expected 32-slot TCP client control")
+        check(not trials or ("tcp_client_half_close" in trials[0]) == ("tcp_client_half_close" in result),
+              "report TCP client shutdown variants separately")
+        check(not trials or trials[0].get("tcp_client_control") == result.get("tcp_client_control"),
+              "report TCP timer variants separately")
+        check(not trials or ("tcp_waves_ok" in trials[0]) == ("tcp" in receipt),
+              "report combined trials separately")
+        if "tcp" in receipt:
+            attempts.extend(tcp_attempts(path.stem, receipt))
+            phases.extend(tcp_phases(path.stem, receipt))
         check(not trials or ("pressure" in trials[0]) == ("pressure" in result),
               "report pressure experiments separately from regular trials")
         identity = (receipt["start_ns"], receipt["end_ns"])
@@ -262,12 +444,21 @@ def main():
               "CPU", *[round(result[k], 3) for k in ("tun_mean_pct","client_mean_pct","mean_pct","peak_1s_pct","peak_5s_pct")],
               "RSS", round(result["peak_rss_mib"], 2))
     prefix = "android-udp-pressure" if "pressure" in trials[0] else "android-udp"
+    if waves:
+        prefix = "android-udp-half-close" if "tcp_client_half_close" in trials[0] else "android-udp-combined"
+        if "tcp_client_control" in trials[0]:
+            prefix = "android-udp-" + trials[0]["tcp_client_control"]
+        write(args.out / f"{prefix}-waves.csv", waves)
+        write(args.out / f"{prefix}-tcp.csv", attempts)
+        write(args.out / f"{prefix}-phases.csv", phases)
     write(args.out / f"{prefix}-trials.csv", trials)
     write(args.out / f"{prefix}-windows.csv", intervals)
     if drops:
         write(args.out / f"{prefix}-drops.csv", drops)
     if not all(row["passed"] for row in trials):
         raise SystemExit("Failed UDP trials retained in evidence")
+    if args.require_combined_hour and not any(row.get("scope") == "hour" for row in trials):
+        raise SystemExit("No complete simultaneous TCP and UDP hour")
 
 
 if __name__ == "__main__":

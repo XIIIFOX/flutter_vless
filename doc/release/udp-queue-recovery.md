@@ -7,8 +7,9 @@ each clock. A burst of CPU on a busy runner is different from remaining
 on a more expensive path indefinitely. A lost datagram, even one that
 never reached Xray, still fails the end-to-end test.
 
-This report covers opt-in test builds in `fr/macos-connected-progress-cpu`.
-The ordinary Example, released libraries and version pins are unchanged.
+This report covers opt-in test builds through `690c0941`. The later
+[ordinary Apple HEV fix](apple-ordinary-udp.md) changes the default
+SwiftPM dependencies on the test branch. It does not enable this FIFO.
 No installed Mac VPN was operated. Actions used the real HEV and Xray
 code on a controlled loopback path outside the signed extension. The
 [mobile](mobile-udp-queue-recovery.md) and

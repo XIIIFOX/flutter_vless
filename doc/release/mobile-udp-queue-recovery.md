@@ -8,7 +8,7 @@ change in how subsequent datagrams are delivered.
 
 | Path | Finding | Check |
 |---|---|---|
-| Ordinary iOS | The [Swift package](../../ios/flutter_vless/Package.swift) selects Xray iOS 26.11.9 r1 and Tun2SocksKit 5.15.0 by default. The private channel registry is absent. | No pressure marker in the local arm64 Xray archive. |
+| Ordinary iOS | At `690c0941` the default HEV came from Tun2SocksKit 5.15.0. The private channel registry is absent. | The [ordinary HEV follow-up](apple-ordinary-udp.md) reproduces a separate one-way UDP failure and changes the [Swift package](../../ios/flutter_vless/Package.swift) default on the test branch. |
 | Grouped iOS diagnostic SDK | A full queue permanently disabled grouping for that pair. This differed from the Mac proof failure but had the same performance risk. | Reproduced by the existing accepted-prefix test. The new candidate handled a 350 ms reader pause and resumed grouping on the same pair. |
 | Ordinary Android | [Xray](../../packages/flutter_vless_android/android/src/main/kotlin/com/github/tfox/flutter_vless/xray/core/XrayCoreManager.kt) and [tun2socks](../../packages/flutter_vless_android/android/src/main/kotlin/com/github/tfox/flutter_vless/xray/service/XrayVPNService.kt) run separately. No shared channel registry or unacknowledged spill count. | Source review. No shipping binary changes. |
 | Android adaptive queue | The [overlay](../../third_party/tun2socks-udp-queue/README.md) changes socket capacity. Its final flag stops capacity checks and leaves reads enabled. | Both the socket and the wrapper delivered 64/64 subsequent datagrams after a forced overflow on the host and in the emulator. |

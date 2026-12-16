@@ -1,0 +1,213 @@
+package main
+
+/*
+#include <mach/mach.h>
+#include <sys/socket.h>
+#include <errno.h>
+#include <stdint.h>
+#include <unistd.h>
+typedef struct { int64_t user,sys; } cpu;
+static cpu sample(void) {
+  mach_port_t self = mach_thread_self();
+  thread_basic_info_data_t t;
+  mach_msg_type_number_t size = THREAD_BASIC_INFO_COUNT;
+  kern_return_t rc = thread_info(self, THREAD_BASIC_INFO, (thread_info_t)&t, &size);
+  mach_port_deallocate(mach_task_self(), self);
+  if(rc != KERN_SUCCESS) return (cpu){-1,-1};
+  return (cpu){1000000LL*t.user_time.seconds+t.user_time.microseconds,1000000LL*t.system_time.seconds+t.system_time.microseconds};
+}
+// No source address required for redirect + no final rules only.
+#cgo noescape recvb
+#cgo nocallback recvb
+static int recvb(int fd, void *b, int *length, int n) {
+  for(int i=0;i<n;++i) {
+    ssize_t nb;
+    do nb=recv(fd,(char *)b+8192*i,8192,MSG_DONTWAIT); while(nb<0 && errno==EINTR);
+    if(nb<0) return errno==EAGAIN?i:-errno;
+    length[i]=(int)nb;
+  }
+  return n;
+}
+*/
+import "C"
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	xnet "github.com/xtls/xray-core/common/net"
+	"net"
+	"runtime"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+const size = 1280
+const maxbatch = 8
+const bufsize = 8192
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+type batch struct {
+	buf   [maxbatch][bufsize]byte
+	sizes [maxbatch]C.int
+	n     int
+	limit int
+	calls int
+}
+
+func (b *batch) cgoread(fd uintptr) bool {
+	b.calls++
+	b.n = int(C.recvb(C.int(fd), unsafe.Pointer(&b.buf), &b.sizes[0], C.int(b.limit)))
+	if b.n < 0 {
+		panic(syscall.Errno(-b.n))
+	}
+	return b.n > 0
+}
+func (b *batch) goread(fd uintptr) bool {
+	b.calls++
+	for b.n = 0; b.n < b.limit; {
+		n, e := syscall.Read(int(fd), b.buf[b.n][:])
+		if e == syscall.EINTR {
+			continue
+		}
+		if e == syscall.EAGAIN {
+			return b.n > 0
+		}
+		must(e)
+		b.sizes[b.n] = C.int(n)
+		b.n++
+	}
+	return true
+}
+func run(network, mode string, groups, count int, sync bool, rep int) {
+	ip := net.IPv4(127, 0, 0, 1)
+	if network == "udp6" {
+		ip = net.IPv6loopback
+	}
+	local := &net.UDPAddr{IP: ip}
+	a, e := net.ListenUDP(network, local)
+	must(e)
+	defer a.Close()
+	w, e := net.DialUDP(network, local, a.LocalAddr().(*net.UDPAddr))
+	must(e)
+	defer w.Close()
+	peer := w.LocalAddr().(*net.UDPAddr)
+	expected := xnet.IPAddress(peer.IP)
+	var p net.PacketConn = a
+	raw, e := a.SyscallConn()
+	must(e)
+	b := new(batch)
+	cb := b.goread
+	if mode == "c8" {
+		cb = b.cgoread
+	}
+	var pattern [size]byte
+	for i := range pattern {
+		pattern[i] = byte(i*7 + 13)
+	}
+	ready := make(chan bool)
+	sent := make(chan bool)
+	drained := make(chan bool)
+	deadline := time.Now().Add(10 * time.Second)
+	must(a.SetDeadline(deadline))
+	must(w.SetDeadline(deadline))
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		z := pattern
+		ready <- true
+		for i := 0; i < groups; i++ {
+			<-drained
+			for j := 0; j < count; j++ {
+				binary.BigEndian.PutUint64(z[:], uint64(i*count+j))
+				n, err := w.Write(z[:])
+				must(err)
+				if n != size {
+					panic("short write")
+				}
+			}
+			if sync {
+				sent <- true
+			}
+		}
+		close(sent)
+	}()
+	<-ready
+	runtime.GC()
+	var m0, m1 runtime.MemStats
+	runtime.ReadMemStats(&m0)
+	t0 := C.sample()
+	for i := 0; i < groups; i++ {
+		drained <- true
+		if sync {
+			<-sent
+		}
+		for off := 0; off < count; {
+			b.n = 1
+			switch mode {
+			case "stock":
+				n, addr, err := p.ReadFrom(b.buf[0][:])
+				must(err)
+				udp := addr.(*net.UDPAddr)
+				if xnet.IPAddress(udp.IP) != expected || udp.Port != peer.Port {
+					panic("peer")
+				}
+				b.sizes[0] = C.int(n)
+			case "addr":
+				n, addr, err := a.ReadFromUDPAddrPort(b.buf[0][:])
+				must(err)
+				ip := addr.Addr().As16()
+				if xnet.IPAddress(ip[:]) != expected || addr.Port() != uint16(peer.Port) {
+					panic("peer")
+				}
+				b.sizes[0] = C.int(n)
+			case "read":
+				n, err := a.Read(b.buf[0][:])
+				must(err)
+				b.sizes[0] = C.int(n)
+			case "raw8", "c8":
+				b.limit = count - off
+				must(raw.Read(cb))
+			default:
+				panic("mode")
+			}
+			for k := 0; k < b.n; k++ {
+				if b.sizes[k] != size || binary.BigEndian.Uint64(b.buf[k][:]) != uint64(i*count+off+k) || !bytes.Equal(b.buf[k][8:size], pattern[8:]) {
+					panic("payload")
+				}
+			}
+			off += b.n
+		}
+	}
+	t1 := C.sample()
+	runtime.ReadMemStats(&m1)
+	<-sent
+	if t0.user < 0 || t0.sys < 0 || t1.user < t0.user || t1.sys < t0.sys {
+		panic("clock")
+	}
+	n := float64(groups * count)
+	user, sys := float64(t1.user-t0.user)/n, float64(t1.sys-t0.sys)/n
+	fmt.Printf("%s,%t,%d,%d,%s,%d,%.5f,%.5f,%.5f,%.3f,%.3f,%.4f\n", network, sync, count, rep, mode, groups*count, user, sys, user+sys, float64(m1.TotalAlloc-m0.TotalAlloc)/n, float64(m1.Mallocs-m0.Mallocs)/n, float64(b.calls)/n)
+}
+func main() {
+	runtime.GOMAXPROCS(3)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	fmt.Println("family,preloaded,batch,rep,mode,packets,user_us,sys_us,total_us,bytes_per_pkt,allocs_per_pkt,raw_cb_per_pkt")
+	modes := []string{"stock", "addr", "read", "raw8", "c8"}
+	for _, preload := range []bool{true, false} {
+		for _, fam := range []string{"udp4", "udp6"} {
+			for i := 0; i < 5; i++ {
+				for j := 0; j < len(modes); j++ {
+					run(fam, modes[(i+j)%len(modes)], 2048, 8, preload, i)
+				}
+			}
+		}
+	}
+}

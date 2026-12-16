@@ -1,0 +1,248 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"fmt"
+	"github.com/xtls/xray-core/common/buf"
+	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/signal"
+	"github.com/xtls/xray-core/proxy/freedom"
+	"github.com/xtls/xray-core/transport/pipe"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"runtime"
+	"syscall"
+	"time"
+)
+
+const size = 1280
+const maxbatch = 8
+const groups = 768
+const packets = groups * maxbatch
+
+var pattern [size]byte
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+type reader struct {
+	udp                 *net.UDPConn
+	r                   buf.Reader
+	raw                 syscall.RawConn
+	mode                string
+	seen, calls, writes int
+	out                 buf.MultiBuffer
+	err                 error
+	cb                  func(fd uintptr) bool
+}
+
+func (b *reader) goread(fd uintptr) bool {
+	b.calls++
+	for len(b.out) < maxbatch && (b.seen+len(b.out)) < packets {
+		p := buf.New()
+		p.Resize(0, buf.Size)
+		n, e := syscall.Read(int(fd), p.Bytes())
+		if e != nil {
+			p.Release()
+			if e == syscall.EINTR {
+				continue
+			}
+			if e == syscall.EAGAIN {
+				return len(b.out) > 0
+			}
+			b.err = e
+			return true
+		}
+		p.Resize(0, int32(n))
+		b.out = append(b.out, p)
+	}
+	return true
+}
+func (b *reader) ReadMultiBuffer() (buf.MultiBuffer, error) {
+	if b.seen == packets {
+		return nil, io.EOF
+	}
+	b.writes++
+	switch b.mode {
+	case "stock":
+		mb, err := b.r.ReadMultiBuffer()
+		b.seen += len(mb)
+		return mb, err
+	case "read":
+		p := buf.New()
+		p.Resize(0, buf.Size)
+		n, err := b.udp.Read(p.Bytes())
+		if err != nil {
+			p.Release()
+			return nil, err
+		}
+		p.Resize(0, int32(n))
+		b.seen++
+		return buf.MultiBuffer{p}, nil
+	case "raw8":
+		b.out = make(buf.MultiBuffer, 0, maxbatch)
+		err := b.raw.Read(b.cb)
+		if err == nil {
+			err = b.err
+		}
+		b.seen += len(b.out)
+		out := b.out
+		b.out = nil
+		return out, err
+	default:
+		panic("mode")
+	}
+}
+func ip(fam string) net.IP {
+	switch fam {
+	case "udp4":
+		return net.IPv4(127, 0, 0, 1)
+	case "udp6":
+		return net.IPv6loopback
+	default:
+		panic("loopback only")
+	}
+}
+func send() {
+	var fam string
+	var port int
+	_, err := fmt.Fscan(os.Stdin, &fam, &port)
+	must(err)
+	if port < 1024 || port > 65535 {
+		panic("port")
+	}
+	w, e := net.DialUDP(fam, &net.UDPAddr{IP: ip(fam)}, &net.UDPAddr{IP: ip(fam), Port: port})
+	must(e)
+	defer w.Close()
+	must(w.SetWriteDeadline(time.Now().Add(5 * time.Second)))
+	fmt.Println("ready")
+	var start string
+	_, err = fmt.Fscan(os.Stdin, &start)
+	must(err)
+	if start != "send" {
+		panic("start")
+	}
+	z := pattern
+	t := time.Now()
+	for i := 0; i < groups; i++ {
+		time.Sleep(time.Until(t.Add(time.Duration(i+1) * time.Second / 512)))
+		for j := 0; j < maxbatch; j++ {
+			binary.BigEndian.PutUint64(z[:], uint64(i*maxbatch+j))
+			n, err := w.Write(z[:])
+			must(err)
+			if n != size {
+				panic("short write")
+			}
+		}
+	}
+}
+func sample() (time.Duration, time.Duration) {
+	var r syscall.Rusage
+	must(syscall.Getrusage(syscall.RUSAGE_SELF, &r))
+	return time.Duration(r.Utime.Nano()), time.Duration(r.Stime.Nano())
+}
+func run(fam, mode string, rep int) {
+	dst := &net.UDPAddr{IP: ip(fam)}
+	a, e := net.ListenUDP(fam, dst)
+	must(e)
+	defer a.Close()
+	child := exec.Command(os.Args[0], "sender")
+	child.Stderr = os.Stderr
+	stdin, e := child.StdinPipe()
+	must(e)
+	defer stdin.Close()
+	stdout, e := child.StdoutPipe()
+	must(e)
+	must(child.Start())
+	defer func() {
+		if child.ProcessState == nil {
+			child.Process.Kill()
+			child.Wait()
+		}
+	}()
+	fmt.Fprintln(stdin, fam, a.LocalAddr().(*net.UDPAddr).Port)
+	var ready string
+	_, err := fmt.Fscan(stdout, &ready)
+	must(err)
+	if ready != "ready" {
+		panic("ready")
+	}
+	raw, e := a.SyscallConn()
+	must(e)
+	d := xnet.UDPDestination(xnet.IPAddress(dst.IP), 12345)
+	f := freedom.NewPacketReader(&xnet.PacketConnWrapper{PacketConn: a, Dest: &net.UDPAddr{IP: dst.IP, Port: 12345}}, &freedom.Handler{}, nil, d, d)
+	if !f.(*freedom.PacketReader).IsOverridden {
+		panic("not redirected")
+	}
+	b := &reader{udp: a, r: f, raw: raw, mode: mode}
+	b.cb = b.goread
+	r, w := pipe.New()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	timer := signal.CancelAfterInactivity(ctx, cancel, 15*time.Second)
+	defer timer.SetTimeout(0)
+	done := make(chan error, 1)
+	must(a.SetDeadline(time.Now().Add(5 * time.Second)))
+	runtime.GC()
+	var m0, m1 runtime.MemStats
+	runtime.ReadMemStats(&m0)
+	u0, s0 := sample()
+	t := time.Now()
+	go func() { err := buf.Copy(b, w, buf.UpdateActivity(timer)); w.Close(); done <- err }()
+	fmt.Fprintln(stdin, "send")
+	reads := 0
+	seen := 0
+	for {
+		mb, e := r.ReadMultiBuffer()
+		if e == io.EOF {
+			break
+		}
+		must(e)
+		reads++
+		for _, p := range mb {
+			z := p.Bytes()
+			if p.UDP != nil || len(z) != size || binary.BigEndian.Uint64(z) != uint64(seen) || !bytes.Equal(z[8:], pattern[8:]) {
+				panic("payload")
+			}
+			seen++
+		}
+		buf.ReleaseMulti(mb)
+	}
+	must(<-done)
+	elapsed := time.Since(t)
+	u1, s1 := sample()
+	runtime.ReadMemStats(&m1)
+	must(child.Wait())
+	if seen != packets {
+		panic("missing")
+	}
+	usr := 100 * float64(u1-u0) / float64(elapsed)
+	sys := 100 * float64(s1-s0) / float64(elapsed)
+	fmt.Printf("%s,%d,%s,%d,%.5f,%.5f,%.5f,%.5f,%.3f,%.3f,%d,%d,%d\n", fam, rep, mode, seen, packets*size*8/elapsed.Seconds()/1e6, usr, sys, usr+sys, float64(m1.TotalAlloc-m0.TotalAlloc)/packets, float64(m1.Mallocs-m0.Mallocs)/packets, b.calls, b.writes, reads)
+}
+func main() {
+	runtime.GOMAXPROCS(3)
+	for i := range pattern {
+		pattern[i] = byte(i*7 + 13)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "sender" {
+		send()
+		return
+	}
+	fmt.Println("family,rep,mode,packets,mbps,user_pct,sys_pct,total_pct,bytes_per_pkt,allocs_per_pkt,callbacks,writes,reads")
+	modes := []string{"stock", "read", "raw8"}
+	for i := 0; i < 6; i++ {
+		for _, fam := range []string{"udp4", "udp6"} {
+			for j := 0; j < len(modes); j++ {
+				run(fam, modes[(i+j)%len(modes)], i)
+			}
+		}
+	}
+}

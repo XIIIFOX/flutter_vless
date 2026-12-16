@@ -822,6 +822,55 @@ trial claims success. A regression injects one reversal with unchanged
 volume. Replaying all 68 saved trials across the Mac comparisons found
 no changed outcomes. The controls remain private to the harness.
 
+### Where grouping UDP reads can save time
+
+Two loopback microbenchmarks ran on arm64 with Go 1.27.3. Neither used
+a tunnel. The [socket test](../../tool/fixtures/intel_attribution/receive_probe/socket.go.in)
+counts user and system time on the reader thread with eight 1,280-byte
+datagrams per burst, 2,048 bursts per trial and five rotations.
+[All socket rows](evidence/sustained-2026-12-16/darwin-socket.csv)
+include an exploratory first pass. The table uses only attempt two,
+with the cgo destination pointing to the whole frame array, and groups
+preloaded before each read. Each attempt verified 1,638,400 datagrams.
+
+| Reader µs per packet, median | ReadFrom | ReadFromUDPAddrPort | Read | RawConn up to 8 | cgo up to 8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| IPv4 | 1.988 | 1.924 | 1.717 | 1.741 | 1.812 |
+| IPv6 | 1.872 | 1.854 | 1.678 | 1.657 | 1.774 |
+
+The [pipe test](../../tool/fixtures/intel_attribution/receive_probe/pipe.go.in)
+adds Xray's copy loop, activity updates, pipe, receiving goroutine and
+byte verification. A separate child sends 768 groups of eight at
+512 groups/s. Only the receiver process contributes CPU. The parent
+uses GOMAXPROCS 3. Three variants rotate across six repetitions per
+IP family. Medians from [36 partial tests](evidence/sustained-2026-12-16/darwin-pipe.csv)
+cover 221,184 verified packets. The 1.5 s clock includes the first
+wait and last drain. All measured rates of 41.92581–41.92947 Mbit/s
+are **below** the 41.93 threshold. These runs cannot pass the rate or
+duration target.
+
+| Family | Original CPU % | Read CPU % | Read up to 8 CPU % | Original pipe writes | Grouped writes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| IPv4 | 12.256 | 10.662 | 7.223 | 6,144 | 832 |
+| IPv6 | 10.782 | 9.447 | 6.591 | 6,144 | 806 |
+
+Each syscall still reads one datagram. Grouping data already available
+can cut transfers between goroutines. The result only motivates a
+controlled test with HEV. It gives no estimate for the iPhone WS/TLS
+leg or for ordinary UDP with source filtering. To reproduce, point
+`MOBILE` at a private, pre-experiment mobile module with the
+`676eaf66f8f0` Core replacement. Use absolute paths and a fresh output directory.
+
+```sh
+set -eu
+mkdir "$OUT"
+for name in socket pipe; do
+  cp "tool/fixtures/intel_attribution/receive_probe/$name.go.in" "$OUT/$name.go"
+  (cd "$MOBILE" && GOWORK=off go build -mod=readonly -o "$OUT/$name" "$OUT/$name.go")
+  "$OUT/$name" > "$OUT/$name.csv"
+done
+```
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

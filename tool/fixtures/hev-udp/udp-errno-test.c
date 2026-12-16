@@ -14,14 +14,14 @@
 
 enum Mode { GOOD, EMPTY, INTERRUPT_RX, INTERRUPT_CTL, CONTROL_EOF, WOULD_BLOCK, STUCK, HARD_ERROR, MAPDNS, STOP,
             TX_FIRST, TX_SECOND, TX_CONTROL, WRITE_EINTR, WRITE_EAGAIN, WRITE_ENOBUFS,
-            TX_FULL, TX_PREFIX, TX_STOP, TX_STUCK };
+            EARLY, BUSY, TX_FULL, TX_PREFIX, TX_STOP, TX_STUCK };
 static enum Mode mode;
 static int attempts, committed;
 static int reads, sent, writes, delivered, polls, waits, yields, broken, interruptions;
 static int suspended, control_eof, lock_held, sleeps, valid_mapdns;
 static struct pbuf packet;
 #ifdef TEST_APPLE_UDP_RECOVERY
-static const unsigned int delays[] = {1, 2, 4, 8, 16, 32, 32, 32};
+static const unsigned int delays[] = {1, 2, 4, 8, 16, 32, 32, 32, 32, 32};
 #define RETRIES (sizeof (delays) / sizeof (delays[0]))
 #else
 #define RETRIES 1
@@ -134,6 +134,7 @@ err_t udp_sendfrom (struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *src, u
         printf("mapdns family=%u expected=%u\n", IP_GET_TYPE(src), IPADDR_TYPE_V4);
     }
     if (mode == STOP) return ERR_WOULDBLOCK;
+    if (mode == BUSY || (mode == EARLY && writes <= 2)) return ERR_WOULDBLOCK;
     if ((mode == WOULD_BLOCK && writes == 1) || (mode == STUCK && writes <= RETRIES + 1)) return ERR_WOULDBLOCK;
     ++delivered;
     return ERR_OK;
@@ -171,6 +172,15 @@ unsigned int hev_task_sleep (unsigned int ms)
 {
     assert (!lock_held);
 #ifdef TEST_APPLE_UDP_RECOVERY
+    if (mode == EARLY) {
+        /* First wait completes, second returns one millisecond early. */
+        assert (++sleeps <= 3 && ms == (sleeps == 2 ? 2 : 1));
+        return sleeps == 2;
+    }
+    if (mode == BUSY) {
+        assert (++sleeps <= RETRIES + 16);
+        return ms;
+    }
     assert (sleeps < RETRIES && ms == delays[sleeps]);
 #else
     assert (ms == 1);
@@ -240,6 +250,8 @@ static int run (enum Mode m, const char *label)
     if (mode == STOP) ok = writes == 1 && sleeps == 1 && !delivered && !waits;
     if (mode == WOULD_BLOCK) ok = delivered == 2 && writes == 3 && sleeps == 1;
     if (mode == STUCK) ok = delivered == 1 && writes == RETRIES + 2 && sleeps == RETRIES;
+    if (mode == EARLY) ok = delivered == 1 && writes == 3 && sleeps == 3;
+    if (mode == BUSY) ok = !delivered && writes == RETRIES + 1 && sleeps == RETRIES + 16;
     if (mode == EMPTY) ok = !delivered && reads == waits && waits == 3 && !yields;
     if (mode == CONTROL_EOF) ok = !delivered && !waits && control_eof && broken == 1;
     if (mode == HARD_ERROR) ok = !delivered && reads == 1 && !yields && !waits;
@@ -270,6 +282,8 @@ int main (void)
     failures += run (WRITE_ENOBUFS, "tunnel writev ENOBUFS");
 #ifdef TEST_APPLE_UDP_RECOVERY
     assert (hev_socks5_tunnel_flutter_vless_udp_recovery () == 1);
+    failures += run (EARLY, "early I/O wake during backpressure");
+    failures += run (BUSY, "continuous wakes have bounded retries");
     failures += run (TX_FULL, "sendmsg ENOBUFS before first packet");
     failures += run (TX_PREFIX, "sendmsg ENOBUFS after committed prefix");
     failures += run (TX_STOP, "quit during send backpressure");

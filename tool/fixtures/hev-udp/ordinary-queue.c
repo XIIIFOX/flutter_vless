@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 /* Stable public ABI from hev-socks5-tunnel.h. Accept bare .a files, too. */
@@ -197,12 +198,19 @@ static int pressure(struct flow *target, unsigned hold_ms) {
     CHECK(count && (errno == EAGAIN || errno == ENOBUFS));
     printf("filled=%u refused_errno=%d ", count, errno);
     exchange(target, 3);
-    usleep(hold_ms * 1000);
+    uint64_t start = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    CHECK(!usleep(hold_ms * 1000));
+    uint64_t awake = clock_gettime_nsec_np(CLOCK_MONOTONIC);
     for (unsigned i = 0; i < count; ++i) {
         CHECK(next_frame(got, 0));
         CHECK(!memcmp(got, fill, packet_size()));
     }
-    return receive_reply(target, 3, 100);
+    uint64_t drained = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    int delivered = receive_reply(target, 3, 100);
+    uint64_t end = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    printf("hold_ms=%.2f drain_ms=%.2f reply_or_timeout_ms=%.2f ",
+           (awake - start) / 1e6, (drained - awake) / 1e6, (end - drained) / 1e6);
+    return delivered;
 }
 
 int main(int argc, char **argv) {

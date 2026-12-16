@@ -2,8 +2,8 @@
 # Loopback on macOS, with no Xray, virtual interface or external endpoint.
 # For an already booted iOS simulator, set ORDINARY_SIMULATOR_UDID and
 # supply its simulator static archive. $2 selects the expected outcome.
-# control = no pressure, stall = reproduce old failure, recover (default) =
-# every marker after a 350 ms drain, lossless = require the 100 ms reply too.
+# control = no pressure, stall = reproduce old failure, recover = every marker
+# after a 350 ms hold, lossless (default) = require the 100 ms reply too.
 set -euo pipefail
 lib="${1:?pass the static libhev-socks5-tunnel.a}"
 mode="${2:-lossless}"

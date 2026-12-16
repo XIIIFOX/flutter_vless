@@ -35,7 +35,7 @@ index b909c34..7e07bb3 100644
  }
  #endif
 diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
-index bf02d87..03badfc 100644
+index bf02d87..397de89 100644
 --- a/src/hev-socks5-session-udp.c
 +++ b/src/hev-socks5-session-udp.c
 @@ -38,6 +38,12 @@ struct _HevSocks5UDPFrame
@@ -57,12 +57,12 @@ index bf02d87..03badfc 100644
  {
 +    /* Share the retry budget across a batch, even when every packet
 +     * is blocked. No allocation, clock read or sleep on the fast path. */
-+    static const unsigned int delays_ms[] = { 1, 2, 4, 8, 16, 32, 32, 32 };
-+    unsigned int retry = 0;
++    static const unsigned int delays_ms[] = { 1, 2, 4, 8, 16, 32, 32, 32, 32, 32 };
++    unsigned int retry = 0, early_wakes = 0;
      int i, res;
 
      for (i = 0; i < num; i++) {
-@@ -165,10 +175,11 @@ hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
+@@ -165,10 +175,16 @@ hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
          err = udp_sendfrom (self->pcb, b, &saddr, port);
          hev_task_mutex_unlock (self->mutex);
 
@@ -74,7 +74,12 @@ index bf02d87..03badfc 100644
 +         * Yield without the lwIP mutex. A shutdown may wake us early. */
 +        while (err == ERR_WOULDBLOCK &&
 +               retry < sizeof (delays_ms) / sizeof (delays_ms[0])) {
-+            hev_task_sleep (delays_ms[retry++]);
++            unsigned int left = delays_ms[retry++];
++            /* HEV returns the unslept interval on early I/O wakes.
++             * Bound extra yields too, even on a continuously busy fd. */
++            while ((left = hev_task_sleep (left)) != 0 &&
++                   HEV_SOCKS5 (self)->timeout && early_wakes < 16)
++                early_wakes++;
              hev_task_mutex_lock (self->mutex);
              if (!HEV_SOCKS5 (self)->timeout)
                  err = ERR_ABRT;

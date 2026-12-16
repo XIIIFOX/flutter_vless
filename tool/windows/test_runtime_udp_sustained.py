@@ -130,7 +130,11 @@ class SustainedTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fixture.isolate_client_eof(config, fixture.VISION)
         self.assertEqual(fixture.isolate_client_eof(config, load.TCP), 2)
-        self.assertEqual(config["policy"], {"levels": {"1": {"uplinkOnly": 2}}})
+        self.assertEqual(config["policy"]["levels"], {"1": {"uplinkOnly": 2}})
+        self.assertEqual(config["policy"]["system"], {
+            "statsInboundUplink": True, "statsInboundDownlink": True,
+            "statsOutboundUplink": True, "statsOutboundDownlink": True,
+        })
         self.assertEqual(tcp["settings"]["level"], 1)
         self.assertEqual(udp_relay["settings"], {})
         with self.assertRaises(ValueError):

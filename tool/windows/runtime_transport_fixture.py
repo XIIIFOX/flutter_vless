@@ -55,7 +55,14 @@ def isolate_client_eof(config, transport):
             or 'level' in payloads[0]['settings']):
         raise ValueError('EOF timing control requires the isolated VLESS client')
     payloads[0]['settings']['level'] = 1
-    config['policy'] = {'levels': {'1': {'uplinkOnly': 2}}}
+    # AddApi supplies all four counters when the policy root is absent.
+    # With a caller policy it supplies only inbound defaults. Keep the same
+    # statistics as the baseline, including the calibrated UDP outbound.
+    config['policy'] = {
+        'levels': {'1': {'uplinkOnly': 2}},
+        'system': {'statsInboundUplink': True, 'statsInboundDownlink': True,
+                   'statsOutboundUplink': True, 'statsOutboundDownlink': True},
+    }
     return config['policy']['levels']['1']['uplinkOnly']
 
 

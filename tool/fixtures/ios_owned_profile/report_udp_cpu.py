@@ -8,6 +8,8 @@ from pathlib import Path
 
 MIB = 1024 ** 2
 ROLES = ("go", "hev", "user", "system")
+FLOW_COUNTS = ("sent", "received", "unsent", "lost", "duplicates", "reordered",
+               "badPackets", "wrongClient", "verifiedBytes")
 
 
 def require(ok, message):
@@ -15,7 +17,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def series(samples, start, end, *, keep_incomplete=False, aborted=False):
+def series(samples, start, end, *, keep_incomplete=False, aborted=False, channels=False):
     rows = []
     for a, b in zip(samples, samples[1:]):
         left, right = (s["uptime_ns"] / 1e9 - start for s in (a, b))
@@ -25,20 +27,28 @@ def series(samples, start, end, *, keep_incomplete=False, aborted=False):
         dt = right - left
         require(4 <= dt <= 6, "missing watchdog interval")
         for sample in (a, b):
-            require(sample["hev"] == 1 and sample["go"] > 0, "missing worker")
+            require(all(type(sample[k]) is int and sample[k] >= 0
+                        for k in ("go", "hev", "missed", "left", "added")), "invalid worker count")
+            require((channels and keep_incomplete) or (sample["hev"] == 1 and sample["go"] > 0),
+                    "missing worker")
         missed = a["missed"] + b["missed"]
         require(keep_incomplete or not missed, "incomplete thread observation")
         rates = {k: (b[k + "_us"] - a[k + "_us"]) / (dt * 10000) for k in ROLES}
         require(min(rates.values()) >= 0, "counter regression")
         for role in ("go", "hev"):
             field = role + "_sys_us"
-            require((field in a) == (field in b), "partial kernel counts")
-            value = (b[field] - a[field]) / (dt * 10000) if field in a else None
+            if channels and keep_incomplete and any(
+                    not s[role] or (role == "hev" and s[role] != 1) for s in (a, b)):
+                rates[role] = rates[role + "_sys"] = None
+                continue
+            require((channels and keep_incomplete) or (field in a) == (field in b), "partial kernel counts")
+            value = (b[field] - a[field]) / (dt * 10000) if field in a and field in b else None
             require(value is None or 0 <= value <= rates[role], "invalid kernel delta")
             rates[role + "_sys"] = value
         cpu = rates["user"] + rates["system"]
+        other = cpu - rates["go"] - rates["hev"] if None not in (rates["go"], rates["hev"]) else None
         rows.append(dict(start_s=left, end_s=right, dt=dt, cpu=cpu, **rates,
-                         other=cpu - rates["go"] - rates["hev"], added=b["added"],
+                         other=other, added=b["added"],
                          left=b["left"], go_threads=b["go"], missed_at_edges=missed))
     require(aborted or sum(w["dt"] for w in rows) >= 49, "insufficient active coverage")
     return rows
@@ -51,17 +61,24 @@ def validate_flows(receipt):
     count = receipt["udpFlows"]
     rows = receipt["perFlow"]
     require(type(count) is int and count in (1, 4, 8) and len(rows) == count and
-            [r["index"] for r in rows] == list(range(count)), "invalid flow list")
-    for key in ("sent", "received", "unsent", "lost", "duplicates", "reordered",
-                "badPackets", "wrongClient", "verifiedBytes"):
-        require(all(type(r[key]) is int and r[key] >= 0 for r in rows) and
+            all(type(r["index"]) is int and r["index"] == i for i, r in enumerate(rows)),
+            "invalid flow list")
+    for key in FLOW_COUNTS:
+        require(type(receipt[key]) is int and all(type(r[key]) is int and r[key] >= 0 for r in rows) and
                 sum(r[key] for r in rows) == receipt[key], "unbalanced flow counters")
+    # Swift rotates one burst of eight per socket. An interrupted group can
+    # have a short prefix only on the next scheduled client.
+    burst = receipt.get("burst", 8)
+    require(type(burst) is int and burst == 8, "unexpected UDP burst")
+    rounds, tail = divmod(receipt["sent"], count * burst)
     for r in rows:
-        require(r["sent"] + r["unsent"] == receipt["planned"] // count and
+        expected = rounds * burst + max(0, min(burst, tail - burst * r["index"]))
+        require(r["sent"] == expected and r["sent"] + r["unsent"] == receipt["planned"] // count and
                 r["received"] + r["lost"] == r["sent"] and
                 r["received"] * receipt["payloadSize"] == r["verifiedBytes"] and
                 0 <= r["wrongClient"] <= r["badPackets"] and
-                0 <= r["maxGapMs"] < math.inf and 0 <= r["setupRTTMs"] < math.inf, "invalid flow")
+                all(type(r[k]) in (int, float) and 0 <= r[k] < math.inf
+                    for k in ("maxGapMs", "setupRTTMs")), "invalid flow")
     return count, max(r["maxGapMs"] for r in rows)
 
 
@@ -74,7 +91,7 @@ def queue_delivery(metrics, arm, receipt, flows, channels):
     if channels:
         if not (metrics["queue_stale"] == metrics["queue_disposed"] == 0 and
                 metrics["queue_active"] == flows and metrics["queue_empty"] > 0 and
-                0 < metrics["queue_peak"] <= 256 and metrics["queue_heads"] >= flows and
+                0 < metrics["queue_peak"] <= min(128 * flows, 256) and metrics["queue_heads"] >= flows and
                 metrics["peer_writes"] == expected):
             return False
     return (metrics["queue_heads"] + metrics["queue_queued"] == expected and
@@ -107,7 +124,7 @@ def group_delivery(before, after, arm, variant, sent, flows):
             and scalar >= flows and packets + scalar == sent + flows)
 
 
-def summary(directory):
+def _report(directory):
     require(re.fullmatch(r"s[0-9]+", directory.name), "expected numbered trial")
     r = json.loads((directory / "receipt.json").read_bytes())
     require(r.get("phase") == "loopback-udp" and r.get("disconnected") and r.get("udpStep") == "verified",
@@ -140,7 +157,7 @@ def summary(directory):
     # Preserve the measured part, leaving unavailable CPU fields empty.
     aborted = r["stage"] == "failed" and r["unsent"] > 0 and r["sendErrno"] > 0
     rows = series(after["cpu"], r["transferStartedAt"], r["lastBodyAt"],
-                  keep_incomplete=True, aborted=aborted)
+                  keep_incomplete=True, aborted=aborted, channels="udpFlows" in r)
     for k in ("sent", "received"):
         counts = r[k + "By100ms"]
         require(len(counts) >= 600 and all(type(n) is int and n >= 0 for n in counts)
@@ -157,8 +174,9 @@ def summary(directory):
     result = dict(trial=directory.name, arm=arm, port=port, p=b["gomaxprocs"], gogc=b["gogc"],
                   windows=len(rows), active_s=duration)
     for k in ("cpu", *ROLES, "other"):
-        result[k] = sum(w[k] * w["dt"] for w in rows) / duration if rows else None
-        result[k + "_peak"] = max((w[k] for w in rows), default=None)
+        complete = rows and all(w[k] is not None for w in rows)
+        result[k] = sum(w[k] * w["dt"] for w in rows) / duration if complete else None
+        result[k + "_peak"] = max(w[k] for w in rows) if complete else None
     result.update(at_least_50=sum(w["cpu"] >= 50 for w in rows) if rows else None,
                   send_errno=r["sendErrno"], receive_errno=r["receiveErrno"],
                   peak_mib=max(x["footprint_bytes"] for x in provider) / MIB,
@@ -172,7 +190,8 @@ def summary(directory):
         require(isinstance(r[k], (int, float)), "invalid measurement")
         result[k] = r[k]
     for k in ("go_sys", "hev_sys"):
-        result[k] = (sum(w[k] * w["dt"] for w in rows) / duration if rows and rows[0][k] is not None else None)
+        result[k] = (sum(w[k] * w["dt"] for w in rows) / duration
+                     if rows and all(w[k] is not None for w in rows) else None)
     for k in ("peer_attempts", "peer_success", "peer_writes"):
         result[k] = b.get(k)
         require(result[k] is None or isinstance(result[k], int), "invalid peer counter")
@@ -196,7 +215,13 @@ def summary(directory):
         require((not channels and result[k] is None) or (type(result[k]) is int and result[k] >= 0),
                 "invalid queue counter")
     queue_ok = result["queue_ok"] = queue_delivery(b, arm, r, flows, channels)
-    result["partial_attribution"] = sum(bool(w["missed_at_edges"]) for w in rows)
+    # A worker that exited since the preceding sample can leave CPU in
+    # the process total with no matching thread delta. The channel builds
+    # also promise kernel deltas for both roles. Older builds did not.
+    result["partial_attribution"] = sum(
+        bool(w["missed_at_edges"]) or
+        (channels and (w["left"] > 0 or w["go_sys"] is None or w["hev_sys"] is None))
+        for w in rows)
     group_ok = result["group_ok"] = group_delivery(a, b, arm, result["hev_build"], r["sent"], flows)
     for k in ("group_enabled", *GROUP_COUNTS):
         result[k] = b.get(k)
@@ -206,7 +231,16 @@ def summary(directory):
                         and not any(r[k] for k in ("lost", "duplicates", "reordered", "unsent", "badPackets"))
                         and max(gap, r["maxGapMs"]) < 1000 and not result["wrong_client"]
                         and r["mbps"] >= 41.93 and not result["at_least_50"])
-    return result, [dict(trial=directory.name, **w) for w in rows]
+    # Never export peer details or fabricate per-socket results for old runs.
+    clients = [dict(trial=directory.name, flow=i+1, flows=flows,
+                    **{k: row[k] for k in FLOW_COUNTS + ("setupRTTMs", "maxGapMs")})
+               for i, row in enumerate(r.get("perFlow", []))]
+    return result, [dict(trial=directory.name, **w) for w in rows], clients
+
+
+def summary(directory):
+    result, windows, _ = _report(directory)
+    return result, windows
 
 
 def write(path, rows):
@@ -226,10 +260,11 @@ def main():
     parser.add_argument("trials", type=Path, nargs="+")
     args = parser.parse_args()
     require(len({t.name for t in args.trials}) == len(args.trials), "duplicate trial")
-    results, windows = zip(*(summary(t) for t in args.trials))
+    results, windows, flows = zip(*(_report(t) for t in args.trials))
     args.out.mkdir(exist_ok=True, parents=True)
     write(args.out / "iphone-udp.csv", results)
     write(args.out / "iphone-windows.csv", [w for trial in windows for w in trial])
+    write(args.out / "iphone-flows.csv", [f for trial in flows for f in trial])
     if not all(r["passed"] for r in results):
         raise SystemExit("Delivery, speed or CPU target missed. See iphone-udp.csv.")
 

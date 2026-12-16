@@ -1245,6 +1245,41 @@ python3 -B test_udp_group_go.py "$IOS_ROUTING"
 python3 -B test_udp_group_go.py "$MAC_ROUTING" --mac
 ```
 
+### Matched phone control for grouping
+
+Control 160 uses the same Swift sender from 159, the same HEV archive
+from 158 and the same policies. Only the diagnostic Xray variant and
+build number differ. Link maps identify the intended Xray and HEV
+archives and confirm that only 159 contains `_fv_tx_group`. Both app
+and extension signatures passed verification. Building them gives no
+phone measurements.
+
+| Local diagnostic 160 | SHA-256 |
+| --- | --- |
+| iOS Xray static library | `4756a3fa67739ca097cfa9c2dde7cb3e3b400d1ec51bf82158a0cb9242b177dd` |
+| Signed extension executable | `386c036d2165a472780bc540087b0e462f90f782e88b5fb43ec78057bb2aa1fe` |
+| Shared Swift sender source | `9e978da54a0b584b9b4d0d31dc730041a01268a50d1b005c55ce5aaa37d57407` |
+
+Compare `queue` on 160 (`channels-wait`) with `queue` on 159
+(`channels-wait-group`). The `peer` switch would also remove the
+queue. Use the same TLS/WebSocket peer on port 18080 with one Go P,
+GOGC 10 and a 30 MiB memory limit. For a screening block start a fresh
+extension each time. Run 160 with 1, 8 and 4 flows, 159 with 4, 8, 1
+and 1, then 160 with 1. This gives an A–B–B–A comparison on one flow.
+Reverse the order in a subsequent block for the other flow counts.
+A 60 s trial with 1, 4 or 8 clients should deliver 245,760, 61,440 or
+30,720 packets per client, respectively.
+
+The [phone reporter](../../tool/fixtures/ios_owned_profile/report_udp_cpu.py)
+keeps each client's delivery counts and worst gap in `iphone-flows.csv`
+when the device provides them. The file uses ordinal indices and omits
+addresses. Older 156 files have no per-client measurements. Group counts
+are shared across clients, so they cannot prove that each client used
+grouping. A single pair can hold 128 packets and the shared limit is
+256. Channel builds flag incomplete worker or kernel breakdowns and
+exited threads. Process CPU still includes the whole extension. An
+incomplete breakdown cannot qualify a trial.
+
 ### Rejected uTLS read-ahead experiment
 
 The [isolated receiver](../../tool/fixtures/ios_owned_profile/utls_probe/README.md)

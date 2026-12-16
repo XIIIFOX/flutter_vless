@@ -1,10 +1,13 @@
 """Offline tests for the Go/HEV thread attribution report."""
+import csv
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from report_udp_cpu import group_delivery, queue_delivery, series, summary, validate_flows, write
+from report_udp_cpu import group_delivery, main, queue_delivery, series, summary, validate_flows, write
 
 
 def samples():
@@ -93,6 +96,128 @@ def receipt(count=4):
                 perFlow=[flow(i) for i in range(count)], sent=245760, received=245760, verifiedBytes=314572800)
 
 
+def trial(count):
+    """Healthy channel receipt with an independent 48% extension CPU total."""
+    data = samples()
+    for i, sample in enumerate(data):
+        sample.update(go_us=i*1_800_000, system_us=i*1_600_000)
+    stats = dict(gomaxprocs=1, gogc=10, memory_limit_bytes=30*1024**2, gc_cycles=0,
+                 gc_cpu_seconds=0, heap_allocated_total_bytes=0, heap_live_bytes=0, runtime_memory_bytes=0)
+    before = dict(arm="queue", generation=3, pid=7, metrics=stats)
+    after = dict(before, cpu=data, metrics=dict(stats, peer_success=count, peer_attempts=count,
+                 peer_writes=245760+count, queue_heads=45760+count, queue_queued=200000,
+                 queue_popped=200000, queue_errors=0, queue_empty=45760, queue_stale=0,
+                 queue_active=count, queue_peak=128, queue_disposed=0))
+    bins = [409, 410, 409, 410, 410] * 120
+    r = receipt(count)
+    r.update(phase="loopback-udp", disconnected=True, udpStep="verified", goBefore=before, goAfter=after,
+             goArm="queue", stage="complete", transferStartedAt=1., lastBodyAt=61., sendErrno=0, receiveErrno=0,
+             sentBy100ms=bins, receivedBy100ms=bins.copy(), burst=8, seconds=60., maxSenderLagMs=1.,
+             maxSendGapMs=5., offeredMbps=41.94304, mbps=41.94304, exact=True, rateOK=True)
+    return r
+
+
+class ChannelReport(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.path = self.root / "s31"
+        self.path.mkdir()
+        (self.path/"provider.csv").write_text("pid,generation,footprint_bytes\n7,3,20000000\n")
+        (self.path/"hev.txt").write_text("channels-wait")
+
+    def read(self, r):
+        (self.path/"receipt.json").write_text(json.dumps(r))
+        return summary(self.path)
+
+    def export(self):
+        with patch.object(sys, "argv", ["report_udp_cpu.py", str(self.root), str(self.path)]):
+            main()
+
+    def test_one_pair_bound_and_multi_pair_pool(self):
+        for n, bound in ((1, 128), (4, 256), (8, 256)):
+            r = trial(n)
+            for peak in (bound, bound + 1):
+                r["goAfter"]["metrics"]["queue_peak"] = peak
+                result, _ = self.read(r)
+                self.assertEqual(result["queue_ok"], peak == bound)
+                self.assertEqual(result["passed"], peak == bound)
+
+    def test_process_cpu_survives_partial_breakdown(self):
+        for key, partial in (("left", 1), ("missed", 2), ("go_sys_us", 2), ("hev_sys_us", 2),
+                             ("go", 2), ("hev", 2)):
+            r = trial(1)
+            edge = r["goAfter"]["cpu"][6]
+            if key.endswith("_us"):
+                del edge[key]
+            else:
+                edge[key] = 0 if key in ("go", "hev") else 1
+            with self.subTest(key=key):
+                result, rows = self.read(r)
+                self.assertFalse(result["passed"])
+                self.assertEqual(result["partial_attribution"], partial)
+                self.assertEqual((result["cpu"], result["cpu_peak"]), (48, 48))
+                self.assertTrue(all(w["cpu"] == 48 for w in rows))
+                if key in ("go", "hev"):
+                    self.assertIsNone(result[key])
+                    self.assertIsNone(result["other"])
+                if key.endswith("_us"):
+                    self.assertIsNone(result[key[:-3]])
+        r = trial(1)
+        for edge in r["goAfter"]["cpu"]:
+            del edge["go_sys_us"], edge["hev_sys_us"]
+        result, rows = self.read(r)
+        self.assertEqual(result["partial_attribution"], len(rows))
+        self.assertEqual((result["cpu"], result["go"], result["hev"]), (48, 36, 10))
+        self.assertFalse(result["passed"])
+
+    def test_per_client_table_preserves_loss_without_identifiers(self):
+        r = trial(8)
+        bad = r["perFlow"][5]
+        bad.update(peer="do-not-export", nonce="do-not-export")
+        for record in (bad, r):
+            record["lost"] = 1
+            record["received"] -= 1
+            record["verifiedBytes"] -= 1280
+        r["receivedBy100ms"][200] -= 1
+        r.update(stage="failed", exact=False)
+        result, _ = self.read(r)
+        self.assertFalse(result["passed"])
+        with self.assertRaises(SystemExit):
+            self.export()
+        with (self.root/"iphone-flows.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 8)
+        self.assertEqual(set(rows[0]), {"trial", "flow", "flows", "sent", "received", "unsent", "lost",
+            "duplicates", "reordered", "badPackets", "wrongClient", "verifiedBytes", "setupRTTMs", "maxGapMs"})
+        self.assertEqual([int(f["flow"]) for f in rows], list(range(1, 9)))
+        self.assertEqual([f["flow"] for f in rows if int(f["lost"])], ["6"])
+        self.assertEqual((rows[5]["sent"], rows[5]["received"]), ("30720", "30719"))
+        self.assertNotIn("do-not-export", str(rows))
+
+    def test_old_schema_has_no_invented_clients(self):
+        r = trial(1)
+        result, windows = self.read(r)
+        self.export()
+        self.assertTrue((self.root/"iphone-flows.csv").exists())
+        for key in ("perFlow", "udpFlows", "wrongClient"):
+            del r[key]
+        counters = r["goAfter"]["metrics"]
+        for key in ("queue_active", "queue_stale", "queue_empty", "queue_peak", "queue_disposed"):
+            del counters[key]
+        counters["queue_heads"] -= 1
+        for edge in r["goAfter"]["cpu"]:
+            del edge["go_sys_us"], edge["hev_sys_us"]
+        (self.path/"hev.txt").write_text("queue-adapter")
+        legacy, old_windows = self.read(r)
+        self.assertTrue(legacy["passed"])
+        self.assertEqual(list(legacy), list(result))
+        self.assertEqual(list(old_windows[0]), list(windows[0]))
+        self.export()
+        self.assertFalse((self.root/"iphone-flows.csv").exists())
+
+
 class FlowTests(unittest.TestCase):
     def test_exact_split_and_legacy(self):
         for count in (1, 4, 8):
@@ -111,6 +236,18 @@ class FlowTests(unittest.TestCase):
             validate_flows(r)
         with self.assertRaises(ValueError):
             validate_flows(receipt(2))
+
+    def test_short_prefix_belongs_to_the_next_client(self):
+        r = receipt(4)
+        r.update(sent=11, received=11, unsent=245749, verifiedBytes=14080)
+        for row, n in zip(r["perFlow"], (8, 3, 0, 0)):
+            row.update(sent=n, received=n, unsent=61440-n, verifiedBytes=1280*n)
+        self.assertEqual(validate_flows(r)[0], 4)
+        # All aggregate counts still reconcile if these two clients are swapped.
+        r["perFlow"][1], r["perFlow"][2] = r["perFlow"][2], r["perFlow"][1]
+        r["perFlow"][1]["index"], r["perFlow"][2]["index"] = 1, 2
+        with self.assertRaises(ValueError):
+            validate_flows(r)
 
     def test_grouped_sdk_counts_only_accepted_prefix(self):
         before = dict(group_enabled=True, group_calls=0, group_packets=0, group_offered=0, group_scalar=0)

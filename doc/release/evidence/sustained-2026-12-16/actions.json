@@ -509,5 +509,80 @@
         "size_in_bytes": 76307
       }
     ]
+  },
+  {
+    "id": 49686034004,
+    "head_sha": "df65203a11054a1af5fc7d97e6697ffff21873fb",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T00:43:11Z",
+    "updated_at": "2026-12-16T01:06:10Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49686034004",
+    "artifacts": [
+      {
+        "id": 16950044013,
+        "name": "default-release-macos-26-intel-1",
+        "digest": "sha256:3eb999b79f8d8371be813ae08cb1779f1bcad51c3132ecce39dd721f1178fedc",
+        "size_in_bytes": 3087270
+      },
+      {
+        "id": 16948058471,
+        "name": "default-release-macos-26-1",
+        "digest": "sha256:3e1ef0263c14b1fe5b575c4ee8f512a566cdc232cd6a9e213022a9822f098214",
+        "size_in_bytes": 2584752
+      }
+    ]
+  },
+  {
+    "id": 49686039802,
+    "head_sha": "df65203a11054a1af5fc7d97e6697ffff21873fb",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T00:43:13Z",
+    "updated_at": "2026-12-16T00:59:21Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49686039802",
+    "artifacts": [
+      {
+        "id": 16949730720,
+        "name": "default-release-macos-26-1",
+        "digest": "sha256:66e60a46e4ca1346665e03f931dd0f9f3d20c7318f08c7e5a3b512db8dc11b27",
+        "size_in_bytes": 2588790
+      },
+      {
+        "id": 16948484411,
+        "name": "default-release-macos-26-intel-1",
+        "digest": "sha256:283cb2b0275597413c95a57e30f52bdd56583da9936e43bd4ed4a36e71700200",
+        "size_in_bytes": 3120077
+      }
+    ]
+  },
+  {
+    "id": 49687229073,
+    "head_sha": "a7063602294a657be1e7d265871420759fe8bda8",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T00:50:42Z",
+    "updated_at": "2026-12-16T01:07:12Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49687229073",
+    "artifacts": [
+      {
+        "id": 16949662412,
+        "name": "default-release-macos-26-intel-1",
+        "digest": "sha256:328acbb97dd33b393b9f1650472cced012c6f36c3c7f3311d8d6099098837704",
+        "size_in_bytes": 3082153
+      },
+      {
+        "id": 16948759303,
+        "name": "default-release-macos-26-1",
+        "digest": "sha256:3a79fd3326b1ebf0c61f269694efe840af536e196e3fa34634468f529f6dcfa6",
+        "size_in_bytes": 2579417
+      }
+    ]
   }
 ]

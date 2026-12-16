@@ -9,8 +9,8 @@ from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
 from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_COMPARISONS, GROUP_KEYS,
-                       QUEUE_WAIT_KEYS, READ8_KEYS, SPILL_KEYS, batch_receipt, channel_receipt,
-                       group_receipt, pressure_pair, read8_receipt,
+                       QUEUE_WAIT_KEYS, READ8_KEYS, SPILL_KEYS, batch_counters, batch_receipt, channel_receipt,
+                       group_counters, group_receipt, pressure_pair, read8_counters, read8_receipt,
                        scheduler_receipt, relief_receipt, spill_receipt, validate, wait_receipt)
 
 
@@ -53,6 +53,50 @@ def observe_spill(trial, frames, arm, channel):
         require(verified and channel['channel_verified'] and remaining==0, 'unaccounted native writes')
     return dict(detail, spill_verified=verified, writes_unaccounted=remaining,
                 spill_rearmed=verified and channel['channel_verified'] and detail['spill_resumed']>0)
+
+
+def observe_group(trial, frames, arm, *, read8):
+    """Keep raw counters for a proven short input. Never lower the delivery target."""
+    total = trial['total']
+    if 'group' in trial:
+        group = group_receipt(frames,arm,total)
+        require(group==trial['group'] and trial['group']['group_enabled'] is group['group_enabled'],
+                'grouping receipt')
+        if read8:
+            reads = read8_receipt(frames,arm,total)
+            require(reads==trial.get('read8') and trial['read8']['read8_enabled'] is reads['read8_enabled'],
+                    'read8 receipt')
+            group.update(reads)
+        return group
+
+    # A missing receipt is only expected when the independently recorded
+    # dispatch deficit fits the receiver's actual loss. Include the setup
+    # packet in mb_packets. Reject corrupt counters even in a red trial.
+    issues = set(trial['issues'])
+    require(trial['passed'] is False and 'dispatch' not in trial and
+            {'inexact delivery','inconsistent UDP dispatch volume','unreconciled UDP grouping'} <= issues,
+            'missing grouping failure')
+    actual = batch_counters(frames,spill=arm=='spill')['mb_packets'] - 1
+    require(0 <= total['received'] <= actual < total['sent'] and
+            total['lost']==total['sent']-total['received'], 'unexplained dispatch deficit')
+    group = group_counters(frames,arm)
+    require(group['group_enabled'], 'unexpected grouping failure')
+    group.update(group_verified=False, dispatch_missing=total['sent']-actual)
+    if read8:
+        reads = read8_counters(frames,arm)
+        # Older read8 runs put both receipts inside one try, so a failed
+        # group check prevented even the disabled control from being saved.
+        legacy = (trial.get('group_comparison') in ('read8','read8-single')
+                  and 'read8_checked' not in trial and 'read8' not in trial)
+        if not legacy:
+            require(trial.get('read8_checked') is True, 'missing read8 attempt')
+            if reads['read8_enabled']:
+                require('read8' not in trial and 'unreconciled UDP read8' in issues, 'missing read8 failure')
+            else:
+                require(reads==trial.get('read8') and trial['read8']['read8_enabled'] is False,
+                        'missing read8 control')
+        group.update(reads,read8_verified=not legacy and not reads['read8_enabled'])
+    return group
 
 
 def recheck_gate(trial, windows, arm):
@@ -124,15 +168,7 @@ def extract(folder, run):
                     require(not trial['passed'] and 'incomplete relief wait' in trial['issues'], 'missed wait')
                 extra.update(detail)
             if variants & {'grouped','spill'}:
-                group = group_receipt(frames,arm,total)
-                require(group==trial.get('group') and trial['group']['group_enabled'] is group['group_enabled'],
-                        'grouping receipt')
-                extra.update(group)
-            if 'read8' in variants:
-                reads = read8_receipt(frames,arm,total)
-                require(reads==trial.get('read8') and trial['read8']['read8_enabled'] is reads['read8_enabled'],
-                        'read8 receipt')
-                extra.update(reads)
+                extra.update(observe_group(trial,frames,arm,read8='read8' in variants))
             if 'spill' in variants:
                 extra.update(observe_spill(trial,frames,arm,extra))
             if 'single' in variants:

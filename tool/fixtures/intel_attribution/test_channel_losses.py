@@ -1,7 +1,7 @@
 """Regression tests for the channel loss evidence and timing bounds."""
 import unittest
 
-from channel_losses import bracket, location
+from channel_losses import bracket, burst_control, location
 
 
 class BetweenStages(unittest.TestCase):
@@ -42,12 +42,35 @@ class BetweenStages(unittest.TestCase):
         self.assertFalse(row["between_peer_and_hev"])
         self.assertIsNone(row["dispatched"])
 
+    def test_prior_loss_requires_matching_native_and_protocol_counts(self):
+        g = dict(self.g, mb_packets=121, peer_writes=121)
+        self.path.update(full_xray_volume=False, xray={
+            "outbound>>>loopback>>>traffic>>>downlink": 120 * 1280,
+            "inbound>>>hev>>>traffic>>>downlink": 120 * 1302})
+        self.assertTrue(location(self.total, self.path, self.reads, g, "ipv6")["before_xray_volume"])
+        self.assertFalse(location(self.total, self.path, self.reads, g, "ipv4")["before_xray_volume"])
+        self.path["xray"]["outbound>>>loopback>>>traffic>>>downlink"] += 1
+        self.assertFalse(location(self.total, self.path, self.reads, g, "ipv6")["before_xray_volume"])
+
     def test_discontinuous_ranges(self):
         self.total["last_missing"] = 89
         with self.assertRaises(ValueError):
             location(self.total, self.path, self.reads, self.g)
         self.total.update(missing_ranges=2, longest_missing=4)
         self.assertTrue(location(self.total, self.path, self.reads, self.g)["between_peer_and_hev"])
+
+    def test_overdue_timer_overlap_clipped_to_actual_send(self):
+        bursts = [[0]*4+[101,101.5], [0]*4+[102,103]]
+        frames = [dict(time=100+i, go=dict(gc_cpu_seconds=.004*i)) for i in [0, 1, 4]]
+        total = dict(max_burst_ms=1000, max_gap_ms=821)
+        ticks = [{"kind": "late_tick", "due": a, "to": b} for a,b in ((101.5,102.25),(102.5,103.1))]
+        result = burst_control(total, frames, bursts, ticks)
+        self.assertEqual(result["longest_burst_index"], 1)
+        self.assertEqual(result["late_tick_overlap_ms"], 750)
+        self.assertEqual(result["max_verification_gap_ms"], 821)
+        self.assertAlmostEqual(result["gc_cpu_ms"], 12)
+        with self.assertRaises(ValueError):
+            burst_control(total, frames, bursts, ticks * 2)
 
     def test_order_does_not_follow_from_cumulative_overflow_alone(self):
         def sample(t, writes, failures):

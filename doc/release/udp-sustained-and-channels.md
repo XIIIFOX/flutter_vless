@@ -88,11 +88,12 @@ On the real iPhone 13 Pro Max, the first queue pair averaged 52.55%
 for the whole extension, including 40.92% on Xray threads and 11.60% on
 HEV. The process peaked at 55.01%. Two intervals in one trial have partial
 thread attribution. All 30 earlier trials verified their data, but the
-new multiple-flow fixture still needs device testing. In the latest
-Mac comparison 44 of 48 full Intel windows reached 50%. All 48 full Apple
-Silicon windows stayed below 50%. These are short, hosted forwarding
-tests. They cannot rule out late growth, a delivery stall during a real
-VPN session or a reconnect failure.
+new multiple-flow fixture still needs device testing. In the [hosted Mac
+comparisons](#hosted-mac-comparisons-of-grouped-writes-and-reads), Intel
+showed both high CPU and packet loss. Apple Silicon had two brief raw
+peaks above 50% and losses after fallback. These short forwarding tests
+cannot rule out late growth, a stall during a real VPN session or a
+reconnect failure.
 
 ## Windows
 
@@ -954,6 +955,98 @@ detector on the freedom package. For the hosted comparison use
 zero errors and a match between the read, dispatch and sent counts
 including the setup packet. At most one read may still be waiting for
 the next packet on this single association.
+
+### Hosted Mac comparisons of grouped writes and reads
+
+Each row is one minute of offered UDP. Five-second coverage and raw
+peaks include unsuccessful experiments. A fallback is a failure of the
+candidate channel even if every byte was received. See the [trial
+verdicts](evidence/sustained-2026-12-16/macos-trials.csv), [intervals](evidence/sustained-2026-12-16/macos-intervals.csv)
+and [dispatcher, queue and worker counts](evidence/sustained-2026-12-16/macos-dispatch.csv).
+Compare within a run and architecture. The virtual hosts and scheduler
+costs vary considerably across runs.
+
+* [49686034004](https://github.com/XIIIFOX/flutter_vless/actions/runs/49686034004)
+  tested immediate SOCKS groups with one Go P.
+* [49686039802](https://github.com/XIIIFOX/flutter_vless/actions/runs/49686039802)
+  tested the same code with the default number of Go Ps.
+* [49687229073](https://github.com/XIIIFOX/flutter_vless/actions/runs/49687229073)
+  tested up to eight ready reads in front of grouped writes with one P.
+
+| Run, host, IP and mode | Mbit/s | CPU mean / full peak / raw peak % | Full ≥50% of 12 | Peak RSS MiB | Max gap ms | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 49686034004 arm64 ipv6-borrow | 41.9355 | 10.30 / 11.34 / 11.34 | 0 | 39.53 | 71.67 | 0 |
+| 49686034004 arm64 ipv6-grouped | 41.9416 | 8.95 / 10.12 / 61.56 | 0 | 39.17 | 47.07 | 0 |
+| 49686034004 arm64 ipv4-grouped | 41.9439 | 9.78 / 10.90 / 10.90 | 0 | 39.31 | 71.29 | 0 |
+| 49686034004 arm64 ipv4-borrow | 40.5393 | 16.83 / 29.18 / 29.18 | 0 | 39.56 | 425.79 | 51 |
+| 49686034004 x86_64 ipv6-borrow | 40.5730 | 58.24 / 83.19 / 83.19 | 9 | 31.38 | 90.35 | 14 |
+| 49686034004 x86_64 ipv6-grouped | 41.9433 | 60.35 / 74.97 / 74.97 | 8 | 30.98 | 76.87 | 0 |
+| 49686034004 x86_64 ipv4-grouped | 39.9292 | 69.51 / 89.30 / 89.30 | 10 | 36.07 | 878.36 | 816 |
+| 49686034004 x86_64 ipv4-borrow | 40.5004 | 75.49 / 92.16 / 92.16 | 12 | 38.23 | 131.34 | 335 |
+| 49686039802 arm64 ipv6-borrow | 41.9413 | 13.75 / 18.62 / 18.62 | 0 | 40.78 | 78.05 | 0 |
+| 49686039802 arm64 ipv6-grouped | 41.9436 | 11.25 / 16.40 / 16.40 | 0 | 40.20 | 54.34 | 0 |
+| 49686039802 arm64 ipv4-grouped | 41.9412 | 9.90 / 12.66 / 12.66 | 0 | 40.33 | 67.09 | 0 |
+| 49686039802 arm64 ipv4-borrow | 41.9436 | 13.61 / 17.28 / 17.28 | 0 | 40.22 | 390.00 | 0 |
+| 49686039802 x86_64 ipv6-borrow | 40.4885 | 47.76 / 68.49 / 68.49 | 3 | 31.29 | 690.05 | 387 |
+| 49686039802 x86_64 ipv6-grouped | 41.9424 | 41.74 / 51.15 / 51.15 | 1 | 29.73 | 32.80 | 0 |
+| 49686039802 x86_64 ipv4-grouped | 41.9426 | 49.45 / 58.81 / 58.81 | 6 | 31.54 | 69.17 | 0 |
+| 49686039802 x86_64 ipv4-borrow | 40.5569 | 50.92 / 80.32 / 80.32 | 6 | 31.63 | 100.07 | 41 |
+| 49687229073 arm64 ipv6-grouped | 41.9438 | 9.20 / 10.95 / 10.95 | 0 | 39.02 | 96.77 | 0 |
+| 49687229073 arm64 ipv6-read8 | 41.9385 | 9.42 / 11.60 / 57.08 | 0 | 38.94 | 68.84 | 0 |
+| 49687229073 arm64 ipv4-read8 | 41.9428 | 8.68 / 10.33 / 10.33 | 0 | 39.08 | 62.21 | 0 |
+| 49687229073 arm64 ipv4-grouped | 40.4999 | 12.22 / 18.41 / 18.41 | 0 | 38.75 | 644.72 | 330 |
+| 49687229073 x86_64 ipv6-grouped | 41.9439 | 24.96 / 29.55 / 29.55 | 0 | 30.08 | 52.54 | 0 |
+| 49687229073 x86_64 ipv6-read8 | 40.5112 | 30.40 / 45.89 / 45.89 | 0 | 34.44 | 1047.76 | 235 |
+| 49687229073 x86_64 ipv4-read8 | 41.9436 | 30.43 / 49.15 / 49.15 | 0 | 32.36 | 117.08 | 0 |
+| 49687229073 x86_64 ipv4-grouped | 41.9437 | 31.63 / 49.51 / 49.51 | 0 | 31.67 | 60.57 | 0 |
+
+In the first two runs only the arm64 IPv6 comparisons remained on
+the queue throughout both arms. With one P, GC CPU across the full
+intervals went from 234 to 55 ms. With the default limit it went from
+269 to 72 ms. The two arm64 IPv6 raw peaks above 50% in the table
+lasted 1.378 and 1.789 ms respectively. They remain failed samples.
+Neither one proves sustained saturation. On Intel the third run stayed
+below 50% in every interval, but the IPv6 candidate missed 235 packets
+and stalled. Its IPv4 candidate switched to the fallback. No condition
+here qualifies the proposed implementation for release.
+
+### Where the drops occurred
+
+[Per-trial packet balances](evidence/sustained-2026-12-16/macos-losses.csv)
+are reconstructed by [channel_losses.py](../../tool/fixtures/intel_attribution/channel_losses.py).
+The script reconciles Xray payload and SOCKS byte counts, HEV reads, queued
+and popped counts and the receiver's verified IDs. It removes the setup
+reply and separates bridge control packets. The host UDP full-buffer
+counter is machine-wide. A match with missing IDs supports a pressure
+hypothesis but cannot identify a socket.
+
+In the last three runs above, seven trials with missing packets had
+the full Xray volume. All seven lost data between a successful SOCKS
+write and HEV receiving the datagram. The other loss was 335 packets
+on Intel IPv4 in 49686034004. Already at the Xray byte counter only
+245,425 of 245,760 were present. Every one of those 245,425 was
+subsequently verified. A queue downstream cannot repair that input loss.
+The [original single gap](evidence/sustained-2026-12-16/macos-gap.json)
+and an older 118-packet case lacking dispatcher telemetry are retained
+in separate rows.
+
+In 49686039802 Intel IPv6, the queue hit its cap by 24.000 s, long
+before the missing group range at 47.390–47.477 s. The IPv4 control
+failed over by 10.006 s and lost 41 packets from groups sent at
+45.974–45.987 s. Once the registry refused a full queue, the sender
+kept using the native socket for the rest of that association. On
+IPv4 even the grouped arm wrote 239,215 payloads outside the channel.
+It delivered every packet but could not establish grouped performance.
+
+The 1,047.76 ms verification gap in the 49687229073 Intel IPv6
+candidate was in the second sampling interval. Sending group 2,861
+took 1,228.76 ms from 5.879674 to 7.108432 s. The independent timer
+was overdue for 1,215.80 ms of that operation. GC CPU between the
+surrounding snapshots at 5.002 and 7.138 s was 5.18 ms. The sender
+trace bounds the 235 missing IDs to groups sent at 7.112728–7.124685 s.
+This points to substantial runner interference plus loss under socket
+pressure. The exact start and end of the receiver gap are unknown.
+Neither a timer overlap nor a low GC CPU total identifies the sole cause.
 
 ## Physical iPhone fixture 157
 

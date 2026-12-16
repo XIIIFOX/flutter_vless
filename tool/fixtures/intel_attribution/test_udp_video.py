@@ -329,6 +329,54 @@ class VideoTest(unittest.TestCase):
             with self.subTest(key=k), self.assertRaises(ValueError):
                 trial('channels',dict(full,**{k:v}))
 
+    def test_only_confirmed_missing_input_keeps_unverified_group_and_read8(self):
+        from report_udp_comparison import observe_group
+        # 321 arrived at the dispatcher, including one setup reply. Of
+        # 321 payloads sent by the generator only 320 reached the verifier.
+        total = dict(sent=321,received=320,lost=1)
+        failed = dict(total=total,passed=False,group_comparison='spill-single',read8_checked=True,
+                      issues=['inexact delivery','inconsistent UDP dispatch volume',
+                              'unreconciled UDP grouping','unreconciled UDP read8'])
+        frames = spill_samples()
+        for f in frames:
+            f['go'].update(group_calls=40,group_packets=300,group_offered=320,group_scalar=21,
+                           read8_calls=41,read8_multi=40,read8_packets=321,read8_errors=0)
+        for fn in (group_receipt,read8_receipt):
+            with self.assertRaises(ValueError):
+                fn(frames,'spill',total)
+        with self.assertRaises(ValueError):
+            batch_receipt(frames,total,spill=True)
+        row = observe_group(failed,frames,'spill',read8=True)
+        self.assertEqual((row['dispatch_missing'],row['read8_packets'],row['group_scalar']),(1,321,21))
+        self.assertIs(row['group_verified'],False)
+        self.assertIs(row['read8_verified'],False)
+        for change in (dict(passed=True),dict(issues=failed['issues'][:-1]),
+                       dict(issues=failed['issues'][1:]),dict(dispatch={}),dict(read8={}),
+                       dict(read8_checked=False),dict(total=dict(sent=320,received=319,lost=1)),
+                       dict(total=dict(sent=322,received=321,lost=1))):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                observe_group(dict(failed,**change),frames,'spill',read8=True)
+        for k,v in (('group_enabled',False),('group_scalar',20),('group_packets',200),
+                    ('read8_packets',320),('read8_errors',1),('mb_chunks8',1)):
+            broken = frames[:-1]+[dict(state='idle',go=dict(frames[-1]['go'],**{k:v}))]
+            with self.subTest(key=k),self.assertRaises(ValueError):
+                observe_group(failed,broken,'spill',read8=True)
+        # Historic shared try skipped the second receipt on group failure.
+        legacy = dict(failed,group_comparison='read8-single',issues=failed['issues'][:-1])
+        del legacy['read8_checked']
+        for f in frames:
+            f['go'].update(spill_enabled=False,queue_overflow=0,**dict.fromkeys(SPILL_KEYS,0))
+        old = observe_group(legacy,frames,'read8',read8=True)
+        self.assertFalse(old['read8_verified'])
+        with self.assertRaises(ValueError):
+            observe_group(dict(legacy,group_comparison='spill-single'),frames,'read8',read8=True)
+        for f in frames:
+            f['go'].update(read8_enabled=False,**dict.fromkeys(READ8_KEYS,0))
+        self.assertFalse(observe_group(legacy,frames,'grouped',read8=True)['read8_verified'])
+        disabled = dict(legacy,read8_checked=True,read8=read8_receipt(frames,'grouped',total))
+        self.assertTrue(observe_group(disabled,frames,'grouped',read8=True)['read8_verified'])
+        self.assertFalse(observe_group(legacy,frames,'grouped',read8=False)['group_verified'])
+
     def test_fallback_is_recorded_and_never_accepted(self):
         from report_udp_comparison import observe_channel
         m = dict(peer_attempts=1,peer_success=1,peer_writes=201,queue_heads=3,queue_peak=128,

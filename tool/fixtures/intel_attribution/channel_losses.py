@@ -14,9 +14,10 @@ import sender_trace
 from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import records
+from udp_video import PAYLOAD, batch_receipt
 
 
-def location(total, path, reads, g):
+def location(total, path, reads, g, family="ipv4"):
     sent, lost = total["sent"], total["lost"]
     delivered = total["received"]
     require(sent - delivered == lost and 0 < lost <= sent and
@@ -39,6 +40,15 @@ def location(total, path, reads, g):
              and total["drain_ms"] >= 2000 and reads["blocked"] == reads["dropped"] == 0
              and path["full_xray_volume"] and path["matched_egress"] and queue_clean
              and sent == dispatched == written and read == bridge == delivered)
+    # Some losses occur before Xray sees the datagrams. Require both
+    # original byte counters and the dispatch count to agree exactly.
+    xray = path.get("xray", {})
+    source = xray.get("outbound>>>loopback>>>traffic>>>downlink")
+    relay = xray.get("inbound>>>hev>>>traffic>>>downlink")
+    pre = (dispatched == written == read == bridge == delivered and path["matched_egress"]
+           and source == delivered * PAYLOAD and relay == delivered * (PAYLOAD + (10 if family=="ipv4" else 22))
+           and total["bad_packets"] == total["duplicates"] == total["reordered"] == total["unsent"] == 0
+           and total["drain_ms"] >= 2000 and reads["blocked"] == reads["dropped"] == 0 and queue_clean)
     return dict(sent=sent, dispatched=dispatched, peer_writes=written,
                 queue_peak=g["queue_peak"], queue_overflow=g.get("queue_overflow"),
                 queued=g["queue_queued"], popped=g["queue_popped"], outside=outside,
@@ -47,7 +57,7 @@ def location(total, path, reads, g):
                 lost=lost, first_id=total["first_missing"], last_id=total["last_missing"],
                 ranges=total["missing_ranges"], longest=total["longest_missing"],
                 host_full_buffer_delta=path["udp_full_buffer_delta"],
-                between_peer_and_hev=exact, drain_ms=total["drain_ms"])
+                between_peer_and_hev=exact, before_xray_volume=pre, drain_ms=total["drain_ms"])
 
 
 def bracket(total, frames, bursts):
@@ -71,6 +81,31 @@ def bracket(total, frames, bursts):
                 first_group_start_s=start, last_group_end_s=end, fallback_before_loss=proven)
 
 
+def burst_control(total, frames, bursts, events):
+    """Compare the longest send operation with an independent timer.
+
+    The verification gap has a different clock. Its endpoints are unknown.
+    Do not substitute sender times for verifier timestamps.
+    """
+    epoch = frames[0]["time"]
+    i, row = max(enumerate(bursts), key=lambda pair: float(pair[1][5])-float(pair[1][4]))
+    start, end = float(row[4]), float(row[5])
+    require(abs((end-start)*1000 - total["max_burst_ms"]) < .001, "burst duration mismatch")
+    ticks = [(r["due"],r["to"]) for r in events if r["kind"] == "late_tick" and
+             r["due"] < end and start < r["to"]]
+    require(all(a < b for a,b in ticks) and all(a[1] <= b[0] for a,b in zip(ticks,ticks[1:])),
+            "timer events overlap")
+    covered = sum(min(b,end)-max(a,start) for a,b in ticks)
+    left = max((x for x in frames if x["time"] <= start), key=lambda x:x["time"])
+    right = min((x for x in frames if x["time"] >= end), key=lambda x:x["time"])
+    gc = (right["go"]["gc_cpu_seconds"]-left["go"]["gc_cpu_seconds"])*1000
+    require(gc>=0, "GC regression")
+    return dict(longest_burst_index=i, burst_start_s=start-epoch, burst_end_s=end-epoch,
+                burst_ms=(end-start)*1000, late_tick_overlap_ms=covered*1000,
+                max_verification_gap_ms=total["max_gap_ms"], sample_start_s=left["time"]-epoch,
+                sample_end_s=right["time"]-epoch, gc_cpu_ms=gc)
+
+
 def extract(run, folder):
     arch = (folder/"runner.txt").read_text().splitlines()[0]
     paths = trace(folder)
@@ -85,15 +120,22 @@ def extract(run, folder):
         reads = counters(log, True, total)
         require(reads == case["reads"] and frames[-4]["state"] == "end", "HEV counters")
         g = frames[-4]["go"]
-        require(("dispatch" in case) == ("mb_packets" in g), "missing dispatcher")
-        data = location(total, paths[mode], reads, g)
+        if "mb_packets" in g:
+            try:
+                dispatch = batch_receipt(frames, total, spill=mode.endswith("-spill"))
+            except ValueError as exc:
+                require("dispatch" not in case and str(exc) in case["issues"], "unrecorded dispatch issue")
+            else:
+                require(dispatch == case.get("dispatch"), "missing dispatcher")
+        data = location(total, paths[mode], reads, g, mode.split("-")[0])
         with (folder/("fanout-sender-"+mode+".csv")).open() as f:
             require(f.readline().strip() == sender_trace.HEADER, "sender header")
             bursts = list(csv.reader(f))
         events = records((folder/"fanout-spike-control.log").read_text(), "")
         summary, _ = sender_trace.analyze(bursts, frames[0]["time"], total, events)
         sender_trace.policy(mode, log.splitlines(), summary)
-        yield dict(run=run, arch=arch, mode=mode, **data, **bracket(total, frames, bursts))
+        yield dict(run=run, arch=arch, mode=mode, **data, **bracket(total, frames, bursts),
+                   **burst_control(total, frames, bursts, events))
 
 
 def main():

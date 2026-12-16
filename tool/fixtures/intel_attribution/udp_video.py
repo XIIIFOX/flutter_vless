@@ -159,7 +159,7 @@ BATCH_KEYS = ('mb_empty','mb_one','mb_two_three','mb_four_seven','mb_eight_plus'
               'mb_packets','mb_chunks8','mb_max','queue_overflow')
 
 
-def batch_receipt(samples, total, *, spill=False):
+def batch_counters(samples, *, spill=False):
     """Check atomic fields individually in motion and reconcile their final idle values."""
     require(len(samples)>=5 and samples[-1]['state']=='idle', 'batch sampling')
     previous = dict.fromkeys(BATCH_KEYS,0)
@@ -169,7 +169,7 @@ def batch_receipt(samples, total, *, spill=False):
         previous = current
     _,one,two,four,eight,packets,chunks,peak,overflow = current.values()
     batches = one+two+four+eight
-    require(packets==total['sent']+1 and 0<peak<=packets and
+    require(0<peak<=packets and
             batches<=chunks<=packets<=8*chunks and
             one+2*two+4*four+8*eight<=packets<=one+3*two+7*four+peak*eight and
             (peak>=8)==(eight>0) and (peak>=4)==(four+eight>0) and (peak>=2)==(two+four+eight>0),
@@ -180,6 +180,12 @@ def batch_receipt(samples, total, *, spill=False):
                 'unexplained spill overflow')
     else:
         require(overflow<=last['queue_errors'], 'unexplained overflow')
+    return current
+
+
+def batch_receipt(samples, total, *, spill=False):
+    current = batch_counters(samples,spill=spill)
+    require(current['mb_packets']==total['sent']+1, 'inconsistent UDP dispatch volume')
     return current
 
 
@@ -253,7 +259,7 @@ def mode2_counters(samples, switch, enabled, keys):
     return current
 
 
-def group_receipt(samples, arm, total):
+def group_counters(samples, arm):
     require(arm=='borrow' or arm in GROUP_ARMS, 'unexpected group arm')
     enabled = arm in GROUP_ARMS
     current = mode2_counters(samples,'group_enabled',enabled,GROUP_KEYS)
@@ -262,12 +268,19 @@ def group_receipt(samples, arm, total):
         g = samples[-1]['go']
         require(0 < packets <= offered <= g['mb_packets']-g['mb_one']
                 and 2*calls <= offered <= 8*calls and calls <= g['mb_chunks8']-g['mb_one']
-                and packets+scalar == g['mb_packets'] == total['sent']+1,
+                and packets+scalar == g['mb_packets'],
                 'unreconciled UDP grouping')
     return dict(group_enabled=enabled, **current)
 
 
-def read8_receipt(samples, arm, total):
+def group_receipt(samples, arm, total):
+    counters = group_counters(samples,arm)
+    require(not counters['group_enabled'] or samples[-1]['go']['mb_packets']==total['sent']+1,
+            'unreconciled UDP grouping')
+    return counters
+
+
+def read8_counters(samples, arm):
     """Count the setup reply and allow one outstanding read at the idle boundary."""
     require(arm in GROUP_ARMS, 'unexpected read8 arm')
     enabled = arm in READ8_ARMS
@@ -278,9 +291,16 @@ def read8_receipt(samples, arm, total):
         # The single association may still be blocked in its last read.
         require(0 < multi <= calls and calls+multi-1 <= packets <= calls+7*multi
                 and 2*multi <= packets <= 8*calls and errors==0
-                and packets == total['sent']+1 == samples[-1]['go']['mb_packets'],
+                and packets == samples[-1]['go']['mb_packets'],
                 'unreconciled UDP read8')
     return dict(read8_enabled=enabled, **current)
+
+
+def read8_receipt(samples, arm, total):
+    counters = read8_counters(samples,arm)
+    require(not counters['read8_enabled'] or counters['read8_packets']==total['sent']+1,
+            'unreconciled UDP read8')
+    return counters
 
 
 def spill_receipt(samples, arm, total):
@@ -488,10 +508,15 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                         item['group_comparison'] = grouping
                         try:
                             item['group'] = group_receipt(frames,arm,total)
-                            if grouping in READ8_COMPARISONS:
-                                item['read8'] = read8_receipt(frames,arm,total)
                         except (ValueError, KeyError) as exc:
                             item['issues'].append(str(exc))
+                        if grouping in READ8_COMPARISONS:
+                            if 'group' not in item:
+                                item['read8_checked'] = True
+                            try:
+                                item['read8'] = read8_receipt(frames,arm,total)
+                            except (ValueError, KeyError) as exc:
+                                item['issues'].append(str(exc))
                         if grouping=='spill-single':
                             try:
                                 item['spill'] = spill_receipt(frames,arm,total)

@@ -8,8 +8,9 @@ from intel_history import require
 from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
-from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_KEYS, QUEUE_WAIT_KEYS,
-                       batch_receipt, channel_receipt, group_receipt, pressure_pair,
+from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_COMPARISONS, GROUP_KEYS,
+                       QUEUE_WAIT_KEYS, READ8_KEYS, batch_receipt, channel_receipt,
+                       group_receipt, pressure_pair, read8_receipt,
                        scheduler_receipt, relief_receipt, validate, wait_receipt)
 
 
@@ -45,12 +46,13 @@ def recheck_gate(trial, windows, arm):
 def paired_variants(trials):
     variants = {v['mode'].split('-')[1] for v in trials}
     require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'},
-                         {'borrow','single'}, {'borrow','relief'}, {'relief','wake32'}, {'borrow','grouped'}),
+                         {'borrow','single'}, {'borrow','relief'}, {'relief','wake32'},
+                         {'borrow','grouped'}, {'grouped','read8'}),
             'unexpected builds')
     if 'relief' in variants or 'grouped' in variants:
         if 'grouped' in variants:
             selected = trials[0].get('group_comparison')
-            require(selected in ('grouped','grouped-single') and
+            require(selected in GROUP_COMPARISONS and
                     all(t.get('group_comparison')==selected for t in trials), 'group comparison mismatch')
         else:
             selected = 'wake32' if 'wake32' in variants else trials[0]['relief']['policy']
@@ -106,6 +108,11 @@ def extract(folder, run):
                 require(group==trial.get('group') and trial['group']['group_enabled'] is group['group_enabled'],
                         'grouping receipt')
                 extra.update(group)
+            if 'read8' in variants:
+                reads = read8_receipt(frames,arm,total)
+                require(reads==trial.get('read8') and trial['read8']['read8_enabled'] is reads['read8_enabled'],
+                        'read8 receipt')
+                extra.update(reads)
             if 'single' in variants:
                 actual = scheduler_receipt(frames, arm)
                 require(trial['parallelism']==actual, 'scheduler receipt')
@@ -145,6 +152,8 @@ def extract(folder, run):
                     sample.update({'go_'+k:end['go'][k] for k in QUEUE_WAIT_KEYS})
                 if 'grouped' in variants:
                     sample.update({'go_'+k:end['go'][k] for k in ('group_enabled',)+GROUP_KEYS})
+                if 'read8' in variants:
+                    sample.update({'go_'+k:end['go'][k] for k in ('read8_enabled',)+READ8_KEYS})
                 if 'mb_packets' in end['go']:
                     sample.update({'go_'+k:end['go'][k] for k in BATCH_KEYS})
             samples.append(sample)

@@ -345,6 +345,8 @@ func init() {
     channel_latency.install(path)
     import group_sdk
     group_sdk.install(root, mac=True)
+    import freedom_batch
+    freedom_batch.install(root)
 
 
 def verify(out):
@@ -366,7 +368,7 @@ def verify(out):
             thin = Path(stage) / "libXRay.a"
             subprocess.run(["lipo", archive, "-thin", arch, "-o", thin], check=True)
             payload = thin.read_bytes()
-        markers = (b"FV_MAC_GROUP", b"group_offered", b"FV_MAC_CHANNELS", b"peer_writes", b"queue_stale", b"queue_mode", b"queue_overflow", b"mb_chunks8",
+        markers = (b"FV_MAC_READ8", b"read8_packets", b"FV_MAC_GROUP", b"group_offered", b"FV_MAC_CHANNELS", b"peer_writes", b"queue_stale", b"queue_mode", b"queue_overflow", b"mb_chunks8",
                    b"/sched/latencies:seconds", b"/sched/pauses/total/gc:seconds", b"gc_pause")
         if any(name not in payload for name in markers + tuple(key.encode() for _, key in WAIT_FIELDS)):
             raise ValueError(f"Missing diagnostic SDK markers for {arch}")

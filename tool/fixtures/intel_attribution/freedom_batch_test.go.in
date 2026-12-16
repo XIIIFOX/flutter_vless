@@ -1,0 +1,273 @@
+//go:build darwin && !ios
+
+package freedom
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	stdnet "net"
+	"os"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/xtls/xray-core/common/buf"
+	"github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/transport/internet"
+	"github.com/xtls/xray-core/transport/internet/stat"
+)
+
+type fixtureReadCounter struct{ value, calls int64 }
+
+func (c *fixtureReadCounter) Value() int64      { return c.value }
+func (c *fixtureReadCounter) Set(n int64) int64 { old := c.value; c.value = n; return old }
+func (c *fixtureReadCounter) Add(n int64) int64 { c.calls++; return c.Set(n + c.value) }
+
+type fixtureRead8Owner struct {
+	source  *stdnet.UDPConn
+	target  *stdnet.UDPAddr
+	wrapper *net.PacketConnWrapper
+	dest    net.Destination
+	count   fixtureReadCounter
+	reader  buf.Reader
+}
+
+func read8Check(t *testing.T, e error) {
+	t.Helper()
+	if e != nil {
+		t.Fatal(e)
+	}
+}
+
+func read8Setup(t *testing.T, family string) *fixtureRead8Owner {
+	t.Helper()
+	ip := stdnet.IPv4(127, 0, 0, 1)
+	if family == "udp6" {
+		ip = stdnet.IPv6loopback
+	}
+	local := &stdnet.UDPAddr{IP: ip}
+	src, e := stdnet.ListenUDP(family, local)
+	read8Check(t, e)
+	t.Cleanup(func() { src.Close() })
+	dest := net.DestinationFromAddr(src.LocalAddr())
+	// Same full redirect + sendThrough as macos_embedded_udp_probe.swift.
+	// Exercise the real ListenPacket, destination wrapper and counter unwrap.
+	c, e := (&internet.DefaultSystemDialer{}).Dial(context.Background(), dest.Address, dest, nil)
+	read8Check(t, e)
+	t.Cleanup(func() { c.Close() })
+	limit := time.Now().Add(2 * time.Second)
+	read8Check(t, c.SetDeadline(limit))
+	read8Check(t, src.SetDeadline(limit))
+	n, e := c.Write([]byte{7})
+	read8Check(t, e)
+	var b [4]byte
+	got, peer, e := src.ReadFromUDP(b[:])
+	read8Check(t, e)
+	if got != 1 || n != 1 || b[0] != 7 || !peer.IP.Equal(ip) {
+		t.Fatal("setup")
+	}
+	o := &fixtureRead8Owner{source: src, target: peer, wrapper: c.(*net.PacketConnWrapper), dest: dest}
+	o.reader = NewPacketReader(&stat.CounterConnection{Connection: c, ReadCounter: &o.count}, &Handler{}, nil, dest, dest)
+	_, fast := o.reader.(*fixtureBatchReader)
+	if fast != (os.Getenv("FV_MAC_READ8") == "1") {
+		t.Fatalf("unexpected reader %T", o.reader)
+	}
+	return o
+}
+
+func (o *fixtureRead8Owner) send(t *testing.T, p []byte) {
+	t.Helper()
+	n, e := o.source.WriteToUDP(p, o.target)
+	read8Check(t, e)
+	if n != len(p) {
+		t.Fatal("short write")
+	}
+}
+
+func (o *fixtureRead8Owner) verify(t *testing.T, packets [][]byte, err error) {
+	t.Helper()
+	mb, e := o.reader.ReadMultiBuffer()
+	defer buf.ReleaseMulti(mb)
+	if !errors.Is(e, err) || len(mb) != len(packets) {
+		t.Fatalf("got %d packets, %v, want %d, %v", len(mb), e, len(packets), err)
+	}
+	for i, b := range mb {
+		if b.UDP != nil || !bytes.Equal(b.Bytes(), packets[i]) {
+			t.Fatalf("wrong packet %d", i)
+		}
+	}
+}
+
+type read8Stats struct{ calls, packets, multi, failures uint64 }
+
+func read8Totals() read8Stats {
+	_, c, p, m, f := ProbeRead8Metrics()
+	return read8Stats{c, p, m, f}
+}
+func (base read8Stats) check(t *testing.T, want read8Stats) {
+	t.Helper()
+	s := read8Totals()
+	delta := read8Stats{s.calls - base.calls, s.packets - base.packets, s.multi - base.multi, s.failures - base.failures}
+	if delta != want {
+		t.Fatalf("got %+v want %+v", delta, want)
+	}
+}
+
+func TestRead8Loopback(t *testing.T) {
+	enabled, _, _, _, _ := ProbeRead8Metrics()
+	if enabled != (os.Getenv("FV_MAC_READ8") == "1") {
+		t.Fatal("flag must be exactly 1")
+	}
+	for _, family := range []string{"udp4", "udp6"} {
+		t.Run(family, func(t *testing.T) {
+			base := read8Totals()
+			o := read8Setup(t, family)
+			var total int
+			// Singleton setup, a full train, immediate short tail, and another
+			// singleton. No subsequent datagram is available to complete a batch.
+			for i, n := range []int{1, 8, 3, 1} {
+				var want [][]byte
+				for j := 0; j < n; j++ {
+					size := 1280
+					if i == 0 {
+						size = 1
+					}
+					if i == 3 {
+						size = 4000
+					}
+					p := bytes.Repeat([]byte{byte(i*8 + j)}, size)
+					total += size
+					want = append(want, p)
+					o.send(t, p)
+				}
+				if enabled {
+					o.verify(t, want, nil)
+				} else {
+					for _, p := range want {
+						o.verify(t, [][]byte{p}, nil)
+					}
+				}
+			}
+			if o.count.Value() != int64(total) || o.count.calls != 13 {
+				t.Fatalf("counter %+v", o.count)
+			}
+			if enabled {
+				base.check(t, read8Stats{4, 13, 2, 0})
+			} else {
+				base.check(t, read8Stats{})
+			}
+		})
+	}
+}
+
+type read8Opaque struct{ stdnet.PacketConn }
+
+func TestRead8Guards(t *testing.T) {
+	base := read8Totals()
+	o := read8Setup(t, "udp4")
+	d := o.dest
+	h := &Handler{}
+	partial := net.UDPDestination(d.Address, 0)
+	other := net.UDPDestination(net.LocalHostIPv6, d.Port)
+	domain := net.UDPDestination(net.DomainAddress("localhost"), d.Port)
+	opaque := &net.PacketConnWrapper{PacketConn: read8Opaque{o.wrapper.PacketConn}, Dest: o.wrapper.Dest}
+	for _, tc := range []struct {
+		reason         string
+		conn           *net.PacketConnWrapper
+		handler        *Handler
+		rule           *FinalRule
+		redirect, dial net.Destination
+	}{
+		{"cone", o.wrapper, h, nil, net.UDPDestination(nil, 0), d},
+		{"address only", o.wrapper, h, nil, partial, d},
+		{"port only", o.wrapper, h, nil, net.UDPDestination(nil, d.Port), d},
+		{"domain", o.wrapper, h, nil, domain, domain},
+		{"dial mismatch", o.wrapper, h, nil, d, other},
+		{"wrapper mismatch", o.wrapper, h, nil, other, other},
+		{"explicit rule", o.wrapper, &Handler{finalRules: []*FinalRule{{}}}, nil, d, d},
+		{"default rule", o.wrapper, h, &FinalRule{}, d, d},
+		{"custom socket", opaque, h, nil, d, d},
+	} {
+		if _, ok := NewPacketReader(tc.conn, tc.handler, tc.rule, tc.redirect, tc.dial).(*PacketReader); !ok {
+			t.Errorf("%s must retain original PacketReader", tc.reason)
+		}
+	}
+	// The ordinary cone path must still return its per-packet source port.
+	o.send(t, []byte{9})
+	r := NewPacketReader(o.wrapper, h, nil, net.UDPDestination(nil, 0), d)
+	mb, e := r.ReadMultiBuffer()
+	read8Check(t, e)
+	defer buf.ReleaseMulti(mb)
+	if len(mb) != 1 || mb[0].UDP == nil || *mb[0].UDP != d {
+		t.Fatal("source lost")
+	}
+	base.check(t, read8Stats{})
+}
+
+// A fatal read after a successful prefix must still publish that prefix.
+type read8Failure struct{ syscall.RawConn }
+
+func (r read8Failure) Read(f func(uintptr) bool) error {
+	if err := r.RawConn.Read(f); err != nil {
+		return err
+	}
+	return syscall.EIO
+}
+
+func TestRead8PartialAndEmpty(t *testing.T) {
+	if !read8Enabled {
+		t.Skip("read8 off")
+	}
+	base := read8Totals()
+	o := read8Setup(t, "udp4")
+	// Do not mix a zero-length datagram into a non-empty batch. It is
+	// counted as received, which will invalidate a nonempty-only experiment.
+	o.send(t, []byte{1})
+	o.send(t, []byte{})
+	o.send(t, []byte{2, 3})
+	o.verify(t, [][]byte{{1}}, nil)
+	r := o.reader.(*fixtureBatchReader)
+	r.raw = read8Failure{r.raw}
+	o.verify(t, [][]byte{{2, 3}}, syscall.EIO)
+	if o.count.Value() != 3 || o.count.calls != 2 {
+		t.Fatal("bad prefix stats")
+	}
+	base.check(t, read8Stats{2, 3, 0, 1})
+}
+
+func TestRead8DeadlineAndClose(t *testing.T) {
+	if !read8Enabled {
+		t.Skip("read8 off")
+	}
+	base := read8Totals()
+	o := read8Setup(t, "udp4")
+	read8Check(t, o.wrapper.SetReadDeadline(time.Now().Add(10*time.Millisecond)))
+	o.verify(t, nil, os.ErrDeadlineExceeded)
+	read8Check(t, o.wrapper.SetReadDeadline(time.Now().Add(2*time.Second)))
+	o.send(t, []byte{1})
+	o.verify(t, [][]byte{{1}}, nil)
+	done := make(chan error, 1)
+	go func() {
+		mb, e := o.reader.ReadMultiBuffer()
+		buf.ReleaseMulti(mb)
+		done <- e
+	}()
+	limit := time.Now().Add(time.Second)
+	for read8Totals().calls < base.calls+3 {
+		if time.Now().After(limit) {
+			t.Fatal("reader not armed")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	read8Check(t, o.wrapper.Close())
+	select {
+	case err := <-done:
+		if !errors.Is(err, stdnet.ErrClosed) {
+			t.Fatalf("unexpected close %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("reader did not stop after close")
+	}
+	base.check(t, read8Stats{3, 1, 0, 0})
+}

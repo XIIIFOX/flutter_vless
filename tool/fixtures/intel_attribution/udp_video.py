@@ -179,7 +179,7 @@ def batch_receipt(samples, total):
 
 
 CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2, 'relief':3, 'wake32':4,
-                 'grouped':2}
+                 'grouped':2, 'read8':2}
 CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
                 'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
 
@@ -217,37 +217,62 @@ def channel_receipt(samples, binary, total, *, check_mode=False):
 QUEUE_WAIT_KEYS = ('queue_waits','queue_resumed','queue_timeouts','queue_cancelled',
                    'queue_wait_ns','queue_wait_max_ns','queue_expired','queue_retries')
 GROUP_KEYS = ('group_calls','group_packets','group_offered','group_scalar')
+READ8_KEYS = ('read8_calls','read8_packets','read8_multi','read8_errors')
+GROUP_ARMS = ('grouped','read8')
+READ8_COMPARISONS = ('read8','read8-single')
+GROUP_COMPARISONS = ('grouped','grouped-single') + READ8_COMPARISONS
+
+
+def mode2_counters(samples, switch, enabled, keys):
+    """Reconcile the independent atomic counters only after the last idle sample."""
+    require(len(samples)>=5 and samples[0]['state']=='start' and samples[-4]['state']=='end'
+            and all(s['state']=='idle' for s in samples[-3:]), 'incomplete '+switch+' samples')
+    previous = dict.fromkeys(keys,0)
+    for sample in samples:
+        g = sample['go']
+        require(g.get(switch) is enabled and type(g.get('queue_mode')) is int
+                and g['queue_mode']==2, 'wrong '+switch+' mode')
+        current = {k:g.get(k) for k in keys}
+        require(all(type(v) is int and v>=previous[k] for k,v in current.items()),
+                'invalid '+switch+' counter')
+        previous = current
+    require(enabled or not any(current.values()), 'nonzero '+switch+' control')
+    return current
 
 
 def group_receipt(samples, arm, total):
-    """Verify the active implementation. Read independent atomic totals only at rest."""
-    require(arm in ('borrow','grouped') and len(samples)>=5 and samples[0]['state']=='start'
-            and samples[-4]['state']=='end' and all(s['state']=='idle' for s in samples[-3:]),
-            'incomplete grouping samples')
-    enabled = arm=='grouped'
-    previous = dict.fromkeys(GROUP_KEYS,0)
-    for sample in samples:
-        g = sample['go']
-        require(g.get('group_enabled') is enabled and type(g.get('queue_mode')) is int
-                and g['queue_mode']==2, 'wrong grouping mode')
-        current = {k:g.get(k) for k in GROUP_KEYS}
-        require(all(type(v) is int and v>=previous[k] for k,v in current.items()),
-                'invalid grouping counter')
-        previous = current
+    require(arm=='borrow' or arm in GROUP_ARMS, 'unexpected group arm')
+    enabled = arm in GROUP_ARMS
+    current = mode2_counters(samples,'group_enabled',enabled,GROUP_KEYS)
     calls,packets,offered,scalar = current.values()
     if enabled:
+        g = samples[-1]['go']
         require(0 < packets <= offered <= g['mb_packets']-g['mb_one']
                 and 2*calls <= offered <= 8*calls and calls <= g['mb_chunks8']-g['mb_one']
                 and packets+scalar == g['mb_packets'] == total['sent']+1,
                 'unreconciled UDP grouping')
-    else:
-        require(not any(current.values()), 'non-scalar group control')
     return dict(group_enabled=enabled, **current)
+
+
+def read8_receipt(samples, arm, total):
+    """Count the setup reply and allow one outstanding read at the idle boundary."""
+    require(arm in GROUP_ARMS, 'unexpected read8 arm')
+    enabled = arm=='read8'
+    current = mode2_counters(samples,'read8_enabled',enabled,READ8_KEYS)
+    calls,packets,multi,errors = current.values()
+    if enabled:
+        # Each completed read has at least one packet, each multi has one to seven extra.
+        # The single association may still be blocked in its last read.
+        require(0 < multi <= calls and calls+multi-1 <= packets <= calls+7*multi
+                and 2*multi <= packets <= 8*calls and errors==0
+                and packets == total['sent']+1 == samples[-1]['go']['mb_packets'],
+                'unreconciled UDP read8')
+    return dict(read8_enabled=enabled, **current)
 
 
 def relief_receipt(samples, arm, policy):
     """Check all counters at rest after the final packet, never infer waits from queue occupancy."""
-    require(arm in ('borrow','relief','wake32','grouped') and policy in ('default','single'), 'unknown queue comparison')
+    require(arm in ('borrow','relief','wake32')+GROUP_ARMS and policy in ('default','single'), 'unknown queue comparison')
     require(len(samples)>=5 and samples[0]['state']=='start' and samples[-4]['state']=='end'
             and all(s['state']=='idle' for s in samples[-3:]), 'incomplete relief samples')
     actual = samples[0]['go']['gomaxprocs']
@@ -286,12 +311,14 @@ def scheduler_receipt(samples, arm):
 
 
 def pressure_pair(selected):
-    require(selected in ('default','single','wake32','grouped','grouped-single'), 'unknown queue comparison')
-    if selected in ('grouped','grouped-single'):
+    require(selected in ('default','single','wake32')+GROUP_COMPARISONS, 'unknown queue comparison')
+    if selected in READ8_COMPARISONS:
+        a,b = 'grouped','read8'
+    elif selected in GROUP_COMPARISONS:
         a,b = 'borrow','grouped'
     else:
         a,b = ('relief','wake32') if selected=='wake32' else ('borrow','relief')
-    procs = 'single' if selected in ('single','grouped-single') else 'default'
+    procs = 'single' if selected=='single' or selected.endswith('-single') else 'default'
     return [('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)], procs
 
 
@@ -299,8 +326,11 @@ def channel_environment(env, arm, policy):
     """Never let an inherited experimental switch turn a control into a candidate."""
     env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if arm else '0'
     env.pop('FV_MAC_GROUP',None)
-    if arm=='grouped':
+    env.pop('FV_MAC_READ8',None)
+    if arm in GROUP_ARMS:
         env['FV_MAC_GROUP'] = '1'
+    if arm=='read8':
+        env['FV_MAC_READ8'] = '1'
     if policy!='disabled':
         env.pop('GOMAXPROCS',None)
         if arm=='single' or policy=='single':
@@ -344,7 +374,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
         require(channels and slices and tracing, 'scheduler comparison requires traced channel slices')
         cases = [('ipv6',0,'borrow'),('ipv6',0,'single'),('ipv4',0,'single'),('ipv4',0,'borrow')]
     relief = os.getenv('FV_QUEUE_RELIEF') or 'disabled'
-    grouping = relief if relief in ('grouped','grouped-single') else None
+    grouping = relief if relief in GROUP_COMPARISONS else None
     if relief!='disabled':
         require(channels and slices and tracing and not scheduling,
                 'relief comparison requires exactly one scheduling policy')
@@ -410,6 +440,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                         item['group_comparison'] = grouping
                         try:
                             item['group'] = group_receipt(frames,arm,total)
+                            if grouping in READ8_COMPARISONS:
+                                item['read8'] = read8_receipt(frames,arm,total)
                         except (ValueError, KeyError) as exc:
                             item['issues'].append(str(exc))
                     if scheduling:

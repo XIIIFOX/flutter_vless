@@ -1,0 +1,138 @@
+//go:build darwin && !ios
+
+// Diagnostic SDK only. The controlled origin is a full loopback redirect.
+// The normal PacketReader must keep inspecting source addresses whenever
+// final rules or cone source attribution can affect the result.
+package freedom
+
+import (
+	"errors"
+	stdnet "net"
+	"os"
+	"sync/atomic"
+	"syscall"
+
+	"github.com/xtls/xray-core/common/buf"
+	"github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/features/stats"
+	"golang.org/x/sys/unix"
+)
+
+var read8Enabled = os.Getenv("FV_MAC_READ8") == "1"
+var read8Calls, read8Packets, read8Multi, read8Errors atomic.Uint64
+
+// Enabled reports the option. Only nonzero counters establish actual use.
+// Calls include the pending read if sampled while the association is idle.
+func ProbeRead8Metrics() (bool, uint64, uint64, uint64, uint64) {
+	return read8Enabled, read8Calls.Load(), read8Packets.Load(), read8Multi.Load(), read8Errors.Load()
+}
+
+func fixtureRead8(c *net.PacketConnWrapper, h *Handler, rule *FinalRule, override, dial net.Destination, counter stats.Counter) buf.Reader {
+	if !read8Enabled || h == nil || rule != nil || len(h.finalRules) != 0 ||
+		override.Network != net.Network_UDP || override.Port == 0 || override.Address == nil ||
+		!override.Address.Family().IsIP() || !override.Address.IP().IsLoopback() || override != dial {
+		return nil
+	}
+	dest, ok := c.Dest.(*stdnet.UDPAddr)
+	if !ok || dest == nil || dest.Zone != "" || dest.Port != int(override.Port) || !override.Address.IP().Equal(dest.IP) {
+		return nil
+	}
+	udp, ok := c.PacketConn.(*stdnet.UDPConn)
+	if !ok || udp.RemoteAddr() != nil {
+		return nil
+	}
+	local, ok := udp.LocalAddr().(*stdnet.UDPAddr)
+	if !ok || local == nil || local.Zone != "" || !local.IP.Equal(dest.IP) || local.Port <= 0 {
+		return nil
+	}
+	raw, err := udp.SyscallConn()
+	if err != nil {
+		return nil
+	}
+	// syscall.Read is only safe on a nonblocking descriptor inside RawConn.Read.
+	nonblocking := false
+	err = raw.Control(func(fd uintptr) {
+		flags, err := unix.FcntlInt(fd, unix.F_GETFL, 0)
+		nonblocking = err == nil && flags&unix.O_NONBLOCK != 0
+	})
+	if err != nil || !nonblocking {
+		return nil
+	}
+	r := &fixtureBatchReader{raw: raw, counter: counter}
+	r.read = r.drain
+	return r
+}
+
+// One freedom.responseDone goroutine owns each reader, as for PacketReader.
+// Each successful syscall still reads exactly one UDP datagram. Publish up
+// to eight already readable buffers in a single pipe write without a timer.
+type fixtureBatchReader struct {
+	raw     syscall.RawConn
+	counter stats.Counter
+	read    func(uintptr) bool
+	out     buf.MultiBuffer
+	err     error
+}
+
+func (r *fixtureBatchReader) drain(fd uintptr) bool {
+	for len(r.out) < 8 {
+		b := buf.New()
+		b.Resize(0, buf.Size)
+		n, err := syscall.Read(int(fd), b.Bytes())
+		if err != nil {
+			b.Release()
+			switch err {
+			case syscall.EINTR:
+				continue
+			case syscall.EAGAIN:
+				// Only wait in the netpoller if the first packet has not arrived.
+				return len(r.out) > 0
+			default:
+				r.err = err
+				return true
+			}
+		}
+		if n == 0 {
+			// buf.Copy ignores a singleton empty buffer. Do not mix it into a
+			// nonempty batch. Count the unexpected datagram so receipts disagree.
+			b.Release()
+			read8Packets.Add(1)
+			return true
+		}
+		b.Resize(0, int32(n))
+		r.out = append(r.out, b)
+	}
+	return true
+}
+
+func (r *fixtureBatchReader) ReadMultiBuffer() (buf.MultiBuffer, error) {
+	read8Calls.Add(1)
+	r.out = make(buf.MultiBuffer, 0, 8)
+	r.err = nil
+	err := r.raw.Read(r.read)
+	if r.err != nil {
+		err = r.err
+	}
+	out := r.out
+	r.out = nil
+	if err != nil && !errors.Is(err, stdnet.ErrClosed) && !errors.Is(err, os.ErrDeadlineExceeded) {
+		var temporary interface{ Temporary() bool }
+		if !errors.As(err, &temporary) || !temporary.Temporary() {
+			read8Errors.Add(1)
+		}
+	}
+	if len(out) == 0 {
+		return nil, err
+	}
+	if r.counter != nil {
+		for _, b := range out {
+			r.counter.Add(int64(b.Len()))
+		}
+	}
+	read8Packets.Add(uint64(len(out)))
+	if len(out) > 1 {
+		read8Multi.Add(1)
+	}
+	// buf.Copy writes a nonempty prefix before reporting a read error.
+	return out, err
+}

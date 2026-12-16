@@ -1,0 +1,17 @@
+//go:build !darwin || ios
+
+package freedom
+
+import (
+	"github.com/xtls/xray-core/common/buf"
+	"github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/features/stats"
+)
+
+func fixtureRead8(*net.PacketConnWrapper, *Handler, *FinalRule, net.Destination, net.Destination, stats.Counter) buf.Reader {
+	return nil
+}
+
+func ProbeRead8Metrics() (bool, uint64, uint64, uint64, uint64) {
+	return false, 0, 0, 0, 0
+}

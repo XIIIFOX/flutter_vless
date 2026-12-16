@@ -2,9 +2,9 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import (PAYLOAD, PPS, SECONDS, TARGET, GROUP_KEYS, QUEUE_WAIT_KEYS, batch_receipt,
+from udp_video import (PAYLOAD, PPS, SECONDS, TARGET, GROUP_KEYS, QUEUE_WAIT_KEYS, READ8_KEYS, batch_receipt,
                        buffer_path, channel_environment, channel_receipt, generate, group_receipt,
-                       pressure_pair, scheduler_receipt, relief_receipt, validate, wait_receipt)
+                       pressure_pair, read8_receipt, scheduler_receipt, relief_receipt, validate, wait_receipt)
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -33,30 +33,39 @@ class VideoTest(unittest.TestCase):
 
     def test_grouped_comparison_policy(self):
         from report_udp_comparison import paired_variants
-        for selected,policy,n in (('grouped','default',4),('grouped-single','single',1)):
+        for selected,policy,n in (('grouped','default',4),('grouped-single','single',1),
+                                  ('read8','default',4),('read8-single','single',1)):
             cases,actual = pressure_pair(selected)
             self.assertEqual(actual,policy)
-            self.assertEqual(cases,[('ipv6',0,'borrow'),('ipv6',0,'grouped'),
-                                    ('ipv4',0,'grouped'),('ipv4',0,'borrow')])
+            a,b = ('grouped','read8') if selected.startswith('read8') else ('borrow','grouped')
+            self.assertEqual(cases,[('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)])
             rows = []
             for ip,_,arm in cases:
-                env = dict(FV_MAC_GROUP='1',FV_MAC_CHANNELS='4',GOMAXPROCS='7')
+                env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_CHANNELS='4',GOMAXPROCS='7')
                 channel_environment(env,arm,actual)
                 expected = dict(FV_MAC_CHANNELS='2')
-                if arm=='grouped':
+                if arm in ('grouped','read8'):
                     expected['FV_MAC_GROUP'] = '1'
+                if arm=='read8':
+                    expected['FV_MAC_READ8'] = '1'
                 if policy=='single':
                     expected['GOMAXPROCS'] = '1'
                 self.assertEqual(env,expected)
                 rows.append(dict(mode=ip+'-'+arm,group_comparison=selected,
                                  relief=dict(policy=policy,parallelism=n)))
-            self.assertEqual(paired_variants(rows),{'borrow','grouped'})
+            self.assertEqual(paired_variants(rows),{a,b})
             for wrong in (rows[::-1],rows[:2]+rows[:1:-1],
+                          [dict(r,group_comparison='read8' if b=='grouped' else 'grouped') for r in rows],
                           [dict(rows[0],group_comparison='single')]+rows[1:],
                           [dict(rows[0],relief=dict(policy=policy,parallelism=n+1))]+rows[1:],
                           [dict(r,relief=dict(policy='single' if n>1 else 'default',parallelism=n)) for r in rows]):
                 with self.assertRaises(ValueError):
                     paired_variants(wrong)
+        for arm in (None,'control','single','channels','wake32','relief'):
+            env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1')
+            channel_environment(env,arm,'disabled')
+            self.assertNotIn('FV_MAC_READ8',env)
+            self.assertNotIn('FV_MAC_GROUP',env)
 
     def test_grouped_volume_and_control(self):
         # Setup singleton, two eight-packet fragments and one two-packet fallback.
@@ -70,6 +79,7 @@ class VideoTest(unittest.TestCase):
         # Independent in-flight atomics need not form a coherent sum in one sample.
         samples[1]['go'].update(group_offered=10)
         receipt = group_receipt(samples,'grouped',total)
+        self.assertEqual(group_receipt(samples,'read8',total),receipt)
         self.assertEqual(receipt,{k:stats[k] for k in ('group_enabled',)+GROUP_KEYS})
         for n in (2,8):
             edge = dict(stats,group_calls=1,group_packets=n,group_offered=n,group_scalar=1,
@@ -107,8 +117,52 @@ class VideoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 group_receipt(broken,'grouped',total)
 
+    def test_read8_and_grouped_control(self):
+        stats = dict(read8_enabled=True,queue_mode=2,read8_calls=4,read8_multi=2,
+                     read8_packets=17,read8_errors=0,mb_packets=17)
+        total = dict(sent=16)
+        def series(last):
+            return [dict(state=s,go=dict(last)) for s in ('start','transfer','end','idle','idle','idle')]
+        samples = series(stats)
+        samples[0]['go'].update(read8_calls=2,read8_packets=1,read8_multi=0)
+        samples[1]['go'].update(read8_calls=3,read8_packets=2,read8_multi=2)
+        self.assertEqual(read8_receipt(samples,'read8',total),
+                         {k:stats[k] for k in ('read8_enabled',)+READ8_KEYS})
+        control = dict(stats,read8_enabled=False,**dict.fromkeys(READ8_KEYS,0))
+        self.assertIs(read8_receipt(series(control),'grouped',total)['read8_enabled'],False)
+        for key in READ8_KEYS:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                read8_receipt(series(dict(control,**{key:1})),'grouped',total)
+            broken = series(stats)
+            broken[-2]['go'][key] -= 1
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                read8_receipt(broken,'read8',total)
+        for key in ('read8_enabled',)+READ8_KEYS:
+            broken = series(control)
+            del broken[0]['go'][key]
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                read8_receipt(broken,'grouped',total)
+        for key,bad in (('read8_enabled',False),('read8_enabled',1),('queue_mode',3),
+                        ('read8_calls',2),('read8_calls',19),('read8_calls',True),
+                        ('read8_packets',16),('read8_packets',17.),('read8_multi',0),
+                        ('read8_multi',1),('read8_multi',5),('read8_calls',17),
+                        ('read8_errors',1),('mb_packets',16)):
+            with self.subTest(key=key,bad=bad), self.assertRaises(ValueError):
+                read8_receipt(series(dict(stats,**{key:bad})),'read8',total)
+        with self.assertRaises(ValueError):
+            read8_receipt(samples,'read8',dict(sent=17))
+        with self.assertRaises(ValueError):
+            read8_receipt(series(dict(stats,read8_calls=10,read8_multi=9)),'read8',total)
+        with self.assertRaises(ValueError):
+            read8_receipt(samples[:-1],'read8',total)
+        for i in (0,1,-1):
+            broken = series(stats)
+            broken[i]['go']['read8_enabled'] = False
+            with self.assertRaises(ValueError):
+                read8_receipt(broken,'read8',total)
+
     def test_bounded_wait_coverage_and_no_exercise(self):
-        for mode,arm in ((2,'borrow'),(3,'relief'),(4,'wake32'),(2,'grouped')):
+        for mode,arm in ((2,'borrow'),(3,'relief'),(4,'wake32'),(2,'grouped'),(2,'read8')):
             baseline = dict.fromkeys(QUEUE_WAIT_KEYS,0)
             baseline.update(gomaxprocs=1,gogc=100,memory_limit_bytes=201326592,queue_mode=mode,queue_peak=250)
             samples = [dict(state=state,go=baseline.copy()) for state in ('start','load','end','idle','idle','idle')]
@@ -118,7 +172,7 @@ class VideoTest(unittest.TestCase):
             for sample in samples[1:]:
                 sample['go'].update(queue_peak=256,queue_retries=3,queue_waits=2,queue_resumed=2,
                                     queue_wait_ns=30000,queue_wait_max_ns=20000)
-            if arm in ('borrow','grouped'):
+            if arm in ('borrow','grouped','read8'):
                 with self.assertRaises(ValueError):
                     relief_receipt(samples,arm,'single')
                 continue
@@ -374,7 +428,8 @@ FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
 
     def test_paired_report_rechecks_order_and_rate(self):
         from report_udp_comparison import recheck_gate
-        for arm,target in (('relief','channel'), ('wake32','channel'), ('grouped','channel'), ('sliced','native wait')):
+        for arm,target in (('relief','channel'), ('wake32','channel'), ('grouped','channel'),
+                           ('read8','channel'), ('sliced','native wait')):
             rows,end = receipts()
             trial = dict(total=end,passed=True,issues=[])
             recheck_gate(trial, rows, arm)

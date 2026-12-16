@@ -101,6 +101,25 @@ class DispatchTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(counters(data,'grouped',windows))
 
+    def test_read8_deltas_exclude_setup_and_keep_group_counters(self):
+        windows = [window(i,i) for i in [1,2,3]]
+        for name,enabled in (('grouped',False),('read8',True)):
+            data = samples()
+            for i,sample in enumerate(data):
+                sample['go'].update(group_enabled=True,group_calls=i,group_packets=8*i,
+                                    group_offered=8*i,group_scalar=1,read8_enabled=enabled,
+                                    read8_calls=(i+1)*enabled,read8_packets=(8*i+1)*enabled,
+                                    read8_multi=i*enabled,read8_errors=0)
+            for row in counters(data,name,windows):
+                self.assertIs(row['group_enabled'],True)
+                self.assertIs(row['read8_enabled'],enabled)
+                self.assertEqual((row['group_calls'],row['group_packets']), (1,8))
+                self.assertEqual((row['read8_calls'],row['read8_packets'],row['read8_multi'],
+                                  row['read8_errors']), (1,8,1,0) if enabled else (0,0,0,0))
+            del data[-1]['go']['read8_multi']
+            with self.assertRaises(ValueError):
+                list(counters(data,name,windows))
+
     def test_counter_reversal_or_partial_schema(self):
         for key,value in [('queue_heads',0),('mb_packets',1),('queue_mode',1),
                           ('queue_queued',False),('gomaxprocs',2),('mb_chunks8',None)]:

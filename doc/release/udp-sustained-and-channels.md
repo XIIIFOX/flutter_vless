@@ -938,6 +938,29 @@ coverage for a successful run. Replaying all 30 earlier phone trials
 and 330 CPU windows preserved every original field. There are no new
 device measurements for builds 157 through 159 in this set.
 
+### CPU cross-check on the physical phone
+
+The generator and the WS/TLS peer run in the Example process. The
+extension counts its own user and kernel CPU. It also logs total
+CPU for the same provider in a second sampling path. These two records
+share a process and underlying accounting. They test interval alignment
+and reporting. Loopback still affects timing and competition for CPU.
+
+The [cross-check](../../tool/fixtures/ios_owned_profile/provider_windows.py)
+requires the same process, generation and ordered samples. For the 30
+existing one-minute trials it paired all [330 full intervals](evidence/sustained-2026-12-16/iphone-provider.csv)
+without interpolation. The largest boundary difference was 8.7343 ms.
+The median absolute CPU difference was 0.00124 percentage points and the
+largest was 0.14059. This cannot explain the earlier 55.01% process peak.
+Both records still count the whole process when a thread disappears.
+A missing thread breakdown remains a failed attribution check.
+
+Both endpoints of all paired intervals report HEV running and ready.
+The counter differences contain only downlink packets of 1,312 bytes
+including framing. This cannot establish bidirectional performance or
+exclude an interruption between samples. These rows are a second view
+of the original 30 trials and add no new device runs.
+
 ### Immediate SOCKS response groups on Darwin
 
 The [group installer](../../tool/fixtures/ios_owned_profile/group_sdk.py) runs on

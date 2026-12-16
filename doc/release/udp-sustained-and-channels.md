@@ -452,6 +452,55 @@ data](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/cswitch)
 and process time remain separate checks. Replaying all 3,852 previous
 five-second intervals preserved all seven tables byte for byte.
 
+### Timing sensitivity within the same process
+
+The [Windows 2025 checkpoint](https://github.com/XIIIFOX/flutter_vless/actions/runs/49685683950)
+and [Windows 2022 portable client control](https://github.com/XIIIFOX/flutter_vless/actions/runs/49685689768)
+used 180 s IPv6 loads. Both delivered 737,280/737,280 UDP payloads
+at 41.94304 Mbit/s, three waves of 200 TCP exchanges and no missing,
+duplicate, reordered or invalid packets. The longest gaps between verified
+payloads were 91.18 and 101.55 ms respectively. Peak working sets were
+79.26 and 77.62 MiB. Both failed. The first exceeded the process CPU
+limit and the second missed worker ticks. Neither is an hour. The 2022
+profile retains the two-second client timer control from the previous
+experiment. Compare arms within each host, not absolute values between
+profiles.
+
+Each process ran nine consecutive A–B–B–A blocks. Each letter covers five
+seconds and 20,480 planned packets. A sends eight at each 1/512 s deadline.
+B moves those deadlines in a triangle by up to 0.9765625 ms with zero net
+shift over a second. Neither the packet count nor the catch-up limit
+changed. Observations of the first send return confirmed the phase change
+in [all 72 intervals](evidence/sustained-2026-12-16/windows-abba.csv).
+They measure the timing of the sender, not the operating system timer.
+No sample was removed. The report retains individual IDs crossing a
+phase boundary as counts. It also retains mixed TCP and quiet intervals.
+
+| Windows | Arm | Process mean / peak % | ETW mean / peak % | Cycles / packet | Process ≥50% | Incomplete worker time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2025 | A | 53.244 / 63.75 | 22.818 / 27.507 | 131,720 | 14/18 | 0/18 |
+| 2025 | B | 22.257 / 33.13 | 22.792 / 27.474 | 131,594 | 0/18 | 0/18 |
+| 2022 | A | 3.108 / 8.75 | 17.164 / 22.909 | 93,509 | 0/18 | 8/18 |
+| 2022 | B | 10.313 / 18.44 | 17.244 / 22.995 | 93,844 | 0/18 | 0/18 |
+
+Means above are arithmetic means across intervals. Each arm verified
+368,640 packets. In [every paired block](evidence/sustained-2026-12-16/windows-abba-pairs.csv)
+the mean absolute process/ETW difference fell in B, including the three
+quiet blocks per host. The direction of the process change reversed
+between the hosts. Across both hosts the largest paired change in mean
+scheduled time was 1.02 percentage points. Total cycles per verified
+packet changed by less than 0.4% on each host. At 100–105 s on 2025 the
+process peak split into 40% for Xray and 23.75% for tun2socks. Scheduled
+values were 15.31% and 12.20%, with all 20,480 packets verified during
+the second TCP wave.
+
+This is strong evidence of timing-sensitive process accounting. The
+large change in reported CPU cannot be claimed as a saving in the
+library. Small differences in true workload remain possible. TCP
+overlap was 30 s for A versus 33.735 or 36.734 s for B and statistics
+polls were unevenly distributed. Keep the original steady load, all
+failed process checks and any missing samples visible.
+
 ## Mac UDP forwarding
 
 [First comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49660063744)

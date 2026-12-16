@@ -21,6 +21,48 @@ import (
 var read8Enabled = os.Getenv("FV_MAC_READ8") == "1"
 var read8Calls, read8Packets, read8Multi, read8Errors atomic.Uint64
 
+// Bound the experiment to the first eligible loopback association. A second
+// socket invalidates the run instead of multiplying the receive budget.
+const read8Target = 1 << 20
+
+type read8Budget struct {
+	sockets, before, after, failures atomic.Uint64
+}
+
+var budget read8Budget
+var enlargeRead8 = os.Getenv("FV_MAC_READ8_BUFFER") == "1"
+
+func (b *read8Budget) observe(raw syscall.RawConn, enlarge bool) {
+	if b.sockets.Add(1) != 1 {
+		return
+	}
+	if err := raw.Control(func(fd uintptr) {
+		n, err := syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+		if err != nil || n <= 0 {
+			b.failures.Add(1)
+			return
+		}
+		b.before.Store(uint64(n))
+		if enlarge && n < read8Target {
+			if err := syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, read8Target); err != nil {
+				b.failures.Add(1)
+			}
+		}
+		m, err := syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+		if err != nil || m <= 0 {
+			b.failures.Add(1)
+			return
+		}
+		b.after.Store(uint64(m))
+	}); err != nil {
+		b.failures.Add(1)
+	}
+}
+
+func ProbeRead8Budget() (bool, uint64, uint64, uint64, uint64) {
+	return enlargeRead8, budget.sockets.Load(), budget.before.Load(), budget.after.Load(), budget.failures.Load()
+}
+
 // Enabled reports the option. Only nonzero counters establish actual use.
 // Calls include the pending read if sampled while the association is idle.
 func ProbeRead8Metrics() (bool, uint64, uint64, uint64, uint64) {
@@ -58,6 +100,7 @@ func fixtureRead8(c *net.PacketConnWrapper, h *Handler, rule *FinalRule, overrid
 	if err != nil || !nonblocking {
 		return nil
 	}
+	budget.observe(raw, enlargeRead8)
 	r := &fixtureBatchReader{raw: raw, counter: counter}
 	r.read = r.drain
 	return r

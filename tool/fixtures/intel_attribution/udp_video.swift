@@ -65,6 +65,67 @@ private struct VideoSend {
     }
 }
 
+#if FV_UDP_SOAK
+// Write every page before the first RSS sample. For an hour the exact ID
+// bitmap takes 1,843,200 B, the two 100 ms series 590,400 B, the latency
+// histogram 80,008 B, and the sender ring 32,768 B. No per-group archive.
+@inline(never) private func soakCounters<T: FixedWidthInteger>(_ count: Int) -> [T] {
+    var values = [T](repeating: 1, count: count)
+    values.withUnsafeMutableBufferPointer { $0.update(repeating: 0) }
+    return values
+}
+
+private struct SoakStarts {
+    // At most 128 groups in 100 ms at the existing recovery cap. A packet
+    // delayed beyond the ring is an explicit measurement failure, never an
+    // alias of a newer group. All lookups and updates use the origin lock.
+    private var times = [Double](repeating: -1, count: 4096)
+    private var next = 0, short = 0, long = 0
+    private(set) var max10 = 0, max100 = 0
+    func began(_ group: Int) -> Double? {
+        guard group >= max(0, next - times.count), group < next else { return nil }
+        return times[group % times.count]
+    }
+    // Independent check of the sliced clock's original 32-group cap.
+    func deadline(_ ideal: Double) -> Double {
+        guard let old = began(next - 32) else { return ideal }
+        return max(ideal, old + 1.0 / 32)
+    }
+    mutating func record(_ began: Double) {
+        while long < next && began - times[long % times.count] >= 0.1 { long += 1 }
+        while short < next && began - times[short % times.count] >= 0.01 { short += 1 }
+        times[next % times.count] = began
+        next += 1
+        max10 = max(max10, next - short)
+        max100 = max(max100, next - long)
+        short = max(short, next - times.count)
+        long = max(long, next - times.count)
+    }
+}
+
+private struct SoakLatencies {
+    private(set) var bins: [Int] = soakCounters(10001)
+    private(set) var maximum = 0.0, count = 0, missing = 0
+    mutating func record(_ start: Double?, _ end: Double) {
+        guard let start, end >= start else { missing += 1; return }
+        let ms = (end - start) * 1000
+        maximum = max(maximum, ms)
+        bins[Int(min(ms * 10, 10000).rounded(.up))] += 1
+        count += 1
+    }
+    // Upper edge in 100 us buckets. Preserve the exact observed maximum.
+    func percentile(_ p: Int) -> Double {
+        if p == 100 { return maximum }
+        var target = (count * p + 99) / 100
+        for (i, n) in bins.enumerated() {
+            target -= n
+            if target <= 0 { return min(Double(i) / 10, maximum) }
+        }
+        return maximum
+    }
+}
+#endif
+
 private final class VideoOrigin: @unchecked Sendable {
     let cpu = PacketBridgeProbe.ThreadCPU()
     private let sendReply: ([UInt8]) throws -> Void
@@ -75,6 +136,23 @@ private final class VideoOrigin: @unchecked Sendable {
     private var all = VideoSend(), interval = VideoSend()
     private var bins = [Int]()
 #if FV_SENDER_TRACE
+    private var traceScale = 1.0
+    private var traceLimit = UInt64.max
+    private var traceShortened = 0
+    private let sliced = ProcessInfo.processInfo.environment["FV_SENDER_SLICED"] == "1"
+#if FV_UDP_SOAK
+    private var starts = SoakStarts()
+    private var groups = 0, waitsTotal = 0, abortedTotal = 0, invalidGroups = 0
+    func began(_ group: Int) -> Double? { lock.withLock { starts.began(group) } }
+    func maxGroups(in seconds: Double) -> Int { seconds == 0.01 ? starts.max10 : starts.max100 }
+    func prepareTrace(_ planned: Int) {
+        bins = soakCounters((planned / videoRate + 90) * 10)
+    }
+    func writeTrace() throws {
+        print("FV_SENDER_POLICY=\(sliced ? 1 : 0),\(traceShortened),\(traceLimit),\(traceScale)")
+        print("FV_SOAK_SENDER=\(groups),\(waitsTotal),\(abortedTotal),\(invalidGroups)")
+    }
+#else
     // One writer, joined before export. Allocate and initialize all rows
     // before taking the first sample. Never format or perform I/O in a burst.
     private struct TraceRow {
@@ -84,11 +162,6 @@ private final class VideoOrigin: @unchecked Sendable {
         var waits = 0, aborted = 0, sent = 0
     }
     private var trace = [TraceRow]()
-    private var traceScale = 1.0
-    private var traceLimit = UInt64.max
-    private var traceShortened = 0
-    private let sliced = ProcessInfo.processInfo.environment["FV_SENDER_SLICED"] == "1"
-
     func prepareTrace(_ planned: Int) {
         trace = [TraceRow](repeating: TraceRow(), count: planned / videoBurst)
     }
@@ -117,7 +190,8 @@ private final class VideoOrigin: @unchecked Sendable {
         print("FV_SENDER_POLICY=\(sliced ? 1 : 0),\(traceShortened),\(traceLimit),\(traceScale)")
     }
 #endif
-#if FV_VIDEO_DRAIN
+#endif
+#if FV_VIDEO_DRAIN && !FV_UDP_SOAK
     private var sendTimes = [Double]()
     func began(_ group: Int) -> Double { lock.withLock { sendTimes[group] } }
     // Called after join. Count group starts in sliding windows to make the
@@ -135,7 +209,7 @@ private final class VideoOrigin: @unchecked Sendable {
     init(_ send: @escaping ([UInt8]) throws -> Void) { sendReply = send }
 
     func launch(start: Double, count: Int) {
-#if FV_VIDEO_DRAIN
+#if FV_VIDEO_DRAIN && !FV_UDP_SOAK
         sendTimes.reserveCapacity(count / videoBurst)
 #endif
         DispatchQueue(label: "owned-udp-video-origin", qos: .userInitiated).async(group: group) {
@@ -156,6 +230,9 @@ private final class VideoOrigin: @unchecked Sendable {
 #endif
             var clock = VideoClock()
             var last = start
+#if FV_UDP_SOAK
+            var lastEnd = start
+#endif
             for base in stride(from: 0, to: count, by: videoBurst) {
                 if self.lock.withLock({ self.cancelled }) { return }
                 let ideal = start + Double(base) / Double(videoRate)
@@ -190,7 +267,12 @@ private final class VideoOrigin: @unchecked Sendable {
 #endif
                 let began = ProcessInfo.processInfo.systemUptime
                 clock.record(began)
-#if FV_VIDEO_DRAIN
+#if FV_UDP_SOAK
+                self.lock.withLock {
+                    if due != self.starts.deadline(ideal) { self.invalidGroups += 1 }
+                    self.starts.record(began)
+                }
+#elseif FV_VIDEO_DRAIN
                 self.lock.withLock { self.sendTimes.append(began) }
 #endif
                 var sent = 0
@@ -203,7 +285,18 @@ private final class VideoOrigin: @unchecked Sendable {
                     self.lock.withLock { self.failed = true }
                 }
                 let end = ProcessInfo.processInfo.systemUptime
-#if FV_SENDER_TRACE
+#if FV_UDP_SOAK
+                self.groups += 1
+                self.waitsTotal += waits
+                self.abortedTotal += aborted
+                // Same clock tolerance as sender_trace.py, checked in place.
+                if lastEnd > Double(before) / scale + 2e-6 || Double(after) / scale > began + 2e-6 ||
+                    after < before || after < ticks || end < began || began < last ||
+                    sent != videoBurst || (waits == 0) != (before >= ticks) {
+                    self.invalidGroups += 1
+                }
+                lastEnd = end
+#elseif FV_SENDER_TRACE
                 self.trace[base / videoBurst] = TraceRow(
                     ideal: ideal, due: due, before: before, after: after, began: began, end: end,
                     waits: waits, aborted: aborted, sent: sent)
@@ -213,7 +306,11 @@ private final class VideoOrigin: @unchecked Sendable {
                     self.interval.record(sent, began, end, ideal, due, last)
                     // Attribute each group once, at completion, including a partial send.
                     let bin = Int((end - start) * 10)
+#if FV_UDP_SOAK
+                    guard self.bins.indices.contains(bin) else { self.failed = true; return }
+#else
                     while self.bins.count <= bin { self.bins.append(0) }
+#endif
                     self.bins[bin] += sent
                 }
                 if sent != videoBurst { return }
@@ -259,7 +356,16 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
     typealias Sample = PacketBridgeProbe.ProcessSample
     typealias FlowSample = (readSeconds: Double, writeSeconds: Double, readBatches: Int, writeBatches: Int)
     let planned = duration * videoRate
+#if FV_UDP_SOAK
+    guard [180, 3600].contains(duration), env["FV_SENDER_SLICED"] == "1" else {
+        throw ProbeError("wrong UDP soak policy")
+    }
+    var seen: [UInt64] = soakCounters((planned + 63) / 64)
+    var receivedBins: [Int] = soakCounters((duration + 90) * 10)
+    var latencies = SoakLatencies()
+#else
     var seen = [UInt64](repeating: 0, count: (planned + 63) / 64)
+#endif
     let sender = VideoOrigin(sendReply)
 #if FV_SENDER_TRACE
     sender.prepareTrace(planned)
@@ -271,7 +377,7 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
     var last = first.uptime, gap = 0.0, maxGap = 0.0
     var highest = -1, windows = 0
     var timedOut = false
-#if FV_VIDEO_DRAIN
+#if FV_VIDEO_DRAIN && !FV_UDP_SOAK
     var latencies = [Double]()
     latencies.reserveCapacity(planned / videoBurst)
 #endif
@@ -314,15 +420,24 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
             row["lost"] = sent.sent - received
             row["clock_groups"] = videoGroups
 #if FV_VIDEO_DRAIN
-            latencies.sort()
             row["sample_count"] = latencies.count
             row["max_groups_10ms"] = sender.maxGroups(in: 0.01)
             row["max_groups_100ms"] = sender.maxGroups(in: 0.1)
+#if FV_UDP_SOAK
+            row["received_by_100ms"] = receivedBins
+            row["latency_100us"] = latencies.bins
+            row["latency_missing"] = latencies.missing
+            for p in [50, 95, 99, 100] {
+                row["latency_p\(p)_ms"] = latencies.percentile(p)
+            }
+#else
+            latencies.sort()
             if !latencies.isEmpty {
                 for p in [50, 95, 99, 100] {
                     row["latency_p\(p)_ms"] = latencies[(latencies.count * p - 1) / 100]
                 }
             }
+#endif
 #endif
             row["timed_out"] = timedOut
             row["drain_ms"] = (end.uptime - (status.end ?? end.uptime)) * 1000
@@ -382,7 +497,11 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
                 peak = max(peak, snapshot.rssBytes)
                 nextRSS += 1
                 if status.end == nil && now - first.uptime >= Double(windows + 1) * 5 {
+#if FV_UDP_SOAK
+                    try autoreleasepool { try report(snapshot, flow.fanoutCPU(), total: false) }
+#else
                     try report(snapshot, flow.fanoutCPU(), total: false)
+#endif
                 }
             }
             nextCheck = now + 0.01
@@ -401,7 +520,12 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
         highest = max(highest, id)
         current.received += 1
         let verified = ProcessInfo.processInfo.systemUptime
-#if FV_VIDEO_DRAIN
+#if FV_UDP_SOAK
+        let bin = Int((verified - first.uptime) * 10)
+        guard receivedBins.indices.contains(bin) else { throw ProbeError("UDP soak clock overflow") }
+        receivedBins[bin] += 1
+        if id % videoBurst == 0 { latencies.record(sender.began(id / videoBurst), verified) }
+#elseif FV_VIDEO_DRAIN
         if id % videoBurst == 0 { latencies.append((verified - sender.began(id / videoBurst)) * 1000) }
 #endif
         gap = max(gap, verified - last)
@@ -414,8 +538,12 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
 #if FV_SPIKE
     try spikeSample(end, state: "end", sent: sender.status().sent, verified: current.received, flow: flow)
 #endif
+#if FV_UDP_SOAK
+    try autoreleasepool { try report(end, finalFlow, total: false) }
+#else
     try report(end, finalFlow, total: false)
     try report(end, finalFlow, total: true)
+#endif
 #if FV_SPIKE
     // Exclude the cooldown from all existing CPU, rate and loss gates.
     for delay in [1.0, 5.0, 15.0] {
@@ -423,6 +551,11 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
         let idle = try Sample(origin: sender.cpu, hev: worker)
         try spikeSample(idle, state: "idle", sent: sender.status().sent, verified: current.received, flow: flow)
     }
+#if FV_UDP_SOAK
+    // Keep conversion of the two long series to Foundation objects out of
+    // the idle RSS observations as well. Use the same frozen end sample.
+    try autoreleasepool { try report(end, finalFlow, total: true) }
+#endif
     guard flow.pendingPackets().isEmpty else { throw ProbeError("unexpected late delivery during cooldown") }
 #endif
 #if FV_SENDER_TRACE

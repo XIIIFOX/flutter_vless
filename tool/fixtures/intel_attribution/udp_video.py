@@ -15,6 +15,9 @@ SECONDS = 60
 PPS = 4096
 PAYLOAD = 1280
 TARGET = PPS*PAYLOAD*8/1e6
+SOAK_PROFILES = {f'credit-{kind}-{family}': (seconds, family)
+                 for kind, seconds in [('pilot', 180), ('hour', 3600)]
+                 for family in ('ipv4', 'ipv6')}
 
 
 def generate(buffers=False):
@@ -57,10 +60,11 @@ def generate(buffers=False):
 ''' + anchor)
 
 
-def validate(rows, end, *, delivery=None):
+def validate(rows, end, *, delivery=None, seconds=SECONDS):
     issues = []
-    n = SECONDS*PPS
-    require(len(rows) >= SECONDS//5 and [w['window'] for w in rows] == list(range(1,len(rows)+1)),
+    require(type(seconds) is int and seconds in (SECONDS, 180, 3600), 'unknown UDP duration')
+    n = seconds*PPS
+    require(len(rows) >= seconds//5 and [w['window'] for w in rows] == list(range(1,len(rows)+1)),
             'incomplete five-second coverage')
     if 'clock_groups' in end:
         require(end['clock_groups'] in (4,8,32) and 0 <= end['drain_ms'] and
@@ -75,7 +79,7 @@ def validate(rows, end, *, delivery=None):
             issues.append('origin timeout')
         if end['lost'] > 0 and end['drain_ms'] < 2000:
             issues.append('short drain')
-    require(end['planned_seconds'] == SECONDS and end['planned_packets'] == n, 'wrong target')
+    require(end['planned_seconds'] == seconds and end['planned_packets'] == n, 'wrong target')
     require(sum(end['sent_by_100ms']) == end['sent'] and end['sent'] + end['unsent'] == n and
             end['sent'] - end['received'] == end['lost'], 'unknown delivery balance')
     require(abs(sum(w['seconds'] for w in rows)-end['seconds']) < 1e-5, 'invalid time coverage')
@@ -258,8 +262,8 @@ GUARD_KEYS = ('guard_waits','guard_resumed','guard_expired','guard_cancelled','g
 SPILL_ARMS = ('spill','guard')
 READ8_ARMS = ('read8',) + SPILL_ARMS
 GROUP_ARMS = ('grouped',) + READ8_ARMS
-CREDIT_COMPARISONS = ('spill-credit','spill-credit-single')
-PRESSURE_COMPARISONS = ('spill-pressure','spill-guard','spill-credit')
+CREDIT_COMPARISONS = ('spill-credit','spill-credit-single','spill-credit-buffer')
+PRESSURE_COMPARISONS = ('spill-pressure','spill-guard','spill-credit','spill-credit-buffer')
 SPILL_COMPARISONS = ('spill-single','spill-credit-single') + PRESSURE_COMPARISONS
 READ8_COMPARISONS = ('read8','read8-single') + SPILL_COMPARISONS
 GROUP_COMPARISONS = ('grouped','grouped-single') + READ8_COMPARISONS
@@ -366,6 +370,24 @@ def spill_receipt(samples, arm, total, *, pressure=False):
     return counters
 
 
+BUDGET_KEYS = ('read8_buffer','read8_sockets','read8_before','read8_after','read8_failures')
+
+
+def budget_receipt(samples, enlarge):
+    """Keep earlier uninstrumented controls readable. Reject a partial receipt."""
+    if not enlarge and not any(k in f['go'] for f in samples for k in BUDGET_KEYS):
+        return {}
+    first = {k:samples[0]['go'].get(k) for k in BUDGET_KEYS}
+    for frame in samples:
+        g = frame['go']
+        require(g.get('read8_buffer') is enlarge and
+                all(type(g.get(k)) is int and g[k]==first[k] for k in BUDGET_KEYS[1:]) and
+                g['read8_sockets']==1 and g['read8_failures']==0 and g['read8_before']>0 and
+                g['read8_after']==(max(g['read8_before'],1<<20) if enlarge else g['read8_before']),
+                'unexpected UDP origin receive budget')
+    return first
+
+
 def guard_receipt(samples, arm, comparison='spill-guard'):
     """Verify the bounded spill wait separately from delivery and HEV rearm."""
     require(arm in SPILL_ARMS, 'unexpected guard arm')
@@ -400,6 +422,7 @@ def guard_receipt(samples, arm, comparison='spill-guard'):
     if credit:
         require(all(previous), 'missing reader pause')
         current.update(guard_credit=enabled,reader_stall=True,reader_ns=previous)
+        current.update(budget_receipt(samples,comparison=='spill-credit-buffer'))
     require(waits==resumed and not expired and not cancelled, 'incomplete spill guard')
     if enabled:
         require(waits>0, 'spill guard not exercised')
@@ -470,6 +493,7 @@ def channel_environment(env, arm, policy, *, pressure=False, credit=False):
     env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if arm else '0'
     env.pop('FV_MAC_GROUP',None)
     env.pop('FV_MAC_READ8',None)
+    env.pop('FV_MAC_READ8_BUFFER', None)
     env.pop('FV_MAC_SPILL',None)
     env.pop('FV_MAC_SPILL_GUARD',None)
     env.pop('FV_MAC_PRESSURE64',None)
@@ -535,24 +559,35 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
         require(channels and slices and tracing, 'scheduler comparison requires traced channel slices')
         cases = [('ipv6',0,'borrow'),('ipv6',0,'single'),('ipv4',0,'single'),('ipv4',0,'borrow')]
     relief = os.getenv('FV_QUEUE_RELIEF') or 'disabled'
+    soak = relief if relief in SOAK_PROFILES else None
+    seconds = SECONDS
     grouping = relief if relief in GROUP_COMPARISONS else None
     pressure = grouping in PRESSURE_COMPARISONS
     if relief!='disabled':
         require(channels and slices and tracing and not scheduling,
                 'relief comparison requires exactly one scheduling policy')
-        cases, relief = pressure_pair(relief)
+        if soak:
+            seconds, family = SOAK_PROFILES[soak]
+            grouping, relief = 'spill-credit-single', 'single'
+            cases = [(family, 0, 'guard')]
+        else:
+            cases, relief = pressure_pair(relief)
     for mode, capacity, arm in cases:
         binary = ('channels' if channels else 'wait') if slices else arm
         bound = '3972' if mode=='ipv4' else '3952'
         name = f'{mode}-{arm}' if drain else f'{mode}-{capacity}' if buffers else mode
         path = folder / f'fanout-video-{name}.log'
         if run:
-            env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(SECONDS))
+            env = dict(os.environ, FV_UDP_DESKTOP='1', FV_VIDEO_SECONDS=str(seconds))
             env['FV_SENDER_SLICED'] = '1' if arm=='sliced' or (slices and channels) else '0'
-            if tracing:
+            if soak:
+                env.pop('FV_SENDER_TRACE_FILE', None)
+            elif tracing:
                 env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
             channel_environment(env, arm if channels else None, 'default' if scheduling else relief,
                                 pressure=pressure,credit=grouping in CREDIT_COMPARISONS)
+            if grouping=='spill-credit-buffer':
+                env['FV_MAC_READ8_BUFFER'] = '1'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -562,11 +597,13 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             udp_stats('before')
             with path.open('x') as out:
                 status = subprocess.run([sys.executable,'tool/run_apple_runtime_probe.py','--timeout',
-                    str(SECONDS+90),'--',folder/binary,mode,bound,bound],
+                    str(seconds+90),'--',folder/binary,mode,bound,bound],
                     env=env,stdout=out,stderr=subprocess.STDOUT).returncode
             path.with_suffix('.txt').write_text(str(status)+'\n')
             udp_stats('after')
         item = dict(mode=name, issues=[])
+        if soak:
+            item['soak'] = soak
         try:
             item['status'] = int(path.with_suffix('.txt').read_text())
             log = path.read_text()
@@ -583,7 +620,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             total, = totals
             item['total'] = total
             delivery = 'channel' if channels else 'native wait' if native_wait else None
-            item['issues'].extend(validate(windows,total,delivery=delivery))
+            item['issues'].extend(validate(windows,total,delivery=delivery,seconds=seconds))
             item['peak_cpu_pct'] = max(r['remaining_cpu_pct'] for r in windows)
             if drain:
                 from udp_drain_stats import counters

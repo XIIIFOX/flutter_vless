@@ -9,7 +9,7 @@ from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
 from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_COMPARISONS, GROUP_KEYS,
-                       GUARD_KEYS, PRESSURE_COMPARISONS, SPILL_ARMS, guard_receipt,
+                       BUDGET_KEYS, CREDIT_COMPARISONS, GUARD_KEYS, PRESSURE_COMPARISONS, SPILL_ARMS, guard_receipt,
                        QUEUE_WAIT_KEYS, READ8_KEYS, SPILL_KEYS, batch_counters, batch_receipt, channel_receipt,
                        group_counters, group_receipt, pressure_pair, read8_counters, read8_receipt,
                        scheduler_receipt, relief_receipt, spill_receipt, validate, wait_receipt)
@@ -73,6 +73,10 @@ def observe_guard(trial, frames, arm):
         require(detail==trial.get('guard') and trial['guard']['guard_enabled'] is detail['guard_enabled']
                 and all(type(trial['guard'][k]) is int for k in GUARD_KEYS), 'guard receipt')
         verified = True
+    if trial['group_comparison'] in CREDIT_COMPARISONS:
+        g = frames[-1]['go']
+        detail.update({k:g[k] for k in ('guard_credit','reader_stall','reader_ns','pressure64_enabled')})
+        detail.update({k:g[k] for k in BUDGET_KEYS if k in g})
     return dict(detail,guard_verified=verified,guard_exercised=detail['guard_waits']>0)
 
 
@@ -241,6 +245,10 @@ def extract(folder, run):
                         sample['go_pressure64_enabled'] = end['go'].get('pressure64_enabled')
                 if 'guard' in variants:
                     sample.update({'go_'+k:end['go'][k] for k in ('guard_enabled',)+GUARD_KEYS})
+                    if trial['group_comparison'] in CREDIT_COMPARISONS:
+                        sample.update({'go_'+k:end['go'][k] for k in
+                                       ('guard_credit','reader_stall','reader_ns','pressure64_enabled')})
+                        sample.update({'go_'+k:end['go'][k] for k in BUDGET_KEYS if k in end['go']})
                 if 'mb_packets' in end['go']:
                     sample.update({'go_'+k:end['go'][k] for k in BATCH_KEYS})
             samples.append(sample)

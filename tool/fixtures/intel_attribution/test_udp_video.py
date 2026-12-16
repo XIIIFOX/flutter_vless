@@ -63,6 +63,23 @@ def receipts():
 
 
 class VideoTest(unittest.TestCase):
+    def test_receive_budget_requires_readback_on_both_arms(self):
+        from udp_video import budget_receipt
+        env = {'FV_MAC_READ8_BUFFER':'1'}
+        channel_environment(env,'guard','single',pressure=True,credit=True)
+        self.assertNotIn('FV_MAC_READ8_BUFFER',env)
+        self.assertEqual(budget_receipt([{'go':{}}],False),{})
+        with self.assertRaises(ValueError):
+            budget_receipt([{'go':{}}],True)
+        for enabled in (False,True):
+            data = dict(read8_buffer=enabled,read8_sockets=1,read8_failures=0,
+                        read8_before=786896,read8_after=(1<<20 if enabled else 786896))
+            self.assertEqual(budget_receipt([{'go':data}],enabled),data)
+            for name,value in [('read8_buffer',not enabled),('read8_sockets',2),('read8_after',16),
+                               ('read8_before',0),('read8_failures',1),('read8_sockets',True)]:
+                with self.assertRaises(ValueError):
+                    budget_receipt([{'go':data},{'go':dict(data,**{name:value})}],enabled)
+
     def test_controlled_queue_pair(self):
         for setting in ('default','single','wake32'):
             cases, policy = pressure_pair(setting)

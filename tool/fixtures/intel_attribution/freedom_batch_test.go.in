@@ -20,6 +20,32 @@ import (
 
 type fixtureReadCounter struct{ value, calls int64 }
 
+func TestRead8Budget(t *testing.T) {
+	for _, family := range []string{"udp4", "udp6"} {
+		t.Run(family, func(t *testing.T) {
+			o := read8Setup(t, family)
+			u := o.wrapper.PacketConn.(*stdnet.UDPConn)
+			raw, err := u.SyscallConn()
+			read8Check(t, err)
+			var control, candidate, failed read8Budget
+			control.observe(raw, false)
+			candidate.observe(raw, true)
+			t.Logf("%s receive buffer %d -> %d", family, control.before.Load(), candidate.after.Load())
+			if control.before.Load() == 0 || control.before.Load() != control.after.Load() ||
+				control.after.Load() != candidate.before.Load() || candidate.after.Load() < candidate.before.Load() ||
+				candidate.after.Load() < read8Target || control.failures.Load()+candidate.failures.Load() != 0 {
+				t.Fatal("buffer request or readback failed")
+			}
+			read8Check(t, u.Close())
+			candidate.observe(raw, true)
+			failed.observe(raw, true)
+			if candidate.sockets.Load() != 2 || candidate.failures.Load() != 0 || failed.failures.Load() != 1 {
+				t.Fatal("only the first eligible descriptor may be changed")
+			}
+		})
+	}
+}
+
 func (c *fixtureReadCounter) Value() int64      { return c.value }
 func (c *fixtureReadCounter) Set(n int64) int64 { old := c.value; c.value = n; return old }
 func (c *fixtureReadCounter) Add(n int64) int64 { c.calls++; return c.Set(n + c.value) }

@@ -191,12 +191,19 @@ func ProbeSpillMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) 
     metrics = replace(metrics, anchor, anchor + declarations +
                       '\nGuardCredit bool `json:"guard_credit"`\nReaderStall bool `json:"reader_stall"`'
                       '\nReaderNS [3]uint64 `json:"reader_ns"`' +
-                      '\nPressure64Enabled bool `json:"pressure64_enabled"`')
+                      '\nPressure64Enabled bool `json:"pressure64_enabled"`'
+                      '\nRead8Buffer bool `json:"read8_buffer"`'
+                      '\nRead8Sockets uint64 `json:"read8_sockets"`'
+                      '\nRead8Before uint64 `json:"read8_before"`'
+                      '\nRead8After uint64 `json:"read8_after"`'
+                      '\nRead8Failures uint64 `json:"read8_failures"`')
     anchor = "encoded, err := json.Marshal(snapshot)"
     metrics = replace(metrics, anchor,
         ", ".join("snapshot.Spill" + key for key in FIELDS) + " = socks.ProbeSpillMetrics()\n" +
         ", ".join("snapshot.Guard" + key for key in GUARD_FIELDS) + " = socks.ProbeGuardMetrics()\n" +
         "snapshot.GuardCredit, snapshot.ReaderStall, snapshot.ReaderNS = socks.ProbeCreditMetrics()\n" +
+        "snapshot.Read8Buffer, snapshot.Read8Sockets, snapshot.Read8Before, snapshot.Read8After, " +
+        "snapshot.Read8Failures = freedom.ProbeRead8Budget()\n" +
         "snapshot.Pressure64Enabled = socks.ProbePressure64Enabled()\n" + anchor)
     changes = {name: subprocess.check_output(["gofmt"], input=text, text=True)
                for name, text in ((BRIDGE, bridge), (METRICS, metrics))}

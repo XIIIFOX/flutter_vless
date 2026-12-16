@@ -41,6 +41,13 @@ if [[ "$duration" == 0 ]]; then
         [[ "${FV_UDP_NATIVE_WAIT:-false}" == true || "${FV_UDP_CHANNELS:-false}" == true ]]
         flags+=(-D FV_SENDER_TRACE)
         python3 -B "$stages/test_sender_trace.py"
+        case "${FV_QUEUE_RELIEF:-disabled}" in
+          credit-hour-ipv[46]|credit-pilot-ipv[46])
+            [[ "${FV_UDP_CHANNELS:-false}" == true && "${FV_SENDER_SLICES:-false}" == true && "${FV_CHANNEL_PROCS:-false}" == false ]]
+            flags+=(-D FV_UDP_SOAK)
+            python3 -B "$stages/test_udp_soak.py"
+            ;;
+        esac
       fi
       python3 "$stages/test_udp_spike.py"
       xcrun clang -O2 -Wall -Wextra -Werror -Wno-unused-function -DFV_SPIKE "$stages/host_control.m" \

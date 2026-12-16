@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from intel_history import require
-from udp_video import measure
+from udp_video import SOAK_PROFILES, measure
 
 
 def records(log, tag):
@@ -162,6 +162,9 @@ def run(folder):
                 proc.wait()
                 raise
             require(status==0,'independent control failed')
+    if os.getenv('FV_QUEUE_RELIEF') in SOAK_PROFILES:
+        from udp_soak import report as report_soak
+        return report_soak(folder, os.environ['FV_QUEUE_RELIEF']) and ok
     report(folder)
     if os.getenv('FV_SENDER_TRACE') == 'true':
         from sender_trace import export

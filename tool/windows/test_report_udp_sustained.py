@@ -58,8 +58,8 @@ def data(seconds=180, first_cpu=(1.375, 1.375), first_cycles=(100, 100)):
     return d
 
 
-def traced():
-    d = data(first_cpu=(1., 1.))
+def traced(first_cpu=(1., 1.)):
+    d = data(first_cpu=first_cpu)
     d.update(transport="udp-ipv6", udp_duration="checkpoint-ipv6",
              checkpoint_inputs=[f"{i:064x}" for i in range(1, 10)])
     d["receive_buffer"]["family"] = 6
@@ -72,7 +72,81 @@ def traced():
     return d
 
 
+def controlled(portable=False):
+    p = report.phase
+    if portable:
+        import runtime_udp_portable
+        d = data(first_cpu=(1.25, 1.296875))
+        d.update(transport="udp-ipv6", udp_duration="portableclient2abba-ipv6", client_uplink_only_s=2,
+                 portable=dict(arms={"B": dict(tun_sha256=d["tun_sha256"])}, runtime_socket_readback=False,
+                               tests=list(runtime_udp_portable.TESTS)))
+        del d["receive_buffer"]
+        del d["udp"]["checks"]["receive_buffer"]
+    else:
+        d = traced((0., 1.))
+        d["udp_duration"] = "checkpointabba-ipv6"
+    d["phase_arm"] = "ABBA"
+    d["concurrent"]["tcp_phases"] = True
+    obs = dict(arm="ABBA", clock="first sendto return per group", observed=True,
+               packets=737280, target_b_ms=p.NOMINAL_DELTA_MS, tolerance_ms=p.TOLERANCE_MS,
+               windows=[dict(arm=a, groups=2560, delta_ms=[p.NOMINAL_DELTA_MS if a == "B" else 0]*5,
+                             concentration=0 if a == "B" else 1.) for a in "ABBA"*9])
+    d["udp"].update(phase=obs, clock_groups=32, max_recovery_rate=2)
+    d["udp"]["checks"]["phase_observed"] = True
+    d["passed"] = report.load.assess(d, 180)
+    return d
+
+
 class Tables(unittest.TestCase):
+    def test_abba_preserves_zero_tick_and_peak_failures(self):
+        for portable in (False, True):
+            d = controlled(portable)
+            summary, windows, *_ = report.tables(d, "1", "windows-2022" if portable else "windows-2025")
+            self.assertFalse(summary[0]["passed"])
+            self.assertIn("cpu" if portable else "worker_cpu_coverage", summary[0]["failures"].split())
+            self.assertTrue(summary[0]["worker"].endswith("-abba"))
+            rows, pairs = report.abba_rows(d, windows)
+            self.assertEqual((len(rows), len(pairs)), (36, 9))
+            self.assertTrue(all(r["confirmed"] and r["phase_control"] for r in rows))
+            self.assertTrue(all(r["a_sent"] == r["b_verified"] == 40960 for r in pairs))
+            self.assertTrue(any(r["tcp"] for r in pairs))
+            self.assertTrue(any(not r["tcp"] for r in pairs))
+            self.assertEqual(pairs[0]["a_zero_windows"], int(not portable))
+            self.assertEqual(pairs[0]["a_process_ge50"], int(portable))
+            self.assertEqual(pairs[0]["a_schedule_mean"], 30.)
+            self.assertEqual(pairs[0]["b_minus_a_schedule_mean"], 0.)
+            self.assertEqual(pairs[0]["a_process_peak"], 50.9375 if portable else 45.)
+            self.assertEqual(pairs[0]["b_minus_a_process_mean"], -2.96875 if portable else 12.5)
+            self.assertEqual(rows[0]["gap_pp"], 20.9375 if portable else -10.)
+            self.assertFalse(rows[0]["trial_passed"])
+            d["samples"]["udp"][1]["sent"] -= 7
+            d["udp"]["windows"][0]["sent"] -= 7
+            d["udp"]["windows"][1]["sent"] += 7
+            rows, pairs = report.abba_rows(d, report.tables(d, "1", "windows-2025")[1])
+            self.assertEqual((rows[0]["other_arm_sent"], rows[1]["other_arm_sent"]), (0, 7))
+            self.assertEqual(pairs[0]["b_other_arm_sent"], 7)
+
+    def test_abba_without_real_shift_cannot_pass_or_hide(self):
+        d = controlled()
+        u = d["udp"]
+        for obj, key in ((d, "phase_arm"), (u, "phase"), (u["checks"], "phase_observed"),
+                         (u["checks"], "phase_control"), (u["phase"]["windows"][0], "groups")):
+            old = obj.pop(key)
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ABBA"):
+                report.tables(d, "1", "windows-2025")
+            obj[key] = old
+        u["phase"]["windows"][1]["delta_ms"] = [0]*5
+        self.assertFalse(report.load.assess(d, 180))
+        self.assertFalse(u["checks"]["phase_control"])
+        with self.assertRaisesRegex(ValueError, "ABBA"):
+            report.tables(d, "1", "windows-2025")
+        u["phase"]["observed"] = u["checks"]["phase_observed"] = False
+        rows, pairs = report.abba_rows(d, report.tables(d, "1", "windows-2025")[1])
+        self.assertFalse(rows[1]["confirmed"])
+        self.assertEqual(pairs[0]["b_confirmed"], 1)
+        self.assertFalse(pairs[0]["phase_control"])
+        self.assertEqual(report.abba_rows(traced(), []), ([], []))
+
     def test_partial_wave_keeps_all_tcp_timings(self):
         ticks = dict.fromkeys(report.load.churn.PHASES, 10.)
         flows = [dict(id=f"series-1-{i}",start_lag_ms=1,duration_ms=70,steps_ms=ticks.copy(),elapsed_ms=70,
@@ -173,13 +247,13 @@ class Tables(unittest.TestCase):
             folder = Path(tmp)
             receipt = folder / "test.json"
             receipt.write_text(json.dumps(data(3600, first_cpu=(1., 1.))))
-            for name in ("losses", "checkpoints", "other"):
+            for name in ("losses", "checkpoints", "abba", "abba-pairs", "other"):
                 (folder / f"windows-{name}.csv").write_text("previous")
             with patch("sys.argv", ["report", tmp, f"1:windows-2025:{receipt}"]):
                 report.main()
             self.assertTrue((folder / "windows-sustained.csv").is_file())
             self.assertEqual((folder / "windows-other.csv").read_text(), "previous")
-            for name in ("losses", "checkpoints"):
+            for name in ("losses", "checkpoints", "abba", "abba-pairs"):
                 self.assertFalse((folder / f"windows-{name}.csv").exists())
 
     def test_missing_xray_snapshot_keeps_independent_measurements_only(self):

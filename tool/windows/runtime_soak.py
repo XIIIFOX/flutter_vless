@@ -377,7 +377,7 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
             if udp_trial and udp_trial.origin_arm:
                 import runtime_udp_origin as origin_ab
                 origin_ab.configure(config, endpoint, udp_trial.origin_arm, report)
-        if sustained and report.get("udp_duration") == "portableclient2-ipv6":
+        if sustained and report.get("udp_duration") in ("portableclient2-ipv6", "portableclient2abba-ipv6"):
             report["client_uplink_only_s"] = protocols.isolate_client_eof(config, transport)
         heap_port = None
         if tcp_churn and transport == "vless-xhttp-h2-tls":

@@ -1,17 +1,19 @@
 """Socket-free timing and coverage controls for the Windows phase A/B."""
 from array import array
+from contextlib import nullcontext
 import math
 import unittest
 from unittest.mock import patch
 
 import runtime_udp_downlink as udp
 import runtime_udp_phase as phase
+import runtime_udp_sustained as load
 
 
-def trace(arm, fixed_tail=0):
+def trace(arm, fixed_tail=0, seconds=udp.SECONDS):
     stamps = array("d")
-    for base in range(0, udp.COUNT, udp.BURST):
-        actual = "A" if base >= (udp.SECONDS - fixed_tail) * udp.RATE else arm
+    for base in range(0, seconds * udp.RATE, udp.BURST):
+        actual = "A" if base >= (seconds - fixed_tail) * udp.RATE else arm
         first = 17 + phase.deadline(base, actual) + 0.0002
         stamps.extend(first + i * 0.00001 for i in range(udp.BURST))
     return stamps
@@ -52,6 +54,32 @@ class Phase(unittest.TestCase):
         self.assertFalse(short["observed"])
         self.assertIsNone(short["delta_ms"])
 
+    def test_within_run_reversal_is_measured_each_second(self):
+        stamps = trace("ABBA", seconds=180)
+        self.assertEqual(len(stamps) * udp.SIZE, 900 * 1024**2)
+        result = phase.summarize(17, stamps, "ABBA")
+        self.assertTrue(result["observed"])
+        self.assertEqual("".join(w["arm"] for w in result["windows"]), "ABBA"*9)
+        for i, row in enumerate(result["windows"]):
+            self.assertEqual(phase.seconds_in_band(row), 5)
+            self.assertEqual(row["groups"], 2560)
+            self.assertAlmostEqual(row["concentration"], 1 if row["arm"] == "A" else 0)
+            for j, value in enumerate(row["delta_ms"]):
+                self.assertAlmostEqual(value, 0 if row["arm"] == "A" else 1.708984375)
+                self.assertEqual(phase.deadline((i*5+j) * udp.RATE, "ABBA"), i*5+j)
+        bad = result["windows"][1]["delta_ms"]
+        bad[0] = 0
+        self.assertTrue(phase.abba_observed(result, len(stamps)))
+        bad[1] = 0
+        self.assertFalse(phase.abba_observed(result, len(stamps)))
+        partial = phase.summarize(17, stamps[:6*udp.RATE + 3], "ABBA")
+        self.assertFalse(partial["observed"])
+        self.assertTrue(phase.abba_complete_record(partial, 6*udp.RATE + 3))
+        self.assertEqual(partial["windows"][1]["groups"], 513)
+        self.assertIsNone(partial["windows"][2]["concentration"])
+        fixed = phase.summarize(17, trace("A", seconds=180), "ABBA")
+        self.assertFalse(fixed["observed"])
+
     def test_real_sender_keeps_every_id_and_recovery_bound_after_stall(self):
         class FakeEndpoint:
             def __init__(self):
@@ -70,7 +98,8 @@ class Phase(unittest.TestCase):
                 self.next_id += 1
                 return len(data)
 
-        for arm in (None, "A", "B"):
+        for arm in (None, "A", "B", "ABBA"):
+            count = 180 * udp.RATE if arm == "ABBA" else udp.COUNT
             clock = [0.0]
             endpoint = FakeEndpoint()
             sender = udp.Sender(trace=True, phase_arm=arm)
@@ -80,11 +109,12 @@ class Phase(unittest.TestCase):
                     seconds += 0.2
                 clock[0] += seconds
 
-            with patch.object(udp.time, "sleep", sleep), patch.object(udp.time, "perf_counter", lambda: clock[0]):
+            with patch.object(udp.time, "sleep", sleep), patch.object(udp.time, "perf_counter", lambda: clock[0]), \
+                    (load.duration(180) if arm == "ABBA" else nullcontext()):
                 sender.run(0, endpoint, None, bytes(16))
             self.assertIsNone(sender.error)
-            self.assertEqual(endpoint.next_id, udp.COUNT)
-            self.assertEqual(len(sender.completed), udp.COUNT)
+            self.assertEqual(endpoint.next_id, count)
+            self.assertEqual(len(sender.completed), count)
             self.assertTrue(any(b - a >= 0.2 for a, b in zip(sender.began, sender.began[1:])))
             self.assertTrue(all(b - a >= 0.03125 for a, b in zip(sender.began, sender.began[32:])))
             self.assertTrue(phase.summarize(0, sender.completed, arm or "A")["observed"])

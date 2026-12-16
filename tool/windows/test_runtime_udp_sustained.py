@@ -92,6 +92,10 @@ class SustainedTests(unittest.TestCase):
         self.assertEqual(load.profile("hour-ipv6"), (3600, "udp-ipv6"))
         self.assertEqual(load.profile("pilot-ipv4"), (180, "udp-ipv4"))
         self.assertEqual(load.profile("portable-ipv6"), (180, "udp-ipv6"))
+        for name in ("checkpointabba", "portableclient2abba"):
+            self.assertEqual(load.profile(name+"-ipv6"), (180, "udp-ipv6"))
+            with self.assertRaises(ValueError):
+                load.profile(name+"-ipv4")
         for family in ("ipv4", "ipv6"):
             self.assertEqual(load.profile("portable60-" + family), (3600, "udp-" + family))
         with self.assertRaises(ValueError):

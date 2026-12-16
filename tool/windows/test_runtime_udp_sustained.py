@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import patch
 
+import report_udp_sustained as report
 import runtime_udp_downlink as udp
 import runtime_udp_sustained as load
 
@@ -22,7 +23,61 @@ def receipt(seconds):
         limited=False, received_mbps=41.94, windows=[{}]*windows, schedule=dict(windows=[{}]*windows)))
 
 
+def checkpoint_loss(early, tun, sink, reordered):
+    """Worker keeps eight ranges. The receiver has the complete missing bitmap."""
+    data = receipt(180)
+    u = data["udp"]
+    sent = u["sent"]
+
+    def stage(ids):
+        return dict(count=sent-len(ids), missing=len(ids), gaps=len(ids),
+                    first_gaps=[[i, i] for i in ids[:8]], challenge=True, calibrated=True,
+                    order_errors=0, bad=0)
+
+    data.update(transport="udp-ipv6", udp_duration="checkpoint-ipv6", load_minutes=3,
+                checkpoint_inputs=[f"{i:064x}" for i in range(1, 10)],
+                samples={"udp": [dict(processes={"tun2socks": dict(pid=5)})]},
+                checkpoint=dict(valid=True, verified=False, pid=5, sent=sent, ring_overflow=0,
+                                bad_checksum=0, write_errors=0, tun_errors=0,
+                                read=stage(early), written=stage(early), tun=stage(tun)))
+    u.update(planned=sent, verified=sent-len(sink), missing=len(sink), reordered=reordered)
+    u["timeline"].update(missing_ids=len(sink),
+                         missing_ranges=[dict(first_id=i, last_id=i, first_send_ms=i,
+                                              last_send_ms=i, prior_pause_ms=None, since_resume_ms=None)
+                                         for i in sink],
+                         receiver_pauses=[dict(first_id_after_gap=101, gap_ms=21, resumed_ms=121)])
+    u["checks"]["integrity"] = False
+    data["passed"] = load.assess(data, 180)
+    return data
+
+
 class SustainedTests(unittest.TestCase):
+    def test_checkpoint_hidden_early_gap_cannot_reappear(self):
+        # 100 is known to be absent on read and written. The extra eight
+        # earlier holes push it out of the tun prefix, but not the sink bitmap.
+        early = [100]
+        tun = list(range(0, 16, 2)) + early
+        for reordered in (0, 1):
+            with self.subTest(reordered=reordered):
+                good = checkpoint_loss(early, tun, tun, reordered)
+                self.assertTrue(report.verify_checkpoint(good)["valid"])
+                self.assertFalse(good["passed"])
+                bad = checkpoint_loss(early, tun, list(range(0, 18, 2)), reordered)
+                with self.assertRaisesRegex(ValueError, "reappeared"):
+                    report.verify_checkpoint(bad)
+
+    def test_checkpoint_reordering_affects_timing_only(self):
+        for reordered in (0, 1):
+            with self.subTest(reordered=reordered):
+                good = checkpoint_loss([], [100], [100], reordered)
+                self.assertFalse(report.verify_checkpoint(good)["verified"])
+                self.assertFalse(good["udp"]["checks"]["integrity"])
+                gap, = report.loss_rows(good, "1", "windows-2025")
+                self.assertEqual(gap["receive_gap_ms"], None if reordered else 21)
+                bad = checkpoint_loss([], [100], [101], reordered)
+                with self.assertRaisesRegex(ValueError, "reappeared"):
+                    report.verify_checkpoint(bad)
+
     def test_isolated_durations(self):
         for size in (180, 3600):
             with self.assertRaises(TimeoutError), load.duration(size):

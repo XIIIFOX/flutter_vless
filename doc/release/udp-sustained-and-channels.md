@@ -188,7 +188,11 @@ The controller collects one bounded response after drain and idle.
 [Stage counts](evidence/sustained-2026-12-16/windows-checkpoints.csv)
 keep the first eight missing ranges per stage. The exporter replays
 the validation, checks continuity across stages and compares missing
-IDs with the final sink. A missing or malformed response cannot pass.
+IDs from each stage with the final sink, even when a later stage truncates
+its list or the sink receives out of order. An absent or inconsistent
+response fails validation. Checkpoint and portable workers differ in socket
+matching and instrumentation. A checkpoint run cannot identify the cause
+of a drop in a different binary.
 A synthetic regression removes 507 consecutive IDs and tests inconsistent
 ranges, invalid checksums and hidden overflow separately.
 
@@ -199,6 +203,38 @@ overflow, checksum, ordering or write errors. The three TCP waves delivered
 peak RSS 79.53 MiB. Process mean / peak were 12.18 / 25.94% and scheduled
 mean / peak were 15.99 / 20.58%. These 36 five-second samples confirm that
 the counters work on a live runner. They cannot explain a loss at minute 42.
+
+### Timing the end of each TCP exchange
+
+On Server 2022 the [first trace](https://github.com/XIIIFOX/flutter_vless/actions/runs/49676201733)
+at `16851e70` and the [peer timer control](https://github.com/XIIIFOX/flutter_vless/actions/runs/49678113607)
+at `416ded7b` each delivered all 737,280 IPv6 UDP packets at 41.943 Mbit/s
+and all 600 inner IPv4 TCP exchanges in 180 seconds. Both used the clean
+worker. They ran on separate hosted machines. The only intentional change
+to traffic configuration was a request for two seconds of `uplinkOnly` at
+policy level zero on the VLESS test server. Neither job changed the six-second
+client timeout, the five-second origin timeout or the 320 ms origin delay.
+
+| Peer policy | Connect ms | TLS ms | To headers ms | Read body ms | EOF ms | Total ms | Max EOF ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default | 15.349 | 9.282 | 322.808 | 0.104 | 1,000.148 | 1,348.190 | 1,047.780 |
+| Peer 2 s | 15.230 | 8.863 | 322.566 | 0.108 | 1,000.102 | 1,347.709 | 1,131.840 |
+
+[Per-exchange timings](evidence/sustained-2026-12-16/windows-tcp-phases.csv)
+are medians in the table except for the last column. Both jobs used 600
+different source ports. Waiting for stream closure after validating the
+entire body accounts for most elapsed time. Changing the peer timer did
+not produce a corresponding change in this delay. Neither replay reproduced
+the earlier timeout. Both continuous UDP streams kept progressing.
+
+| Peer policy | Process mean / peak % | ETW mean / peak % | Peak RSS MiB | Max UDP gap ms | Windows with missing worker time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Default | 20.16 / 29.06 | 30.28 / 35.15 | 75.90 | 215.46 | 0 |
+| Peer 2 s | 4.23 / 13.44 | 29.69 / 38.06 | 76.07 | 125.54 | 5 |
+
+The second run failed process coverage. Xray recorded zero ticks in three
+windows and tun2socks in two others. Do not compare the process means as
+a saving. Neither three-minute experiment qualifies an hour.
 
 ## Mac UDP forwarding
 

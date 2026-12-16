@@ -85,8 +85,12 @@ def verify_checkpoint(data):
                 check(any(a <= first <= last <= b for a, b in gaps) or
                       (stage["gaps"] > len(gaps) and first > gaps[-1][1] + 1), "checkpoint gap mismatch")
             prior = gaps
-        if not u["reordered"]:
-            for first, last in prior:
+        # A later stage can have eight additional earlier holes, hiding a
+        # known gap in its truncated list. Compare every retained gap against
+        # the complete receiver bitmap. Reordering affects pause attribution
+        # in loss_rows, never the set of IDs that actually arrived.
+        for name in checkpoint.STAGES:
+            for first, last in replay[name]["first_gaps"]:
                 check(any(row["first_id"] <= first <= last <= row["last_id"]
                           for row in u["timeline"]["missing_ranges"]), "missing ID reappeared at receiver")
     return replay

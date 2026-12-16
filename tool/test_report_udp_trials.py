@@ -6,7 +6,8 @@ from pathlib import Path
 from report_udp_trials import ANDROID_COMBINED, ANDROID_FIN_CLIENT, added_phones, android_fin, phone_controls, phone_soak
 
 from report_udp_trials import (WINDOWS_KEY, android_coverage, android_series, android_tcp, collect, mac_coverage,
-                               mac_mode, paired, phone_coverage, read, row, render, windows_coverage)
+                               mac_mode, paired, phone_coverage, read, row, render, windows_coverage,
+                               windows_second_peak)
 
 
 def trial(seconds=3600, **changes):
@@ -323,6 +324,24 @@ class SourceCoverageTests(unittest.TestCase):
         r,w = next((r,w) for r,w in trials if r["run"]==run)
         tcp = [x for x in read(self.folder,"windows-waves") if x["run"]==run]
         return r,w,tcp
+
+    def test_one_second_etw_preserves_peak_even_if_a_five_second_mean_passes(self):
+        trial = dict(run="42", runner="windows-2022", worker="portable", ip="udp-ipv6",
+                     failures="scheduler_second_cpu", passed="False", etw_valid="True")
+        windows = [dict(schedule_ms="5000",xray_sched_pct="10",tun2socks_sched_pct="10")
+                   for _ in range(36)]
+        windows[0]["xray_sched_pct"]="16"
+        ticks = [dict(trial, second=str(i+1), begin=str(i*100), end=str(i*100+100),
+                      frequency="100", start_s=str(i), end_s=str(i+1), duration_ticks="100",
+                      xray_ticks="10",tun2socks_ticks="10",xray_pct="10",tun2socks_pct="10",
+                      cpu_pct="20",full="True",ge50="False",eligible="True") for i in range(180)]
+        ticks[3].update(xray_ticks="40",xray_pct="40",cpu_pct="50",ge50="True")
+        self.assertEqual(windows_second_peak(trial,windows,ticks),50)
+        with self.assertRaises(ValueError):
+            windows_second_peak(trial,windows,[])
+        ticks[3]["eligible"]="False"
+        with self.assertRaises(ValueError):
+            windows_second_peak(trial,windows,ticks)
 
     def test_windows_summary_cannot_mask_failed_trace(self):
         r,w,tcp = self.windows_trial("49657760979")

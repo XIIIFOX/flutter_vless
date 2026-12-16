@@ -21,6 +21,7 @@ from report_udp_trials import near, paired, read, require, row
 
 
 REPLAY = Path(__file__).resolve().parent / "fixtures/intel_attribution/udp_soak.py"
+ABBA = ("A1", "B1", "B2", "A2")
 SUMMARY, INTERVALS = "macos-soaks", "macos-soak-intervals"
 KEY = ("run", "arch", "mode")
 TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reordered",
@@ -28,9 +29,13 @@ TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reorde
 
 
 def target(identity):
+    profile, _, arm = identity["mode"].partition("/")
     require(re.fullmatch(r"[1-9][0-9]*", identity["run"]) and identity["arch"] in ("x86_64", "arm64")
-            and re.fullmatch(r"credit-(pilot|hour)-(gather-)?ipv[46]", identity["mode"]), "invalid Mac UDP identity")
-    return 180 if "-pilot-" in identity["mode"] else 3600
+            and re.fullmatch(r"credit-(pilot|hour)-(gather-)?ipv[46]", profile), "invalid Mac UDP identity")
+    if "/" in identity["mode"]:
+        require(arm in ABBA and profile == ("credit-pilot-ipv4" if arm.startswith("A")
+                                            else "credit-pilot-gather-ipv4"), "wrong ABBA profile")
+    return 180 if "-pilot-" in profile else 3600
 
 
 def reasons(issues):
@@ -75,9 +80,10 @@ def replay(folder, work, profile, family):
     return checked, [json.loads(v.split(b"=", 1)[1]) for v in raw.splitlines() if v.startswith(b"FV_SPIKE=")]
 
 
-def extract(folder, run, work):
+def extract(folder, run, work, arm=None):
     profile = json.loads((folder / "fanout-soak.json").read_bytes())["profile"]
-    identity = dict(run=run, arch=(folder / "runner.txt").read_text().splitlines()[0], mode=profile)
+    identity = dict(run=run, arch=(folder / "runner.txt").read_text().splitlines()[0],
+                    mode=profile + ("/" + arm if arm else ""))
     seconds = target(identity)
     checked, frames = replay(folder, work, profile, profile.split("-")[-1])
     summary = dict(identity, passed=checked["passed"], issues=reasons(checked["issues"]),
@@ -114,10 +120,19 @@ def export(out, specs):
                    sorted(p.parent for p in folder.glob("*/runner.txt")))
         require(sources, "missing Mac UDP runner")
         for source in sources:
-            with tempfile.TemporaryDirectory() as work:
-                total, samples = extract(source, str(run), Path(work))
-            totals.append(total)
-            intervals.extend(samples)
+            with tempfile.TemporaryDirectory() as scratch:
+                root = Path(scratch)
+                abba = (source/"fanout-abba.json").is_file()
+                if abba:
+                    require(not (source/"fanout-soak.json").is_file(), "ambiguous Mac UDP source")
+                    subprocess.run([sys.executable, "-B", "-E", "-s", REPLAY.with_name("udp_abba.py"),
+                                    source.resolve(), "--restore", root/"legs"], check=True, timeout=180)
+                for arm in (ABBA if abba else (None,)):
+                    folder = root/"legs"/arm if arm else source
+                    with tempfile.TemporaryDirectory(dir=root) as work:
+                        total, samples = extract(folder, str(run), Path(work), arm)
+                    totals.append(total)
+                    intervals.extend(samples)
     require(totals, "no Mac UDP inputs")
     out = Path(out)
     with tempfile.TemporaryDirectory() as tmp:
@@ -212,11 +227,14 @@ def groups(progress_dir):
     if not any(present):
         return
     require(all(present), "incomplete Mac soak tables")
-    seen = set()
+    seen, sequences = set(), {}
     for record, samples in paired(folder, SUMMARY, INTERVALS, KEY):
         require(record["sha256"] not in seen, "duplicate Mac UDP evidence")
         seen.add(record["sha256"])
+        if "/" in record["mode"]:
+            sequences.setdefault((record["run"], record["arch"]), []).append(record["mode"].split("/")[1])
         yield indexed(record, samples)
+    require(all(tuple(s) == ABBA for s in sequences.values()), "incomplete ABBA sequence")
 
 
 def trials(progress_dir):

@@ -5,6 +5,9 @@ set -euo pipefail
 [[ "$GITHUB_JOB" == macos-released-default && "$RUNNER_OS" == macOS ]]
 [[ "$GITHUB_REF" == refs/heads/fr/macos-connected-progress-cpu ]]
 [[ "$(git -C build/consumer rev-parse HEAD)" == "$CONSUMER" ]]
+if [[ "${FV_QUEUE_RELIEF:-disabled}" == credit-abba-ipv4 ]]; then
+  [[ "${FV_UDP_CHANNELS:-false}" == true && "${FV_SENDER_SLICES:-false}" == true && "${FV_CHANNEL_PROCS:-false}" == false ]]
+fi
 if [[ "${FV_UDP_NATIVE_WAIT:-false}" == true ]]; then
   [[ "$SCOPE" == macos-udp-fanout-spike ]]
 fi
@@ -42,7 +45,7 @@ if [[ "$duration" == 0 ]]; then
         flags+=(-D FV_SENDER_TRACE)
         python3 -B "$stages/test_sender_trace.py"
         case "${FV_QUEUE_RELIEF:-disabled}" in
-          credit-hour-ipv[46]|credit-pilot-ipv[46]|credit-hour-gather-ipv[46]|credit-pilot-gather-ipv[46])
+          credit-hour-ipv[46]|credit-pilot-ipv[46]|credit-hour-gather-ipv[46]|credit-pilot-gather-ipv[46]|credit-abba-ipv4)
             [[ "${FV_UDP_CHANNELS:-false}" == true && "${FV_SENDER_SLICES:-false}" == true && "${FV_CHANNEL_PROCS:-false}" == false ]]
             flags+=(-D FV_UDP_SOAK)
             python3 -B "$stages/test_udp_soak.py"
@@ -93,6 +96,11 @@ if [[ "$duration" == 0 ]]; then
       compile_probe "$slice" channels "${flags[@]}"
       ln "$out/channels" "$out/control"
       python3 -B "$stages/test_udp_video.py"
+      if [[ "${FV_QUEUE_RELIEF:-disabled}" == credit-abba-ipv4 ]]; then
+        python3 -B "$stages/test_udp_abba.py"
+        python3 -B "$stages/udp_abba.py" "$out" --run
+        exit 0
+      fi
       python3 -B "$stages/udp_spike.py" "$out" --run
       exit 0
     fi

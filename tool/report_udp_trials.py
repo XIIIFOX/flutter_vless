@@ -818,8 +818,54 @@ def collect(folder, phone, android_dir=None, *, android_samples=None, progress_d
         yield from trials(progress_dir)
 
 
+def windows_second_peak(r, samples, seconds):
+    """Keep 1 s ETW distinct from the 5 s process and scheduler clocks."""
+    failures = set(r["failures"].split())
+    if not seconds:
+        require(not any(f.startswith("scheduler_second_") for f in failures), "missing ETW seconds")
+        return None
+    require(len(samples) == 36 and r["etw_valid"] == "True", "ETW seconds without pilot")
+    hz = int(seconds[0]["frequency"])
+    duration = int(seconds[-1]["end"])
+    require(hz > 0 and near(sum(float(s["schedule_ms"])/1000 for s in samples), duration/hz),
+            "ETW duration mismatch")
+    active = []
+    totals = [0,0]
+    covered = True
+    for i, w in enumerate(seconds):
+        x, t = int(w["xray_ticks"]), int(w["tun2socks_ticks"])
+        begin, end = int(w["begin"]), int(w["end"])
+        dt = end-begin
+        require(all(r[k] == w[k] for k in ("run","runner","worker","ip","passed","failures"))
+                and w["second"] == str(i+1) and int(w["frequency"]) == hz
+                and begin == i*hz and end == min(duration,begin+hz)
+                and 0 < dt == int(w["duration_ticks"]) and min(x,t) >= 0
+                and near(w["start_s"],begin/hz) and near(w["end_s"],end/hz)
+                and w["full"] == str(dt==hz) and w["ge50"] == str(2*(x+t)>=dt)
+                and near(w["cpu_pct"],100*(x+t)/dt) and near(w["xray_pct"],100*x/dt)
+                and near(w["tun2socks_pct"],100*t/dt), "invalid ETW second")
+        totals[0] += x
+        totals[1] += t
+        if w["eligible"] == "True":
+            active.append(100*(x+t)/dt)
+            covered &= min(x,t)>0
+        else:
+            require(w["eligible"]=="False" and begin >= 180*hz, "omitted active ETW second")
+    for role, ticks in zip(("xray","tun2socks"),totals):
+        actual = sum(float(s["schedule_ms"])*float(s[role+"_sched_pct"])/100000 for s in samples)
+        require(near(ticks/hz,actual), "unmatched ETW worker time")
+    require(active and covered == ("scheduler_second_coverage" not in failures)
+            and (covered and max(active)<50) == ("scheduler_second_cpu" not in failures),
+            "unreported ETW second failure")
+    return max(active)
+
+
 def desktops(folder, *, current):
     probes = {}
+    seconds = defaultdict(list)
+    if current and (folder/"windows-seconds.csv").exists():
+        for w in read(folder,"windows-seconds"):
+            seconds[w["run"]].append(w)
     if current:
         for probe in read(folder, "windows-sender"):
             require(probe["run"] not in probes and probe["sender"] in ("send-first", "spawn"),
@@ -832,6 +878,7 @@ def desktops(folder, *, current):
         s = int(r["duration_s"])
         tcp = waves.pop(r["run"], [])
         scheduler_peak, worker_gaps = windows_coverage(r,samples,tcp)
+        short_peak = windows_second_peak(r, samples, seconds.pop(r["run"], []))
         label = r["ip"]+"/"+r["worker"]
         if current:
             probe = probes.pop(r["run"], None)
@@ -845,9 +892,9 @@ def desktops(folder, *, current):
                   missing=r["missing"], bad=r["bad"], speed=r["received_mbps"], gap=r["max_verification_gap_ms"],
                   mean=r["mean_cpu_pct"], peak=r["peak_cpu_pct"], memory=r["peak_rss_mib"],
                   windows=[float(w["process_cpu_pct"]) for w in samples], rates=[float(w["mbps"]) for w in samples],
-                  scheduler_peak=scheduler_peak, worker_gaps=worker_gaps,
+                  scheduler_peak=scheduler_peak, worker_gaps=worker_gaps, short_peak=short_peak,
                   tcp="/".join(w["error"] or w["connections"] for w in tcp))
-    require(not waves and not probes, "unmatched Windows evidence")
+    require(not waves and not probes and not seconds, "unmatched Windows evidence")
 
     for r, samples in paired(folder, "macos-trials", "macos-intervals", ["run", "arch", "mode"]):
         full = mac_coverage(r, samples)

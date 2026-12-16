@@ -76,6 +76,16 @@ def artifact(folder, family="ipv4", *, seconds=180, spike=None):
 
 
 class MacSoaks(unittest.TestCase):
+    def test_require_matched_abba_modes_and_both_repeats(self):
+        for arm in mac.ABBA:
+            ok = "credit-pilot-ipv4" if arm.startswith("A") else "credit-pilot-gather-ipv4"
+            ident = dict(run="42", arch="x86_64", mode=ok+"/"+arm)
+            self.assertEqual(mac.target(ident), 180)
+            for mode in ("credit-hour-ipv4/A1", ok+"/", ok+"/B3", ok+"/A1/B1",
+                         "credit-pilot-ipv4/B1", "credit-pilot-gather-ipv4/A2"):
+                with self.assertRaisesRegex(ValueError, "ABBA"):
+                    mac.target(dict(ident, mode=mode))
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)

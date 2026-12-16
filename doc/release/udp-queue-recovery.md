@@ -87,6 +87,7 @@ retain the one- and five-second samples.
 | [Intel IPv6](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782137368) | 25.00 | 45.56 / 41.97 | 71.35 / 41.97 | 1/180 | 29.98 | 41.94326 | 0 | 1005.70 |
 | [Arm IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 9.49 | 13.84 / 12.67 | 29.13 / 12.67 | 0/180 | 38.36 | 41.94149 | 0 | 191.46 |
 | [Intel IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 33.66 | 71.85 / 61.51 | 94.70 / 94.70 | 13/180 | 29.15 | 41.91495 | 0 | 237.73 |
+| [Arm IPv4 hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782079412) | 12.56 | 19.06 / 17.24 | 34.95 / 19.99 | 0/3600 | 40.14 | 41.94305 | 0 | 653.67 |
 
 | Trial | Overflow episodes / resumed | Extra frames queued / read | Peak extra slots | Left / rejected / disposed | HEV dropped | Fully drained |
 |---|---:|---:|---:|---:|---:|---|
@@ -95,6 +96,7 @@ retain the one- and five-second samples.
 | [Intel IPv6](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782137368) | 3 / 3 | 1664 / 1664 | 808 | 0 / 0 / 0 | 0 | True |
 | [Arm IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 3 / 3 | 1264 / 1264 | 600 | 0 / 0 / 0 | 0 | True |
 | [Intel IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 2 / 2 | 978 / 978 | 696 | 0 / 0 / 0 | 0 | True |
+| [Arm IPv4 hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782079412) | 9 / 9 | 1931 / 1931 | 504 | 0 / 0 / 0 | 0 | True |
 
 On the [first Intel IPv4 pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49781262748)
 11 of 180 one-second intervals reached 50%. The worst one measured
@@ -122,6 +124,33 @@ The run took 180.121 s and missed both CPU percentiles and the rate
 target. The bridge recovered, but this run cannot establish CPU or
 speed compliance. These pilots used different runners and are not a
 controlled CPU comparison.
+
+## Hour checks
+
+The [Apple Silicon hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782079412)
+at `16567e57` covered the steady-state FIFO before the additional startup
+change. All 14,745,600 packets were verified, with no corruption,
+duplicates, reordering or unsent frames. All nine overflow episodes
+ended with matching reads and no timeouts. The last extra admission
+was at about 414 seconds. No minute fell below 41.93 Mbit/s. This was
+an uninterrupted UDP workload, without concurrent TCP waves.
+
+From the first to last [ten-minute block](evidence/udp-progress-2026-12-16/udp-trends.csv)
+the median of minute CPU means went from 11.45% to 11.96%, with a
+maximum block median of 13.83%. Median RSS grew from 34.71 to
+36.84 MiB, while median live Go heap stayed within 1.790–1.795 MiB
+and the recorded cycle counter reached 858. The highest one-second
+CPU sample occurred near second 2,028 without a GC cycle or new FIFO
+traffic. RSS growth alone cannot establish a leak or identify an owner.
+
+The paired [Intel attempt](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782079412/job/153367616384)
+failed delivery and clock checks around second 965 and at the end.
+After five upload timeouts only the [job summary](evidence/udp-progress-2026-12-16/macos-incomplete-49782079412.json)
+was recoverable. It records a mean of 18.43%, peak 74.70%, peak RSS
+37.06 MiB and 765 GC cycles. The clock is incomplete. Loss count, rate,
+p99 and bridge reconciliation are unknown and this job is excluded
+from the replayable tables. A new log fallback preserves numeric
+boundary and CPU counters even when the artifact service is unavailable.
 
 ## Other platforms
 

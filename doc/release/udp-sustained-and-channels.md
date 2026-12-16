@@ -1075,6 +1075,118 @@ This points to substantial runner interference plus loss under socket
 pressure. The exact start and end of the receiver gap are unknown.
 Neither a timer overlap nor a low GC CPU total identifies the sole cause.
 
+### Restoring the queue after native delivery
+
+The [diagnostic bridge](../../tool/fixtures/intel_attribution/spill_sdk.py)
+uses the same 256-slot pool and one sending goroutine per association.
+At capacity, a confirmed channel temporarily sends datagrams on the
+existing native socket. Grouped and scalar admission to the queue
+remains suspended while any native tail is unconfirmed. The reader
+consumes the original head and queued prefix first. Then HEV reads the
+native tail. The [registry](../../tool/fixtures/intel_attribution/spill.c.in)
+checks both the count and SHA-256 over lengths and bytes, in order, at
+the last acknowledgement. Only a complete match on the same live pair
+can restore the queue. Neither an empty read nor a timer can restore it.
+A lost packet leaves a deficit. A malformed tail, failed send or retired
+token prevents resuming that queue. There is no retransmission.
+
+The initial diagnostic version adds 3,512 bytes of static storage, keeping
+the registry within 464 KiB on both Mac architectures. It allocates no new
+payload buffer. C tests exercise multiple saturations, two associations,
+in-flight acknowledgements and closes, reordered, truncated, lost, merged
+and corrupted frames, and both initial and later send failures. Go tests
+verify four cycles of 257 accepted packets and seven native continuations
+per cycle followed by renewed grouping on the same socket. Repeat with
+`python3 -B tool/fixtures/intel_attribution/test_spill_registry.py` and
+`--thread`, and run the Go group tests above on the generated SDK.
+
+The candidate requires zero permanent fallbacks. Each temporary episode
+must be reconciled, including successful sends, confirmed receives and
+recovery. A run with zero incidents establishes only the unpressured
+path. Neither an incomplete episode nor unexplained writes qualify.
+
+
+In [49689588950](https://github.com/XIIIFOX/flutter_vless/actions/runs/49689588950)
+all eight trials delivered exactly 245,760 packets. Both `ipv4-read8`
+controls permanently left the queue on the first overflow. None of the
+four `spill` trials reached the 256-packet limit. They passed their
+short checks without using the recovery mechanism. No CPU improvement
+can be attributed to recovery here.
+
+The first 5.002 s of Intel `ipv6-read8` reached 58.26% CPU. GC used
+4.56 ms of CPU, about 0.09 percentage points of one core. The hottest
+later full window was 45.03%. Compared with the median of those eleven
+later windows, the first window used 5,866 vs 3,584 grouped read calls,
+2,544 vs 466 scalar packets, and 734 vs 406 native heads per second.
+Generator CPU rose from a median 14.36% to 21.93%, sink CPU from
+8.16% to 12.29%. Those two threads are already excluded from the
+reported tunnel CPU. Whole-process system time increased from 41.60%
+to 68.04%. More fragmentation and wakeups coincided with the peak.
+This cannot distinguish slower system calls on the host from costs
+incurred by the tunnel.
+
+[49692446568](https://github.com/XIIIFOX/flutter_vless/actions/runs/49692446568)
+uses `spill-pressure` instead of `spill-single` on both architectures.
+With `FV_MAC_PRESSURE64=1`, one confirmed pair admits 64 queued packets
+in both arms. Multiple pairs still use the existing 128 per association.
+The diagnostic limit cannot discard a previously admitted prefix or
+change the physical pool. Both variants use one Go P, immediate groups,
+up to eight ready reads and identical deadlines. Only the candidate
+adds `FV_MAC_SPILL=1`. Its pressure test requires at least one confirmed
+recovery. The control keeps the original permanent fallback. An inactive
+path, an unresolved episode or an unexercised candidate fails the test
+even if all numbered datagrams arrive.
+
+| Run, host, IP and mode | Mbit/s | CPU mean / full peak / raw peak % | Full ≥50% of 12 | Peak RSS MiB | Max gap ms | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 49689588950 arm64 ipv6-read8 | 41.9421 | 9.77 / 11.80 / 32.34 | 0 | 38.94 | 82.11 | 0 |
+| 49689588950 arm64 ipv6-spill | 41.9428 | 8.87 / 10.40 / 10.40 | 0 | 38.84 | 52.21 | 0 |
+| 49689588950 arm64 ipv4-spill | 41.9371 | 10.46 / 11.96 / 11.96 | 0 | 38.97 | 58.13 | 0 |
+| 49689588950 arm64 ipv4-read8 | 41.9422 | 12.50 / 15.54 / 15.54 | 0 | 39.22 | 92.89 | 0 |
+| 49689588950 x86_64 ipv6-read8 | 41.9437 | 37.82 / 58.26 / 58.26 | 1 | 29.43 | 63.55 | 0 |
+| 49689588950 x86_64 ipv6-spill | 41.9402 | 31.73 / 43.48 / 43.48 | 0 | 28.80 | 108.50 | 0 |
+| 49689588950 x86_64 ipv4-spill | 41.9418 | 31.65 / 42.86 / 42.86 | 0 | 28.93 | 40.81 | 0 |
+| 49689588950 x86_64 ipv4-read8 | 41.9429 | 32.79 / 48.15 / 48.15 | 0 | 31.23 | 71.63 | 0 |
+| 49692446568 arm64 ipv6-read8/pressure64 | 41.9440 | 11.89 / 14.07 / 14.07 | 0 | 38.61 | 86.89 | 0 |
+| 49692446568 arm64 ipv6-spill/pressure64 | 41.9417 | 9.74 / 11.58 / 11.58 | 0 | 38.70 | 75.95 | 0 |
+| 49692446568 arm64 ipv4-spill/pressure64 | 41.9413 | 9.42 / 10.89 / 10.89 | 0 | 38.73 | 57.62 | 0 |
+| 49692446568 arm64 ipv4-read8/pressure64 | 41.6762 | 13.39 / 16.23 / 23.55 | 0 | 38.53 | 784.70 | 0 |
+| 49692446568 x86_64 ipv6-read8/pressure64 | 41.9428 | 35.30 / 46.25 / 46.25 | 0 | 29.97 | 93.38 | 0 |
+| 49692446568 x86_64 ipv6-spill/pressure64 | 41.9409 | 25.12 / 32.67 / 32.67 | 0 | 28.75 | 26.86 | 0 |
+| 49692446568 x86_64 ipv4-spill/pressure64 | 40.5689 | 37.56 / 54.74 / 54.74 | 1 | 31.37 | 89.99 | 126 |
+| 49692446568 x86_64 ipv4-read8/pressure64 | 40.5701 | 42.20 / 58.74 / 58.74 | 4 | 34.00 | 77.27 | 8 |
+
+| 64-slot candidate | Started / resumed | Native sent / seen | Peak pending | Final pending |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Silicon IPv6 | 59 / 59 | 2,987 / 2,987 | 199 | 0 |
+| Apple Silicon IPv4 | 93 / 93 | 4,316 / 4,316 | 191 | 0 |
+| Intel IPv6 | 9 / 9 | 609 / 609 | 107 | 0 |
+| Intel IPv4 | 35 / 34 | 40,338 / 40,212 | 519 | 126 |
+
+Intel IPv4 explains the limit of rearming. The [packet balances](evidence/sustained-2026-12-16/macos-losses.csv)
+show full Xray and SOCKS volume. HEV consumed every one of the
+182,011 local packets. The missing 126 datagrams were in five ranges
+between IDs 210,152 and 210,433 sent around 51.339–51.376 s. The peak
+native backlog was 519. The machine-wide full-buffer counter rose by
+126. This is consistent with receive buffer pressure. The 126 remaining
+unconfirmed datagrams prevented a false restart, correctly leaving
+the queue closed. The final window used 20,456 scalar writes despite
+no further loss. One cannot infer that raising the nominal admission
+limit will always prevent the same downstream loss.
+
+The [11th interval](evidence/sustained-2026-12-16/macos-dispatch.csv)
+included the missing packets and 15,759 scalar sends. HEV CPU rose from
+7.18% in the preceding interval to 15.19%. GC CPU was 2.62 ms across
+5.002 seconds. The 89.99 ms maximum gap describes delivery during
+the stream. The speed denominator includes a roughly two-second wait
+after the last send for the missing packets. Intel IPv4 control lost
+eight earlier in its own run. In the Apple Silicon IPv4 control, all
+packets arrived but even the sender took 60.382 s. All four pressure
+controls abandoned the channel. Both Actions runs failed overall.
+These are short tests of a private forwarding bridge with one association
+and a loopback redirect. They do not measure an installed VPN extension
+or the stock library.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

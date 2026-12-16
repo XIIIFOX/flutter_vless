@@ -69,16 +69,29 @@ class Phase(unittest.TestCase):
                 self.assertEqual(phase.deadline((i*5+j) * udp.RATE, "ABBA"), i*5+j)
         bad = result["windows"][1]["delta_ms"]
         bad[0] = 0
-        self.assertTrue(phase.abba_observed(result, len(stamps)))
+        self.assertTrue(phase.observed(result, len(stamps), "ABBA"))
         bad[1] = 0
-        self.assertFalse(phase.abba_observed(result, len(stamps)))
+        self.assertFalse(phase.observed(result, len(stamps), "ABBA"))
         partial = phase.summarize(17, stamps[:6*udp.RATE + 3], "ABBA")
         self.assertFalse(partial["observed"])
-        self.assertTrue(phase.abba_complete_record(partial, 6*udp.RATE + 3))
+        self.assertTrue(phase.complete_record(partial, 6*udp.RATE + 3, "ABBA"))
         self.assertEqual(partial["windows"][1]["groups"], 513)
         self.assertIsNone(partial["windows"][2]["concentration"])
         fixed = phase.summarize(17, trace("A", seconds=180), "ABBA")
         self.assertFalse(fixed["observed"])
+
+    def test_sweep_uses_b_across_all_windows_and_reports_partial_trace(self):
+        for i in range(720):
+            for offset in (0, 128, 384, 2559):
+                group = (i * 2560 + offset) * udp.BURST
+                self.assertEqual(phase.deadline(group, "SWEEP"), phase.deadline(group, "B"))
+        result = phase.summarize(17, trace("SWEEP", seconds=12), "SWEEP")
+        self.assertEqual(len(result["windows"]), 720)
+        self.assertTrue(all(w["arm"] == "B" for w in result["windows"]))
+        self.assertEqual([phase.seconds_in_band(w) for w in result["windows"][:4]], [5, 5, 2, 0])
+        self.assertFalse(result["observed"])
+        self.assertTrue(phase.complete_record(result, 12 * udp.RATE, "SWEEP"))
+        self.assertFalse(phase.observed(result, 12 * udp.RATE, "ABBA"))
 
     def test_real_sender_keeps_every_id_and_recovery_bound_after_stall(self):
         class FakeEndpoint:

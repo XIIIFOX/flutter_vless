@@ -58,9 +58,9 @@ def data(seconds=180, first_cpu=(1.375, 1.375), first_cycles=(100, 100)):
     return d
 
 
-def traced(first_cpu=(1., 1.)):
-    d = data(first_cpu=first_cpu)
-    d.update(transport="udp-ipv6", udp_duration="checkpoint-ipv6",
+def traced(first_cpu=(1., 1.), seconds=180):
+    d = data(seconds, first_cpu=first_cpu)
+    d.update(transport="udp-ipv6", udp_duration="checkpoint-ipv6" if seconds == 180 else "checkpoint60-ipv6",
              checkpoint_inputs=[f"{i:064x}" for i in range(1, 10)])
     d["receive_buffer"]["family"] = 6
     n = d["udp"]["sent"]
@@ -68,7 +68,7 @@ def traced(first_cpu=(1., 1.)):
                  calibrated=True, order_errors=0, bad=0)
     d["checkpoint"] = dict(valid=True, verified=True, pid=5, sent=n, ring_overflow=0, bad_checksum=0,
                            write_errors=0, tun_errors=0, read=stage, written=stage.copy(), tun=stage.copy())
-    d["passed"] = report.load.assess(d, 180)
+    d["passed"] = report.load.assess(d, seconds)
     return d
 
 
@@ -98,6 +98,46 @@ def controlled(portable=False):
 
 
 class Tables(unittest.TestCase):
+    def test_sweep_all_720_windows_and_unmodified_gates(self):
+        for kind in ("portable", "checkpoint"):
+            if kind == "portable":
+                import runtime_udp_portable
+                d = data(3600, first_cpu=(1., 1.))
+                d["portable"] = dict(arms={"B": dict(tun_sha256=d["tun_sha256"])}, runtime_socket_readback=False,
+                                     tests=list(runtime_udp_portable.TESTS))
+                del d["receive_buffer"]
+                del d["udp"]["checks"]["receive_buffer"]
+            else:
+                d = traced(seconds=3600)
+            d.update(transport="udp-ipv6", udp_duration=kind+"60sweep-ipv6", phase_arm="SWEEP")
+            d["concurrent"]["tcp_phases"] = True
+            u = d["udp"]
+            p = report.phase
+            windows = [dict(arm="B", groups=2560, delta_ms=[p.NOMINAL_DELTA_MS]*5, concentration=0.)
+                       for _ in range(720)]
+            obs = dict(arm="SWEEP", clock="first sendto return per group", observed=True,
+                       packets=14745600, target_b_ms=p.NOMINAL_DELTA_MS, tolerance_ms=p.TOLERANCE_MS,
+                       windows=windows)
+            u.update(phase=obs, clock_groups=32, max_recovery_rate=2)
+            u["checks"]["phase_observed"] = True
+            d["passed"] = report.load.assess(d, 3600)
+            self.assertTrue(d["passed"])
+            summary, samples, *_ = report.tables(d,"1","windows-2025")
+            self.assertEqual(summary[0]["worker"],kind+"-sweep")
+            self.assertEqual(report.abba_rows(d,samples),([],[]))
+            rows, pairs = report.abba_rows(d,samples,sweep=True)
+            self.assertEqual((len(rows),pairs),(720,[]))
+            self.assertTrue(all(w["confirmed"] and w["phase"] == "B" for w in rows))
+            windows[-1]["delta_ms"][:2] = [0., 0.]
+            self.assertFalse(report.load.assess(d,3600))
+            u["checks"]["phase_observed"] = obs["observed"] = d["passed"] = False
+            rows = report.abba_rows(d,report.tables(d,"1","windows-2025")[1],sweep=True)[0]
+            self.assertFalse(rows[-1]["confirmed"])
+            self.assertFalse(rows[0]["phase_control"])
+            d["udp_duration"] = kind+"60-ipv6"
+            with self.assertRaisesRegex(ValueError,"SWEEP"):
+                report.tables(d,"1","windows-2025")
+
     def test_abba_preserves_zero_tick_and_peak_failures(self):
         for portable in (False, True):
             d = controlled(portable)
@@ -247,13 +287,13 @@ class Tables(unittest.TestCase):
             folder = Path(tmp)
             receipt = folder / "test.json"
             receipt.write_text(json.dumps(data(3600, first_cpu=(1., 1.))))
-            for name in ("losses", "checkpoints", "abba", "abba-pairs", "other"):
+            for name in ("losses", "checkpoints", "abba", "abba-pairs", "sweep", "other"):
                 (folder / f"windows-{name}.csv").write_text("previous")
             with patch("sys.argv", ["report", tmp, f"1:windows-2025:{receipt}"]):
                 report.main()
             self.assertTrue((folder / "windows-sustained.csv").is_file())
             self.assertEqual((folder / "windows-other.csv").read_text(), "previous")
-            for name in ("losses", "checkpoints", "abba", "abba-pairs"):
+            for name in ("losses", "checkpoints", "abba", "abba-pairs", "sweep"):
                 self.assertFalse((folder / f"windows-{name}.csv").exists())
 
     def test_missing_xray_snapshot_keeps_independent_measurements_only(self):

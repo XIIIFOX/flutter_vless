@@ -226,14 +226,14 @@ def tables(data, run, runner):
           "teardown")
     outer = data["origin_socket"]
     kind = worker_kind(data)
-    abba = data.get("udp_duration") in phase.ABBA_PROFILES
-    check(abba == ("phase_arm" in data) == ("phase" in u) == ("phase_observed" in u["checks"])
-          == ("phase_control" in u["checks"]), "ABBA markers")
-    if abba:
+    mode = phase.MODES.get(data.get("udp_duration"))
+    check(bool(mode) == ("phase_arm" in data) == ("phase" in u) == ("phase_observed" in u["checks"])
+          == ("phase_control" in u["checks"]), "ABBA/SWEEP markers")
+    if mode:
         p = u["phase"]
-        check(data["phase_arm"] == phase.ABBA and phase.abba_complete_record(p, u["sent"])
-              and p.get("observed") is u["checks"]["phase_observed"] is phase.abba_observed(p, u["sent"]),
-              "inconsistent ABBA observation")
+        check(data["phase_arm"] == mode and phase.complete_record(p, u["sent"], mode)
+              and p.get("observed") is u["checks"]["phase_observed"] is phase.observed(p, u["sent"], mode),
+              f"inconsistent {mode} observation")
     if kind == "checkpoint":
         verify_checkpoint(data)
     if kind in ("portable", "portable-peer2", "portable-client2"):
@@ -271,7 +271,7 @@ def tables(data, run, runner):
     replay = dict(data, udp=dict(u, checks=checks))
     check(load.assess(replay, seconds) == data["passed"] and checks == u["checks"], "recomputed gates")
     common = dict(run=run, runner=runner, ip=data["transport"], duration_s=seconds,
-                  worker=kind + ("-abba" if abba else ""))
+                  worker=kind + ("-" + mode.lower() if mode else ""))
     windows = []
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], raw)):
         dt = b["seconds"] - a["seconds"]
@@ -464,9 +464,9 @@ def arm_summary(rows):
                 cycles_per_verified=sum(r["cycles"] for r in rows) / n if n else None)
 
 
-def abba_rows(data, windows):
+def abba_rows(data, windows, *, sweep=False):
     """Pair all four adjacent windows, including mixed or failed measurements."""
-    if data.get("udp_duration") not in phase.ABBA_PROFILES:
+    if data.get("udp_duration") not in (phase.SWEEP_PROFILES if sweep else phase.ABBA_PROFILES):
         return [], []
     u = data["udp"]
     samples = data["samples"]["udp"]
@@ -477,7 +477,7 @@ def abba_rows(data, windows):
         # A late sample or a catch-up burst can mix two arms. Count actual
         # sender IDs crossing the requested arm, separately from delivery.
         first, end = samples[i]["sent"], samples[i+1]["sent"]
-        mixed = sum(max(0, min(end, (j+1)*size) - max(first, j*size))
+        mixed = 0 if sweep else sum(max(0, min(end, (j+1)*size) - max(first, j*size))
                     for j in range(len(windows)) if phase.ABBA[j % 4] != p["arm"])
         overlap = sum(max(0, min(w["end_s"], t["ended_s"]) - max(w["start_s"], t["started_s"]))
                       for t in waves)
@@ -497,8 +497,11 @@ def abba_rows(data, windows):
                    cycles=cycles, cycles_per_verified=cycles/w["verified"] if w["verified"] else None)
         for j in range(phase.BLOCK_SECONDS):
             row[f"second_{j+1}_ms"] = p["delta_ms"][j] if j < len(p["delta_ms"]) else None
+        if sweep:
+            del row["block"], row["other_arm_sent"]
+            row.update(target_ms=phase.NOMINAL_DELTA_MS, tolerance_ms=phase.TOLERANCE_MS)
         rows.append(row)
-        if i % 4 == 3:
+        if not sweep and i % 4 == 3:
             block = rows[-4:]
             pair = {k: row[k] for k in ("run", "runner", "ip", "worker", "trial_passed", "phase_control", "block")}
             pair.update(start_s=block[0]["start_s"], end_s=w["end_s"], tcp=any(r["wave"] for r in block))
@@ -516,7 +519,8 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("inputs", nargs="+", help="run:runner:receipt.json")
     args = parser.parse_args()
-    names = ("sustained", "intervals", "go", "waves", "losses", "checkpoints", "tcp-phases", "abba", "abba-pairs")
+    names = ("sustained", "intervals", "go", "waves", "losses", "checkpoints", "tcp-phases", "abba", "abba-pairs",
+             "sweep")
     outputs = [[] for _ in names]
     for spec in args.inputs:
         run, runner, path = spec.split(":", 2)
@@ -526,14 +530,14 @@ def main():
         base = tables(data,run,runner)
         for group, rows in zip(outputs, (*base,loss_rows(data,run,runner),
                                         checkpoint_rows(data,run,runner),phase_rows(data,run,runner),
-                                        *abba_rows(data,base[1]))):
+                                        *abba_rows(data,base[1]),abba_rows(data,base[1],sweep=True)[0])):
             group.extend(rows)
     args.out.mkdir(exist_ok=True, parents=True)
     for kind, rows in zip(names, outputs):
         path = args.out / f"windows-{kind}.csv"
         if rows:
             write(path, rows)
-        elif kind in ("losses", "checkpoints", "tcp-phases", "abba", "abba-pairs"):
+        elif kind in ("losses", "checkpoints", "tcp-phases", "abba", "abba-pairs", "sweep"):
             # A new successful export into the same directory must not inherit
             # another run's optional losses or instrumentation.
             path.unlink(missing_ok=True)

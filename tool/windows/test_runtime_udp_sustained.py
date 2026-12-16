@@ -96,6 +96,11 @@ class SustainedTests(unittest.TestCase):
             self.assertEqual(load.profile(name+"-ipv6"), (180, "udp-ipv6"))
             with self.assertRaises(ValueError):
                 load.profile(name+"-ipv4")
+        for name in ("checkpoint60sweep", "portable60sweep"):
+            self.assertEqual(load.profile(name+"-ipv6"), (3600, "udp-ipv6"))
+            self.assertNotIn(name+"-ipv6", load.EOF_CONTROLS)
+            with self.assertRaises(ValueError):
+                load.profile(name+"-ipv4")
         for family in ("ipv4", "ipv6"):
             self.assertEqual(load.profile("portable60-" + family), (3600, "udp-" + family))
         with self.assertRaises(ValueError):

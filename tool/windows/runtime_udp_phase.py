@@ -19,6 +19,11 @@ ABBA = "ABBA"
 BLOCK_SECONDS = 5
 ABBA_SECONDS = 180
 ABBA_PROFILES = ("checkpointabba-ipv6", "portableclient2abba-ipv6")
+SWEEP = "SWEEP"
+SWEEP_SECONDS = 3600
+SWEEP_PROFILES = ("portable60sweep-ipv6", "checkpoint60sweep-ipv6")
+MODES = {**dict.fromkeys(ABBA_PROFILES, ABBA), **dict.fromkeys(SWEEP_PROFILES, SWEEP)}
+LENGTH = {ABBA: ABBA_SECONDS, SWEEP: SWEEP_SECONDS}
 
 
 def _triangle(group):
@@ -29,6 +34,8 @@ def deadline(base, arm):
     """Seconds from the trial epoch, before the normal catch-up bound."""
     if arm == ABBA:
         arm = ABBA[base // (BLOCK_SECONDS * RATE) % len(ABBA)]
+    elif arm == SWEEP:
+        arm = "B"
     if arm not in ("A", "B") or base < 0 or base % BURST:
         raise ValueError("Invalid phase arm or unaligned UDP group")
     nominal = base / RATE
@@ -45,8 +52,8 @@ def summarize(start, completed, arm):
     Gaps are not filtered out. A suppressed or missing shift is inconclusive,
     even if CPU readings happen to meet the separate acceptance threshold.
     """
-    if arm == ABBA:
-        return summarize_abba(start, completed)
+    if arm in LENGTH:
+        return summarize_windows(start, completed, arm)
     if arm not in ("A", "B") or completed is None:
         raise ValueError("Phase summary needs an arm and sendto timestamps")
     target = NOMINAL_DELTA_MS if arm == "B" else 0.0
@@ -84,17 +91,17 @@ def second_delta(start, completed, second):
     return statistics.median(high) - statistics.median(low)
 
 
-def summarize_abba(start, completed):
+def summarize_windows(start, completed, mode):
     """Same first-sendto observations as A/B. Work here happens after drain."""
-    if completed is None or len(completed) > ABBA_SECONDS * RATE:
-        raise ValueError("Missing or oversized ABBA trace")
+    if completed is None or len(completed) > LENGTH[mode] * RATE:
+        raise ValueError("Missing or oversized phase trace")
     previous = start
     for stamp in completed:
         if not math.isfinite(stamp) or not math.isfinite(previous) or stamp < previous:
             raise ValueError("Invalid UDP completion timestamp")
         previous = stamp
     rows = []
-    for i in range(ABBA_SECONDS // BLOCK_SECONDS):
+    for i in range(LENGTH[mode] // BLOCK_SECONDS):
         begin = i * BLOCK_SECONDS
         end = begin + BLOCK_SECONDS
         # A partial last window remains visible and cannot pass.
@@ -107,26 +114,26 @@ def summarize_abba(start, completed):
         concentration = (math.hypot(sum(math.cos((t-start)*angle) for t in first),
                                     sum(math.sin((t-start)*angle) for t in first)) / len(first)
                          if len(first) else None)
-        rows.append(dict(arm=ABBA[i % 4], delta_ms=deltas, groups=len(first),
+        rows.append(dict(arm="B" if mode == SWEEP else ABBA[i % 4], delta_ms=deltas, groups=len(first),
                          concentration=concentration))
-    result = dict(arm=ABBA, clock="first sendto return per group", packets=len(completed),
+    result = dict(arm=mode, clock="first sendto return per group", packets=len(completed),
                   target_b_ms=NOMINAL_DELTA_MS, tolerance_ms=TOLERANCE_MS, windows=rows)
-    result["observed"] = abba_observed(result, len(completed))
+    result["observed"] = observed(result, len(completed), mode)
     return result
 
 
-def abba_complete_record(result, sent):
+def complete_record(result, sent, mode):
     """Verify coverage against *actual* sends, retaining unsuccessful pilots."""
-    if not (isinstance(result, dict) and result.get("arm") == ABBA and
+    if not (mode in LENGTH and isinstance(result, dict) and result.get("arm") == mode and
             result.get("clock") == "first sendto return per group" and
-            type(sent) is int and 0 <= sent <= RATE * ABBA_SECONDS and result.get("packets") == sent and
+            type(sent) is int and 0 <= sent <= RATE * LENGTH[mode] and result.get("packets") == sent and
             result.get("target_b_ms") == NOMINAL_DELTA_MS and result.get("tolerance_ms") == TOLERANCE_MS
-            and isinstance(result.get("windows"), list) and len(result["windows"]) == ABBA_SECONDS // BLOCK_SECONDS):
+            and isinstance(result.get("windows"), list) and len(result["windows"]) == LENGTH[mode] // BLOCK_SECONDS):
         return False
     for i, row in enumerate(result["windows"]):
         if not isinstance(row, dict):
             return False
-        arm = ABBA[i % 4]
+        arm = "B" if mode == SWEEP else ABBA[i % 4]
         n = max(0, min(sent - i * BLOCK_SECONDS * RATE, BLOCK_SECONDS * RATE))
         values, c = row.get("delta_ms"), row.get("concentration")
         if not (row.get("arm") == arm and row.get("groups") == (n + BURST - 1) // BURST
@@ -142,7 +149,7 @@ def seconds_in_band(row):
     return sum(abs(d - target) <= TOLERANCE_MS for d in row["delta_ms"])
 
 
-def abba_observed(result, sent):
+def observed(result, sent, mode):
     """Require the shift in at least four seconds of every nominal 5 s window."""
-    return (abba_complete_record(result, sent) and sent == RATE * ABBA_SECONDS
+    return (complete_record(result, sent, mode) and sent == RATE * LENGTH[mode]
             and all(seconds_in_band(row) >= 4 for row in result["windows"]))

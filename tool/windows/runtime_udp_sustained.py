@@ -16,7 +16,8 @@ import runtime_udp_worker_ab as ab
 
 DURATIONS = {"pilot": 180, "hour": 3600, "portable": 180, "portable60": 3600,
              "checkpoint": 180, "checkpoint60": 3600, "portablepeer2": 180, "portableclient2": 180,
-             "checkpointabba": phase.ABBA_SECONDS, "portableclient2abba": phase.ABBA_SECONDS}
+             "checkpointabba": phase.ABBA_SECONDS, "portableclient2abba": phase.ABBA_SECONDS,
+             "checkpoint60sweep": phase.SWEEP_SECONDS, "portable60sweep": phase.SWEEP_SECONDS}
 EOF_CONTROLS = {"portablepeer2-ipv6": "peer_uplink_only_s", "portableclient2-ipv6": "client_uplink_only_s",
                 "portableclient2abba-ipv6": "client_uplink_only_s"}
 WAVES = {180: (30, 90, 150), 3600: (1200, 2400, 3300)}
@@ -26,7 +27,8 @@ TCP = "vless-websocket-tls"
 def profile(mode):
     length, _, family = mode.partition("-")
     if (length not in DURATIONS or family not in ("ipv4", "ipv6")
-            or (length.startswith(("checkpoint", "portablepeer2", "portableclient2")) and family != "ipv6")):
+            or (length.startswith(("checkpoint", "portablepeer2", "portableclient2", "portable60sweep"))
+                and family != "ipv6")):
         raise ValueError("Invalid sustained UDP measurement")
     return DURATIONS[length], "udp-" + family
 
@@ -157,13 +159,14 @@ def assess(report, seconds):
     checks = result["checks"]
     expected = seconds * udp.RATE
     checks.update(valid_load(report["concurrent"], seconds))
-    if (report.get("udp_duration") in phase.ABBA_PROFILES or "phase_arm" in report or "phase" in result
+    mode = phase.MODES.get(report.get("udp_duration"))
+    if (mode or "phase_arm" in report or "phase" in result
             or "phase_observed" in checks or "phase_control" in checks):
         observation = result.get("phase")
-        observed = phase.abba_observed(observation, result.get("sent"))
+        observed = phase.observed(observation, result.get("sent"), mode)
         checks["phase_control"] = (
-            report.get("udp_duration") in phase.ABBA_PROFILES and seconds == phase.ABBA_SECONDS
-            and report.get("transport") == "udp-ipv6" and report.get("phase_arm") == phase.ABBA
+            mode in phase.LENGTH and seconds == phase.LENGTH[mode]
+            and report.get("transport") == "udp-ipv6" and report.get("phase_arm") == mode
             and report["concurrent"].get("tcp_phases") is True
             and result.get("clock_groups") == 32 and result.get("max_recovery_rate") == 2
             and observed and observation.get("observed") is True and checks.get("phase_observed") is True)
@@ -223,8 +226,8 @@ def main():
                   transfers_per_second=udp.RATE, payload_bytes=0, samples={},
                   phases={}, recovery=[], planned_worker_stalls=False, passed=False,
                   tun_sha256=candidate.receipt["arms"]["B"]["tun_sha256"])
-    if report["udp_duration"] in phase.ABBA_PROFILES:
-        report["phase_arm"] = phase.ABBA
+    if report["udp_duration"] in phase.MODES:
+        report["phase_arm"] = phase.MODES[report["udp_duration"]]
     if checkpoints:
         report["checkpoint_inputs"] = candidate.receipt["arms"]["B"]["checkpoint_inputs"]
         if not report["checkpoint_inputs"]:

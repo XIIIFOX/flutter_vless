@@ -105,6 +105,12 @@ class MacSoaks(unittest.TestCase):
         samples = mac.read(self.out, mac.INTERVALS)
         self.assertIn("cpu", mac.indexed(record, samples)[0]["flags"])
         record.update(mode="credit-pilot-fifo-ipv4", passed="True", issues="", cpu_mean_warning="True")
+        n = int(record["sent"]) + 1
+        record.update(dict.fromkeys(mac.FIFO_FLOW, "0"))
+        record.update(read8_packets=str(n), peer_writes=str(n), hev_reads=str(n), queue_heads="1",
+                      queue_queued=str(n-5), queue_popped=str(n-5), spill_sent="4", spill_seen="4",
+                      spill_started="1", spill_resumed="1", spill_peak="4", queue_overflow="1",
+                      fifo_drained="True")
         for step in (1, 5):
             values = [float(w["cpu_pct"]) for w in samples if w["step_s"] == str(step)]
             record[f"p99_{step}s_pct"] = str(sorted(values[:-1])[(99*(len(values)-1)-1)//100])
@@ -114,6 +120,16 @@ class MacSoaks(unittest.TestCase):
         for key in mac.FIFO_STATUS:
             with self.assertRaises(ValueError):
                 mac.indexed(dict(record, **{key: "0"}), samples)
+        for key in mac.FIFO_FLOW:
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                bad = "False" if key == "fifo_drained" else str(int(record[key]) + 1)
+                mac.indexed(dict(record, **{key: bad}), samples)
+        # A completely drained bridge can coexist with upstream loss.
+        fewer = dict(record, read8_packets=str(n-1), peer_writes=str(n-1), hev_reads=str(n-1),
+                     queue_queued=str(n-6), queue_popped=str(n-6))
+        self.assertTrue(mac.fifo_drained(fewer))
+        with self.assertRaisesRegex(ValueError, "path loss"):
+            mac.indexed(fewer, samples)
 
     def test_require_matched_abba_modes_and_both_repeats(self):
         for arm in mac.ABBA:

@@ -32,3 +32,5 @@ high sample in 720 five-second intervals. The independent job used
 [diagnostic UDP hour](udp-transfer-and-close.md#an-hour-on-the-guarded-forwarding-path)
 the reader lost packets and the bridge stayed on its socket path.
 That failure remains actionable regardless of runner variability.
+The [cross-platform recovery report](udp-queue-recovery.md) checks
+whether forwarding actually resumed, independently of the CPU result.

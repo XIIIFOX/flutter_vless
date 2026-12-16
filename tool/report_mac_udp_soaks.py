@@ -27,6 +27,11 @@ REPLAY = Path(__file__).resolve().parent / "fixtures/intel_attribution/udp_soak.
 ABBA = ("A1", "B1", "B2", "A2")
 ABBA_STATUS = ("abba_passed", "abba_arm_passed")
 FIFO_STATUS = ("p99_1s_pct", "p99_5s_pct", "cpu_mean_warning")
+FIFO_GO = ("read8_packets", "peer_writes", "queue_heads", "queue_queued", "queue_popped",
+           "queue_errors", "queue_disposed", "queue_overflow", "spill_started", "spill_resumed",
+           "spill_sent", "spill_seen", "spill_pending", "spill_peak", "fifo_used", "fifo_rejected",
+           "fifo_disposed", "guard_waits", "guard_resumed", "guard_expired", "guard_cancelled")
+FIFO_FLOW = (*FIFO_GO, "hev_reads", "hev_dropped", "fifo_drained")
 SUMMARY, INTERVALS = "macos-soaks", "macos-soak-intervals"
 KEY = ("run", "arch", "mode")
 TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reordered",
@@ -88,6 +93,22 @@ def replay(folder, work, profile, family):
     return checked, [json.loads(v.split(b"=", 1)[1]) for v in raw.splitlines() if v.startswith(b"FV_SPIKE=")]
 
 
+def fifo_drained(counts):
+    """Reconcile the bridge independently of drops before Xray or after the HEV read."""
+    c = {k: int(counts[k]) for k in FIFO_FLOW[:-1]}
+    require(all(v >= 0 and str(v) == str(counts[k]) for k, v in c.items()),
+            "invalid FIFO counters")
+    return (c["queue_heads"] > 0 and c["queue_queued"] == c["queue_popped"] and
+            c["read8_packets"] == c["peer_writes"] == c["hev_reads"] ==
+            c["queue_heads"] + c["queue_queued"] + c["spill_sent"] and
+            0 < c["queue_overflow"] == c["spill_started"] == c["spill_resumed"] and
+            0 < c["spill_peak"] <= min(1024, c["spill_seen"]) and
+            c["spill_started"] <= c["spill_sent"] == c["spill_seen"] and
+            c["guard_waits"] == c["guard_resumed"] and
+            not any(c[k] for k in ("queue_errors", "queue_disposed", "fifo_used", "fifo_disposed",
+                                   "fifo_rejected", "spill_pending", "guard_expired", "guard_cancelled")))
+
+
 def extract(folder, run, work, arm=None):
     profile = json.loads((folder / "fanout-soak.json").read_bytes())["profile"]
     identity = dict(run=run, arch=(folder / "runner.txt").read_text().splitlines()[0],
@@ -103,6 +124,12 @@ def extract(folder, run, work, arm=None):
                    **{k: checked["total"][k] for k in TOTALS})
     if "-fifo-" in profile:
         cpu = checked["fifo_cpu"]
+        g = frames[-1]["go"]
+        require(g["fifo_enabled"] is True, "missing FIFO marker")
+        reads = json.loads((work / "fanout-video.json").read_bytes())[0]["reads"]
+        summary.update({k: g[k] for k in FIFO_GO})
+        summary.update(hev_reads=reads["packets"], hev_dropped=reads["dropped"])
+        summary["fifo_drained"] = fifo_drained(summary)
         summary.update(p99_1s_pct=cpu["one_second"]["p99_pct"],
                        p99_5s_pct=cpu["five_seconds"]["p99_pct"],
                        cpu_mean_warning=cpu["mean_target_warning"])
@@ -163,7 +190,7 @@ def export(out, specs):
                 if table == SUMMARY and "abba_passed" not in fields and any("abba_passed" in r for r in rows):
                     fields.extend(ABBA_STATUS)
                 if table == SUMMARY and FIFO_STATUS[0] not in fields and any(FIFO_STATUS[0] in r for r in rows):
-                    fields.extend(FIFO_STATUS)
+                    fields.extend((*FIFO_STATUS, *FIFO_FLOW))
                 writer = csv.DictWriter(stream, fields, lineterminator="\n")
                 writer.writeheader()
                 writer.writerows(rows)
@@ -235,6 +262,12 @@ def indexed(record, samples):
             memory=int(record["peak_rss_bytes"])/2**20, windows=[w["cpu"] for w in full],
             rates=[w["count"] * .01024 / w["dt"] for w in full])
     if "-fifo-" in record["mode"]:
+        drained = fifo_drained(record)
+        require(record["fifo_drained"] == str(drained), "Mac UDP FIFO drain decision")
+        if record["passed"] == "True":
+            # One control datagram precedes the timed traffic.
+            require(drained and int(record["read8_packets"]) == int(record["sent"]) + 1 and
+                    int(record["hev_dropped"]) == 0, "Mac UDP passed with FIFO or path loss")
         # The cross-platform row preserves raw maxima and flags every excursion
         # by default. Change only this experiment's CPU decision, never the data.
         failures = []
@@ -252,7 +285,7 @@ def indexed(record, samples):
         if not coverage:
             require(t["source_passed"] == "False", "Mac UDP FIFO incomplete clock")
     else:
-        require(not any(record.get(k) for k in FIFO_STATUS), "unexpected FIFO CPU receipt")
+        require(not any(record.get(k) for k in (*FIFO_STATUS, *FIFO_FLOW)), "unexpected FIFO receipt")
     if t["source_passed"] == "True":
         require(not set(t["flags"].split()) - {"short"} and sum(v["pause"] > 0 for v in ticks) == 3,
                 "Mac UDP passed despite failed gates")

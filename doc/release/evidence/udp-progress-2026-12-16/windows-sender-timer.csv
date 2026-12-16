@@ -74,3 +74,19 @@ run,runner,profile,sender,passed,failures,due_ms,resumed_ms,late_ms
 49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176098.3594,176115.099,16.7396
 49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176319.3264,176336.2626,16.9362
 49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176538.57,176552.0514,13.4814
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,28157.1474,28185.0483,27.9009
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,28220.6303,28245.4648,24.8345
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,28255.4648,28267.4642,11.9994
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,28387.9909,28398.3788,10.3879
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,28408.3788,28429.0397,20.6609
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,28588.4392,28661.599,73.1598
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,28792.0103,28820.7163,28.706
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,41039.8196,41050.2069,10.3873
+49781280986,windows-2022,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,132361.187,132371.9991,10.8121
+49781280986,windows-2022,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,133120.9059,133131.8208,10.9149
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,176488.8175,176499.7439,10.9264
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,176531.1289,176545.6385,14.5096
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,176926.5111,176949.8419,23.3308
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,176959.8419,176970.2733,10.4314
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,176980.2733,177001.0744,20.8011
+49786053674,windows-2022,checkpointabba-ipv6,spawn,True,,82137.1807,82149.0869,11.9062

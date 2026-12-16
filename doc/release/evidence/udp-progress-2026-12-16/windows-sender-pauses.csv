@@ -2054,3 +2054,32 @@ run,runner,profile,sender,passed,failures,planned_window,arm,confirmed,packet,in
 49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,36,A,True,723080,0,176532.4862,176545.3466,12.8604,12.8281,0.0323,12.019375,0.0,0,12.8604,6.7766,-41.303
 49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,36,A,True,723136,0,176546.8213,176558.3164,11.4951,11.4571,0.038,11.3153,0.0,0,8.9665,5.2301,-381.944
 49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,36,A,True,723193,1,176564.0143,176576.5292,12.5149,0.0992,12.4157,2.315125,0.0,0,12.5149,0.0,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,115280,0,28144.7992,28179.1669,34.3677,34.2772,0.0905,33.7764748,0.0,0,33.3664,22.0195,-28.5296
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,115568,0,28214.3963,28239.4905,25.0942,24.988,0.1062,23.5548166,0.0,0,18.4393,18.8602,-31.3801
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,115672,0,28240.9795,28261.343,20.3635,20.3017,0.0618,19.9584095,0.0,0,20.3635,10.3635,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,115840,0,28281.1152,28295.8201,14.7049,14.6522,0.0527,10.7611078,0.0,0,14.7049,0.0,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,116272,0,28386.1436,28396.2224,10.0788,10.0256,0.0532,8.7652451,0.0,0,9.7821,8.2315,-29.2561
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,116320,0,28398.1699,28413.5472,15.3773,15.2516,0.1257,9.7435715,0.0,0,14.3597,5.3773,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,116392,0,28415.9685,28431.1792,15.2107,15.1735,0.0372,14.643211,0.0,0,9.51,13.0712,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,117088,0,28584.3811,28595.8594,11.4783,11.4272,0.0511,1.3603934,0.0,0,11.4783,7.4202,-117.6531
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,117104,0,28596.0866,28608.6681,12.5815,12.5325,0.049,6.6017021,0.0,0,12.5815,12.5815,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,117105,1,28608.6681,28626.8914,18.2233,17.1107,1.1126,6.6017021,0.0,0,14.4023,18.2233,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,117184,0,28636.7792,28671.0542,34.275,34.1889,0.0861,27.8373461,0.0,0,34.275,24.8198,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,117448,0,28675.4411,28705.7853,30.3442,30.2726,0.0716,3.1856,29.2526911,0,30.3442,0.0,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,6,B,True,117920,0,28787.8197,28813.1871,25.3674,25.1822,0.1852,21.7152746,0.0,0,19.1339,21.1768,
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,9,A,True,168096,0,41037.7464,41050.7362,12.9898,12.8339,0.1559,10.9925,0.0,0,12.5793,10.3873,-5.1349
+49781274337,windows-2025,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed,9,A,True,169464,0,41371.4971,41383.9011,12.404,12.3173,0.0867,10.643225,0.0,0,12.1892,0.0,-0.511
+49781280986,windows-2022,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,21,A,True,422168,0,103067.0431,103077.1317,10.0886,10.0536,0.035,5.060025,0.0,0,10.0886,0.0,
+49781280986,windows-2022,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,25,A,True,504299,3,123119.4381,123137.9726,18.5345,18.4965,0.038,0.145275,0.0,0,18.5345,0.0,
+49781280986,windows-2022,checkpointabba-ipv6,spawn,False,exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,27,B,True,542152,0,132361.4653,132372.3983,10.933,10.9079,0.0251,10.340888,0.0,0,10.933,10.5338,
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,36,A,True,722784,0,176459.5281,176470.0694,10.5413,10.4555,0.0858,8.9747,0.0,0,0.1842,0.0,-15.0342
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,36,A,True,722896,0,176487.1645,176499.7732,12.6087,12.5837,0.025,11.39935,0.0,0,0.0,10.9264,
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,36,A,True,723064,0,176527.6185,176541.33,13.7115,13.6688,0.0427,11.911525,0.0,0,9.6836,10.2011,-6.3864
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,36,A,True,724656,0,176916.8206,176932.7267,15.9061,15.8705,0.0356,14.61785,0.0,0,15.9061,6.2156,
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,36,A,True,724688,0,176933.3362,176948.064,14.7278,14.6889,0.0389,7.56175,0.0,0,14.7278,14.7278,
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,36,A,True,724832,0,176959.5491,176972.3432,12.7941,12.7417,0.0524,11.2942,0.0,0,12.1164,10.4314,-62.7742
+49783915084,windows-2025,checkpointabba-ipv6,spawn,True,,36,A,True,724888,0,176973.1032,176994.9368,21.8336,21.769,0.0646,20.171225,0.0,0,18.6588,14.6635,
+49786053674,windows-2022,checkpointabba-ipv6,spawn,True,,1,A,True,17989,5,4392.0547,4407.6826,15.6279,15.5821,0.0458,0.5716,0.0,0,15.6279,0.0,
+49786053674,windows-2022,checkpointabba-ipv6,spawn,True,,17,A,True,336424,0,82133.0723,82149.1724,16.1001,16.0703,0.0298,14.275775,0.0,0,15.7711,11.9062,-0.2973
+49786053674,windows-2022,checkpointabba-ipv6,spawn,True,,18,B,True,361285,5,88204.5724,88220.8056,16.2332,16.1948,0.0384,0.457043,0.0,0,16.2332,0.0,
+49786053674,windows-2022,checkpointabba-ipv6,spawn,True,,33,A,True,666656,0,162756.4664,162770.0377,13.5713,13.514,0.0573,12.0951,0.0,0,13.3427,0.0,-1.6929

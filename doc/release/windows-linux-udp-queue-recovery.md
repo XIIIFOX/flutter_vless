@@ -62,6 +62,52 @@ the FIFO drained 5,703/5,703 frames on Windows 2022 and 5,688/5,688 on
 Windows 2025. The latter [lost 1,357 packets after adapter acceptance](udp-transfer-and-close.md#replaying-refusal-at-the-adapter)
 outside the pulses. Neither queue run saw a natural refusal.
 
+## Separating Wintun recovery from test receiver saturation
+
+The [new pilots](evidence/udp-progress-2026-12-16/windows-sustained.csv)
+used the same worker SHA-256 `08b475f914648b47e1dbcc2636ba4d3976bf572969cec05255e0944b4e223845`.
+All runs used IPv6, a separate sender, 737,280 datagrams, three refusal
+pulses before Wintun ownership and 600 short TCP requests in 180 s. The
+worker [queue](evidence/udp-progress-2026-12-16/windows-ring.csv) drained
+completely with no natural allocation refusal, expiry or disposal. All
+600 TCP requests succeeded in each trial. The [ETW readings](evidence/udp-progress-2026-12-16/windows-seconds.csv)
+cover the Xray and tun2socks threads. The table keeps the scheduler and
+process counters separate.
+
+| Actions run | Sink MiB | Drained | Missing | Mbit/s | ETW mean / p99 / max 1 s % | Process mean / max 5 s % | RSS peak MiB | Max gap ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [2022](https://github.com/XIIIFOX/flutter_vless/actions/runs/49781280986) | 2 | 5,692 | 1,342 | 41.86670 | 24.19 / 31.88 / 32.13 | incomplete | 75.87 | 379.03 |
+| [2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/49781274337) | 2 | 5,675 | 614 | 41.90811 | 18.68 / 28.10 / 28.59 | 28.46 / 43.44 | 81.67 | 378.53 |
+| [2022](https://github.com/XIIIFOX/flutter_vless/actions/runs/49783909215) | 8 | 5,694 | 0 | 41.94304 | 11.74 / 17.46 / 17.87 | incomplete | 74.60 | 378.83 |
+| [2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/49783915084) | 8 | 5,673 | 0 | 41.94304 | 16.14 / 20.24 / 20.95 | 14.21 / 24.38 | 80.51 | 378.62 |
+| [2022 repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49786053674) | 8 | 5,699 | 0 | 41.94304 | 27.53 / 33.04 / 34.05 | 21.57 / 33.44 | 74.90 | 379.18 |
+
+The [receiver ledger](evidence/udp-progress-2026-12-16/windows-reader.csv)
+places all 1,956 losses outside the injected refusal windows. Eight of
+nine [missing ranges](evidence/udp-progress-2026-12-16/windows-reader-ranges.csv)
+started with an estimated 1,639–1,640 outstanding IDs. A 2 MiB receive
+buffer represents 1,638.4 payloads or 400 ms at this rate. Outside the
+pulses the maximum reader lags reached 721 and 543 ms. The outstanding
+counts rely on sender and receiver clocks and do not directly measure
+kernel occupancy.
+
+The new `udp_ring=queue8` control changes only the test sink's
+`SO_RCVBUF` request, verifies 8,388,608 bytes on readback and retains
+the original schedule. Wintun already used an 8 MiB ring. All three
+new controls delivered every packet. The first 2022 run lacked complete
+process counters and remains failed. The repeated 2022 run and the 2025
+run passed all pilot checks. The hosts experienced different delays,
+so the results support receiver saturation as a contributor and cannot
+assign every loss to the same cause. There is no change to the user's
+application buffers, the driver, or the normal Wintun worker.
+
+To reproduce the paired pilots in `windows-runtime.yml`, choose
+`validation=wintun-transports`, `runtime_source=published`, a single
+Windows runner, `udp_downlink=true`, `udp_origin_ab=true`,
+`origin_factor=parallelism`, `udp_schedule=true`,
+`udp_duration=checkpointabba-ipv6`, `udp_sender_process=true` and
+`udp_ring=queue` or `queue8`. Neither pilot is an hour test.
+
 ## Regression checks
 
 The [portable queue test](../../tool/windows/udp_ring_queue_test.go.in)
@@ -74,7 +120,7 @@ cases in the existing pressure workflow. It also checks that a successful
 drain with one missing receiver packet fails end-to-end verification.
 
 Locally on macOS ARM64, Go 1.23.1 completed three race-enabled passes
-of the full queue and adaptive socket suites. All 148 Windows UDP Python
+of the full queue and adaptive socket suites. All 150 Windows UDP Python
 tests passed. The queue and adaptive proxy tests compiled for Windows
 and Linux AMD64. The Windows worker cross-compiled in `drop`, `queue`
 and `native` modes. These local tests use no VPN or driver.

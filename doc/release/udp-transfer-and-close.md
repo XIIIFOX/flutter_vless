@@ -2,6 +2,8 @@
 
 The [updated performance criteria](performance-acceptance.md) apply
 to new FIFO trials. Earlier runs retain their original per-sample gates.
+See [queue recovery by platform](udp-queue-recovery.md) for the follow-up
+to the permanent fallback and the independent receiver checks.
 
 These are experiments on `fr/macos-connected-progress-cpu`. A successful
 test of an instrumented binary does not qualify the ordinary Example.
@@ -13,8 +15,9 @@ The [previous report](udp-sustained-and-channels.md) describes the earlier
 * The target is 4,096 numbered 1,280-byte payloads per second, or
   41.94304 Mbit/s. A full hour requires 14,745,600 intact packets.
   Keep missing, unsent, invalid, duplicate and out-of-order counts separate.
-* CPU is percent of a logical core. Require strictly below 50% in every
-  reliable interval, including edge peaks. Check for delivery gaps of at
+* CPU is percent of a logical core. Historical trials flagged every
+  interval at or above 50%, including edge peaks. New FIFO trials
+  report all peaks and evaluate p99 at both cadences. Check for delivery gaps of at
   least one second, missed starts and TCP timeouts separately. Speed in a
   short window can vary across a boundary. The tables keep those dips.
 * [Trials](evidence/udp-progress-2026-12-16/udp-trials.csv) retain failures,

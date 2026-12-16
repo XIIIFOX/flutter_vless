@@ -211,6 +211,13 @@ def verify_cpu(samples, u, valid):
                 ticks = marker["scheduler_counter"] - samples[0]["scheduler_counter"]
                 check((marker["qpc_s"] - samples[0]["qpc_s"]) * 1000 >= earliest_ms and
                       ticks * 1000 >= frequency * earliest_ms, "early UDP sample boundary")
+    # Older receipts predate the optional second grid. If any of the new
+    # fields exist, replay both gates and require the complete pilot format.
+    if "schedule_seconds" in u or any(k in u["checks"] for k in schedule.second_checks([])):
+        check("schedule_seconds" in u and len(samples) == 37, "missing 1 s scheduler metadata")
+        rows = (schedule.second_rows(u, samples, frequency)
+                if valid and u["schedule_seconds"] is not None else [])
+        checks.update(schedule.second_checks(rows))
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], windows)):
         dt, qpc = b["seconds"] - a["seconds"], b["qpc_s"] - a["qpc_s"]
         check(dt == w["seconds"] > 0 and b["seconds"] == w["end_s"] and

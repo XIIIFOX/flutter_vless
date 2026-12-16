@@ -2,12 +2,13 @@ using System.Text.Json.Serialization;
 
 record Window(double xray_ms, double tun2socks_ms, double ms, double cpu_pct);
 record Report(bool valid, uint lost_events, Window[] windows,
-              [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? reason = null)
+              [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? reason = null,
+              [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecondTrace? seconds = null)
 {
     public static Report Invalid(string reason, uint lost = 0) => new(false, lost, [], reason);
 }
 
-sealed class Scheduler(int processors)
+sealed class Scheduler(int processors, long secondFrequency = 0)
 {
     internal const int MaxWindows = 720;
     // 768 KiB. Delay accounting briefly so a QPC sample can arrive over the
@@ -23,6 +24,7 @@ sealed class Scheduler(int processors)
     readonly Dictionary<int, int> targets = new();
     readonly long[] xray = new long[MaxWindows], tun = new long[MaxWindows];
     readonly long[] bounds = new long[MaxWindows + 1], through = new long[MaxWindows + 1];
+    readonly SecondGrid? seconds = secondFrequency > 0 ? new(secondFrequency) : null;
     int published;
     string? broken;
 
@@ -74,13 +76,19 @@ sealed class Scheduler(int processors)
         pending--;
         var ticks = slice.Owner == 1 ? xray : tun;
         int n = Volatile.Read(ref published);
+        if (seconds != null && n > 0)
+            seconds.AddSlice(bounds, n, slice.Begin, slice.End, slice.Owner);
         int next = cursor[slice.Cpu];
         long begin = slice.Begin;
         while (next < n && bounds[next] <= begin) next++;
         while (begin < slice.End)
         {
             long end = next < n ? Math.Min(slice.End, bounds[next]) : slice.End;
-            if (next > 0 && next <= MaxWindows) ticks[next - 1] += end - begin;
+            if (next > 0 && next <= MaxWindows)
+            {
+                ticks[next - 1] += end - begin;
+                seconds?.AddIntersection(bounds, next - 1, begin, end, slice.Owner);
+            }
             if (next == n)
             {
                 // A later marker cannot split a slice that has already been
@@ -126,6 +134,6 @@ sealed class Scheduler(int processors)
             if (xray[i] == 0 || tun[i] == 0) return Report.Invalid("zero_worker");
             windows[i] = new(xray[i] * ms, tun[i] * ms, elapsed * ms, 100.0 * (xray[i] + tun[i]) / elapsed);
         }
-        return new(true, 0, windows);
+        return new(true, 0, windows, seconds: seconds?.Finish(expected, frequency));
     }
 }

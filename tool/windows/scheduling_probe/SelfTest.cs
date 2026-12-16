@@ -67,8 +67,50 @@ static class SelfTest
         Check(Math.Abs(result.windows[^1].cpu_pct - 175000.0 / 6000) < 1e-8);
         StreamedHour();
         LateMarker();
+        PilotSeconds();
         Console.WriteLine("Scheduling probe selftest passed");
         return 0;
+    }
+
+    static void PilotSeconds()
+    {
+        const long first = 9007199254740993, hz = 1000;
+        var bounds = Enumerable.Range(0, 37).Select(i => first + i * 5000).ToArray();
+        bounds[1]++;           // 5 s + 1 tick
+        bounds[2] += 1001;    // 6 s, touching seven 1 s bins
+        bounds[3]++;           // 4 s
+        bounds[^1]++;          // preserve a 1 tick tail
+        var s = new Scheduler(2, hz);
+        s.Start(11, 1);
+        s.Start(22, 2);
+        // Keep one long slice spanning the entire trial. The other CPU
+        // switches often enough to require accounting before the final mark.
+        s.Switch(0, first - 50, 0, 11);
+        s.Switch(1, first - 2, 0, 22);
+        s.Switch(1, first, 22, 0);
+        int next = 0;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (long t = first; t <= bounds[^1] + 10; t += 2)
+        {
+            s.Switch(1, t, 0, 22);
+            s.Switch(1, t + 1, 22, 0);
+            if (next < bounds.Length && t >= bounds[next]) Check(s.Publish(bounds[next++]));
+        }
+        Check(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+        s.Switch(0, bounds[^1] + 100, 11, 0);
+        var report = s.Finish(bounds, first, bounds[^1], hz, 0, 0);
+        Check(report.valid && report.seconds != null);
+        var detail = report.seconds!;
+        Check(detail.frequency == hz && detail.first == first && detail.bins.Length == 181);
+        Check(detail.bins.Take(180).All(b => b.xray_ticks == 1000 && b.tun2socks_ticks == 500));
+        Check(detail.bins[^1] == new TickSpan(180000, 180001, 1, 1));
+        Check(detail.intersections[5] == new TickSpan(5000, 5001, 1, 1));
+        Check(detail.intersections[6] == new TickSpan(5001, 6000, 999, 499));
+        Check(detail.intersections[12] == new TickSpan(11000, 11001, 1, 1));
+        Check(detail.intersections.Sum(r => r.xray_ticks) == 180001);
+        Check(detail.intersections.Sum(r => r.tun2socks_ticks) == 90001);
+        Check(report.windows[1] == new Window(6000, 3000, 6000, 150));
+        Check(s.Finish(bounds, first, bounds[^1], hz, 1, 0).seconds == null);
     }
 
     static void StreamedHour()

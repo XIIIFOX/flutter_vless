@@ -8,7 +8,7 @@ static class Program
     static int Main(string[] args)
     {
         if (args is ["selftest"]) return SelfTest.Run();
-        if (args is not ["observe", _, _, _]) return 2;
+        if (args is not ["observe" or "observe-seconds", _, _, _]) return 2;
         Report report = Report.Invalid("observer_error");
         int status = 0;
         try
@@ -19,7 +19,7 @@ static class Program
             // Keep handles to the original processes so restarts cannot substitute a new PID owner.
             _ = xray.Handle;
             _ = tun.Handle;
-            report = Observe(xray, tun, args[3] + ".bounds");
+            report = Observe(xray, tun, args[3] + ".bounds", args[0] == "observe-seconds");
         }
         catch (Exception ex)
         {
@@ -30,14 +30,14 @@ static class Program
         return status;
     }
 
-    static Report Observe(Process xray, Process tun, string path)
+    static Report Observe(Process xray, Process tun, string path, bool seconds)
     {
         using var session = new KernelSession();
         using var source = new ETWTraceEventSource(session.Name, TraceEventSourceType.Session);
         int processors = KernelSession.ProcessorCount;
         if (processors is < 1 or > 64 || !Stopwatch.IsHighResolution)
             throw new InvalidOperationException();
-        var scheduler = new Scheduler(processors);
+        var scheduler = new Scheduler(processors, seconds ? Stopwatch.Frequency : 0);
         int Owner(int pid) => pid == xray.Id ? 1 : pid == tun.Id ? 2 : 0;
         foreach (Process process in new[] { xray, tun })
         {

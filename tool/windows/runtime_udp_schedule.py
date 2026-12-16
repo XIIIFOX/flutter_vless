@@ -139,6 +139,83 @@ def check_trace(record, samples, pids, frequency):
     return None
 
 
+def second_rows(result, samples, frequency):
+    """Reconcile the direct 1 s grid with all 5 s ETW totals, role by role.
+
+    Called after check_trace. Integer intervals are half-open and relative
+    to the first marker. Never apportion CPU by a fraction of a 5 s total.
+    """
+    detail = result.get("schedule_seconds")
+    measured = result.get("measured_s")
+    if (len(samples) != 37 or type(frequency) is not int or frequency <= 0 or
+            type(measured) not in (int, float) or not 180 <= measured < 1 << 63 or
+            not isinstance(detail, dict) or set(detail) != {"first", "frequency", "bins", "intersections"} or
+            type(detail["frequency"]) is not int or detail["frequency"] != frequency or
+            type(detail["first"]) is not int or detail["first"] != samples[0]["scheduler_counter"] or
+            not isinstance(detail["bins"], list) or not isinstance(detail["intersections"], list)):
+        raise ValueError("Invalid 1 s scheduler metadata")
+    bounds = [s["scheduler_counter"] - detail["first"] for s in samples]
+    duration = bounds[-1]
+    n = (duration + frequency - 1) // frequency
+    if (not 0 < n <= 216 or len(detail["bins"]) != n or
+            len(result["schedule"]["windows"]) != 36):
+        raise ValueError("Invalid 1 s scheduler duration")
+
+    def span(row, begin, end):
+        if (not isinstance(row, dict) or set(row) != {"begin", "end", "xray_ticks", "tun2socks_ticks"} or
+                not all(type(v) is int for v in row.values()) or
+                row["begin"] != begin or row["end"] != end or not begin < end):
+            raise ValueError("Invalid scheduler intersection ticks")
+        x, t = row["xray_ticks"], row["tun2socks_ticks"]
+        if min(x, t) < 0 or x + t > 64 * (end - begin):
+            raise ValueError("Invalid scheduler worker ticks")
+        return x, t
+
+    # Replay every nonempty intersection from the exact process markers.
+    # A missing one-tick overlap or an exchange between roles is an error.
+    parts = iter(detail["intersections"])
+    totals = [[0, 0] for _ in range(n)]
+    scale = 1000.0 / frequency
+    for a, b, etw in zip(bounds, bounds[1:], result["schedule"]["windows"]):
+        xray = tun = 0
+        while a < b:
+            i = a // frequency
+            stop = min(b, (i + 1) * frequency)
+            x, t = span(next(parts, None), a, stop)
+            totals[i][0] += x
+            totals[i][1] += t
+            xray += x
+            tun += t
+            a = stop
+        if xray * scale != etw["xray_ms"] or tun * scale != etw["tun2socks_ms"]:
+            raise ValueError("Inconsistent 5 s worker ticks")
+    if any(True for _ in parts):
+        raise ValueError("Extra scheduler intersections")
+
+    rows = []
+    for i, row in enumerate(detail["bins"]):
+        begin, end = i * frequency, min((i + 1) * frequency, duration)
+        x, t = span(row, begin, end)
+        if [x, t] != totals[i]:
+            raise ValueError("Inconsistent 1 s worker ticks")
+        elapsed = end - begin
+        # The clock starts before the first marker. measured_s includes
+        # sender completion and last receipt. Only exclude a provably
+        # post-transfer tail, and still export every tick and its raw rate.
+        eligible = begin < measured * frequency
+        rows.append(dict(row, frequency=frequency, full=elapsed == frequency,
+                         eligible=eligible, ge50=2 * (x + t) >= elapsed,
+                         cpu_pct=100. * (x + t) / elapsed))
+    return rows
+
+
+def second_checks(rows):
+    covered = bool(rows) and all(min(r["xray_ticks"], r["tun2socks_ticks"]) > 0
+                                 for r in rows if r["eligible"])
+    return dict(scheduler_second_coverage=covered,
+                scheduler_second_cpu=covered and not any(r["ge50"] and r["eligible"] for r in rows))
+
+
 @contextmanager
 def observe(report, workers, *, seconds=60):
     count = _windows(seconds)
@@ -152,7 +229,8 @@ def observe(report, workers, *, seconds=60):
     tool = Path("build/scheduling-probe/SchedulingProbe.dll").resolve(strict=True)
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "schedule.json"
-        args = ["dotnet", str(tool), "observe", str(pids["xray"]), str(pids["tun2socks"]), str(output)]
+        mode = "observe-seconds" if seconds == 180 else "observe"
+        args = ["dotnet", str(tool), mode, str(pids["xray"]), str(pids["tun2socks"]), str(output)]
         with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               text=True, encoding="utf-8") as process:
             ready = queue.Queue()
@@ -186,9 +264,12 @@ def observe(report, workers, *, seconds=60):
                 raise RuntimeError("Scheduler observer failed")
             record = json.loads(output.read_text(encoding="utf-8-sig"))
             result = report["udp"]
+            if seconds == 180:
+                result["schedule_seconds"] = record.pop("seconds", None) if isinstance(record, dict) else None
             valid = validate(record, seconds=seconds)
             if valid:
-                reason = check_trace(record, report["samples"]["udp"], pids, _frequency())
+                frequency = _frequency()
+                reason = check_trace(record, report["samples"]["udp"], pids, frequency)
                 if reason:
                     valid = False
                     record = dict(valid=False, lost_events=0, windows=[], reason=reason)
@@ -201,3 +282,11 @@ def observe(report, workers, *, seconds=60):
             result["checks"]["scheduler_cpu"] = valid and all(
                 w["cpu_pct"] < 50 and (w["xray_ms"] + w["tun2socks_ms"]) * 2 < w["ms"]
                 for w in record["windows"])
+            if seconds == 180:
+                rows = []
+                if valid:
+                    try:
+                        rows = second_rows(result, report["samples"]["udp"], frequency)
+                    except ValueError as error:
+                        print("1 s scheduler rejected:", error, flush=True)
+                result["checks"].update(second_checks(rows))

@@ -83,6 +83,8 @@ class ScheduleCoverage(unittest.TestCase):
 
         class Child:
             def __init__(self, args, **kwargs):
+                if args[2] != ("observe-seconds" if count == 36 else "observe"):
+                    raise AssertionError("incorrect scheduler mode")
                 self.path = Path(args[-1])
                 self.stdin, self.stdout = Input(), io.StringIO("READY\n")
                 self.returncode = None
@@ -106,7 +108,7 @@ class ScheduleCoverage(unittest.TestCase):
         env = dict(UDP_ORIGIN_AB="true", VLESS_FIXTURE_RUNNER_ENVIRONMENT="github-hosted")
         fake_os = SimpleNamespace(name="nt", getenv=env.get)
         stamps = [i * 5 * frequency + 9007199254740993 for i in range(count + 1)]
-        report = {"samples": {"udp": []}, "udp": {"checks": {}}}
+        report = {"samples": {"udp": []}, "udp": {"checks": {}, "measured_s": count * 5}}
         workers = {"xray": SimpleNamespace(pid=1), "tun2socks": SimpleNamespace(pid=2)}
         with patch.object(observer, "os", fake_os), patch.object(Path, "resolve", return_value="probe"), \
                 patch.object(observer, "_frequency", return_value=frequency), \
@@ -120,6 +122,29 @@ class ScheduleCoverage(unittest.TestCase):
                         edit(i, row)
                     report["samples"]["udp"].append(row)
         return report["udp"]
+
+    def test_pilot_second_gate_is_additive(self):
+        bins = [dict(begin=i * 100, end=i * 100 + 100, xray_ticks=30, tun2socks_ticks=10)
+                for i in range(180)]
+        record = sample(36)
+        for w in record["windows"]:
+            w.update(xray_ms=1500., cpu_pct=40.)
+        missing = self.simulate(36, record, frequency=100)
+        self.assertTrue(missing["checks"]["scheduler_cpu"])
+        self.assertFalse(missing["checks"]["scheduler_second_coverage"])
+        self.assertFalse(missing["checks"]["scheduler_second_cpu"])
+        detail = dict(frequency=100, first=9007199254740993, bins=bins, intersections=bins)
+        valid = self.simulate(36, dict(record, seconds=detail), frequency=100)
+        self.assertEqual(valid["schedule"], record)
+        self.assertEqual(valid["schedule_seconds"], detail)
+        self.assertTrue(all(valid["checks"].values()))
+        # A peak at exactly 50% is invisible in the 40% average.
+        bins[0]["xray_ticks"] += 10
+        bins[1]["xray_ticks"] -= 10
+        peak = self.simulate(36, dict(record, seconds=detail), frequency=100)
+        self.assertTrue(peak["checks"]["scheduler_cpu"])
+        self.assertTrue(peak["checks"]["scheduler_second_coverage"])
+        self.assertFalse(peak["checks"]["scheduler_second_cpu"])
 
     def test_stream_hour_and_strict_threshold(self):
         record = sample(720)

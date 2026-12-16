@@ -1,7 +1,10 @@
 """Offline tests for the Go/HEV thread attribution report."""
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
-from report_udp_cpu import queue_delivery, series, validate_flows
+from report_udp_cpu import queue_delivery, series, summary, validate_flows, write
 
 
 def samples():
@@ -41,6 +44,37 @@ class Attribution(unittest.TestCase):
             series(data, 1, 61)
         with self.assertRaises(ValueError):
             series(samples(), 1, 41)
+
+    def test_abort_after_three_sends_keeps_bytes_and_no_fictitious_cpu(self):
+        metrics = dict(gomaxprocs=6, gogc=10, memory_limit_bytes=30*1024**2, gc_cycles=0,
+                       gc_cpu_seconds=0, heap_allocated_total_bytes=0, heap_live_bytes=0, runtime_memory_bytes=0)
+        poll = dict(metrics=metrics, cpu=samples()[:2], arm="stock", generation=3, pid=7)
+        bins = [3] + [0]*699
+        r = dict(phase="loopback-udp", disconnected=True, udpStep="verified", goBefore=poll, goAfter=poll,
+                 goArm="stock", stage="failed", transferStartedAt=1., lastBodyAt=1.01, planned=245760,
+                 sent=3, received=3, unsent=245757, verifiedBytes=3840, lost=0, sendErrno=55, receiveErrno=0,
+                 sentBy100ms=bins, receivedBy100ms=bins, payloadSize=1280, seconds=.01, setupRTTMs=5.,
+                 maxGapMs=10., maxSenderLagMs=1., maxSendGapMs=5., duplicates=0, reordered=0, badPackets=0,
+                 offeredMbps=3.072, mbps=3.072, exact=False, rateOK=False)
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name)/"s01"
+            path.mkdir()
+            (path/"provider.csv").write_text("pid,generation,footprint_bytes\n7,3,20000000\n")
+            def read(**changes):
+                (path/"receipt.json").write_text(json.dumps({**r, **changes}))
+                return summary(path)
+            row, windows = read()
+            self.assertEqual((row["sent"], row["unsent"], row["send_errno"]), (3, 245757, 55))
+            self.assertEqual((row["cpu"], row["cpu_peak"], row["at_least_50"]), (None, None, None))
+            self.assertFalse(row["passed"])
+            self.assertEqual(windows, [])
+            previous = path / "iphone-windows.csv"
+            previous.write_text("stale")
+            write(previous, windows)
+            self.assertFalse(previous.exists())
+            for wrong in (dict(sentBy100ms=[0]*700), dict(stage="complete"), dict(sendErrno=0), dict(lost=-1)):
+                with self.subTest(wrong=next(iter(wrong))), self.assertRaises(ValueError):
+                    read(**wrong)
 
     def test_partial_attribution_preserves_process_peak(self):
         data = samples()

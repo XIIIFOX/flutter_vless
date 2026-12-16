@@ -15,7 +15,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def series(samples, start, end, *, keep_incomplete=False):
+def series(samples, start, end, *, keep_incomplete=False, aborted=False):
     rows = []
     for a, b in zip(samples, samples[1:]):
         left, right = (s["uptime_ns"] / 1e9 - start for s in (a, b))
@@ -40,7 +40,7 @@ def series(samples, start, end, *, keep_incomplete=False):
         rows.append(dict(start_s=left, end_s=right, dt=dt, cpu=cpu, **rates,
                          other=cpu - rates["go"] - rates["hev"], added=b["added"],
                          left=b["left"], go_threads=b["go"], missed_at_edges=missed))
-    require(sum(w["dt"] for w in rows) >= 49, "insufficient active coverage")
+    require(aborted or sum(w["dt"] for w in rows) >= 49, "insufficient active coverage")
     return rows
 
 
@@ -103,12 +103,19 @@ def summary(directory):
     settings = (6 if arm in ("local", "stock") else 1, {"p1gc200": 200, "p1gc50": 50}.get(arm, 10))
     require((b["gomaxprocs"], b["gogc"]) == settings and b["memory_limit_bytes"] == 30 * MIB,
             "unexpected Go policy")
+    for key in ("sent", "received", "unsent", "lost", "duplicates", "reordered",
+                "badPackets", "verifiedBytes", "sendErrno", "receiveErrno"):
+        require(type(r[key]) is int and r[key] >= 0, "invalid packet or error counter")
     require(r["planned"] == 245760 and r["payloadSize"] == 1280 and
             r["sent"] + r["unsent"] == r["planned"] and r["received"] + r["lost"] == r["sent"]
             and r["received"] * 1280 == r["verifiedBytes"], "invalid packet accounting")
     # Keep process CPU in full even when a thread disappears during a poll.
     # Mark both adjacent windows and fail the trial's attribution check.
-    rows = series(after["cpu"], r["transferStartedAt"], r["lastBodyAt"], keep_incomplete=True)
+    # Only an explicitly failed, unsent transfer may end before a full CPU poll.
+    # Preserve the measured part, leaving unavailable CPU fields empty.
+    aborted = r["stage"] == "failed" and r["unsent"] > 0 and r["sendErrno"] > 0
+    rows = series(after["cpu"], r["transferStartedAt"], r["lastBodyAt"],
+                  keep_incomplete=True, aborted=aborted)
     for k in ("sent", "received"):
         counts = r[k + "By100ms"]
         require(len(counts) >= 600 and all(type(n) is int and n >= 0 for n in counts)
@@ -125,9 +132,10 @@ def summary(directory):
     result = dict(trial=directory.name, arm=arm, port=port, p=b["gomaxprocs"], gogc=b["gogc"],
                   windows=len(rows), active_s=duration)
     for k in ("cpu", *ROLES, "other"):
-        result[k] = sum(w[k] * w["dt"] for w in rows) / duration
-        result[k + "_peak"] = max(w[k] for w in rows)
-    result.update(at_least_50=sum(w["cpu"] >= 50 for w in rows),
+        result[k] = sum(w[k] * w["dt"] for w in rows) / duration if rows else None
+        result[k + "_peak"] = max((w[k] for w in rows), default=None)
+    result.update(at_least_50=sum(w["cpu"] >= 50 for w in rows) if rows else None,
+                  send_errno=r["sendErrno"], receive_errno=r["receiveErrno"],
                   peak_mib=max(x["footprint_bytes"] for x in provider) / MIB,
                   gc=b["gc_cycles"] - a["gc_cycles"],
                   gc_s=b["gc_cpu_seconds"] - a["gc_cpu_seconds"],
@@ -139,7 +147,7 @@ def summary(directory):
         require(isinstance(r[k], (int, float)), "invalid measurement")
         result[k] = r[k]
     for k in ("go_sys", "hev_sys"):
-        result[k] = (sum(w[k] * w["dt"] for w in rows) / duration if rows[0][k] is not None else None)
+        result[k] = (sum(w[k] * w["dt"] for w in rows) / duration if rows and rows[0][k] is not None else None)
     for k in ("peer_attempts", "peer_success", "peer_writes"):
         result[k] = b.get(k)
         require(result[k] is None or isinstance(result[k], int), "invalid peer counter")
@@ -163,7 +171,8 @@ def summary(directory):
                 "invalid queue counter")
     queue_ok = result["queue_ok"] = queue_delivery(b, arm, r, flows, channels)
     result["partial_attribution"] = sum(bool(w["missed_at_edges"]) for w in rows)
-    result["passed"] = (queue_ok and not result["partial_attribution"] and
+    result["passed"] = (duration >= 49 and queue_ok and not result["partial_attribution"] and
+                        not r["sendErrno"] and not r["receiveErrno"] and
                         r["stage"] == "complete" and r["exact"] and r["rateOK"]
                         and not any(r[k] for k in ("lost", "duplicates", "reordered", "unsent", "badPackets"))
                         and max(gap, r["maxGapMs"]) < 1000 and not result["wrong_client"]
@@ -172,6 +181,9 @@ def summary(directory):
 
 
 def write(path, rows):
+    if not rows:
+        path.unlink(missing_ok=True)
+        return
     with path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()

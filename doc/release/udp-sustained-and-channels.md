@@ -696,6 +696,32 @@ The corresponding extension executable was
 `ec64b545d3450e0ab00337af96da3e9ba1a5db1ba5b8a1a096b5a945942fda2d`.
 Use the external HEV label `channels-wait`.
 
+### Partial send failures
+
+The [optional follow-up patch](../../tool/fixtures/ios-owned-profile-159-sender-delta.patch)
+applies after the 157 delta. The existing signed 157 and 158 binaries
+predate this change. A failure during a group of eight used to omit the
+successful prefix from the sender's 100 ms bins while counting it in the
+total. This made a failed transfer impossible to reconcile. The new
+sender captures the error before reading the clock, accounts for the
+actual prefix once and exits without retrying.
+
+[Host regression](../../tool/fixtures/ios_owned_profile/test_udp_sender.py)
+applies the app patches in a temporary directory, compiles the Swift
+sender and replaces only the send call with a deterministic stub.
+A fourth-call failure formerly produced three sends and an empty bin
+on all three flow counts. The revised sender passed 147 combinations
+covering error returns, short writes and complete groups. No phone
+or VPN is needed for this test.
+
+An explicitly failed transfer with unsent packets and a sender error
+can now retain its verified counts even if it ended before the first
+full CPU sample. Unavailable CPU fields stay blank. The report still
+rejects missing data, inconsistent bins, nonzero error codes and short
+coverage for a successful run. Replaying all 30 earlier phone trials
+and 330 CPU windows preserved every original field. There are no new
+device measurements for builds 157 through 159 in this set.
+
 ### Rejected uTLS read-ahead experiment
 
 The [isolated receiver](../../tool/fixtures/ios_owned_profile/utls_probe/README.md)

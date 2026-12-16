@@ -1,0 +1,17 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -1312,10 +1312,11 @@
+                 Darwin.sendto(fd, buffer.baseAddress!.advanced(by: offset), size, MSG_DONTWAIT, $0, size4)
+               }
+             }
+-            if n != size { code = n < 0 ? errno : EIO; return }
++            if n != size { code = n < 0 ? errno : EIO; break }
+             sent += 1
+           }
+-          bins[min(bins.count - 1, max(0, Int((now - start) * 10)))] += burst
++          bins[min(bins.count - 1, max(0, Int((now - start) * 10)))] += sent - base
++          if code != 0 { return }
+         }
+       }
+     }

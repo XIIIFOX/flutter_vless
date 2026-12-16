@@ -1,0 +1,114 @@
+{
+  "x86_64": {
+    "counts": {
+      "before_xray": 0,
+      "hev_blocked": 4,
+      "hev_dropped": 0,
+      "hev_read": 14745600,
+      "host_equals_pre_hev_loss": true,
+      "host_full_delta": 0,
+      "lost": 0,
+      "received": 14745600,
+      "sent": 14745600,
+      "spill_pending": 0,
+      "xray_read": 14745600,
+      "xray_relay": 14745600
+    },
+    "events": [
+      {
+        "context": {
+          "cpu_pct": 13.847472842523839,
+          "cycles": 1,
+          "end_s": 415.47488971000007,
+          "gc_cpu_pct": 0.06449846609726242,
+          "ge50": 0,
+          "hash_us": 1619.097,
+          "hev_pct": 3.5879056572216452,
+          "mbps": 27.616435297685534,
+          "socket_us": 848.965,
+          "spill_sent": 0,
+          "start_s": 410.01421101000005,
+          "work_samples": 15,
+          "worst_tick_overlap_ms": 1753.5039389999838
+        },
+        "gc_ms": 3.522053999999941,
+        "guard_ns": 0,
+        "guard_waits": 0,
+        "max_gap_ms": 18.56637699984276,
+        "max_send_gap_ms": 1880.9329609998713,
+        "pending": 0,
+        "read8_packets": 14696,
+        "received": 14727,
+        "sent": 14696,
+        "spill_seen": 0,
+        "spill_sent": 0,
+        "window": 83
+      },
+      {
+        "context": {
+          "cpu_pct": 37.85717556726158,
+          "cycles": 2,
+          "end_s": 420.0045276830001,
+          "gc_cpu_pct": 0.2455080310233859,
+          "ge50": 1,
+          "hash_us": 2101.522,
+          "hev_pct": 9.008512433715401,
+          "mbps": 59.31988419419715,
+          "socket_us": 793.867,
+          "spill_sent": 409,
+          "start_s": 415.47488971000007,
+          "work_samples": 18,
+          "worst_tick_overlap_ms": 233.17816500002664
+        },
+        "gc_ms": 11.120624999999995,
+        "guard_ns": 0,
+        "guard_waits": 0,
+        "max_gap_ms": 2089.918561999866,
+        "max_send_gap_ms": 209.08896199989613,
+        "pending": 0,
+        "read8_packets": 26248,
+        "received": 26240,
+        "sent": 26248,
+        "spill_seen": 409,
+        "spill_sent": 409,
+        "window": 84
+      }
+    ],
+    "freeze": null,
+    "guard_max_ms": 0.0,
+    "guard_waits": 0,
+    "log_sha256": "1c61f2857c6c2a7990db73759aba3322a8c0f6d450797e86541cc4fa18ae6f9b",
+    "passed": false,
+    "peak": {
+      "cpu_pct": 75.5280462103637,
+      "cycles": 0,
+      "end_s": 360.006008072,
+      "gc_cpu_pct": 0.0,
+      "ge50": 1,
+      "hash_us": 3728.6105000000002,
+      "hev_pct": 14.734503006331373,
+      "mbps": 41.60723927721627,
+      "socket_us": 2035.7424999999998,
+      "spill_sent": 0,
+      "start_s": 359.00187512,
+      "work_samples": 4,
+      "worst_tick_overlap_ms": 77.06184199992094
+    },
+    "possible_second_gaps": [
+      {
+        "end_s": 415.6,
+        "send_completions": 496,
+        "sending_bins": 2,
+        "start_s": 413.6,
+        "verified_next_bin": 310
+      }
+    ],
+    "profile": "credit-hour-fifo-reserve-ipv4",
+    "worst_tick": {
+      "end_s": 415.47448982499986,
+      "lateness_ms": 1753.5039389999838,
+      "median_sent_minus_read8_after": 0.0,
+      "median_sent_minus_read8_before": 0.0
+    }
+  }
+}

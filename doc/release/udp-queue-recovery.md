@@ -89,6 +89,8 @@ retain the one- and five-second samples.
 | [Intel IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 33.66 | 71.85 / 61.51 | 94.70 / 94.70 | 13/180 | 29.15 | 41.91495 | 0 | 237.73 |
 | [Arm IPv4 hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782079412) | 12.56 | 19.06 / 17.24 | 34.95 / 19.99 | 0/3600 | 40.14 | 41.94305 | 0 | 653.67 |
 | [Intel IPv4 repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49795448272) | 23.27 | 63.83 / 53.72 | 89.91 / 68.06 | 126/3600 | 42.94 | 41.91275 | 2238 | 1307.73 |
+| [Intel IPv4 reserve](https://github.com/XIIIFOX/flutter_vless/actions/runs/49810486289) | 21.83 | 55.13 / 45.50 | 75.53 / 58.55 | 74/3598 | 36.38 | 41.94303 | 0 | 2089.92 |
+| [Arm IPv4 reserve](https://github.com/XIIIFOX/flutter_vless/actions/runs/49814002803) | 11.89 | 17.50 / 13.98 | 59.56 / 15.33 | 0/3599 | 40.92 | 41.94299 | 0 | 641.17 |
 
 | Trial | Overflow episodes / resumed | Extra frames queued / read | Peak extra slots | Left / rejected / disposed | HEV dropped | Fully drained |
 |---|---:|---:|---:|---:|---:|---|
@@ -99,6 +101,8 @@ retain the one- and five-second samples.
 | [Intel IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 2 / 2 | 978 / 978 | 696 | 0 / 0 / 0 | 0 | True |
 | [Arm IPv4 hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782079412) | 9 / 9 | 1931 / 1931 | 504 | 0 / 0 / 0 | 0 | True |
 | [Intel IPv4 repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49795448272) | 43 / 43 | 11506 / 11506 | 1024 | 0 / 0 / 0 | 0 | True |
+| [Intel IPv4 reserve](https://github.com/XIIIFOX/flutter_vless/actions/runs/49810486289) | 30 / 30 | 5700 / 5700 | 368 | 0 / 0 / 0 | 0 | True |
+| [Arm IPv4 reserve](https://github.com/XIIIFOX/flutter_vless/actions/runs/49814002803) | 8 / 8 | 2304 / 2304 | 658 | 0 / 0 / 0 | 0 | True |
 
 On the [first Intel IPv4 pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49781262748)
 11 of 180 one-second intervals reached 50%. The worst one measured
@@ -212,6 +216,55 @@ Replay the incident and its independent timer in an unpacked run directory.
 ```sh
 python3 -B tool/fixtures/intel_attribution/spill_stall.py --fifo "$RUN_DIRECTORY"
 ```
+
+The [Intel reserve hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49810486289)
+verified all 14,745,600 packets at 41.94303 Mbit/s. All 30 overflow
+episodes drained without waiting or rejection. Peak occupancy reached
+368 frames. It never needed the previous 1,024 limit or the transient
+allocation. Therefore the loss-free result cannot establish an effect
+of the larger capacity. The 4,046-frame control exercises that difference.
+
+The [timer and delivery trace](evidence/udp-progress-2026-12-16/fifo-49810486289.json)
+shows a 2,089.92 ms gap near second 415. The sender paused for
+1,880.93 ms and an independent timer was 1,753.50 ms late. The interval
+ending at 415.475 s spanned 2.474 s with no new FIFO traffic and no
+GC cycle. The next two short intervals queued then drained 409 frames.
+No writer waited for space. The evidence supports a scheduling delay
+affecting several tasks, without attributing the entire gap to the host.
+
+This run failed the latency and timing gates. Of 3,598 complete short
+samples 74 reached 50% CPU and p99 was 55.13%. The five-second clock
+had 720 full samples, five at or above 50%, p99 45.50%. The 75.53%
+peak had no GC cycle or new FIFO traffic. The concurrent hash and socket
+controls took 3,729 and 2,036 µs against medians of 1,403 and 677 µs.
+Median minute CPU fell from 32.55% to 19.60% across the first and
+last ten minutes. Median RSS moved from 32.84 to 36.38 MiB while
+median live Go heap moved from 2.32 to 2.16 MiB.
+
+The Apple Silicon leg of that dispatch was cancelled before it was
+assigned a runner. Its [separate reserve hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49814002803)
+used the same forwarding code. All 14,745,600 packets were verified,
+with no losses, corruption, reordering or duplicates. All eight overflow
+episodes drained. Peak occupancy reached 658, also below the previous
+cap. The [worst independent timer delay](evidence/udp-progress-2026-12-16/fifo-49814002803.json)
+was 719.88 ms around second 299. The longest verification gap was
+641.17 ms. Timing of the first packet of each eight-packet group,
+from the sender start to full verification, had p99 of 3.9 ms but a
+maximum of 1,561.82 ms. The two metrics measure different intervals.
+
+The one-second measurement around that event spanned 1.590 s followed
+by 0.403 s, leaving the short clock incomplete. The highest full
+short sample reached 22.55%. The raw 59.56% maximum was a 1.69 ms
+final fragment. CPU p99 was under 50% on both clocks. The combined
+verdict remains failed for timing and group latency. Median minute CPU
+went from 11.97% to 11.39%, median RSS from 37.93 to 37.95 MiB, and
+median live Go heap from 1.81 to 1.79 MiB.
+
+Both reserve hours used the original sender and socket policy. Neither
+reproduced the 1,024-frame saturation. The repeated successful drains
+address the persistent fallback. The remaining scheduling gaps, Intel
+short-window CPU and the potential for independent input loss prevent
+a general release qualification.
 
 ## Other platforms
 

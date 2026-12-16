@@ -52,6 +52,9 @@ def reasons(issues):
     # Never copy untrusted log lines, exception messages or runner paths to CSV.
     codes = set()
     for issue in issues:
+        if "cpu clock" in issue.lower():
+            codes.add("clock")
+            continue
         codes.add(next((k for k in ("cpu", "clock", "timeout", "buffer", "rate", "gap", "stall",
                                     "delivery", "guard", "spill", "reader", "latency", "sender", "probe")
                         if k in issue.lower()), "receipt"))
@@ -271,18 +274,23 @@ def indexed(record, samples):
                     int(record["hev_dropped"]) == 0, "Mac UDP passed with FIFO or path loss")
         # The cross-platform row preserves raw maxima and flags every excursion
         # by default. Change only this experiment's CPU decision, never the data.
-        failures = []
+        over_limit = False
         for step, points in ((1, ticks), (5, windows)):
             cpu, issues = fifo_cpu(((v["dt"], v["cpu"]) for v in points), step, seconds)
             require(cpu["p99_pct"] == float(record[f"p99_{step}s_pct"]), "Mac UDP FIFO CPU percentile")
-            failures.extend(issues)
+            over_limit |= cpu["p99_pct"] >= 50 or cpu["raw_peak_pct"] >= 300
+            if any("clock" in issue for issue in issues):
+                coverage = False
         require(record["cpu_mean_warning"] == str(float(record["remaining_cpu_pct"]) >= 35),
                 "Mac UDP FIFO mean CPU warning")
         flags = t["flags"].split()
-        if not failures:
-            t["flags"] = " ".join(k for k in flags if k != "cpu")
+        if not over_limit:
+            flags = [k for k in flags if k != "cpu"]
         elif "cpu" not in flags:
-            t["flags"] = (t["flags"] + " cpu").strip()
+            flags.append("cpu")
+        if "latency" in record["issues"].split():
+            flags.append("latency")
+        t["flags"] = " ".join(flags)
         if not coverage:
             require(t["source_passed"] == "False", "Mac UDP FIFO incomplete clock")
     else:

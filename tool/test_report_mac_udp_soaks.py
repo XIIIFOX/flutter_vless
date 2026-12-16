@@ -96,6 +96,11 @@ abba.execute(folder, simulate)
 
 
 class MacSoaks(unittest.TestCase):
+    def test_incomplete_clock_and_latency_are_not_high_cpu(self):
+        issues = ["invalid 1s CPU clock at 299", "incomplete 1s CPU clock", "group latency maximum"]
+        self.assertEqual(mac.reasons(issues), "clock latency")
+        self.assertEqual(mac.reasons(issues + ["1s CPU p99 limit"]), "clock cpu latency")
+
     def test_fifo_recalculates_both_percentiles_and_preserves_tail(self):
         artifact(self.source, spike="tail")
         # Exercise only the CSV gate on a synthetic pair of aligned clocks.
@@ -117,6 +122,8 @@ class MacSoaks(unittest.TestCase):
         trial = mac.indexed(record, samples)[0]
         self.assertEqual(trial["flags"], "short pilot")
         self.assertAlmostEqual(trial["cpu_peak_pct"], 83.25)
+        failed = mac.indexed(dict(record, passed="False", issues="latency"), samples)[0]
+        self.assertEqual(failed["flags"], "source short latency pilot")
         for key in mac.FIFO_STATUS:
             with self.assertRaises(ValueError):
                 mac.indexed(dict(record, **{key: "0"}), samples)

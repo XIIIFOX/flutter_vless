@@ -159,7 +159,7 @@ BATCH_KEYS = ('mb_empty','mb_one','mb_two_three','mb_four_seven','mb_eight_plus'
               'mb_packets','mb_chunks8','mb_max','queue_overflow')
 
 
-def batch_receipt(samples, total):
+def batch_receipt(samples, total, *, spill=False):
     """Check atomic fields individually in motion and reconcile their final idle values."""
     require(len(samples)>=5 and samples[-1]['state']=='idle', 'batch sampling')
     previous = dict.fromkeys(BATCH_KEYS,0)
@@ -174,12 +174,17 @@ def batch_receipt(samples, total):
             one+2*two+4*four+8*eight<=packets<=one+3*two+7*four+peak*eight and
             (peak>=8)==(eight>0) and (peak>=4)==(four+eight>0) and (peak>=2)==(two+four+eight>0),
             'inconsistent UDP dispatch volume')
-    require(overflow<=samples[-1]['go']['queue_errors'], 'unexplained overflow')
+    last = samples[-1]['go']
+    if spill:
+        require(last.get('spill_enabled') is True and overflow==last.get('spill_started'),
+                'unexplained spill overflow')
+    else:
+        require(overflow<=last['queue_errors'], 'unexplained overflow')
     return current
 
 
 CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2, 'relief':3, 'wake32':4,
-                 'grouped':2, 'read8':2}
+                 'grouped':2, 'read8':2, 'spill':2}
 CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
                 'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
 
@@ -205,10 +210,16 @@ def channel_receipt(samples, binary, total, *, check_mode=False):
                     'inactive or invalid channel')
         before = m
     if binary!='control':
-        require(m['peer_writes']==m['queue_heads']+m['queue_queued']==total['sent']+1 and
+        # A reversible spill is separately confirmed by HEV. Never credit
+        # overflow on the control path or infer delivery from a full queue.
+        spilled = spill_receipt(samples,binary,total)['spill_sent'] if binary=='spill' else 0
+        require(m['peer_writes']==m['queue_heads']+m['queue_queued']+spilled==total['sent']+1 and
                 m['queue_queued']==m['queue_popped']>0 and m['queue_empty']>0 and
                 m['queue_heads']>0 and 0<m['queue_peak']<=(256 if CHANNEL_MODES[binary]>=2 else 128),
                 'unreconciled channel')
+    if binary!='spill':
+        require(all(s['go'].get('spill_enabled', False) is False and
+                    all(s['go'].get(k,0)==0 for k in SPILL_KEYS) for s in samples), 'unexpected socket spill')
     if check_mode:
         m['queue_mode'] = CHANNEL_MODES[binary]
     return m
@@ -218,8 +229,10 @@ QUEUE_WAIT_KEYS = ('queue_waits','queue_resumed','queue_timeouts','queue_cancell
                    'queue_wait_ns','queue_wait_max_ns','queue_expired','queue_retries')
 GROUP_KEYS = ('group_calls','group_packets','group_offered','group_scalar')
 READ8_KEYS = ('read8_calls','read8_packets','read8_multi','read8_errors')
-GROUP_ARMS = ('grouped','read8')
-READ8_COMPARISONS = ('read8','read8-single')
+SPILL_KEYS = ('spill_started','spill_sent','spill_seen','spill_resumed','spill_pending','spill_peak')
+READ8_ARMS = ('read8','spill')
+GROUP_ARMS = ('grouped',) + READ8_ARMS
+READ8_COMPARISONS = ('read8','read8-single','spill-single')
 GROUP_COMPARISONS = ('grouped','grouped-single') + READ8_COMPARISONS
 
 
@@ -257,7 +270,7 @@ def group_receipt(samples, arm, total):
 def read8_receipt(samples, arm, total):
     """Count the setup reply and allow one outstanding read at the idle boundary."""
     require(arm in GROUP_ARMS, 'unexpected read8 arm')
-    enabled = arm=='read8'
+    enabled = arm in READ8_ARMS
     current = mode2_counters(samples,'read8_enabled',enabled,READ8_KEYS)
     calls,packets,multi,errors = current.values()
     if enabled:
@@ -268,6 +281,36 @@ def read8_receipt(samples, arm, total):
                 and packets == total['sent']+1 == samples[-1]['go']['mb_packets'],
                 'unreconciled UDP read8')
     return dict(read8_enabled=enabled, **current)
+
+
+def spill_receipt(samples, arm, total):
+    """Distinguish confirmed socket delivery from a permanent channel fallback."""
+    require(arm in READ8_ARMS, 'unexpected spill arm')
+    enabled = arm=='spill'
+    # Pending can rise and fall. The remaining fields are cumulative.
+    mode2_counters(samples,'spill_enabled',enabled,tuple(k for k in SPILL_KEYS if k!='spill_pending'))
+    for frame in samples:
+        g = frame['go']
+        require(g.get('group_enabled') is True and g.get('read8_enabled') is True
+                and type(g.get('gomaxprocs')) is int and g['gomaxprocs']==1,
+                'wrong spill policy')
+        # The six spill counters share a lock. Queue and Go counters are
+        # separate reads, so reconcile those only after drain.
+        started,sent,seen,resumed,pending,peak = (g.get(k) for k in SPILL_KEYS)
+        require(type(pending) is int and 0<=pending==sent-seen<=peak<=sent and
+                resumed<=started<=resumed+1 and (enabled or not pending),
+                'inconsistent spill snapshot')
+    require(not any(samples[0]['go'][k] for k in SPILL_KEYS), 'spill before measured transfer')
+    if enabled:
+        require(all(s['go']['queue_errors']==0 for s in samples)
+                and g['queue_overflow']==started==resumed
+                and pending==0 and sent==seen
+                and ((started==sent==peak==0) or
+                     (0<started<=sent and 0<peak<=sent-started+1 and g['queue_peak']==256))
+                and g['peer_writes']==g['queue_heads']+g['queue_queued']+sent==total['sent']+1
+                and g['queue_popped']==g['queue_queued'],
+                'unreconciled UDP spill')
+    return {k:g[k] for k in ('spill_enabled',)+SPILL_KEYS}
 
 
 def relief_receipt(samples, arm, policy):
@@ -312,7 +355,9 @@ def scheduler_receipt(samples, arm):
 
 def pressure_pair(selected):
     require(selected in ('default','single','wake32')+GROUP_COMPARISONS, 'unknown queue comparison')
-    if selected in READ8_COMPARISONS:
+    if selected=='spill-single':
+        a,b = 'read8','spill'
+    elif selected in READ8_COMPARISONS:
         a,b = 'grouped','read8'
     elif selected in GROUP_COMPARISONS:
         a,b = 'borrow','grouped'
@@ -327,10 +372,13 @@ def channel_environment(env, arm, policy):
     env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if arm else '0'
     env.pop('FV_MAC_GROUP',None)
     env.pop('FV_MAC_READ8',None)
+    env.pop('FV_MAC_SPILL',None)
     if arm in GROUP_ARMS:
         env['FV_MAC_GROUP'] = '1'
-    if arm=='read8':
+    if arm in READ8_ARMS:
         env['FV_MAC_READ8'] = '1'
+    if arm=='spill':
+        env['FV_MAC_SPILL'] = '1'
     if policy!='disabled':
         env.pop('GOMAXPROCS',None)
         if arm=='single' or policy=='single':
@@ -444,19 +492,25 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                                 item['read8'] = read8_receipt(frames,arm,total)
                         except (ValueError, KeyError) as exc:
                             item['issues'].append(str(exc))
+                        if grouping=='spill-single':
+                            try:
+                                item['spill'] = spill_receipt(frames,arm,total)
+                            except (ValueError, KeyError) as exc:
+                                item['issues'].append(str(exc))
                     if scheduling:
                         try:
                             item['parallelism'] = scheduler_receipt(frames,arm)
                         except (ValueError, KeyError) as exc:
                             item['issues'].append(str(exc))
                     try:
-                        item['dispatch'] = batch_receipt(frames,total)
+                        item['dispatch'] = batch_receipt(frames,total,spill=arm=='spill')
                     except (ValueError, KeyError) as exc:
                         item['issues'].append(str(exc))
                     try:
                         item['channels'] = channel_receipt(frames,arm,total,check_mode=True)
                     except (ValueError, KeyError) as exc:
-                        item['issues'].append(str(exc))
+                        if str(exc) not in item['issues']:
+                            item['issues'].append(str(exc))
                 if native_wait:
                     item['native_wait'] = wait_receipt(log, binary)
                 lats = [total[f'latency_p{n}_ms'] for n in (50,95,99,100)]

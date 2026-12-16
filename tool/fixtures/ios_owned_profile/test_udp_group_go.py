@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from group_sdk import registry_suffix
@@ -21,7 +22,21 @@ def run(routing, mac=False):
     socks = core / "proxy/socks"
     suffix = "darwin" if mac else "ios"
     registry = socks / f"fixture_channels_{suffix}.c"
-    if not registry.read_text().endswith(registry_suffix(mac)) or (
+    has_spill = False
+    if mac:
+        sys.path.insert(0, str(HERE.parent / "intel_attribution"))
+        import build_channel_xray
+        import spill_sdk
+        with tempfile.TemporaryDirectory() as tmp:
+            original = Path(tmp) / "registry.c"
+            build_channel_xray.ring(original)
+            base = original.read_text() + registry_suffix(True)
+        current = spill_sdk.registry(base)
+        allowed = {base, current}
+        has_spill = registry.read_text() == current
+    else:
+        allowed = {(HERE / "udp_channels.c").read_text() + registry_suffix(False)}
+    if registry.read_text() not in allowed or (
         socks / "fixture_response_group.go"
     ).read_bytes() != (HERE / "udp_group.go.in").read_bytes():
         raise ValueError("Expected the generated response group and matching registry")
@@ -47,6 +62,9 @@ def run(routing, mac=False):
                     raise ValueError("Missing Mac queue adaptation: " + a)
                 test = test.replace(a, b)
         (tmp / "udp_group_test.go").write_text(test)
+        if has_spill:
+            shutil.copyfile(HERE.parent / "intel_attribution/spill_bridge_test.go.in",
+                            tmp / "spill_bridge_test.go")
         subprocess.run(["go", "test", "-race", "-mod=readonly", "-run", "^TestUDPGroup",
                         "-count=4", "-timeout=60s", "-v", "."],
                        check=True, cwd=tmp, env=env, timeout=300)

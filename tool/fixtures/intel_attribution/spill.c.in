@@ -1,0 +1,89 @@
+/* macOS mode 2 only. The caller serializes the whole write, including
+ * native fallback. All per-token changes and snapshots hold fv_lock.
+ * No HEV descriptor is read here. Only the existing single HEV reader
+ * can witness a native send. No timer or EAGAIN acknowledges a packet. */
+enum {
+    FV_SPILL_ENABLED, FV_SPILL_STARTED, FV_SPILL_SENT, FV_SPILL_SEEN,
+    FV_SPILL_RESUMED, FV_SPILL_PENDING, FV_SPILL_PEAK, FV_SPILL_NSTATS
+};
+static unsigned long long fv_spill[FV_SPILL_NSTATS];
+_Static_assert(sizeof(fv) + sizeof(fv_lock) + sizeof(fv_pressure) +
+               sizeof(fv_mac_mode) + sizeof(fv_mac_overflow) + sizeof(fv_spill)
+               < 464 * 1024, "macOS UDP budget with native spill");
+
+/* Only the startup hook sets this, after selecting the queue mode. */
+void fv_mac_spill_enable(int enable)
+{
+    pthread_mutex_lock(&fv_lock);
+    fv_spill[FV_SPILL_ENABLED] = enable == 1 && atomic_load(&fv_mac_mode) == 2;
+    pthread_mutex_unlock(&fv_lock);
+}
+
+void fv_spill_snapshot(unsigned long long *dst)
+{
+    pthread_mutex_lock(&fv_lock);
+    memcpy(dst, fv_spill, sizeof(fv_spill));
+    pthread_mutex_unlock(&fv_lock);
+}
+
+/* Include the boundary in the digest. A stream with identical bytes but
+ * different datagram lengths must never unlock the next queued prefix. */
+static int fv_spill_length(CC_SHA256_CTX *ctx, size_t len)
+{
+    if (!len || len > FV_BYTES) return 0;
+    unsigned char size[2] = {(unsigned char)(len >> 8), (unsigned char)len};
+    return CC_SHA256_Update(ctx, size, sizeof(size));
+}
+
+/* Called only for a full queue, or for the remainder of an open spill.
+ * A failed attempt leaves the payload with the ordinary scalar sender.
+ * A successful send is never retried. */
+static int fv_spill_send(struct fv_channel *s, const void *buf, size_t len)
+{
+    struct fv_spill_proof *p = &s->spill;
+    if (!p->pending) {
+        ++fv_spill[FV_SPILL_STARTED];
+        if (!CC_SHA256_Init(&p->tx) || !CC_SHA256_Init(&p->rx)) return 0;
+    }
+    if (p->pending == UINT64_MAX ||
+        !fv_spill_length(&p->tx, len) || !CC_SHA256_Update(&p->tx, buf, (CC_LONG)len) ||
+        send(s->owned, buf, len, MSG_DONTWAIT) != (ssize_t)len) return 0;
+    ++p->pending;
+    ++fv_spill[FV_SPILL_SENT];
+    if (++fv_spill[FV_SPILL_PENDING] > fv_spill[FV_SPILL_PEAK])
+        fv_spill[FV_SPILL_PEAK] = fv_spill[FV_SPILL_PENDING];
+    return 1;
+}
+
+/* Once the authenticated head and all older in-memory entries have been
+ * consumed, HEV drains the native suffix in socket order. Its last seen
+ * packet is the only point at which both digests can be reconciled.
+ * A dropped datagram leaves pending positive, so admission stays closed. */
+static int fv_spill_seen(struct fv_channel *s, const struct msghdr *msg, size_t actual)
+{
+    struct fv_spill_proof *p = &s->spill;
+    if (!s->tx || !s->confirmed || s->count || s->pending || !p->pending ||
+        !msg || !msg->msg_iov || msg->msg_iovlen <= 0 ||
+        msg->msg_name || msg->msg_control || (msg->msg_flags & (MSG_TRUNC | MSG_CTRUNC)) ||
+        !fv_spill_length(&p->rx, actual)) return 0;
+
+    size_t left = actual;
+    for (size_t i = 0; i < (size_t)msg->msg_iovlen && left; ++i) {
+        const struct iovec *v = &msg->msg_iov[i];
+        size_t n = v->iov_len < left ? v->iov_len : left;
+        if (!n) continue;
+        if (!v->iov_base || !CC_SHA256_Update(&p->rx, v->iov_base, (CC_LONG)n)) return 0;
+        left -= n;
+    }
+    if (left) return 0;
+    ++fv_spill[FV_SPILL_SEEN];
+    --fv_spill[FV_SPILL_PENDING];
+    if (--p->pending) return 1;
+
+    unsigned char tx[CC_SHA256_DIGEST_LENGTH], rx[CC_SHA256_DIGEST_LENGTH];
+    if (!CC_SHA256_Final(tx, &p->tx) || !CC_SHA256_Final(rx, &p->rx) ||
+        memcmp(tx, rx, sizeof(tx))) return 0;
+    ++fv_spill[FV_SPILL_RESUMED];
+    memset(p, 0, sizeof(*p));
+    return 1;
+}

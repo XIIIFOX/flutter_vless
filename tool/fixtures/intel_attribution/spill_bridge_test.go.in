@@ -1,0 +1,40 @@
+// Mac diagnostic only. Drive the real Go wrapper, C group prefix, scalar
+// continuation, UDP socket and HEV-size queue, then reuse the same channel.
+package socks
+
+import "testing"
+
+func TestUDPGroupSpill(t *testing.T) {
+	SetProbePeer(true)
+	SetProbeGroup(true)
+	defer SetProbePeer(false)
+	defer SetProbeGroup(false)
+	defer groupQueue(false)
+	h := openGroupHost(t, true, true)
+	SetProbeSpill(true)
+	defer SetProbeSpill(false)
+
+	h.send(groupSeries(1), [4]uint64{0, 0, 0, 1}, 0)
+	_, _, _, errors, _, _, _, _, _ := ProbeQueueMetrics()
+	_, started, sent, seen, resumed, _, _ := ProbeSpillMetrics()
+	full := ProbeOverflow()
+	for i := uint64(1); i <= 4; i++ {
+		frames := groupSeries(groupLimit + 8)
+		for j := range frames {
+			frames[j].size = 1280
+		}
+		h.send(frames, [4]uint64{groupLimit/8 + 1, groupLimit + 1, groupLimit + 8, 7}, groupLimit)
+		ok, n, writes, reads, arms, pending, peak := ProbeSpillMetrics()
+		if !ok || n != started+i || writes != sent+7*i || reads != seen+7*i ||
+			arms != resumed+i || pending != 0 || peak != 7 || ProbeOverflow() != full+i {
+			t.Fatalf("episode %d: started=%d sent=%d seen=%d resumed=%d pending=%d peak=%d",
+				i, n, writes, reads, arms, pending, peak)
+		}
+		// Seven queue pops prove we really resumed on this very socket.
+		h.send(groupSeries(8), [4]uint64{1, 8, 8, 0}, 7)
+		_, _, _, now, _, _, _, _, _ := ProbeQueueMetrics()
+		if now != errors {
+			t.Fatal("unexpected permanent fallback")
+		}
+	}
+}

@@ -128,6 +128,32 @@ class DispatchTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(counters(data,'single',[window(i,i) for i in [1,2,3]]))
 
+    def test_spill_pending_drains_and_channel_returns(self):
+        data = [frame(n) for n in range(7)]
+        for i,sample in enumerate(data):
+            sample['go'].update(group_enabled=True,group_calls=i,group_packets=8*i,group_offered=8*i,
+                                group_scalar=1,read8_enabled=True,read8_calls=i+1,read8_packets=8*i+1,
+                                read8_multi=i,read8_errors=0,spill_enabled=True,
+                                spill_started=int(i>0),spill_sent=4*int(i>0),spill_seen=4*int(i>=2),
+                                spill_resumed=int(i>=2),spill_pending=4*int(i==1),spill_peak=4*int(i>0),
+                                queue_overflow=int(i>0))
+        windows = [window(i,i) for i in [1,2,3]]
+        a,b,c = list(counters(data,'spill',windows))
+        self.assertEqual([x['path'] for x in (a,b,c)],['spill','spill','channel'])
+        self.assertEqual((a['spill_sent'],a['spill_pending'],a['spill_started']),(4,4,1))
+        self.assertEqual((b['spill_seen'],b['spill_pending'],b['spill_resumed']),(4,0,1))
+        self.assertEqual(c['spill_peak_to_date'],4)
+        self.assertNotIn('spill_peak',c)
+        data[3]['go']['queue_errors'] = 1
+        for f in data[4:]:
+            f['go']['queue_errors'] = 1
+        self.assertEqual(list(counters(data,'spill',windows))[-1]['path'],'mixed')
+        with self.assertRaises(ValueError):
+            list(counters(data,'read8',windows))
+        del data[-1]['go']['spill_seen']
+        with self.assertRaises(ValueError):
+            list(counters(data,'spill',windows))
+
     def test_no_phantom_sample(self):
         with self.assertRaises(ValueError):
             list(counters(samples(),'single',[window(1,1),window(2,2)]))

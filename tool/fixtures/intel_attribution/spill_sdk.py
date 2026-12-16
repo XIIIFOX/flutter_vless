@@ -1,0 +1,122 @@
+"""Install the opt-in spill proof on a disposable Darwin read8 SDK."""
+import hashlib
+from pathlib import Path
+import subprocess
+
+from freedom_batch import METRICS, replace
+
+HERE = Path(__file__).resolve().parent
+BRIDGE = "Core/proxy/socks/fixture_channels_darwin.go"
+REGISTRY = "Core/proxy/socks/fixture_channels_darwin.c"
+PINS = {
+    BRIDGE: "a4b45b962fecf3eea4fc25346ecf452b53f0a62b2ecabcda17d4ea28e3f08d1a",
+    REGISTRY: "d73de7a2548f3da88db4d4c57d51b27e68b1f646895a46b69d159cb7c29077f2",
+    METRICS: "309e199d9dd64920ee8826035b085fa521c0700ce83b9a32f04ec1d2c94dc7ad",
+}
+FIELDS = ("Enabled", "Started", "Sent", "Seen", "Resumed", "Pending", "Peak")
+
+
+def checked(name, text):
+    if hashlib.sha256(text.encode()).hexdigest() != PINS[name]:
+        raise ValueError(f"Unexpected pre-spill input {name}")
+    return text
+
+
+def registry(text):
+    """Apply after ring() + group_sdk.registry_suffix(True), never to iOS."""
+    text = checked(REGISTRY, text)
+    anchor = "struct fv_channel {"
+    text = replace(text, anchor, """#include <CommonCrypto/CommonDigest.h>
+struct fv_spill_proof {
+    uint64_t pending;
+    CC_SHA256_CTX tx, rx;
+};
+
+struct fv_channel {
+    struct fv_spill_proof spill;""")
+    anchor = "static uint16_t fv_port("
+    text = replace(text, anchor, (HERE / "spill.c.in").read_text() + "\n" + anchor)
+
+    # Never reactivate on either kind of retirement. Preserve the aggregate
+    # sent-seen deficit as evidence even after the slot is recycled.
+    for spaces in (4, 8):
+        prefix = "\n" + " " * spaces
+        anchor = prefix + "s->disabled = 1;"
+        text = replace(text, anchor, anchor + prefix + "memset(&s->spill, 0, sizeof(s->spill));")
+    anchor = "    if (s->state == FV_DRAIN || s->state == FV_HEAD) {"
+    text = replace(text, anchor, anchor + """
+        if (s->spill.pending) {
+            /* No enqueue behind a real send even if HEV has freed slots. */
+            result = fv_spill_send(s, buf, len);
+            if (!result) fv_fallback(s);
+            goto end;
+        }""")
+    anchor = "            atomic_fetch_add(&fv_mac_overflow, 1);"
+    text = replace(text, anchor, anchor + """
+            if (fv_spill[FV_SPILL_ENABLED] && atomic_load(&fv_mac_mode) == 2 &&
+                s->confirmed && (s->pending == (unsigned)(s->state == FV_HEAD))) {
+                result = fv_spill_send(s, buf, len);
+                if (result) goto end;
+            }""")
+
+    # Preserve the original HEAD confirmation, then the original DRAIN
+    # prefix. Consume a socket suffix only once both have completed.
+    anchor = "    } else if (s->state != FV_NEW || s->tx) {"
+    text = replace(text, anchor, """    } else if (s->state == FV_DRAIN && s->spill.pending && !s->disabled) {
+        if (!fv_spill_seen(s, msg, actual)) fv_fallback(s);
+""" + anchor)
+    anchor = """        if (!s->count) {
+            /* The next producer observes IDLE"""
+    text = replace(text, anchor, """        if (!s->count && s->spill.pending) {
+            /* No synthetic EAGAIN or immediate WAITIO before socket drain. */
+            result = 0;
+        } else if (!s->count) {
+            /* The next producer observes IDLE""")
+    anchor = "if (s->tx != token || !s->rx || s->disabled || !s->confirmed ||"
+    return replace(text, anchor, anchor + " s->spill.pending ||")
+
+
+def install(root):
+    root = Path(root).resolve(strict=True)
+    inputs = {}
+    for name in PINS:
+        path = root / name
+        if path.resolve(strict=True) != path or not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError(f"Expected a private SDK copy at {path}")
+        inputs[name] = checked(name, path.read_text())
+
+    code = registry(inputs[REGISTRY])
+    anchor = "extern void fv_mac_channels_enable(int);"
+    bridge = replace(inputs[BRIDGE], anchor, anchor + """
+extern void fv_mac_spill_enable(int);
+extern void fv_spill_snapshot(unsigned long long *);""")
+    bridge += """
+func SetProbeSpill(enabled bool) {
+    var selected C.int
+    if enabled { selected = 1 }
+    C.fv_mac_spill_enable(selected)
+}
+
+func ProbeSpillMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) {
+    var values [7]C.ulonglong
+    C.fv_spill_snapshot(&values[0])
+    return values[0] == 1, uint64(values[1]), uint64(values[2]), uint64(values[3]),
+        uint64(values[4]), uint64(values[5]), uint64(values[6])
+}
+"""
+    anchor = "socks.SetProbeQueue(macQueueMode)"
+    metrics = replace(inputs[METRICS], anchor, anchor +
+                      '\nsocks.SetProbeSpill(macQueueMode == 2 && os.Getenv("FV_MAC_SPILL") == "1")')
+    anchor = "type desktopVPNRuntimeMetrics struct {"
+    declarations = "".join(
+        '\nSpill%s %s `json:"spill_%s"`' % (key, "bool" if key == "Enabled" else "uint64", key.lower())
+        for key in FIELDS)
+    metrics = replace(metrics, anchor, anchor + declarations)
+    anchor = "encoded, err := json.Marshal(snapshot)"
+    metrics = replace(metrics, anchor,
+        ", ".join("snapshot.Spill" + key for key in FIELDS) + " = socks.ProbeSpillMetrics()\n" + anchor)
+    changes = {name: subprocess.check_output(["gofmt"], input=text, text=True)
+               for name, text in ((BRIDGE, bridge), (METRICS, metrics))}
+    changes[REGISTRY] = code
+    for name, text in changes.items():
+        (root / name).write_text(text)

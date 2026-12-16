@@ -9,9 +9,9 @@ from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
 from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_COMPARISONS, GROUP_KEYS,
-                       QUEUE_WAIT_KEYS, READ8_KEYS, batch_receipt, channel_receipt,
+                       QUEUE_WAIT_KEYS, READ8_KEYS, SPILL_KEYS, batch_receipt, channel_receipt,
                        group_receipt, pressure_pair, read8_receipt,
-                       scheduler_receipt, relief_receipt, validate, wait_receipt)
+                       scheduler_receipt, relief_receipt, spill_receipt, validate, wait_receipt)
 
 
 def observe_channel(trial, frames, arm):
@@ -35,6 +35,26 @@ def observe_channel(trial, frames, arm):
     return extra
 
 
+def observe_spill(trial, frames, arm, channel):
+    """Keep the original outside-queue count and identify confirmed spills separately."""
+    try:
+        detail = spill_receipt(frames, arm, trial['total'])
+    except ValueError as exc:
+        require(not trial['passed'] and str(exc) in trial['issues'] and 'spill' not in trial,
+                'unrecorded spill failure')
+        detail = {k:frames[-1]['go'][k] for k in ('spill_enabled',)+SPILL_KEYS}
+        verified = False
+    else:
+        require(detail == trial.get('spill') and trial['spill']['spill_enabled'] is detail['spill_enabled']
+                and all(type(trial['spill'][k]) is int for k in SPILL_KEYS), 'spill receipt')
+        verified = True
+    remaining = channel['writes_outside_queue'] - detail['spill_sent']
+    if arm=='spill' and trial['passed']:
+        require(verified and channel['channel_verified'] and remaining==0, 'unaccounted native writes')
+    return dict(detail, spill_verified=verified, writes_unaccounted=remaining,
+                spill_rearmed=verified and channel['channel_verified'] and detail['spill_resumed']>0)
+
+
 def recheck_gate(trial, windows, arm):
     """Recompute the original paired thresholds even if the probe reported success."""
     delivery = 'channel' if arm in CHANNEL_MODES else 'native wait'
@@ -47,10 +67,10 @@ def paired_variants(trials):
     variants = {v['mode'].split('-')[1] for v in trials}
     require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'},
                          {'borrow','single'}, {'borrow','relief'}, {'relief','wake32'},
-                         {'borrow','grouped'}, {'grouped','read8'}),
+                         {'borrow','grouped'}, {'grouped','read8'}, {'read8','spill'}),
             'unexpected builds')
-    if 'relief' in variants or 'grouped' in variants:
-        if 'grouped' in variants:
+    if variants & {'relief','grouped','spill'}:
+        if variants & {'grouped','spill'}:
             selected = trials[0].get('group_comparison')
             require(selected in GROUP_COMPARISONS and
                     all(t.get('group_comparison')==selected for t in trials), 'group comparison mismatch')
@@ -79,7 +99,7 @@ def extract(folder, run):
         mode = trial['mode']
         _, arm = mode.split('-')
         identity = dict(run=run, arch=arch, mode=mode)
-        if 'grouped' in variants:
+        if variants & {'grouped','spill'}:
             identity['group_comparison'] = trial['group_comparison']
         log = (folder/f'fanout-video-{mode}.log').read_text()
         frames = records(log, 'FV_SPIKE=')
@@ -93,7 +113,7 @@ def extract(folder, run):
         require(peak == trial['peak_cpu_pct'] and counters(log, True, total) == trial['reads'], 'worker mismatch')
         if arm in CHANNEL_MODES:
             extra = observe_channel(trial, frames, arm)
-            if 'relief' in variants or 'grouped' in variants:
+            if variants & {'relief','grouped','spill'}:
                 from channel_latency import latency_report
                 detail = relief_receipt(frames,arm,trial['relief']['policy'])
                 latency = latency_report(frames)
@@ -103,7 +123,7 @@ def extract(folder, run):
                 if detail['queue_timeouts'] or detail['queue_cancelled']:
                     require(not trial['passed'] and 'incomplete relief wait' in trial['issues'], 'missed wait')
                 extra.update(detail)
-            if 'grouped' in variants:
+            if variants & {'grouped','spill'}:
                 group = group_receipt(frames,arm,total)
                 require(group==trial.get('group') and trial['group']['group_enabled'] is group['group_enabled'],
                         'grouping receipt')
@@ -113,13 +133,15 @@ def extract(folder, run):
                 require(reads==trial.get('read8') and trial['read8']['read8_enabled'] is reads['read8_enabled'],
                         'read8 receipt')
                 extra.update(reads)
+            if 'spill' in variants:
+                extra.update(observe_spill(trial,frames,arm,extra))
             if 'single' in variants:
                 actual = scheduler_receipt(frames, arm)
                 require(trial['parallelism']==actual, 'scheduler receipt')
                 extra['parallelism'] = actual
             if 'mb_packets' in frames[-1]['go']:
                 try:
-                    dispatcher = batch_receipt(frames,total)
+                    dispatcher = batch_receipt(frames,total,spill=arm=='spill')
                 except ValueError as exc:
                     require(not trial['passed'] and str(exc) in trial['issues'], 'missing dispatch error')
                     extra.update({k:frames[-1]['go'][k] for k in BATCH_KEYS},dispatch_verified=False)
@@ -148,12 +170,14 @@ def extract(folder, run):
             if arm in CHANNEL_MODES:
                 end, = [f for f in frames[:-3] if abs(f['time']-frames[0]['time']-window['end_s']) < 1e-6]
                 sample.update({'go_'+k:end['go'][k] for k in CHANNEL_KEYS})
-                if 'relief' in variants or 'grouped' in variants:
+                if variants & {'relief','grouped','spill'}:
                     sample.update({'go_'+k:end['go'][k] for k in QUEUE_WAIT_KEYS})
-                if 'grouped' in variants:
+                if variants & {'grouped','spill'}:
                     sample.update({'go_'+k:end['go'][k] for k in ('group_enabled',)+GROUP_KEYS})
                 if 'read8' in variants:
                     sample.update({'go_'+k:end['go'][k] for k in ('read8_enabled',)+READ8_KEYS})
+                if 'spill' in variants:
+                    sample.update({'go_'+k:end['go'][k] for k in ('spill_enabled',)+SPILL_KEYS})
                 if 'mb_packets' in end['go']:
                     sample.update({'go_'+k:end['go'][k] for k in BATCH_KEYS})
             samples.append(sample)

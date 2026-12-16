@@ -4,9 +4,32 @@ import subprocess
 import unittest
 from udp_video import (PAYLOAD, PPS, SECONDS, TARGET, GROUP_KEYS, QUEUE_WAIT_KEYS, READ8_KEYS, batch_receipt,
                        buffer_path, channel_environment, channel_receipt, generate, group_receipt,
-                       pressure_pair, read8_receipt, scheduler_receipt, relief_receipt, validate, wait_receipt)
+                       pressure_pair, read8_receipt, scheduler_receipt, relief_receipt, validate, wait_receipt,
+                       SPILL_KEYS, spill_receipt)
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
+
+
+def spill_samples(enabled=True, episodes=True):
+    baseline = dict(peer_attempts=1,peer_success=1,peer_writes=1,queue_heads=1,queue_queued=0,queue_popped=0,
+                    queue_errors=0,queue_empty=1,queue_stale=0,queue_active=1,queue_peak=0,
+                    queue_disposed=0,queue_mode=2,gomaxprocs=1,group_enabled=True,read8_enabled=True,
+                    mb_empty=0,mb_one=1,mb_two_three=0,mb_four_seven=0,mb_eight_plus=0,
+                    mb_packets=1,mb_chunks8=1,mb_max=1,queue_overflow=0,
+                    spill_enabled=enabled, **dict.fromkeys(SPILL_KEYS,0))
+    final = dict(baseline,peer_writes=321,queue_heads=16,queue_queued=305,queue_popped=305,
+                 mb_eight_plus=40,mb_packets=321,mb_chunks8=41,mb_max=8,queue_peak=256)
+    if episodes:
+        final.update(spill_started=2,spill_sent=5,spill_seen=5,spill_resumed=2,spill_peak=3,
+                     queue_overflow=2,queue_queued=300,queue_popped=300)
+    frames = [dict(state=state,time=i,go=dict(final)) for i,state in
+              enumerate(('start','transfer','end','idle','idle','idle'))]
+    frames[0]['go'] = baseline
+    if episodes:
+        frames[1]['go'].update(queue_overflow=1,queue_queued=256,queue_popped=256,peer_writes=275,
+                               spill_started=1,spill_sent=3,spill_seen=1,
+                               spill_pending=2,spill_resumed=0)
+    return frames
 
 
 def receipts():
@@ -34,20 +57,26 @@ class VideoTest(unittest.TestCase):
     def test_grouped_comparison_policy(self):
         from report_udp_comparison import paired_variants
         for selected,policy,n in (('grouped','default',4),('grouped-single','single',1),
-                                  ('read8','default',4),('read8-single','single',1)):
+                                  ('read8','default',4),('read8-single','single',1),
+                                  ('spill-single','single',1)):
             cases,actual = pressure_pair(selected)
             self.assertEqual(actual,policy)
             a,b = ('grouped','read8') if selected.startswith('read8') else ('borrow','grouped')
+            if selected=='spill-single':
+                a,b = 'read8','spill'
             self.assertEqual(cases,[('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)])
             rows = []
             for ip,_,arm in cases:
-                env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_CHANNELS='4',GOMAXPROCS='7')
+                env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_CHANNELS='4',GOMAXPROCS='7',
+                           FV_MAC_SPILL='1')
                 channel_environment(env,arm,actual)
                 expected = dict(FV_MAC_CHANNELS='2')
-                if arm in ('grouped','read8'):
+                if arm in ('grouped','read8','spill'):
                     expected['FV_MAC_GROUP'] = '1'
-                if arm=='read8':
+                if arm in ('read8','spill'):
                     expected['FV_MAC_READ8'] = '1'
+                if arm=='spill':
+                    expected['FV_MAC_SPILL'] = '1'
                 if policy=='single':
                     expected['GOMAXPROCS'] = '1'
                 self.assertEqual(env,expected)
@@ -62,8 +91,9 @@ class VideoTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     paired_variants(wrong)
         for arm in (None,'control','single','channels','wake32','relief'):
-            env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1')
+            env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_SPILL='1')
             channel_environment(env,arm,'disabled')
+            self.assertNotIn('FV_MAC_SPILL',env)
             self.assertNotIn('FV_MAC_READ8',env)
             self.assertNotIn('FV_MAC_GROUP',env)
 
@@ -208,6 +238,69 @@ class VideoTest(unittest.TestCase):
         for k,v in (('mb_packets',30),('mb_chunks8',5),('mb_max',5),('queue_overflow',2),('mb_one',-1)):
             with self.subTest(key=k), self.assertRaises(ValueError):
                 batch_receipt(samples[:-1]+[dict(state='idle',go=dict(r,**{k:v}))],dict(sent=26))
+
+    def test_spill_balances_and_real_rearm(self):
+        from report_udp_comparison import observe_channel, observe_spill
+        total = dict(sent=320)
+        for enabled,episodes in ((False,False),(True,False),(True,True)):
+            arm = 'spill' if enabled else 'read8'
+            frames = spill_samples(enabled,episodes)
+            spill = spill_receipt(frames,arm,total)
+            channel = channel_receipt(frames,arm,total)
+            trial = dict(total=total,passed=True,issues=[],spill=spill,channels=channel)
+            rec = observe_channel(trial,frames,arm)
+            extra = observe_spill(trial,frames,arm,rec)
+            self.assertTrue(extra['spill_verified'])
+            self.assertIs(extra['spill_rearmed'],episodes)
+            self.assertEqual(extra['writes_unaccounted'],0)
+            self.assertEqual(rec['writes_outside_queue'],5 if episodes else 0)
+            self.assertEqual(batch_receipt(frames,total,spill=enabled)['queue_overflow'],2 if episodes else 0)
+            if episodes:
+                with self.assertRaises(ValueError):
+                    batch_receipt(frames,total)
+                with self.assertRaises(ValueError):
+                    observe_spill(dict(trial,spill=dict(spill,spill_seen=4)),frames,arm,rec)
+                with self.assertRaises(ValueError):
+                    observe_spill(trial,frames,arm,dict(rec,writes_outside_queue=6))
+
+    def test_spill_telemetry_is_strict(self):
+        total = dict(sent=320)
+        for index,change in ((0,dict(spill_enabled=1)),(2,dict(spill_enabled=False)),(1,dict(gomaxprocs=2)),
+            (1,dict(read8_enabled=False)),(1,dict(group_enabled=False)),(1,dict(queue_mode=4)),
+            (1,dict(spill_pending=True)),(1,dict(spill_pending=0)),(1,dict(spill_resumed=2)),
+            (1,dict(spill_started=3)),(-1,dict(queue_overflow=3)),(-1,dict(queue_errors=1)),
+            (-1,dict(queue_peak=255)),(-1,dict(peer_writes=322)),(-1,dict(queue_heads=17)),
+            (-1,dict(spill_sent=6,spill_pending=1)),(-1,dict(spill_peak=5)),(-1,dict(queue_popped=299)),
+            (-1,dict(spill_started=3,queue_overflow=3)),(-1,dict(spill_resumed=1))):
+            frames = spill_samples()
+            frames[index]['go'].update(change)
+            for fn in (channel_receipt,spill_receipt):
+                with self.subTest(change=change,index=index,fn=fn),self.assertRaises(ValueError):
+                    fn(frames,'spill',total)
+        for key in ('spill_enabled',)+SPILL_KEYS:
+            data = spill_samples(False,False)
+            del data[-1]['go'][key]
+            with self.subTest(missing=key),self.assertRaises(ValueError):
+                spill_receipt(data,'read8',total)
+        with self.assertRaises(ValueError):
+            spill_receipt(spill_samples(False,True),'read8',total)
+        with self.assertRaises(ValueError):
+            channel_receipt(spill_samples(True,False),'read8',total)
+
+    def test_failed_spill_is_retained_and_never_credited(self):
+        from report_udp_comparison import observe_channel, observe_spill
+        frames = spill_samples()
+        for f in frames[2:]:
+            f['go'].update(queue_errors=1, queue_queued=299,queue_popped=299)
+        trial = dict(total=dict(sent=320),passed=False,issues=['inactive or invalid channel','unreconciled UDP spill'])
+        row = observe_channel(trial,frames,'spill')
+        detail = observe_spill(trial,frames,'spill',row)
+        self.assertFalse(detail['spill_verified'])
+        self.assertFalse(detail['spill_rearmed'])
+        self.assertEqual(detail['writes_unaccounted'],1)
+        for override in (dict(passed=True),dict(issues=[])):
+            with self.assertRaises(ValueError):
+                observe_spill(dict(trial,**override),frames,'spill',row)
 
     def test_channel_switch_and_packet_balance(self):
         full = dict(peer_attempts=1, peer_success=1, peer_writes=101, queue_heads=11,

@@ -1,0 +1,426 @@
+/* Compile against exactly the generated mode-2 registry. All traffic stays
+ * between the connected, ephemeral loopback sockets of the base harness. */
+#include "group_test.h"
+
+enum { ENABLED, STARTED, SENT, SEEN, RESUMED, PENDING, PEAK, NCOUNTERS };
+struct snapshot { unsigned long long v[NCOUNTERS]; };
+
+static struct snapshot snapshot(void)
+{
+    struct snapshot m = {{0}};
+    fv_spill_snapshot(m.v);
+    assert(m.v[ENABLED] == 1 && m.v[RESUMED] <= m.v[STARTED]);
+    assert(m.v[SENT] >= m.v[SEEN] && m.v[PENDING] == m.v[SENT] - m.v[SEEN]);
+    return m;
+}
+
+static struct fv_channel *channel(struct link *l)
+{
+    return &fv.channels[l->tx % FV_PAIRS];
+}
+
+/* Rebuild an unaccepted suffix exactly as the serial sender does. */
+static size_t wire(unsigned char *dst, struct link *l, unsigned seq)
+{
+    struct group g;
+    init_group(&g, l->id, seq);
+    memcpy(dst, g.header, g.hlen);
+    memcpy(dst + g.hlen, g.payload[0], g.size[0]);
+    return g.hlen + g.size[0];
+}
+
+static int scalar(struct link *l, unsigned seq)
+{
+    unsigned char bytes[FV_BYTES];
+    size_t n = wire(bytes, l, seq);
+    return fv_tx_push(l->tx, bytes, n);
+}
+
+/* HEV needs a real recvmsg here. Even one synthetic EAGAIN could lose a
+ * wakeup if kqueue already signalled the physically buffered tail. */
+static void expect_native(struct link *l, struct input *in)
+{
+    prepare(in);
+    assert(fv_rx_pop(l->rx, &in->msg) == 0);
+}
+
+static void drain_frames(struct link *l, unsigned count)
+{
+    for (unsigned n = 1; n <= count; ++n) group_take(l, n, LOCAL);
+}
+
+static void small_group(struct link *l)
+{
+    assert(group_send(l, 0, 3) == 3);
+    group_take(l, 0, NATIVE);
+    group_take(l, 1, LOCAL);
+    group_take(l, 2, LOCAL);
+    rearm(l);
+}
+
+static void episode(struct link *l, int drain)
+{
+    const unsigned limit = FV_POOL;
+    struct snapshot start = snapshot();
+    backlog_group(l, limit - 3);
+    if (drain) group_take(l, 0, NATIVE);
+    assert(group_send(l, limit - 2, 8) == 3);
+    assert(!group_send(l, limit + 1, 5));
+    assert(fv.in_use == limit);
+    assert(channel(l)->state == (drain ? FV_DRAIN : FV_HEAD));
+    for (unsigned k = 1; k <= 5; k++) assert(scalar(l, limit + k) == 1);
+    struct snapshot full = snapshot();
+    assert(full.v[STARTED] == start.v[STARTED] + 1 && full.v[PENDING] == 5);
+    assert(full.v[SENT] == start.v[SENT] + 5 && full.v[SEEN] == start.v[SEEN]);
+    if (!drain) group_take(l, 0, NATIVE);
+    group_take(l, 1, LOCAL);
+    assert(!group_send(l, limit + 6, 8));  /* a free slot must not bypass spill */
+    assert(scalar(l, limit + 6) == 1);
+    for (unsigned n = 2; n <= limit; ++n) group_take(l, n, LOCAL);
+    assert(!fv.in_use && !group_send(l, limit + 7, 8));
+    struct input in;
+    expect_native(l, &in);
+    assert(scalar(l, limit + 7) == 1);     /* pop to recvmsg race */
+    unsigned char bytes[FV_BYTES];
+    size_t len = wire(bytes, l, limit + 1);
+    assert(real_read(l, &in) == (ssize_t)len && !memcmp(bytes, in.bytes, len));
+    assert(scalar(l, limit + 8) == 1);     /* recvmsg to seen race */
+    fv_rx_seen(l->rx, &in.msg, len);
+    for (unsigned k = 2; k <= 8; ++k) {
+        assert(!group_send(l, 0, 2));
+        assert(snapshot().v[RESUMED] == start.v[RESUMED]);
+        group_take(l, limit + k, NATIVE);
+    }
+    struct snapshot end = snapshot();
+    assert(end.v[SENT] == start.v[SENT] + 8 && end.v[SEEN] == end.v[SENT]);
+    assert(end.v[RESUMED] == start.v[RESUMED] + 1 && !end.v[PENDING]);
+    assert(end.v[PEAK] >= 8 && !fv_udp_stat(FV_FALLBACK));
+    rearm(l);
+    small_group(l);
+}
+
+static void healthy(void)
+{
+    struct link a, b;
+    setup(&a, 1);
+    for (unsigned i = 0; i < 8; i++) episode(&a, i & 1);
+    setup(&b, 2);
+    backlog_group(&a, FV_PER_PAIR);
+    backlog_group(&b, FV_PER_PAIR);
+    assert(scalar(&a, 129) == 1 && scalar(&b, 129) == 1);
+    assert(snapshot().v[PENDING] == 2 && fv.in_use == FV_POOL);
+    group_take(&a, 0, NATIVE);
+    drain_frames(&a, FV_PER_PAIR);
+    group_take(&a, 129, NATIVE);
+    rearm(&a);
+    small_group(&a);
+    assert(snapshot().v[PENDING] == 1 && !group_send(&b, 130, 1));
+    group_take(&b, 0, NATIVE);
+    drain_frames(&b, FV_PER_PAIR);
+    group_take(&b, 129, NATIVE);
+    rearm(&b);
+    retire(&a);
+    small_group(&b);
+    retire(&b);
+    struct snapshot end = snapshot();
+    assert(end.v[STARTED] == 10 && end.v[RESUMED] == 10 && end.v[SENT] == 66);
+    assert(end.v[SENT] == end.v[SEEN] && !end.v[PENDING]);
+    assert(fv_queue_overflow() == 10 && !fv_udp_stat(FV_FALLBACK));
+}
+
+static void failed_send(int during)
+{
+    struct link l;
+    setup(&l, 2);
+    struct snapshot start = snapshot();
+    unsigned long long failed = fv_udp_stat(FV_FALLBACK);
+    backlog_group(&l, FV_POOL);
+    if (during) assert(scalar(&l, 257) == 1);
+    struct fv_channel *s = channel(&l);
+    int owned = s->owned;
+    s->owned = -1;                          /* EBADF on this private TX */
+    assert(!scalar(&l, 257 + during));
+    s->owned = owned;
+    assert(s->disabled && fv_udp_stat(FV_FALLBACK) == failed + 1);
+    unsigned char bytes[FV_BYTES];
+    size_t n = wire(bytes, &l, 257 + during);
+    assert(send(l.a, bytes, n, MSG_DONTWAIT) == (ssize_t)n);
+    group_take(&l, 0, NATIVE);
+    drain_frames(&l, FV_POOL);
+    for (unsigned k = 257; k <= 257u + during; ++k) group_take(&l, k, NATIVE);
+    assert(!group_send(&l, 0, 1) && !scalar(&l, 1));
+    struct snapshot end = snapshot();
+    assert(end.v[STARTED] == start.v[STARTED] + 1 && end.v[SENT] == start.v[SENT] + during);
+    assert(end.v[RESUMED] == start.v[RESUMED]);
+    retire(&l);
+}
+
+static void bad_head(void)
+{
+    struct link l;
+    setup(&l, 1);
+    backlog_group(&l, FV_POOL);
+    assert(scalar(&l, 257) == 1);
+    struct input in;
+    expect_native(&l, &in);
+    ssize_t n = real_read(&l, &in);
+    assert(n > 0);
+    in.bytes[n - 1] ^= 1;
+    unsigned long long old = fv_udp_stat(FV_DISPOSED);
+    fv_rx_seen(l.rx, &in.msg, (size_t)n);
+    assert(channel(&l)->disabled && !fv.in_use);
+    assert(fv_udp_stat(FV_DISPOSED) == old + FV_POOL);
+    group_take(&l, 257, NATIVE);
+    assert(!group_send(&l, 0, 2) && !scalar(&l, 1));
+    retire(&l);
+}
+
+enum damage { OMIT, CORRUPT, REVERSE, REFRAME, TRUNCATED };
+static void broken_tail(enum damage test)
+{
+    struct link l;
+    setup(&l, 2);
+    backlog_group(&l, FV_POOL);
+    group_take(&l, 0, NATIVE);
+    assert(submit(&l, 257, SIZE) == 1 && submit(&l, 258, SIZE) == 1);
+    drain_frames(&l, FV_POOL);
+    struct input a, b;
+    expect_native(&l, &a);
+    assert(real_read(&l, &a) == SIZE);
+    prepare(&b);
+    assert(real_read(&l, &b) == SIZE);
+    switch (test) {
+    case OMIT:
+        /* Pretend the first successful send was dropped by the kernel. */
+        fv_rx_seen(l.rx, &b.msg, SIZE);
+        assert(!group_send(&l, 0, 1));
+        assert(submit(&l, 259, SIZE) == 1);
+        expect_native(&l, &a);
+        assert(real_read(&l, &a) == SIZE);
+        fv_rx_seen(l.rx, &a.msg, SIZE);
+        expect_native(&l, &a);
+        assert(recvmsg(l.b, &a.msg, MSG_DONTWAIT) == -1 && errno == EAGAIN);
+        break;
+    case REVERSE:
+        fv_rx_seen(l.rx, &b.msg, SIZE);
+        fv_rx_seen(l.rx, &a.msg, SIZE);
+        break;
+    case REFRAME:
+        /* Same concatenated bytes, different datagram boundaries. */
+        a.bytes[SIZE] = b.bytes[0];
+        memmove(b.bytes, b.bytes + 1, SIZE - 1);
+        fv_rx_seen(l.rx, &a.msg, SIZE + 1);
+        fv_rx_seen(l.rx, &b.msg, SIZE - 1);
+        break;
+    case CORRUPT:
+    case TRUNCATED:
+        if (test == CORRUPT) b.bytes[SIZE - 1] ^= 1;
+        else b.msg.msg_flags |= MSG_TRUNC;
+        fv_rx_seen(l.rx, &a.msg, SIZE);
+        fv_rx_seen(l.rx, &b.msg, SIZE);
+        break;
+    }
+    assert(!group_send(&l, 0, 1) && !snapshot().v[RESUMED]);
+    if (test != OMIT) assert(channel(&l)->disabled && !scalar(&l, 1));
+    retire(&l);
+}
+
+struct retire_race {
+    struct link channel;
+    atomic_uint turn;
+    int accepted;
+};
+
+static void *send_while_retiring(void *arg)
+{
+    struct retire_race *r = arg;
+    atomic_store(&r->turn, 1);
+    while (atomic_load(&r->turn) != 2) sched_yield();
+    r->accepted = scalar(&r->channel, 258);
+    return NULL;
+}
+
+static void concurrent_retirement(void)
+{
+    for (unsigned round = 0; round < 32; ++round) {
+        struct retire_race race;
+        struct link *l = &race.channel;
+        atomic_init(&race.turn, 0);
+        setup(l, 1 + (round & 1));
+        backlog_group(l, FV_POOL);
+        struct snapshot before = snapshot();
+        assert(scalar(l, 257) == 1);
+        pthread_t sender;
+        assert(!pthread_create(&sender, NULL, send_while_retiring, &race));
+        while (!atomic_load(&race.turn)) sched_yield();
+        atomic_store(&race.turn, 2);
+        if (round & 2) sched_yield();
+        if (round & 1) fv_rx_unregister(l->rx);
+        else fv_tx_unregister(l->tx);
+        assert(!pthread_join(sender, NULL));
+        assert(race.accepted == 1 || race.accepted == ((round & 1) ? 0 : -1));
+        retire(l);
+        struct snapshot after = snapshot();
+        /* Retirement must not erase the unacknowledged sends. */
+        assert(after.v[PENDING] == before.v[PENDING] + 1 + (race.accepted == 1));
+        assert(!after.v[RESUMED] && !fv.in_use);
+    }
+}
+
+static void retirement(void)
+{
+    struct link l;
+    for (unsigned close_tx = 0; close_tx < 2; close_tx++) {
+        setup(&l, 1 + close_tx);
+        backlog_group(&l, FV_POOL);
+        assert(scalar(&l, 257) == 1);
+        uint64_t tx = l.tx, rx = l.rx;
+        if (close_tx) {
+            fv_tx_unregister(tx);
+            assert(scalar(&l, 258) == -1);
+            /* The old RX may finish its matching head and buffered prefix. */
+            group_take(&l, 0, NATIVE);
+            drain_frames(&l, FV_POOL);
+            group_take(&l, 257, NATIVE);
+            assert(!fv_tx_register(l.a));
+            fv_rx_unregister(rx);
+        } else {
+            fv_rx_unregister(rx);
+            assert(!fv.in_use && !scalar(&l, 258));
+            assert(!fv_rx_register(l.b));
+            fv_tx_unregister(tx);
+            /* Simulate an old RX syscall that returned during shutdown. */
+            struct input old;
+            prepare(&old);
+            assert(real_read(&l, &old) > 0);
+            prepare(&old);
+            assert(real_read(&l, &old) > 0);
+            fv_rx_seen(rx, &old.msg, 1);
+        }
+        assert(!fv.in_use && !snapshot().v[RESUMED]);
+        attach(&l);
+        assert(l.tx != tx && l.rx != rx && tx % FV_PAIRS == l.tx % FV_PAIRS);
+        assert(submit(&l, 0, SIZE) == 1);
+        struct input in;
+        prepare(&in);
+        assert(fv_rx_pop(rx, &in.msg) == -2);
+        fv_rx_seen(rx, &in.msg, 1);
+        assert(fv_tx_push(tx, "x", 1) == -1);
+        take(&l, 0, SIZE, NATIVE);
+        rearm(&l);
+        small_group(&l);
+        retire(&l);
+    }
+}
+
+enum { SPILL_ROUNDS = 128 };
+struct overlap {
+    struct link l;
+    atomic_uint turn;
+};
+
+static void await_turn(struct overlap *o, unsigned stage)
+{
+    while (atomic_load(&o->turn) != stage) sched_yield();
+}
+
+static void *spill_producer(void *arg)
+{
+    struct overlap *o = arg;
+    for (unsigned round = 0; round < SPILL_ROUNDS; round++) {
+        await_turn(o, round * 4);
+        backlog_group(&o->l, FV_POOL);
+        assert(scalar(&o->l, 257) == 1);
+        atomic_store(&o->turn, round * 4 + 1);
+        await_turn(o, round * 4 + 2);
+        if (round & 1) sched_yield();
+        assert(scalar(&o->l, 258) == 1);
+        atomic_store(&o->turn, round * 4 + 3);
+    }
+    return NULL;
+}
+
+static void stress(void)
+{
+    struct overlap o;
+    atomic_init(&o.turn, 0);
+    setup(&o.l, 1);
+    pthread_t writer;
+    assert(!pthread_create(&writer, NULL, spill_producer, &o));
+    for (unsigned round = 0; round < SPILL_ROUNDS; round++) {
+        await_turn(&o, round * 4 + 1);
+        group_take(&o.l, 0, NATIVE);
+        drain_frames(&o.l, FV_POOL);
+        struct input in;
+        expect_native(&o.l, &in);
+        unsigned char bytes[FV_BYTES];
+        size_t n = wire(bytes, &o.l, 257);
+        assert(real_read(&o.l, &in) == (ssize_t)n && !memcmp(in.bytes, bytes, n));
+        atomic_store(&o.turn, round * 4 + 2);
+        if (!(round & 1)) sched_yield();
+        fv_rx_seen(o.l.rx, &in.msg, n);
+        await_turn(&o, round * 4 + 3);
+        /* If the acknowledgement won, the next packet is local. Otherwise
+         * it extended the native train and must be read from the socket. */
+        size_t len = wire(bytes, &o.l, 258);
+        prepare(&in);
+        int result = fv_rx_pop(o.l.rx, &in.msg);
+        assert(result >= 0);
+        if (!result) {
+            assert(real_read(&o.l, &in) == (ssize_t)len);
+            fv_rx_seen(o.l.rx, &in.msg, len);
+        } else {
+            assert((size_t)result == len);
+        }
+        assert(!memcmp(in.bytes, bytes, len));
+        rearm(&o.l);
+        struct snapshot current = snapshot();
+        assert(current.v[RESUMED] == round + 1 && !current.v[PENDING]);
+        atomic_store(&o.turn, round * 4 + 4);
+    }
+    assert(!pthread_join(writer, NULL));
+    retire(&o.l);
+    struct snapshot end = snapshot();
+    assert(end.v[STARTED] == SPILL_ROUNDS && end.v[RESUMED] == SPILL_ROUNDS);
+    assert(end.v[SEEN] == end.v[SENT] && end.v[SEEN] >= SPILL_ROUNDS);
+    assert(fv_queue_overflow() == SPILL_ROUNDS && !fv_udp_stat(FV_FALLBACK));
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2);
+    for (int mode = 0; mode <= 4; ++mode) {
+        if (mode == 2) continue;
+        fv_mac_channels_enable(mode);
+        fv_mac_spill_enable(1);
+        unsigned long long m[NCOUNTERS];
+        fv_spill_snapshot(m);
+        assert(!m[ENABLED]);
+    }
+    fv_mac_channels_enable(2);
+    if (!strcmp(argv[1], "legacy")) {
+        fv_mac_spill_enable(0);
+        assert(legacy_groups() == 0);
+        unsigned long long m[NCOUNTERS];
+        fv_spill_snapshot(m);
+        for (int i = 0; i < NCOUNTERS; ++i) assert(!m[i]);
+        return 0;
+    }
+    fv_mac_spill_enable(1);
+    if (!strcmp(argv[1], "healthy")) healthy();
+    else if (!strcmp(argv[1], "failure")) {
+        failed_send(0);
+        failed_send(1);
+        bad_head();
+        for (int n = OMIT; n <= TRUNCATED; ++n) broken_tail((enum damage)n);
+    } else if (!strcmp(argv[1], "retirement")) {
+        retirement();
+        concurrent_retirement();
+    } else if (!strcmp(argv[1], "stress")) stress();
+    else return 2;
+    assert(!fv_udp_stat(FV_ACTIVE) && !fv.in_use);
+    assert(fv_udp_stat(FV_ENQUEUED) == fv_udp_stat(FV_POPPED) + fv_udp_stat(FV_DISPOSED));
+    assert(!fv_pressure.stats[FV_WAITS] && !fv_pressure.stats[FV_RETRIES]);
+    puts("spill checks passed");
+    return 0;
+}

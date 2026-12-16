@@ -131,10 +131,10 @@ on:
         type: boolean
         default: false
       macos_udp_queue_relief:
-        description: Compare queue waits, wake thresholds, grouped sends or reads with default Go scheduling or one P
+        description: Compare queue waits, grouped I/O or reversible socket spill with default Go scheduling or one P
         type: choice
         default: disabled
-        options: [disabled, default, single, wake32, grouped, grouped-single, read8, read8-single]
+        options: [disabled, default, single, wake32, grouped, grouped-single, read8, read8-single, spill-single]
       macos_udp_channel_procs:
         description: Compare default Go scheduling and one P on the same single-association queue
         type: boolean
@@ -376,6 +376,7 @@ jobs:
         run: |
           python3 -B tool/fixtures/intel_attribution/test_channel_batches.py
           python3 -B tool/fixtures/intel_attribution/test_channel_latency.py
+          python3 -B tool/fixtures/intel_attribution/test_dispatch_windows.py
           python3 -B tool/fixtures/intel_attribution/test_channel_xray.py
           bash tool/fixtures/intel_attribution/build_channel_xray.sh build/mac-channel-producer build/mac-channel-sdk
       - name: Measure simultaneous UDP sessions or one-way delivery

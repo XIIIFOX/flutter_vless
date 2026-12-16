@@ -1,0 +1,47 @@
+"""Loopback-only test of the generated macOS registry, without SDK or VPN."""
+import argparse
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+FIXTURES = HERE.parent / "ios_owned_profile"
+
+
+def check(sanitizer):
+    sys.path.insert(0, str(FIXTURES))
+    import build_channel_xray
+    import group_sdk
+    import spill_sdk
+
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        registry = root / "udp_channels.c"
+        build_channel_xray.ring(registry)
+        combined = registry.read_text() + group_sdk.registry_suffix(True)
+        registry.write_text(spill_sdk.registry(combined))
+        print("Registry SHA-256", hashlib.sha256(registry.read_bytes()).hexdigest(), flush=True)
+        shutil.copyfile(FIXTURES / "udp_channels_test.c.in", root / "base_channel_test.h")
+        groups = (FIXTURES / "udp_group_test.c.in").read_text()
+        if groups.count("int main(void)") != 1:
+            raise ValueError("Unexpected group harness")
+        (root / "group_test.h").write_text(groups.replace("int main(void)", "int legacy_groups(void)"))
+        flags = ["-O1", "-g", "-std=c11", "-Wall", "-Wextra", "-Werror", "-fno-omit-frame-pointer",
+                 "-fsanitize=" + sanitizer, "-fno-sanitize-recover=all", "-pthread", "-I", root]
+        exe = root / "check"
+        subprocess.run(["xcrun", "clang", *flags, "-x", "c", HERE / "spill_registry_test.c.in",
+                        "-o", exe], cwd=root, check=True, timeout=90)
+        # Each process has a fresh registry, including cumulative error counts.
+        for mode in ("legacy", "healthy", "failure", "retirement", "stress"):
+            print(f"macOS spill {mode} {sanitizer}", flush=True)
+            subprocess.run([exe, mode], cwd=root, check=True, timeout=90)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--thread", action="store_true", help="Run TSan instead of ASan + UBSan")
+    args = cli.parse_args()
+    check("thread" if args.thread else "address,undefined")

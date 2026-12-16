@@ -21,7 +21,8 @@ from intel_history import require
 from report_udp_comparison import extract as comparison
 import sender_trace
 from udp_spike import records
-from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_ARMS, GROUP_KEYS, QUEUE_WAIT_KEYS, READ8_KEYS
+from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_ARMS, GROUP_KEYS,
+                       QUEUE_WAIT_KEYS, READ8_ARMS, READ8_KEYS, SPILL_KEYS)
 
 
 def groups(trace, start, windows):
@@ -69,11 +70,14 @@ def counters(frames, arm, windows):
     tagged = any(k in f['go'] for f in frames for k in BATCH_KEYS)
     keys = CHANNEL_KEYS + (BATCH_KEYS if tagged else ())
     grouped = arm in GROUP_ARMS or 'group_enabled' in frames[0]['go']
-    read8 = arm=='read8' or 'read8_enabled' in frames[0]['go']
+    read8 = arm in READ8_ARMS or 'read8_enabled' in frames[0]['go']
+    spill = arm=='spill' or 'spill_enabled' in frames[0]['go']
     if grouped:
         keys += GROUP_KEYS
     if read8:
         keys += READ8_KEYS
+    if spill:
+        keys += tuple(k for k in SPILL_KEYS if k!='spill_pending')
     if 'queue_waits' in frames[0]['go']:
         keys += QUEUE_WAIT_KEYS
     first = frames[0]
@@ -83,7 +87,10 @@ def counters(frames, arm, windows):
         if grouped:
             require(go.get('group_enabled') is (arm in GROUP_ARMS), 'wrong grouping arm')
         if read8:
-            require(go.get('read8_enabled') is (arm=='read8'), 'wrong read8 arm')
+            require(go.get('read8_enabled') is (arm in READ8_ARMS), 'wrong read8 arm')
+        if spill:
+            require(go.get('spill_enabled') is (arm=='spill') and type(go.get('spill_pending')) is int
+                    and go['spill_pending']>=0, 'wrong spill arm')
         require(type(go['queue_mode']) is int and go['queue_mode'] == CHANNEL_MODES[arm]
                 and type(go['gomaxprocs']) is int and go['gomaxprocs'] == first['go']['gomaxprocs']
                 and go['gomaxprocs'] > 0, 'scheduler or channel mode')
@@ -106,6 +113,13 @@ def counters(frames, arm, windows):
             delta['group_enabled'] = b['group_enabled']
         if read8:
             delta['read8_enabled'] = b['read8_enabled']
+        if spill:
+            delta.update(spill_enabled=b['spill_enabled'], spill_pending=b['spill_pending'],
+                         spill_peak_to_date=b['spill_peak'])
+            if state=='channel' and (a['spill_pending'] or b['spill_pending'] or
+                                     any(delta[k] for k in SPILL_KEYS[:4])):
+                state = 'spill'
+            del delta['spill_peak']
         if arm in ('relief','wake32') or 'runnable' in b or 'gc_pause' in b:
             from channel_latency import latency_delta
             delta.update(latency_delta(a,b))
@@ -128,6 +142,7 @@ def extract(folder, run):
                       ['ipv6-borrow','ipv6-relief','ipv4-relief','ipv4-borrow'],
                       ['ipv6-borrow','ipv6-grouped','ipv4-grouped','ipv4-borrow'],
                       ['ipv6-grouped','ipv6-read8','ipv4-read8','ipv4-grouped'],
+                      ['ipv6-read8','ipv6-spill','ipv4-spill','ipv4-read8'],
                       ['ipv6-relief','ipv6-wake32','ipv4-wake32','ipv4-relief']), 'dispatch trials')
     rows = []
     require(len(trials) == len(cases), 'missing trial')
@@ -159,6 +174,9 @@ def extract(folder, run):
                        trial_dispatch_verified=trial.get('dispatch_verified'),
                        process_cpu_pct=w['cpu_pct'], write_batches=w['write_batches'],
                        flow_write_cpu_pct=w['flow_write_cpu_pct'], **times, **path)
+            if 'spill_verified' in trial:
+                row.update(trial_spill_verified=trial['spill_verified'],trial_spill_rearmed=trial['spill_rearmed'],
+                           trial_writes_unaccounted=trial['writes_unaccounted'])
             rows.append(row)
     return rows
 

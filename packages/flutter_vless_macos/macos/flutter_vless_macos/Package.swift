@@ -32,24 +32,18 @@ guard !packetMailbox || hardenedHEV == "1" else {
     fatalError("FLUTTER_VLESS_MACOS_PACKET_MAILBOX=1 requires the hardened HEV built with the same flag")
 }
 let candidateHEVPath = "CandidateHEV/HevSocks5Tunnel.xcframework"
-let hevPackages: [Package.Dependency]
-let hevDependencies: [Target.Dependency]
-let hevTargets: [Target]
+let hevPath: String
 let hevSwiftSettings: [SwiftSetting]
 if hardenedHEV == "1" {
     let candidateInfo = packageDirectory.appendingPathComponent(candidateHEVPath + "/Info.plist")
     guard FileManager.default.fileExists(atPath: candidateInfo.path) else {
         fatalError("FLUTTER_VLESS_MACOS_HARDENED_HEV=1 requires \(candidateHEVPath) built with the MTU capability")
     }
-    hevPackages = []
-    hevDependencies = [.target(name: "HevSocks5Tunnel")]
-    hevTargets = [.binaryTarget(name: "HevSocks5Tunnel", path: candidateHEVPath)]
+    hevPath = candidateHEVPath
     hevSwiftSettings = [.define("FLUTTER_VLESS_MACOS_HARDENED_HEV")]
         + (packetMailbox ? [.define("FLUTTER_VLESS_MACOS_PACKET_MAILBOX")] : [])
 } else {
-    hevPackages = [.package(url: "https://github.com/EbrahimTahernejad/Tun2SocksKit", exact: "5.15.0")]
-    hevDependencies = [.product(name: "Tun2SocksKit", package: "Tun2SocksKit")]
-    hevTargets = []
+    hevPath = "Vendor/HevSocks5Tunnel.xcframework"
     hevSwiftSettings = []
 }
 
@@ -69,8 +63,8 @@ let package = Package(
         .library(name: "flutter-vless-macos", targets: ["flutter_vless_macos"]),
         .library(name: "flutter-vless-macos-tunnel-support", targets: ["flutter_vless_macos_tunnel_support"])
     ],
-    dependencies: hevPackages,
     targets: [
+        .binaryTarget(name: "HevSocks5Tunnel", path: hevPath),
         .target(name: "flutter_vless_macos_core_compat", publicHeadersPath: "include"),
         .target(
             name: "flutter_vless_macos",
@@ -90,8 +84,9 @@ let package = Package(
                 "XRay",
                 "CXRay",
                 "flutter_vless_macos_privacy",
-                "flutter_vless_macos_core_compat"
-            ] + hevDependencies,
+                "flutter_vless_macos_core_compat",
+                "HevSocks5Tunnel"
+            ],
             swiftSettings: hevSwiftSettings + desktopXraySettings,
             linkerSettings: [
                 .linkedLibrary("resolv")
@@ -108,5 +103,5 @@ let package = Package(
             dependencies: ["flutter_vless_macos_tunnel_support"]
         ),
         xrayBinaryTarget
-    ] + hevTargets
+    ]
 )

@@ -34,10 +34,20 @@ let package = Package(
         .library(name: "flutter-vless-tunnel-support", targets: ["flutter_vless_tunnel_support"])
     ],
     dependencies: [
-        .package(name: "FlutterFramework", path: "../FlutterFramework"),
-        .package(url: "https://github.com/EbrahimTahernejad/Tun2SocksKit", exact: "5.15.0")
+        .package(name: "FlutterFramework", path: "../FlutterFramework")
     ],
     targets: [
+        .binaryTarget(name: "HevSocks5Tunnel", path: "Vendor/HevSocks5Tunnel.xcframework"),
+        .target(
+            name: "Tun2SocksKitC",
+            path: "Vendor/Tun2SocksKit/Sources/Tun2SocksKitC",
+            publicHeadersPath: "."
+        ),
+        .target(
+            name: "Tun2SocksKit",
+            dependencies: ["HevSocks5Tunnel", "Tun2SocksKitC"],
+            path: "Vendor/Tun2SocksKit/Sources/Tun2SocksKit"
+        ),
         .target(name: "flutter_vless_core_compat", publicHeadersPath: "include"),
         .target(
             name: "flutter_vless",
@@ -61,8 +71,8 @@ let package = Package(
                 "flutter_vless_privacy",
                 "flutter_vless_core_compat",
                 "XRay",
-                .product(name: "Tun2SocksKit", package: "Tun2SocksKit"),
-                .product(name: "Tun2SocksKitC", package: "Tun2SocksKit")
+                "HevSocks5Tunnel",
+                "Tun2SocksKit"
             ],
             linkerSettings: [
                 .linkedLibrary("resolv")

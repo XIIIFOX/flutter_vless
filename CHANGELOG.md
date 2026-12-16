@@ -1,5 +1,6 @@
 ## 1.1.8+2
 
+* Restore UDP replies on iOS and macOS after a full packet buffer drains. The default Packet Tunnel libraries now retry brief backpressure and retire broken UDP sessions.
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
 * On macOS, collect the provider diagnostic snapshot automatically at startup and keep full snapshots available on request.
 * Restore inbound forwarding on macOS when the VPN provider replaces its HEV worker while a packet read is pending.

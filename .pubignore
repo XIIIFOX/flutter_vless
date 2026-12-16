@@ -98,6 +98,7 @@ ios/XRay.xcframework.zip
 # common big file types
 # **/*.so
 **/*.a
+!ios/flutter_vless/Vendor/HevSocks5Tunnel.xcframework/**/*.a
 # **/*.dat
 **/*.zip
 

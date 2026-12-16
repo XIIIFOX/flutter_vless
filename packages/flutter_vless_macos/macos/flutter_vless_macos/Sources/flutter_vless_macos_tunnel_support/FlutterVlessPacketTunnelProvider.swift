@@ -228,6 +228,10 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         guard supportsConfiguredTunnelMTU() else {
             throw tunnelError("The hardened SOCKS5 worker does not support the configured tunnel MTU")
         }
+        #else
+        guard hev_socks5_tunnel_flutter_vless_udp_recovery() == 1 else {
+            throw tunnelError("The SOCKS5 worker lacks UDP backpressure recovery")
+        }
         #endif
         let startupTiming = NativeDiagnosticTimer()
         guard let configuration = protocolConfiguration as? NETunnelProviderProtocol else {

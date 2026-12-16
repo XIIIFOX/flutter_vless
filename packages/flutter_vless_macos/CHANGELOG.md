@@ -1,5 +1,6 @@
 ## 1.1.8
 
+* Keep UDP replies flowing after temporary socket buffer pressure in the default Packet Tunnel library.
 * Pin the universal Xray-core `26.11.9-r1` framework.
 * Inspect Core capabilities and validate a profile without starting or replacing the VPN.
 * Speed up DNS preparation for profiles with many nodes and give connected delay probes their full bounded reply window.

@@ -13,12 +13,19 @@
 #include "hev-tunnel-macos.h"
 
 enum Mode { GOOD, EMPTY, INTERRUPT_RX, INTERRUPT_CTL, CONTROL_EOF, WOULD_BLOCK, STUCK, HARD_ERROR, MAPDNS, STOP,
-            TX_FIRST, TX_SECOND, TX_CONTROL, WRITE_EINTR, WRITE_EAGAIN, WRITE_ENOBUFS };
+            TX_FIRST, TX_SECOND, TX_CONTROL, WRITE_EINTR, WRITE_EAGAIN, WRITE_ENOBUFS,
+            TX_FULL, TX_PREFIX, TX_STOP, TX_STUCK };
 static enum Mode mode;
 static int attempts, committed;
 static int reads, sent, writes, delivered, polls, waits, yields, broken, interruptions;
 static int suspended, control_eof, lock_held, sleeps, valid_mapdns;
 static struct pbuf packet;
+#ifdef TEST_APPLE_UDP_RECOVERY
+static const unsigned int delays[] = {1, 2, 4, 8, 16, 32, 32, 32};
+#define RETRIES (sizeof (delays) / sizeof (delays[0]))
+#else
+#define RETRIES 1
+#endif
 
 ssize_t fake_recv (int fd, void *dst, size_t cap, int flags)
 {
@@ -72,6 +79,11 @@ ssize_t fake_sendmsg (int fd, const struct msghdr *msg, int flags)
         errno = EAGAIN;
         return -1;
     }
+    if ((mode == TX_PREFIX && attempts == 2) ||
+        ((mode == TX_FULL || mode == TX_STOP) && attempts == 1) || mode == TX_STUCK) {
+        errno = ENOBUFS;
+        return -1;
+    }
     ++committed;
     return 11;
 }
@@ -122,7 +134,7 @@ err_t udp_sendfrom (struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *src, u
         printf("mapdns family=%u expected=%u\n", IP_GET_TYPE(src), IPADDR_TYPE_V4);
     }
     if (mode == STOP) return ERR_WOULDBLOCK;
-    if ((mode == WOULD_BLOCK && writes == 1) || (mode == STUCK && writes <= 2)) return ERR_WOULDBLOCK;
+    if ((mode == WOULD_BLOCK && writes == 1) || (mode == STUCK && writes <= RETRIES + 1)) return ERR_WOULDBLOCK;
     ++delivered;
     return ERR_OK;
 }
@@ -157,9 +169,14 @@ int hev_task_mutex_unlock (HevTaskMutex *t) { assert (lock_held); lock_held = 0;
 static HevSocks5 *active;
 unsigned int hev_task_sleep (unsigned int ms)
 {
-    assert (!lock_held && ms == 1);
+    assert (!lock_held);
+#ifdef TEST_APPLE_UDP_RECOVERY
+    assert (sleeps < RETRIES && ms == delays[sleeps]);
+#else
+    assert (ms == 1);
+#endif
     ++sleeps;
-    if (mode == STOP) active->timeout = 0;
+    if (mode == STOP || mode == TX_STOP) active->timeout = 0;
     return 0;
 }
 void hev_task_yield (HevTaskYieldType type) { abort (); }
@@ -196,7 +213,7 @@ static int run (enum Mode m, const char *label)
         printf ("%s mode=%s attempts=%d bytes=%zd\n", ok ? "PASS" : "FAIL", label, attempts, res);
         return !ok;
     }
-    if (mode == TX_FIRST || mode == TX_SECOND || mode == TX_CONTROL) {
+    if (mode == TX_FIRST || mode == TX_SECOND || mode == TX_CONTROL || mode >= TX_FULL) {
         HevSocks5Addr addr = { .atype = HEV_SOCKS5_ADDR_TYPE_IPV4 };
         uint8_t data[] = { 0, 1, 2 };
         HevSocks5UDPMsg msgs[3] = { 0 };
@@ -208,6 +225,10 @@ static int run (enum Mode m, const char *label)
         int res = hev_socks5_udp_sendmmsg (HEV_SOCKS5_UDP (&session), msgs, 3);
         int ok = res == 3 && committed == 3 && attempts == 4 && interruptions == 1 &&
                  !broken && waits == (mode == TX_CONTROL);
+        if (mode == TX_FULL) ok = res == 3 && committed == 3 && attempts == 4 && sleeps == 1;
+        if (mode == TX_PREFIX) ok = res == 1 && committed == 1 && attempts == 2 && !sleeps;
+        if (mode == TX_STOP) ok = res == -1 && !committed && attempts == 1 && sleeps == 1;
+        if (mode == TX_STUCK) ok = res == -1 && !committed && attempts == 2 && sleeps == 1;
         printf ("%s mode=%s attempts=%d sent=%d waitio=%d broken=%d\n",
                 ok ? "PASS" : "FAIL", label, attempts, committed, waits, broken);
         return !ok;
@@ -218,7 +239,7 @@ static int run (enum Mode m, const char *label)
     if (mode == MAPDNS) ok &= valid_mapdns;
     if (mode == STOP) ok = writes == 1 && sleeps == 1 && !delivered && !waits;
     if (mode == WOULD_BLOCK) ok = delivered == 2 && writes == 3 && sleeps == 1;
-    if (mode == STUCK) ok = delivered == 1 && writes == 3 && sleeps == 1;
+    if (mode == STUCK) ok = delivered == 1 && writes == RETRIES + 2 && sleeps == RETRIES;
     if (mode == EMPTY) ok = !delivered && reads == waits && waits == 3 && !yields;
     if (mode == CONTROL_EOF) ok = !delivered && !waits && control_eof && broken == 1;
     if (mode == HARD_ERROR) ok = !delivered && reads == 1 && !yields && !waits;
@@ -247,5 +268,12 @@ int main (void)
     failures += run (WRITE_EINTR, "tunnel writev EINTR");
     failures += run (WRITE_EAGAIN, "tunnel writev EAGAIN");
     failures += run (WRITE_ENOBUFS, "tunnel writev ENOBUFS");
+#ifdef TEST_APPLE_UDP_RECOVERY
+    assert (hev_socks5_tunnel_flutter_vless_udp_recovery () == 1);
+    failures += run (TX_FULL, "sendmsg ENOBUFS before first packet");
+    failures += run (TX_PREFIX, "sendmsg ENOBUFS after committed prefix");
+    failures += run (TX_STOP, "quit during send backpressure");
+    failures += run (TX_STUCK, "persistent send backpressure");
+#endif
     return failures ? 1 : 0;
 }

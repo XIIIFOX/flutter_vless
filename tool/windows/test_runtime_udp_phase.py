@@ -1,9 +1,11 @@
 """Socket-free timing and coverage controls for the Windows phase A/B."""
 from array import array
 from contextlib import nullcontext
+import errno
 import math
+import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import runtime_udp_downlink as udp
 import runtime_udp_phase as phase
@@ -135,6 +137,100 @@ class Phase(unittest.TestCase):
                 original = sender.completed
             elif arm == "A":
                 self.assertEqual(original, sender.completed)
+
+    def test_send_first_only_for_sustained_phase_probes(self):
+        for arm in (None, "A", "B", phase.ABBA, phase.SWEEP):
+            self.assertEqual(udp.Sender(phase_arm=arm).direct, arm in (phase.SWEEP, phase.ABBA))
+        sender = udp.Sender(phase_arm=phase.SWEEP)
+        relay = Mock()
+        relay.sendto.side_effect = [3, OSError(errno.ENOBUFS, "queue full")]
+        with patch.object(udp.select, "select") as ready:
+            self.assertEqual(sender.send_direct(relay, b"abc", None, 1.0), 3)
+            with self.assertRaises(OSError) as exc:
+                sender.send_direct(relay, b"def", None, 1.0)
+            self.assertEqual(exc.exception.errno, errno.ENOBUFS)
+            ready.assert_not_called()
+        self.assertEqual(relay.sendto.call_count, 2)
+        self.assertEqual(sender.waits, 0)
+
+    def test_false_ready_never_resets_the_original_deadline(self):
+        sender = udp.Sender(phase_arm=phase.SWEEP)
+        relay = Mock()
+        relay.sendto.side_effect = [OSError(10035, "would block"),
+                                    BlockingIOError(errno.EWOULDBLOCK, "retry"), 3]
+        with patch.object(udp.time, "perf_counter", side_effect=[1.125, 1.25, 1.375, 1.5]), \
+                patch.object(udp.select, "select", return_value=([], [relay], [])) as ready:
+            with self.assertRaises(TimeoutError):
+                sender.send_direct(relay, b"abc", None, 1)
+        self.assertEqual(ready.call_args_list, [call([], [relay], [], .375), call([], [relay], [], .125)])
+        self.assertEqual(sender.waits, 2)
+        self.assertEqual(relay.sendto.call_count, 2)
+
+    def test_would_block_retries_only_the_unsent_packet(self):
+        for writable in (False, True):
+            sender = udp.Sender(phase_arm=phase.SWEEP)
+            relay = Mock()
+            relay.sendto.side_effect = [OSError(10035, "would block"), 3]
+            with patch.object(udp.time, "perf_counter", return_value=2.125), \
+                    patch.object(udp.select, "select", return_value=([], [relay] if writable else [], [])):
+                if writable:
+                    self.assertEqual(sender.send_direct(relay, b"abc", None, 2), 3)
+                else:
+                    with self.assertRaises(TimeoutError):
+                        sender.send_direct(relay, b"abc", None, 2)
+            self.assertEqual(relay.sendto.call_args_list, [call(b"abc", None)] * (1 + writable))
+            self.assertEqual(sender.waits, 1)
+
+    def test_stalls_inside_a_group_are_distinct_from_late_wakes(self):
+        clock = [0.]
+        endpoint = Mock()
+        endpoint.header.return_value = b""
+        sender = udp.Sender(trace=True, phase_arm=phase.SWEEP)
+        receiver = udp.Receiver(0, trace=True)
+
+        def send(packet, peer):
+            number = int.from_bytes(packet[:4], "big")
+            if number == 1:
+                clock[0] += .050
+            receiver.accept(packet, bytes(16), clock[0], sender.began)
+            return len(packet)
+
+        def sleep(seconds):
+            clock[0] += seconds + .080
+
+        endpoint.relay.sendto.side_effect = send
+        with patch.object(udp, "COUNT", 32 * udp.BURST), patch.object(udp.time, "sleep", sleep), \
+                patch.object(udp.time, "perf_counter", lambda: clock[0]):
+            sender.run(0, endpoint, None, bytes(16))
+            rows = udp.timeline(0, sender, receiver)["sender_pauses"]
+        self.assertIsNone(sender.error)
+        self.assertEqual(sender.sent, receiver.received)
+        self.assertEqual([x["first_id_after_gap"] for x in rows], [1, 26 * udp.BURST])
+        for gap in rows:
+            self.assertAlmostEqual(gap["gap_ms"], gap["before_send_ms"] + gap["send_call_ms"])
+            self.assertEqual(gap["readiness_waits"], 0)
+        self.assertAlmostEqual(rows[0]["send_call_ms"], 50)
+        self.assertAlmostEqual(rows[1]["send_call_ms"], 0)
+        self.assertAlmostEqual(rows[1]["group_late_ms"], 80)
+
+    def test_witness_reports_only_overlapping_overruns_and_incomplete_coverage(self):
+        trace = (.5, 2.5, 123, .02, [(.7, 1), (.9, 1.1), (1.8, 2.2), (2, 2.3)])
+        report = udp.witness.summarize(trace, 1, 2)
+        self.assertTrue(report["covered"])
+        self.assertEqual(len(report["overruns"]), 2)
+        self.assertAlmostEqual(report["overruns"][0]["due_ms"], -100)
+        self.assertAlmostEqual(report["overruns"][1]["resumed_ms"], 1200)
+        self.assertFalse(udp.witness.summarize(trace, .4, 2)["covered"])
+        self.assertFalse(udp.witness.summarize(trace, 1, 2.6)["covered"])
+
+    def test_witness_in_an_independent_interpreter(self):
+        with udp.witness.observe() as finish:
+            start = time.perf_counter()
+            end = time.perf_counter()
+            report = finish(start, end)
+        self.assertTrue(report["covered"])
+        self.assertGreater(report["ticks"], 0)
+        self.assertLessEqual(report["first_ms"], 0)
 
     def test_bad_inputs(self):
         for base, arm in ((0, "C"), (-8, "B"), (7, "A")):

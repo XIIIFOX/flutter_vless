@@ -7,12 +7,15 @@ replies to that same local client while its association is live.
 from array import array
 from bisect import bisect_right
 from collections import deque
+from contextlib import nullcontext
 from dataclasses import dataclass
 from itertools import chain
+import errno
 import ipaddress
 import json
 import math
 import os
+import select
 import socket
 import struct
 import subprocess
@@ -21,12 +24,14 @@ import runtime_udp_phase as phase
 import time
 
 import runtime_smoke as smoke
+import runtime_udp_witness as witness
 
 
 SIZE, RATE, SECONDS = 1280, 4096, 60
 COUNT = RATE * SECONDS
 BURST, GROUPS = 8, 32
 PAUSE = 0.010
+SEND_TIMEOUT = 0.5
 ORIGIN_KEY = "outbound>>>udp-origin>>>traffic>>>downlink"
 DRAIN = 2
 PORT = smoke.IPV6_PAYLOAD_PORT
@@ -175,6 +180,9 @@ class Sender:
 
     def __init__(self, *, limited=False, trace=False, phase_arm=None):
         self.phase_arm = phase_arm
+        self.direct = phase_arm in phase.LENGTH
+        self.waits = 0
+        self.gaps = {}
         # At 4096 packets/s the original can start 32 groups per 31.25 ms
         # (2x recovery), the limited variant four per 6.25 ms (1.25x).
         self.groups, self.multiplier = (4, 1.25) if limited else (GROUPS, 2)
@@ -185,12 +193,31 @@ class Sender:
         self.error = None
         self.cancel = threading.Event()
 
+    def send_direct(self, relay, packet, peer, started):
+        # CPython's positive timeout path selects before every sendto.
+        # Avoid that extra syscall on a writable test socket. Only retry
+        # an unaccepted datagram, using one deadline across false wakes.
+        while True:
+            try:
+                return relay.sendto(packet, peer)
+            except OSError as error:
+                if (error.errno not in (errno.EAGAIN, errno.EWOULDBLOCK, 10035)
+                        and getattr(error, "winerror", None) != 10035):
+                    raise
+            self.waits += 1
+            remaining = started + SEND_TIMEOUT - time.perf_counter()
+            if remaining <= 0 or not select.select([], [relay], [], remaining)[1]:
+                raise TimeoutError("UDP origin write readiness expired")
+            if time.perf_counter() >= started + SEND_TIMEOUT:
+                raise TimeoutError("UDP origin write deadline expired")
+
     def run(self, start, endpoint, peer, nonce):
         recent = deque(maxlen=self.groups)
         header = endpoint.header()
+        previous = start
         try:
             for base in range(0, COUNT, BURST):
-                due = start + (phase.deadline(base, self.phase_arm) if self.phase_arm else base / RATE)
+                target = due = start + (phase.deadline(base, self.phase_arm) if self.phase_arm else base / RATE)
                 if len(recent) == self.groups:
                     due = max(due, recent[0] + self.groups * BURST / (self.multiplier * RATE))
                 while (remaining := due - time.perf_counter()) > 0:
@@ -203,10 +230,27 @@ class Sender:
                 self.began.append(now)
                 for number in range(base, base + BURST):
                     packet = header + payload(nonce, number)
-                    if endpoint.relay.sendto(packet, peer) != len(packet):
+                    if self.direct:
+                        waits = self.waits
+                        before = time.perf_counter()
+                        size = self.send_direct(endpoint.relay, packet, peer, before)
+                    else:
+                        size = endpoint.relay.sendto(packet, peer)
+                    if size != len(packet):
                         raise AssertionError("Short datagram send")
                     if self.completed is not None:
-                        self.completed.append(time.perf_counter())
+                        done = time.perf_counter()
+                        self.completed.append(done)
+                        if self.direct and done - previous >= PAUSE:
+                            # These are Python observations, including
+                            # preemption and any delay reacquiring the GIL.
+                            self.gaps[number] = dict(
+                                before_send_ms=(before - previous) * 1000,
+                                send_call_ms=(done - before) * 1000,
+                                recovery_hold_ms=(due - target) * 1000,
+                                group_late_ms=(now - due) * 1000,
+                                readiness_waits=self.waits - waits)
+                        previous = done
                     self.sent += 1
         except Exception as error:
             self.error = type(error).__name__
@@ -260,7 +304,7 @@ def timeline(start, sender, rx):
     previous = start
     for number, now in enumerate(completed):
         if now - previous >= PAUSE:
-            send_pauses.append(event(number, previous, now))
+            send_pauses.append(dict(event(number, previous, now), **sender.gaps.get(number, {})))
             ends.append(now)
         if ends and now - ends[-1] < 0.1:
             sent_near += 1
@@ -334,7 +378,12 @@ def measure(report, endpoint, workers, sample, *, core=None):
     ipv6 = ":" in endpoint.target
     source = smoke.tunnel_ipv6_address() if ipv6 else "10.0.85.2"
     nonce = os.urandom(16)
-    with socket.socket(socket.AF_INET6 if ipv6 else socket.AF_INET, socket.SOCK_DGRAM) as client:
+    limited = report["transport"].endswith("-limited")
+    trace = core is not None
+    sender = Sender(limited=limited, trace=trace, phase_arm=report.get("phase_arm"))
+    timer = witness.observe() if sender.direct else nullcontext()
+    family = socket.AF_INET6 if ipv6 else socket.AF_INET
+    with timer as finish, socket.socket(family, socket.SOCK_DGRAM) as client:
         # Only the test sink receives extra headroom. Do not tune the workers.
         client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2 * 1024 * 1024)
         report["client_receive_capacity"] = client.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
@@ -342,15 +391,12 @@ def measure(report, endpoint, workers, sample, *, core=None):
         if "origin_socket" in report:
             import runtime_udp_origin as origin_ab
             origin_ab.witness(report, endpoint, peer, workers["xray"], "before")
-        trace = core is not None
-        limited = report["transport"].endswith("-limited")
         if trace:
             counter = OriginCounter(workers["xray"], core)
             report["origin_setup"] = counter.data
             counter.calibrate(client, endpoint, peer, nonce)
-        endpoint.relay.settimeout(0.5)
+        endpoint.relay.settimeout(0 if sender.direct else SEND_TIMEOUT)
         client.settimeout(0.05)
-        sender = Sender(limited=limited, trace=trace, phase_arm=report.get("phase_arm"))
         rows = report["samples"]["udp"] = []
         epoch = time.monotonic()
         start = time.perf_counter()
@@ -381,6 +427,11 @@ def measure(report, endpoint, workers, sample, *, core=None):
                 raise TimeoutError("UDP origin did not stop")
         report["payload_bytes"] = rx.received * SIZE
         result = report["udp"] = summarize(start, sender, rx, rows)
+        if sender.direct:
+            timing = finish(start, sender.end)
+            result["sender_probe"] = dict(mode="send-first", timeout_ms=SEND_TIMEOUT * 1000,
+                                          readiness_waits=sender.waits, independent_timer=timing)
+            result["checks"]["timer_coverage"] = timing["covered"]
         if sender.phase_arm:
             result["phase"] = phase.summarize(start, sender.completed, sender.phase_arm)
             result["checks"]["phase_observed"] = result["phase"]["observed"]

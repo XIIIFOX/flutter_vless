@@ -179,7 +179,8 @@ def export(folder, profile, result):
     require(markers == (['FV_CREDIT_EXTENDED_NS=750000000'] if '-extended-' in profile else []),
             'credit budget mismatch')
     fifo_markers = [line for line in log.splitlines() if line.startswith('FV_SPILL_FIFO=')]
-    require(fifo_markers == (['FV_SPILL_FIFO=1024,2048,750000000'] if '-fifo-' in profile else []),
+    expected = '4096,4096' if '-fifo-reserve-' in profile else '1024,2048'
+    require(fifo_markers == ([f'FV_SPILL_FIFO={expected},750000000'] if '-fifo-' in profile else []),
             'FIFO mode or budget mismatch')
     samples = records(log, 'FV_SPIKE=')
     windows = records(log, 'FV_UDP_VIDEO_WINDOW=')

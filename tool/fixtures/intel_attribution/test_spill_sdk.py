@@ -46,7 +46,8 @@ func TestMacUDPSettings(t *testing.T) {
        snapshot["reader_stall"] != (snapshot["spill_enabled"] == true && os.Getenv("FV_MAC_READER_STALL") == "1") {
         t.Fatalf("unexpected credit or delay policy")
     }
-    if snapshot["fifo_enabled"] != (snapshot["guard_credit"] == true && os.Getenv("FV_MAC_SPILL_FIFO") == "1") {
+    fifo := os.Getenv("FV_MAC_SPILL_FIFO")
+    if snapshot["fifo_enabled"] != (snapshot["guard_credit"] == true && (fifo == "1" || fifo == "reserve")) {
         t.Fatalf("unexpected FIFO policy %v", snapshot["fifo_enabled"])
     }
     if delays, ok := snapshot["reader_ns"].([]any); !ok || len(delays)!=3 ||
@@ -82,7 +83,7 @@ def check(routing):
         settings = itertools.chain(
                 (case + ('0','0') for case in cases),
                 itertools.product("12", ("0","1"), ("0","1"), ("0","1"), ("0","1"), ("0","1")))
-        for (mode, pressure, spill, guard, credit, delay), fifo in itertools.product(settings, (None, "1")):
+        for (mode, pressure, spill, guard, credit, delay), fifo in itertools.product(settings, (None, "1", "reserve")):
             trial = dict(env, FV_MAC_CHANNELS=mode, FV_MAC_SPILL=spill, FV_MAC_CREDIT=credit,
                          FV_MAC_READER_STALL=delay)
             for name, setting in (("FV_MAC_PRESSURE64", pressure), ("FV_MAC_SPILL_GUARD", guard),

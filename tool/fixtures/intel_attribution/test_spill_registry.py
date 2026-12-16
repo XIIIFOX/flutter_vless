@@ -49,11 +49,14 @@ def check(sanitizer, fifo_only=False):
                      "pressure64-credit-extended-close")
         fifo = tuple("pressure64-credit-fifo-" + kind for kind in
                      ("loss", "timeout", "drain", "close-tx", "close-rx", "shared", "proof",
-                      "proof-mismatch", "proof-size")) + ("credit-fifo-repeat",)
+                      "proof-mismatch", "proof-size")) + ("credit-fifo-repeat", "credit-fifo-reserve",
+                                                         "credit-fifo-reserve-close")
         for mode in fifo if fifo_only else modes + fifo:
             print(f"macOS spill {mode} {sanitizer}", flush=True)
             env = dict(os.environ, FV_MAC_CREDIT_EXTENDED="1" if "-extended-" in mode else "0")
             env["FV_MAC_SPILL_FIFO"] = "1" if mode in fifo else "0"
+            if mode.startswith("credit-fifo-reserve"):
+                env["FV_MAC_SPILL_FIFO"] = "reserve"
             try:
                 subprocess.run([exe, mode], cwd=root, check=True, timeout=90, env=env)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:

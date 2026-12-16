@@ -45,7 +45,7 @@ struct fv_channel {
     spill = replace(spill, "fv_guard.extended = extended;", "fv_guard.extended = extended;\n    fv_fifo_select();")
     text = replace(text, anchor, spill + "\n" + anchor)
     text = replace(text, "    fv.in_use--;", """    fv.in_use--;
-    if (fv_fifo.enabled && fv_guard.waiting && fv_fifo.used == FV_FIFO_POOL)
+    if (fv_fifo.enabled && fv_guard.waiting && fv_fifo.used >= FV_FIFO_POOL)
         fv_guard_notify();""")
 
     # Both paths enforce one admission bound. The original scalar offer
@@ -128,7 +128,7 @@ struct fv_channel {
             /* The next producer observes IDLE"""
     text = replace(text, anchor, """        if (!s->count && s->spill.pending && fv_fifo.enabled) {
             struct fv_fifo_list *q = &fv_fifo.lists[s - fv.channels];
-            const struct fv_frame *frame = &fv_fifo.slots[q->first - 1];
+            const struct fv_frame *frame = fv_fifo_slot(q->first);
             if (!fv_transfer(msg, frame->data, frame->len, 1)) {
                 result = -2;
             } else {

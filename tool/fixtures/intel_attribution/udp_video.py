@@ -18,7 +18,7 @@ PAYLOAD = 1280
 TARGET = PPS*PAYLOAD*8/1e6
 SOAK_PROFILES = {f'credit-{kind}-{variant}{family}': (seconds, family)
                  for kind, seconds in [('pilot', 180), ('hour', 3600)]
-                 for variant in ('', 'gather-', 'extended-', 'fifo-')
+                 for variant in ('', 'gather-', 'extended-', 'fifo-', 'fifo-reserve-')
                  for family in ('ipv4', 'ipv6')}
 
 
@@ -393,8 +393,10 @@ def budget_receipt(samples, enlarge):
     return first
 
 
-def guard_receipt(samples, arm, comparison='spill-guard', *, fifo=False):
+def guard_receipt(samples, arm, comparison='spill-guard', *, fifo=False, reserve=False):
     """Verify the bounded spill wait separately from delivery and HEV rearm."""
+    capacity = 4096 if reserve else 1024
+    require(not reserve or fifo, 'reserve requires FIFO')
     require(arm in SPILL_ARMS, 'unexpected guard arm')
     enabled = arm=='guard'
     current = mode2_counters(samples,'guard_enabled',enabled,GUARD_KEYS)
@@ -410,7 +412,7 @@ def guard_receipt(samples, arm, comparison='spill-guard', *, fifo=False):
         if fifo:
             require(enabled and credit and
                     all(type(g.get(k)) is int and g[k] == 0 for k in ('fifo_rejected', 'fifo_disposed'))
-                    and type(g.get('fifo_used')) is int and 0 <= g['fifo_used'] <= 1024
+                    and type(g.get('fifo_used')) is int and 0 <= g['fifo_used'] <= capacity
                     and (not g['fifo_used'] or (index and frame['state'] != 'idle')),
                     'invalid FIFO delivery or occupancy')
         require(g.get('guard_credit',False) is (enabled and credit) and
@@ -437,8 +439,8 @@ def guard_receipt(samples, arm, comparison='spill-guard', *, fifo=False):
         current.update(budget_receipt(samples,comparison=='spill-credit-buffer'))
     require(waits==resumed and not expired and not cancelled, 'incomplete spill guard')
     if fifo:
-        require(g['spill_started'] > 0 and 0 < g['spill_peak'] <= 1024 and
-                (not waits or g['spill_peak'] == 1024) and waits <= g['spill_sent']
+        require(g['spill_started'] > 0 and 0 < g['spill_peak'] <= capacity and
+                (not waits or g['spill_peak'] == capacity) and waits <= g['spill_sent']
                 and g['fifo_used'] == 0, 'unreconciled FIFO overflow')
         current.update(fifo_enabled=True, fifo_peak=g['spill_peak'])
     elif enabled:
@@ -613,7 +615,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             if soak and '-extended-' in soak:
                 env['FV_MAC_CREDIT_EXTENDED'] = '1'
             if soak and '-fifo-' in soak:
-                env['FV_MAC_SPILL_FIFO'] = '1'
+                env['FV_MAC_SPILL_FIFO'] = 'reserve' if '-fifo-reserve-' in soak else '1'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -684,7 +686,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                         if grouping in ('spill-guard',)+CREDIT_COMPARISONS:
                             try:
                                 item['guard'] = guard_receipt(frames,arm,grouping,
-                                                              fifo=bool(soak and '-fifo-' in soak))
+                                                              fifo=bool(soak and '-fifo-' in soak),
+                                                              reserve=bool(soak and '-fifo-reserve-' in soak))
                             except (ValueError, KeyError) as exc:
                                 item['issues'].append(str(exc))
                     if scheduling:

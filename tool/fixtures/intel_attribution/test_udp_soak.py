@@ -186,8 +186,8 @@ class SoakTest(unittest.TestCase):
                 self.assertEqual(report(folder, profile), prefix == marker)
 
     def test_fifo_replay_and_accounting(self):
-        for family in ('ipv4', 'ipv6'):
-            profile = 'credit-pilot-fifo-' + family
+        for variant, family in ((v, f) for v in ('', 'reserve-') for f in ('ipv4', 'ipv6')):
+            profile = 'credit-pilot-fifo-' + variant + family
             with tempfile.TemporaryDirectory() as tmp, patch.dict(
                     os.environ, dict(FV_UDP_CHANNELS='true', FV_SENDER_TRACE='true', FV_SENDER_SLICES='true',
                                      FV_QUEUE_RELIEF=profile), clear=True), contextlib.redirect_stdout(io.StringIO()):
@@ -203,8 +203,10 @@ class SoakTest(unittest.TestCase):
                         line = 'FV_SPIKE=' + json.dumps(frame)
                     lines.append(line)
                 body = '\n'.join(lines) + '\n'
-                marker = 'FV_SPILL_FIFO=1024,2048,750000000\n'
-                for prefix in ('', marker, marker*2):
+                normal = 'FV_SPILL_FIFO=1024,2048,750000000\n'
+                reserve = 'FV_SPILL_FIFO=4096,4096,750000000\n'
+                marker = reserve if variant else normal
+                for prefix in ('', normal, reserve, marker*2):
                     path.write_text(prefix + body)
                     self.assertTrue(measure(folder, False, drain=True, recovery=True))
                     self.assertEqual(report(folder, profile), prefix == marker)
@@ -215,7 +217,7 @@ class SoakTest(unittest.TestCase):
         self.assertNotIn('FV_MAC_SPILL_FIFO', env)
 
     def test_limits_and_accounting(self):
-        self.assertEqual(len(SOAK_PROFILES), 16)
+        self.assertEqual(len(SOAK_PROFILES), 20)
         for seconds, _ in set(SOAK_PROFILES.values()):
             rows, end, log = video(seconds)
             self.assertEqual(validate(rows, end, delivery='channel', seconds=seconds), [])

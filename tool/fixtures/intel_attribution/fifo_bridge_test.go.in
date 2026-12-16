@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"runtime"
 	"syscall"
 	"testing"
@@ -54,8 +55,11 @@ func TestFIFOBridge(t *testing.T) {
 				return err
 			}
 			// A real socket wakeup, a full prefix, then the whole FIFO.
-			const limit = 1024
-			const tail = 1 + groupLimit + limit
+			limit := uint64(1024)
+			if os.Getenv("FV_MAC_SPILL_FIFO") == "reserve" {
+				limit = 4096
+			}
+			tail := 1 + groupLimit + int(limit)
 			for i := 0; i < tail; i++ {
 				if err := write(i); err != nil {
 					t.Fatal(err)

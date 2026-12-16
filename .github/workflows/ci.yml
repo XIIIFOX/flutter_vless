@@ -134,7 +134,7 @@ on:
         description: Compare queue waits, grouped I/O or reversible socket spill with default Go scheduling or one P
         type: choice
         default: disabled
-        options: [disabled, default, single, wake32, grouped, grouped-single, read8, read8-single, spill-single, spill-pressure, spill-guard, spill-credit, spill-credit-single, spill-credit-buffer, credit-pilot-ipv4, credit-pilot-ipv6, credit-hour-ipv4, credit-hour-ipv6, credit-pilot-gather-ipv4, credit-pilot-gather-ipv6, credit-hour-gather-ipv4, credit-hour-gather-ipv6, credit-abba-ipv4, credit-pilot-extended-ipv4, credit-pilot-extended-ipv6, credit-hour-extended-ipv4, credit-hour-extended-ipv6, credit-pilot-fifo-ipv4, credit-pilot-fifo-ipv6, credit-hour-fifo-ipv4, credit-hour-fifo-ipv6]
+        options: [disabled, default, single, wake32, grouped, grouped-single, read8, read8-single, spill-single, spill-pressure, spill-guard, spill-credit, spill-credit-single, spill-credit-buffer, credit-pilot-ipv4, credit-pilot-ipv6, credit-hour-ipv4, credit-hour-ipv6, credit-pilot-gather-ipv4, credit-pilot-gather-ipv6, credit-hour-gather-ipv4, credit-hour-gather-ipv6, credit-abba-ipv4, credit-pilot-extended-ipv4, credit-pilot-extended-ipv6, credit-hour-extended-ipv4, credit-hour-extended-ipv6, credit-pilot-fifo-ipv4, credit-pilot-fifo-ipv6, credit-hour-fifo-ipv4, credit-hour-fifo-ipv6, credit-pilot-fifo-reserve-ipv4, credit-pilot-fifo-reserve-ipv6, credit-hour-fifo-reserve-ipv4, credit-hour-fifo-reserve-ipv6]
       macos_udp_channel_procs:
         description: Compare default Go scheduling and one P on the same single-association queue
         type: boolean

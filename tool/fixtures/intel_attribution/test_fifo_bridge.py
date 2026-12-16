@@ -49,9 +49,10 @@ def check(routing):
         helper = replace(helper, "const groupLimit = 128", "const groupLimit = 256")
         (tmp / "udp_group_test.go").write_text(helper)
         shutil.copyfile(Path(__file__).with_name("fifo_bridge_test.go.in"), tmp / "fifo_bridge_test.go")
-        subprocess.run(["go", "test", "-race", "-mod=readonly", "-run", "^TestFIFOBridge$",
-                        "-count=3", "-timeout=40s", "-v", "."],
-                       check=True, cwd=tmp, env=env, timeout=300)
+        for mode in ("1", "reserve"):
+            subprocess.run(["go", "test", "-race", "-mod=readonly", "-run", "^TestFIFOBridge$",
+                            "-count=3", "-timeout=40s", "-v", "."],
+                           check=True, cwd=tmp, env=dict(env, FV_MAC_SPILL_FIFO=mode), timeout=300)
 
 
 if __name__ == "__main__":

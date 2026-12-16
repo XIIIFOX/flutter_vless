@@ -41,7 +41,7 @@ TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reorde
 def target(identity):
     profile, _, arm = identity["mode"].partition("/")
     require(re.fullmatch(r"[1-9][0-9]*", identity["run"]) and identity["arch"] in ("x86_64", "arm64")
-            and re.fullmatch(r"credit-(pilot|hour)-(gather-|extended-|fifo-)?ipv[46]", profile), "invalid Mac UDP identity")
+            and re.fullmatch(r"credit-(pilot|hour)-(gather-|extended-|fifo-|fifo-reserve-)?ipv[46]", profile), "invalid Mac UDP identity")
     if "/" in identity["mode"]:
         require(arm in ABBA and profile == ("credit-pilot-ipv4" if arm.startswith("A")
                                             else "credit-pilot-gather-ipv4"), "wrong ABBA profile")
@@ -98,11 +98,12 @@ def fifo_drained(counts):
     c = {k: int(counts[k]) for k in FIFO_FLOW[:-1]}
     require(all(v >= 0 and str(v) == str(counts[k]) for k, v in c.items()),
             "invalid FIFO counters")
+    limit = 4096 if "-fifo-reserve-" in counts["mode"] else 1024
     return (c["queue_heads"] > 0 and c["queue_queued"] == c["queue_popped"] and
             c["read8_packets"] == c["peer_writes"] == c["hev_reads"] ==
             c["queue_heads"] + c["queue_queued"] + c["spill_sent"] and
             0 < c["queue_overflow"] == c["spill_started"] == c["spill_resumed"] and
-            0 < c["spill_peak"] <= min(1024, c["spill_seen"]) and
+            0 < c["spill_peak"] <= min(limit, c["spill_seen"]) and
             c["spill_started"] <= c["spill_sent"] == c["spill_seen"] and
             c["guard_waits"] == c["guard_resumed"] and
             not any(c[k] for k in ("queue_errors", "queue_disposed", "fifo_used", "fifo_disposed",

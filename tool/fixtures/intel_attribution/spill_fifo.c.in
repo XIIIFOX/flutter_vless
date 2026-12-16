@@ -2,14 +2,15 @@
  * confirmed, only this registry owns the overflow suffix. No datagram is
  * sent to a socket merely to make room. All mutations hold fv_lock.
  * Slots are shared across associations and touched only as needed. */
-enum { FV_FIFO_LIMIT = 1024, FV_FIFO_POOL = 2048 };
+enum { FV_FIFO_LIMIT = 1024, FV_FIFO_POOL = 2048, FV_FIFO_RESERVE = 4096 };
 struct fv_fifo_list { unsigned first, last; };
 static struct {
     struct fv_frame slots[FV_FIFO_POOL];
+    struct fv_frame *extra;
     struct fv_fifo_list lists[FV_PAIRS];
     unsigned next, available, used;
     unsigned long long rejected, disposed;
-    int enabled;
+    int enabled, reserve;
 } fv_fifo;
 void fv_fifo_snapshot(unsigned long long *dst)
 {
@@ -20,19 +21,33 @@ void fv_fifo_snapshot(unsigned long long *dst)
     dst[3] = fv_fifo.disposed;
     pthread_mutex_unlock(&fv_lock);
 }
-_Static_assert(FV_FIFO_POOL <= UINT16_MAX && sizeof(fv_fifo) < 3100 * 1024,
+_Static_assert(FV_FIFO_RESERVE <= UINT16_MAX && sizeof(fv_fifo) < 3100 * 1024 &&
+               sizeof(fv_fifo) + (FV_FIFO_RESERVE - FV_FIFO_POOL) * sizeof(struct fv_frame) < 6200 * 1024,
                "FIFO storage budget");
 
 static void fv_fifo_select(void)
 {
     const char *selected = getenv("FV_MAC_SPILL_FIFO");
-    fv_fifo.enabled = fv_guard.credit && selected && !strcmp(selected, "1");
-    if (fv_fifo.enabled) fprintf(stderr, "FV_SPILL_FIFO=1024,2048,750000000\n");
+    fv_fifo.reserve = fv_guard.credit && selected && !strcmp(selected, "reserve");
+    fv_fifo.enabled = fv_fifo.reserve || (fv_guard.credit && selected && !strcmp(selected, "1"));
+    if (fv_fifo.reserve) fprintf(stderr, "FV_SPILL_FIFO=4096,4096,750000000\n");
+    else if (fv_fifo.enabled) fprintf(stderr, "FV_SPILL_FIFO=1024,2048,750000000\n");
 }
 
+static struct fv_frame *fv_fifo_slot(unsigned i)
+{
+    return i <= FV_FIFO_POOL ? &fv_fifo.slots[i - 1] : &fv_fifo.extra[i - FV_FIFO_POOL - 1];
+}
+
+/* At 4096 packets/s a quarter second of storage made a stalled reader
+ * block the Xray origin socket. Give a sole pair one second of room.
+ * A second live pair restores the normal per-pair bound without
+ * truncating the previously accepted prefix. */
 static int fv_fifo_full(const struct fv_channel *s)
 {
-    return s->spill.pending >= FV_FIFO_LIMIT || fv_fifo.used == FV_FIFO_POOL;
+    unsigned limit = fv_fifo.reserve && fv.stats[FV_ACTIVE] == 1 ? FV_FIFO_RESERVE : FV_FIFO_LIMIT;
+    return s->spill.pending >= limit ||
+           fv_fifo.used >= (fv_fifo.reserve ? FV_FIFO_RESERVE : FV_FIFO_POOL);
 }
 
 static int fv_fifo_blocked(const struct fv_channel *s)
@@ -107,13 +122,22 @@ static int fv_fifo_push(struct fv_channel *s, const void *buf, size_t len)
     }
     struct fv_fifo_list *q = &fv_fifo.lists[s - fv.channels];
     unsigned index = fv_fifo.available;
-    if (index) fv_fifo.available = fv_fifo.slots[index - 1].next;
-    else index = ++fv_fifo.next;
-    struct fv_frame *frame = &fv_fifo.slots[index - 1];
+    if (index) fv_fifo.available = fv_fifo_slot(index)->next;
+    else {
+        if (fv_fifo.next == FV_FIFO_POOL && !fv_fifo.extra) {
+            fv_fifo.extra = calloc(FV_FIFO_RESERVE - FV_FIFO_POOL, sizeof(struct fv_frame));
+            if (!fv_fifo.extra) {
+                ++fv_fifo.rejected;
+                return -3;
+            }
+        }
+        index = ++fv_fifo.next;
+    }
+    struct fv_frame *frame = fv_fifo_slot(index);
     frame->len = (unsigned short)len;
     frame->next = 0;
     memcpy(frame->data, buf, len);
-    if (q->last) fv_fifo.slots[q->last - 1].next = index;
+    if (q->last) fv_fifo_slot(q->last)->next = index;
     else {
         q->first = index;
         ++fv_spill[FV_SPILL_STARTED];
@@ -133,12 +157,18 @@ static void fv_fifo_remove(struct fv_channel *s, int delivered)
 {
     struct fv_fifo_list *q = &fv_fifo.lists[s - fv.channels];
     unsigned index = q->first;
-    struct fv_frame *frame = &fv_fifo.slots[index - 1];
+    struct fv_frame *frame = fv_fifo_slot(index);
     q->first = frame->next;
     if (!q->first) q->last = 0;
     frame->next = fv_fifo.available;
     fv_fifo.available = index;
-    --fv_fifo.used;
+    if (!--fv_fifo.used && fv_fifo.extra) {
+        /* There are no live list entries. Retire the entire free list,
+         * including indices into the transient segment. */
+        free(fv_fifo.extra);
+        fv_fifo.extra = NULL;
+        fv_fifo.next = fv_fifo.available = 0;
+    }
     --s->spill.pending;
     if (delivered) {
         ++fv_spill[FV_SPILL_SEEN];
@@ -148,7 +178,7 @@ static void fv_fifo_remove(struct fv_channel *s, int delivered)
     /* Recheck predicates under the lock after a wake. Broadcast for
      * unrelated pairs that were waiting on the shared capacity. */
     if (fv_guard.waiting && (s->spill.pending == FV_FIFO_LIMIT - 1 ||
-        !s->spill.pending || fv_fifo.used == FV_FIFO_POOL - 1))
+        !s->spill.pending || fv_fifo.used == FV_FIFO_POOL - 1 || fv_fifo.used == FV_FIFO_RESERVE - 1))
         fv_guard_notify();
 }
 

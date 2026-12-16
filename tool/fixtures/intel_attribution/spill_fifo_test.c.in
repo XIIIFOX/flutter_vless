@@ -84,6 +84,45 @@ static void fifo_scenario(const char *scenario)
         return;
     }
     struct link l;
+    if (!strncmp(scenario, "reserve", 7)) {
+        assert(fv_fifo.reserve);
+        setup(&l, 1);
+        /* 958 already pending, another 1263 admitted, and 1825 lost
+         * before read8 in the Intel incident. Replay the combined tail
+         * with no reader progress, then fill the hard limit separately. */
+        for (unsigned round = 0; round < 4; ++round) {
+            unsigned tail = round == 1 ? FV_FIFO_RESERVE : 958 + 1263 + 1825;
+            unsigned total = FV_POOL + tail;
+            assert(burst_offer(&l, 0, 0) == 1);
+            guard_native(&l, 0);
+            for (unsigned n = 1; n <= total; ++n) {
+                assert(burst_offer(&l, n, 0) == 1);
+                assert(!!fv_fifo.extra == (n > FV_POOL + FV_FIFO_POOL));
+            }
+            assert(fv_fifo.used == tail && channel(&l)->count == FV_POOL);
+            if (!strcmp(scenario, "reserve-close")) {
+                retire(&l);
+                assert(!fv_fifo.used && !fv_fifo.extra && fv_fifo.disposed == tail);
+                return;
+            }
+            if (round == 1) assert(burst_offer(&l, total + 1, 0) == 2);
+            if (round == 2) {
+                struct link other;
+                setup(&other, 2);
+                assert(burst_offer(&l, total + 1, 0) == 2);
+                retire(&other);
+                assert(burst_offer(&l, ++total, 0) == 1);
+            }
+            for (unsigned n = 1; n <= total; ++n) fifo_take(&l, n);
+            assert(!fv_fifo.used && !fv_fifo.extra && !fv_fifo.next && !fv_fifo.available);
+            rearm(&l);
+            small_group(&l);
+        }
+        assert(!fv_fifo.rejected && !fv_fifo.disposed && !snapshot().v[PENDING]);
+        assert(!fv_udp_stat(FV_FALLBACK) && !guard_count(FV_GUARD_WAITS));
+        retire(&l);
+        return;
+    }
     if (!strncmp(scenario, "proof", 5)) {
         bind_pair(&l, 1);
         int capacity = 4096;

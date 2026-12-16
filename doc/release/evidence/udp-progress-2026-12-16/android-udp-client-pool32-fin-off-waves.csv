@@ -1,0 +1,4 @@
+trial,wave,offset_s,fresh_ok,repeat_ok,connect_timeouts,other_errors,missed_slots,max_late_ms,max_connect_ms,max_payload_ms,max_total_ms,peak_1s_pct,peak_rss_mib,min_udp_mbps,passed
+client-pool32-fin-off-120,1,10,180,20,0,0,0,1.084092,5.186708,9.814208,1010.395959,10.996512,63.5,41.923776,False
+client-pool32-fin-off-120,2,40,180,20,0,0,0,1.155769,1.989875,8.3315,1008.215084,12.001698,67.75,41.9222,False
+client-pool32-fin-off-120,3,70,180,20,0,0,0,0.979867,1.504875,14.614417,1014.835626,12.003356,71.875,41.927796,False

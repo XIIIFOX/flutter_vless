@@ -1,0 +1,6 @@
+trial,stage,guest_in_errors,guest_rcvbuf_errors,origin_drops,server_drops,client_drops,tun_drops,sink_drops,socket_drop_total
+client-pool32-fin-off-120,before,0,0,,,,,,
+client-pool32-fin-off-120,6.0,0,0,0,0,0,0,0,0
+client-pool32-fin-off-120,66.15,0,0,0,0,0,0,0,0
+client-pool32-fin-off-120,119.0,0,0,0,0,0,0,0,0
+client-pool32-fin-off-120,after,0,0,,,,,,

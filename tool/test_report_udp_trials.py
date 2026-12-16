@@ -187,6 +187,7 @@ class SourceCoverageTests(unittest.TestCase):
         self.assert_rejected(verify, [(b[0],"start_s","0.1"), (b[0],"overlaps","False"),
             (b[-1],"overlaps","True"), (b[-2],"end_s","179.1"), (b[2],"go","0"), (g[2],"seq","24"),
             (g[2],"gc_cycles","1"), (g[1],"udp_pairs","0"), (g[2],"elapsed_s","140"),
+            (r,"provider_clock_ok","False"), (r,"provider_cpu_ok","False"), (g[2],"group_packets","1"),
             (g[0],"elapsed_s","0.1"), (g[-1],"elapsed_s","179.1"),
             (m[0],"tail","True"),(m[2],"sent","0"),(m[1],"mbit_s","0"),(r,"sample_rows","720")])
         m.append(dict(m[-1], minute="4",tail="True",sent="0",received="0",mbit_s=""))
@@ -195,9 +196,12 @@ class SourceCoverageTests(unittest.TestCase):
         m.pop()
         b[0].update(cpu="50",system=str(50-float(b[0]["user"])))
         r.update(bracket_peak_pct="50")
-        with self.assertRaisesRegex(ValueError,"journal verdict"):
+        with self.assertRaisesRegex(ValueError,"independent CPU limits"):
             verify()
         r["passed"] = "False"
+        with self.assertRaisesRegex(ValueError,"independent CPU limits"):
+            verify()
+        r["process_cpu_ok"] = "False"
         self.assertEqual(verify(), (50.,0))
         b[0]["missed_at_edges"] = r["bracket_partial"] = "1"
         self.assertEqual(verify(), (50.,1))

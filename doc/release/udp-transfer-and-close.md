@@ -79,6 +79,90 @@ The early and late partial overlaps may include setup or teardown work.
 The component means use full interior intervals. A shorter burst can
 still hide inside a five-second interval.
 
+### One hour on the physical phone
+
+[Trial s42](evidence/udp-progress-2026-12-16/phone-soak/iphone-udp.csv)
+failed the CPU ceiling in four consecutive intervals. The signed
+extension ran for 3,600.001 s and delivered 14,745,600 of 14,745,600
+packets with no corruption, duplication, reordering or unsent data.
+Mean speed was 41.943032 Mbit/s and the longest gap was 44.35 ms.
+This tests one UDP association. The phone app runs the local origin
+and VLESS server outside the extension. Ordinary Release 155 was
+reinstalled over the test build following the confirmed disconnect.
+
+| CPU scope | Mean % | Peak % |
+|---|---:|---:|
+| Extension | 43.75 | 52.033779 |
+| Go workers including Xray | 35.90 | 42.78 |
+| HEV worker | 7.79 | 9.23 |
+
+Both readings of cumulative process CPU agree. The
+[provider trace](evidence/udp-progress-2026-12-16/phone-soak/iphone-provider.csv)
+and the [extension journal](evidence/udp-progress-2026-12-16/phone-soak/iphone-windows.csv)
+agree within 0.00165 percentage points on all four hot intervals.
+The `paired_ok` gate includes CPU. Separate `provider_clock_ok`,
+`process_cpu_ok` and `provider_cpu_ok` distinguish clock agreement
+from the two actual CPU failures. No worker entered or left in this
+period. These are consecutive samples of the same process counter.
+
+| Elapsed seconds | Extension % | Go % | HEV % | System % | Provider % |
+|---|---:|---:|---:|---:|---:|
+| 2484.988–2489.982 | 50.1854 | 41.22 | 8.94 | 32.96 | 50.1865 |
+| 2489.982–2494.988 | 50.5757 | 41.56 | 8.98 | 33.34 | 50.5741 |
+| 2494.988–2499.984 | 50.4717 | 41.46 | 8.98 | 33.42 | 50.4733 |
+| 2499.984–2504.984 | 52.0336 | 42.78 | 9.23 | 34.26 | 52.0338 |
+
+During these 20 s the mean CPU was 50.82%, compared with 45.81% in
+the five windows immediately before and five immediately after. Go
+rose from 37.63 to 41.76%, HEV from 8.11 to 9.03%. System time
+overlaps the worker categories and accounts for 3.41 of the 5.01
+extra percentage points. CPU clock frequency and thermal state were
+not recorded. These measurements do not identify the OS event or
+system calls responsible.
+
+The [minute Go samples](evidence/udp-progress-2026-12-16/phone-soak/iphone-go.csv)
+cover the hot period. Minute 42 had 32 GC cycles and 219 ms of Go GC
+CPU time, versus medians of 32 and 224 ms for the full adjacent-snapshot
+intervals. Mark assists used 3.44 ms in that minute. There was no
+GC limiter event. Managed live heap stayed between 1.91 and 1.95 MiB,
+with 26 goroutines, one active UDP pair and zero queue errors.
+Median footprint rose from 13.38 to 13.99 MiB between the first and
+last ten minutes. Peak footprint was 14.002 MiB. This run gives no
+evidence of a runaway Go heap. It cannot rule out other memory growth.
+
+Eleven interior CPU intervals had aligned payload samples below
+41.93 Mbit/s, including 41.92549 during the peak. Those samples use
+whole 100 ms bins contained within the poll. In the
+[fixed five-second grid](evidence/udp-progress-2026-12-16/phone-soak/iphone-fixed.csv),
+each of the four blocks from second 2,485 to 2,505 delivered all
+20,480 packets. No complete minute was below target. Both clocks
+remain visible. The lower CPU samples near second 800 also had
+uninterrupted delivery.
+
+### Synthetic HEV output pressure
+
+The [host test](../../tool/fixtures/ios_owned_profile/hev_pressure/README.md)
+exercises the forwarding code after the receive queue. Two refused
+Darwin writes with EAGAIN or ENOBUFS can consume a queue entry and
+lose the datagram even when enqueue and pop totals match. The
+[control](evidence/udp-progress-2026-12-16/hev-pressure/reviewed/control.csv)
+and [opt-in retry](evidence/udp-progress-2026-12-16/hev-pressure/reviewed/retry.csv)
+use a synthetic final writer. Neither the test nor its proposed retry
+was active in trial s42. This is a separate failure mechanism.
+
+* With a live token and wholly refused writes, admit up to four more
+  sends within 8 ms, without holding the lwIP lock while asleep. The
+  two-refusal case recovered on IPv4 and IPv6. Acceptance increased
+  from 4/10 to 8/10 in a mixed burst.
+* Under continuous refusal both variants lost all 32 datagrams. Elapsed
+  processing time rose from about 40 ms to 158 ms. The candidate must
+  remain disabled by default.
+* The expanded suite covers 53 cases and three modes. Five repeats
+  bring the total to 954 cases. Partial writes of zero through four
+  bytes are ambiguous even when a previous call left an errno value.
+  Never retry them. Preserve hard errors including failures during
+  IPv4 fragmentation. The arm64 link checks reject mismatched flags.
+
 ## Android emulator
 
 The isolated API 35 ARM64 emulator ran a real VpnService with the V3 port

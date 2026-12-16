@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from report_udp_cpu import summary, write
-from report_udp_soak import COUNTERS, analyze, cpu_below_limit
+from report_udp_soak import COUNTERS, analyze, cpu_below_limit, fixed_windows
 from test_report_udp_cpu import trial
 
 
@@ -44,6 +44,25 @@ def fake(seconds):
 
 
 class Journal(unittest.TestCase):
+    def test_fixed_bins_keep_boundary_delays_and_tail(self):
+        r = fake(180)[0]
+        send,recv = r["sentBy100ms"],r["receivedBy100ms"]
+        send[:1800] = [410,409,410,409,410]*360
+        recv[:1800] = send[:1800]
+        recv[49] -= 10
+        recv[50] += 10
+        recv[1799] -= 1
+        recv[1800] += 1
+        rows = list(fixed_windows("t",r))
+        self.assertEqual(len(rows),37)
+        self.assertEqual(rows[0]["sent_minus_received"],10)
+        self.assertEqual(rows[1]["sent_minus_received"],0)
+        self.assertTrue(rows[-1]["tail"])
+        self.assertIsNone(rows[-1]["mbit_s"])
+        recv[1800] += 1
+        with self.assertRaisesRegex(ValueError,"packet timeline"):
+            list(fixed_windows("t",r))
+
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

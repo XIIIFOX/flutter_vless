@@ -1,0 +1,124 @@
+/* Test-only, included once in the channel session implementation. */
+#include <stdatomic.h>
+#include <stdint.h>
+#include <time.h>
+
+enum {
+    FV_OFFERED, FV_ACCEPTED, FV_BLOCKED, FV_SLEEPS, FV_RETRIES, FV_RECOVERED,
+    FV_DROPPED, FV_EXHAUSTED, FV_EXPIRED, FV_CANCELLED, FV_HARD, FV_AMBIGUOUS,
+    FV_LOCK_BUSY, FV_PRESSURE_COUNT
+};
+enum { FV_MAX_WAITS = 4, FV_BUDGET_NS = 8000000 };
+static _Atomic uint64_t fv_pressure_stats[FV_PRESSURE_COUNT];
+
+uint64_t fv_hev_pressure_stat (unsigned int index)
+{
+    if (index >= FV_PRESSURE_COUNT)
+        return UINT64_MAX;
+    return atomic_load_explicit (&fv_pressure_stats[index], memory_order_relaxed);
+}
+
+static void fv_count (unsigned int index)
+{
+    atomic_fetch_add_explicit (&fv_pressure_stats[index], 1, memory_order_relaxed);
+}
+
+/* udp_sendfrom and the netif write run synchronously on the HEV thread
+ * under its existing mutex. End the observation before yielding to a task. */
+struct fv_write_result {
+    unsigned int calls, accepted, blocked, partial, hard;
+};
+static _Thread_local struct fv_write_result fv_write;
+/* The writer owns this gate. Both objects must have the same opt-in, or
+ * their reciprocal references fail to link instead of losing observations. */
+extern _Thread_local int fv_pressure_writer_active;
+
+void fv_pressure_output (ssize_t n, size_t expected, int error)
+{
+    fv_write.calls++;
+    if (n > 0 && (size_t)n == expected)
+        fv_write.accepted++;
+    else if (n < 0 && (error == EAGAIN || error == ENOBUFS))
+        fv_write.blocked++;
+    else if (n >= 0)
+        fv_write.partial++;
+    else
+        fv_write.hard++;
+}
+
+#ifndef FV_PRESSURE_NOW
+#define FV_PRESSURE_NOW() clock_gettime_nsec_np (CLOCK_MONOTONIC)
+#endif
+
+static err_t fv_failed (unsigned int reason, err_t err)
+{
+    fv_count (reason);
+    fv_count (FV_DROPPED);
+    return err;
+}
+
+static err_t
+fv_pressure_send (HevSocks5SessionUDP *self, struct pbuf *b,
+                  const ip_addr_t *src, uint16_t port, int *pressure)
+{
+    HevSocks5 *channel = HEV_SOCKS5 (self);
+    uint64_t token = channel->fv_rx_token, start = 0;
+    fv_count (FV_OFFERED);
+    for (unsigned int turn = 0; turn <= FV_MAX_WAITS; turn++) {
+        if (turn) {
+            if (FV_PRESSURE_NOW () - start >= FV_BUDGET_NS)
+                return fv_failed (FV_EXPIRED, ERR_WOULDBLOCK);
+            fv_count (FV_SLEEPS);
+            hev_task_sleep (1);
+            if (!channel->timeout || channel->fv_rx_token != token)
+                return fv_failed (FV_CANCELLED, ERR_ABRT);
+            if (FV_PRESSURE_NOW () - start >= FV_BUDGET_NS)
+                return fv_failed (FV_EXPIRED, ERR_WOULDBLOCK);
+            if (hev_task_mutex_trylock (self->mutex)) {
+                fv_count (FV_LOCK_BUSY);
+                continue;
+            }
+        } else {
+            hev_task_mutex_lock (self->mutex);
+        }
+        if (!channel->timeout || channel->fv_rx_token != token) {
+            hev_task_mutex_unlock (self->mutex);
+            return fv_failed (FV_CANCELLED, ERR_ABRT);
+        }
+        if (turn && FV_PRESSURE_NOW () - start >= FV_BUDGET_NS) {
+            hev_task_mutex_unlock (self->mutex);
+            return fv_failed (FV_EXPIRED, ERR_WOULDBLOCK);
+        }
+        if (turn)
+            fv_count (FV_RETRIES);
+        fv_write = (struct fv_write_result){ 0 };
+        fv_pressure_writer_active = 1;
+        err_t err = udp_sendfrom (self->pcb, b, src, port);
+        fv_pressure_writer_active = 0;
+        hev_task_mutex_unlock (self->mutex);
+        /* The IPv4 fragmenter ignores netif->output's return value. Preserve
+         * real write failures even if later fragments succeeded. */
+        if (fv_write.hard)
+            return fv_failed (FV_HARD, ERR_IF);
+        if (err == ERR_OK && fv_write.calls && fv_write.calls == fv_write.accepted) {
+            fv_count (FV_ACCEPTED);
+            if (turn)
+                fv_count (FV_RECOVERED);
+            return ERR_OK;
+        }
+        /* A fragment or short write might already have left the process.
+         * Never replay it. Preserve fatal errors and discard an ambiguous
+         * successful return rather than report all bytes as delivered. */
+        if (fv_write.accepted || fv_write.partial || err == ERR_OK) {
+            *pressure = 1;
+            return fv_failed (FV_AMBIGUOUS, err == ERR_OK ? ERR_WOULDBLOCK : err);
+        }
+        if (err != ERR_WOULDBLOCK || fv_write.calls != 1 || fv_write.blocked != 1)
+            return fv_failed (FV_HARD, err);
+        *pressure = 1;
+        fv_count (FV_BLOCKED);
+        if (!turn)
+            start = FV_PRESSURE_NOW ();
+    }
+    return fv_failed (FV_EXHAUSTED, ERR_WOULDBLOCK);
+}

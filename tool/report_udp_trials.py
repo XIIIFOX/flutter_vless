@@ -283,6 +283,8 @@ def phone_go(r, edges, snapshots):
     keys = ("gc_cycles","gc_cpu_seconds","heap_allocated_total_bytes","gc_mark_assist_cpu_seconds",
             "peer_writes","queue_popped","queue_queued","queue_heads","queue_errors","queue_stale",
             "queue_disposed","gc_limiter_last_enabled_cycle")
+    group = ("group_calls","group_offered","group_packets","group_scalar") if r.get("group_enabled") else ()
+    keys += group
     for i,(tick,g) in enumerate(zip(seq, snapshots)):
         t = float(g["elapsed_s"])
         kind = 1 if not i else 2 if tick == len(edges) else 0
@@ -300,7 +302,7 @@ def phone_go(r, edges, snapshots):
             and near(r["gc_s"],float(last["gc_cpu_seconds"])-float(first["gc_cpu_seconds"]))
             and near(r["alloc_mib"],(int(last["heap_allocated_total_bytes"])-int(first["heap_allocated_total_bytes"]))/2**20)
             and all(last[k] == r[k] for k in ("live_mib","go_mib","peer_writes","queue_heads","queue_popped",
-                                              "queue_queued","queue_errors","queue_stale","queue_disposed")),
+                                              "queue_queued","queue_errors","queue_stale","queue_disposed")+group),
             "iPhone Go summary")
 
 
@@ -339,6 +341,11 @@ def phone_soak(r, samples, target, provider_peak, brackets, go, minutes):
             and int(r["below_41_93"]) == sum(int(w["received_in_bins"])*1024 <
                 int(w["bins"])*419300 for w in samples), "iPhone interval summary")
     phone_go(r, edges, go)
+    require(all(r[k] in ("True","False") for k in ("provider_clock_ok","provider_cpu_ok","process_cpu_ok"))
+            and (r["process_cpu_ok"] == "False" or peak < 50)
+            and (r["provider_cpu_ok"] == "False" or provider_peak < 50)
+            and (r["passed"] == "False" or all(r[k]=="True" for k in
+                 ("provider_clock_ok","provider_cpu_ok","process_cpu_ok"))), "iPhone independent CPU limits")
     n = target//60
     require(len(minutes) in (n,n+1), "iPhone minute coverage")
     for i,m in enumerate(minutes):

@@ -1,0 +1,417 @@
+/* Compile the channel path, UDP session, real lwIP stack and Darwin output
+ * on the host. Inject faults only at the final writev boundary. */
+#include <assert.h>
+#include <arpa/inet.h>
+#include <errno.h>
+#include <poll.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/uio.h>
+#include <time.h>
+#include <unistd.h>
+#include <lwip/init.h>
+#include <lwip/netif.h>
+#include <lwip/udp.h>
+#include <hev-task-system.h>
+#include <hev-task.h>
+#include <hev-socks5-misc.h>
+#include "hev-socks5-logger.h"
+#include "udp_channels.c"
+
+static unsigned int trace_sleep (unsigned int);
+static uint64_t now_ns (void);
+#define FV_PRESSURE_NOW() now_ns ()
+#define hev_task_sleep trace_sleep
+#include "hev-socks5-session-udp.c"
+#undef hev_task_sleep
+static ssize_t inject (int, const struct iovec *, int);
+#define writev inject
+#include "hev-tunnel-macos.h"
+#undef writev
+static int tun_fd = -111;
+static _Atomic size_t stat_rx_packets, stat_rx_bytes;
+#include "netif.inc"
+
+enum Mode { CLEAR, ONE, TWO, FOUR, SATURATED, MIXED, CANCEL, DEADLINE, HARD, SHORT,
+            RETIRE, BUSY, NATIVE, BADFD,
+            STALE_AGAIN_0, STALE_AGAIN_1, STALE_AGAIN_2, STALE_AGAIN_3, STALE_AGAIN_4,
+            STALE_IO_0, STALE_IO_1, STALE_IO_2, STALE_IO_3, STALE_IO_4,
+            REAL, FRAGMENT, FRAGMENT_HARD, FRAGMENT_BADFD };
+static const char *names[] = { "clear", "one", "two", "four", "saturated", "mixed", "cancel",
+                              "deadline", "hard", "short", "retire", "busy", "native", "ebadf",
+                              "short0_eagain", "short1_eagain", "short2_eagain", "short3_eagain",
+                              "short4_eagain", "short0_eio", "short1_eio", "short2_eio",
+                              "short3_eio", "short4_eio", "real", "fragment", "fragment_eio",
+                              "fragment_ebadf" };
+static int prefix_only (enum Mode mode)
+{
+    return mode >= STALE_AGAIN_0 && mode <= STALE_IO_4;
+}
+
+static int fragmented (enum Mode mode)
+{
+    return mode == FRAGMENT || mode == FRAGMENT_HARD || mode == FRAGMENT_BADFD;
+}
+
+static int fatal (enum Mode mode)
+{
+    return mode == HARD || mode == BADFD || mode == FRAGMENT_HARD || mode == FRAGMENT_BADFD;
+}
+
+enum { BYTES = 1280 };
+static struct netif dev;
+static struct {
+    HevSocks5SessionUDP session;
+    HevTaskMutex mutex;
+    pthread_t owner;
+    uint64_t token, ns;
+    int rx, tx, v6, contended, last_rc;
+    enum Mode mode;
+    unsigned id, attempts, calls, sleeps, blocked, delivered, partial, last_id;
+    uint8_t payload[BYTES];
+} t;
+
+void hev_logger_log (HevLoggerLevel level, const char *fmt, ...) {}
+void hev_socks5_logger_log (HevSocks5LoggerLevel level, const char *fmt, ...) {}
+static int getfd (HevSocks5UDP *self) { return t.rx; }
+static void *iface (HevObject *obj, void *type)
+{
+    static HevSocks5UDPIface vtable = { .get_fd = getfd };
+    static HevSocks5SessionIface session = { .get_task = hev_socks5_session_udp_get_task };
+    if (type == HEV_SOCKS5_SESSION_TYPE) return &session;
+    return &vtable;
+}
+
+static uint64_t now_ns (void)
+{
+    return t.mode == REAL ? clock_gettime_nsec_np (CLOCK_MONOTONIC) : t.ns;
+}
+
+static void check_owner (void)
+{
+    assert (pthread_equal (pthread_self (), t.owner));
+    assert (hev_task_self () == t.session.data.task);
+}
+
+static void interrupt (void *arg)
+{
+    assert (pthread_equal (pthread_self (), t.owner));
+    assert (hev_task_self () != t.session.data.task);
+    assert (!hev_task_mutex_trylock (&t.mutex));
+    assert (!hev_task_mutex_unlock (&t.mutex));
+    if (t.mode == CANCEL) {
+        hev_socks5_session_terminate (HEV_SOCKS5_SESSION (&t.session));
+    } else {
+        fv_rx_retire (HEV_SOCKS5 (&t.session));
+        hev_task_wakeup (t.session.data.task);
+    }
+}
+
+static void contend (void *arg)
+{
+    assert (pthread_equal (pthread_self (), t.owner));
+    assert (hev_task_self () != t.session.data.task);
+    assert (!hev_task_mutex_trylock (&t.mutex));
+    t.contended = 1;
+    hev_task_yield (HEV_TASK_YIELD);
+    t.contended = 0;
+    assert (!hev_task_mutex_unlock (&t.mutex));
+}
+
+static unsigned int trace_sleep (unsigned int ms)
+{
+    check_owner ();
+    if (t.contended) {
+        assert (t.mode == BUSY && t.sleeps == 1);
+        hev_task_yield (HEV_TASK_YIELD); /* let the other owner unlock */
+        assert (!t.contended);
+    }
+    assert (ms == 1 && !hev_task_mutex_trylock (&t.mutex));
+    assert (!hev_task_mutex_unlock (&t.mutex));
+    assert (!pthread_mutex_trylock (&fv_lock));
+    assert (!pthread_mutex_unlock (&fv_lock));
+    if (t.mode == CANCEL || t.mode == RETIRE) {
+        HevTask *other = hev_task_new (64 * 1024);
+        assert (other && !t.sleeps);
+        hev_task_run (other, interrupt, NULL);
+    }
+    t.sleeps++;
+    unsigned int left = hev_task_sleep (ms);
+    check_owner ();
+    if (t.mode == BUSY && t.sleeps == 1) {
+        HevTask *other = hev_task_new (64 * 1024);
+        assert (other);
+        hev_task_run (other, contend, NULL);
+        hev_task_yield (HEV_TASK_YIELD);
+        assert (t.contended);
+    }
+    t.ns += t.mode == DEADLINE ? 8000000 : 1000000;
+    if (t.mode == CANCEL) assert (!HEV_SOCKS5 (&t.session)->timeout);
+    if (t.mode == RETIRE) assert (!HEV_SOCKS5 (&t.session)->fv_rx_token);
+    return left;
+}
+
+static ssize_t inject (int fd, const struct iovec *iov, int count)
+{
+    uint8_t datagram[BYTES + 64];
+    size_t total = 0;
+    check_owner ();
+    assert (fd == tun_fd && count >= 2 && hev_task_mutex_trylock (&t.mutex) != 0);
+    for (int i = 0; i < count; ++i) {
+        assert (total + iov[i].iov_len <= sizeof (datagram));
+        memcpy (datagram + total, iov[i].iov_base, iov[i].iov_len);
+        total += iov[i].iov_len;
+    }
+    uint32_t af;
+    memcpy (&af, datagram, sizeof (af));
+    assert (ntohl (af) == (t.v6 ? AF_INET6 : AF_INET));
+    assert ((datagram[4] >> 4) == (t.v6 ? 6 : 4));
+    ++t.calls;
+    ++t.attempts;
+    if (t.id && fragmented (t.mode)) {
+        assert (total < BYTES && t.attempts <= 3);
+        if (t.attempts == 2) {
+            if (t.mode == FRAGMENT) t.blocked++;
+            errno = t.mode == FRAGMENT ? ENOBUFS : t.mode == FRAGMENT_HARD ? EIO : EBADF;
+            return -1;
+        }
+        t.partial++;
+        return total;
+    }
+    unsigned int udp = 4 + (t.v6 ? 40 : 20);
+    assert (total == udp + 8 + BYTES);
+    assert (datagram[udp] == 0xb2 && datagram[udp + 1] == 0x6e);
+    assert (datagram[udp + 2] == (38000 >> 8) && datagram[udp + 3] == (38000 & 255));
+    assert (!memcmp (datagram + udp + 8, t.payload, BYTES));
+    if (t.id) {
+        assert (t.last_id < t.id);
+        if (t.mode == HARD) { errno = EIO; return -1; }
+        if (t.mode == BADFD) { errno = EBADF; return -1; }
+        if (prefix_only (t.mode)) {
+            t.partial++;
+            errno = t.mode < STALE_IO_0 ? EAGAIN : EIO;
+            return (t.mode - STALE_AGAIN_0) % 5;
+        }
+        if (t.mode == SHORT) { t.partial++; return total / 2; }
+        unsigned failures = t.mode == CLEAR ? 0 : t.mode == ONE || t.mode == BUSY ? 1 :
+                            t.mode == FOUR ? 4 : t.mode == SATURATED ? 6 : 2;
+        if (t.mode == MIXED) {
+            static const unsigned burst[] = {0, 1, 2, 4, 5};
+            failures = burst[(t.id - 1) % 5];
+        }
+        if (t.attempts <= failures) {
+            t.blocked++;
+            errno = t.attempts % 2 ? EAGAIN : ENOBUFS;
+            return -1;
+        }
+        t.last_id = t.id;
+        t.delivered++;
+    }
+    return total;
+}
+
+static int bound (struct sockaddr_in *addr)
+{
+    int fd = socket (AF_INET, SOCK_DGRAM, 0);
+    assert (fd >= 0);
+    *addr = (struct sockaddr_in){ .sin_family = AF_INET, .sin_addr.s_addr = htonl (INADDR_LOOPBACK) };
+    assert (!bind (fd, (struct sockaddr *)addr, sizeof (*addr)));
+    socklen_t len = sizeof (*addr);
+    assert (!getsockname (fd, (struct sockaddr *)addr, &len));
+    return fd;
+}
+
+static void offer (unsigned id)
+{
+    uint8_t frame[22 + BYTES] = {0, 0, 0, t.v6 ? 4 : 1};
+    unsigned int port = t.v6 ? 20 : 8;
+    assert (inet_pton (t.v6 ? AF_INET6 : AF_INET,
+                       t.v6 ? "2001:db8::42" : "192.0.2.42", frame + 4) == 1);
+    frame[port] = 0xb2;
+    frame[port + 1] = 0x6e;
+    for (unsigned i = 0; i < BYTES; i++)
+        frame[port + 2 + i] = id + i * 19;
+    size_t size = port + 2 + BYTES;
+    if (id && t.mode == NATIVE) {
+        assert (send (t.tx, frame, size, MSG_DONTWAIT) == (ssize_t)size);
+    } else {
+        assert (fv_tx_push (t.token, frame, size) == 1);
+    }
+    if (!id || t.mode == NATIVE) {
+        struct pollfd p = { t.rx, POLLIN, 0 };
+        assert (poll (&p, 1, 1000) == 1 && (p.revents & POLLIN));
+    }
+}
+
+static void consume (unsigned id)
+{
+    t.id = id;
+    t.attempts = 0;
+    for (unsigned i = 0; i < BYTES; i++)
+        t.payload[i] = id + i * 19;
+    HevSocks5UDPMsg msg;
+    int capacity = UDP_SOCKS5_RECV_BUF_SIZE;
+    char buffer[capacity];
+    int rc = hev_socks5_session_udp_fwd_b (&t.session, &msg, buffer, 1);
+    t.last_rc = rc;
+    int aborted = t.mode == CANCEL || t.mode == HARD || t.mode == BADFD;
+#if FV_HEV_PRESSURE == 1
+    aborted |= t.mode == RETIRE || fatal (t.mode);
+    assert (!fv_pressure_writer_active);
+#else
+    aborted |= prefix_only (t.mode) && t.mode >= STALE_IO_0;
+#endif
+    assert (rc == (id && aborted ? -1 : 1));
+    assert (t.attempts);
+}
+
+static void run_case (enum Mode mode, int v6)
+{
+    memset (&t, 0, sizeof (t));
+    t.v6 = v6;
+    t.mode = mode;
+    t.owner = pthread_self ();
+    struct sockaddr_in a, b;
+    int tx = t.tx = bound (&a);
+    t.rx = bound (&b);
+    assert (!connect (t.rx, (struct sockaddr *)&a, sizeof (a)));
+    assert (!connect (tx, (struct sockaddr *)&b, sizeof (b)));
+    HevObjectClass klass = { .iface = iface };
+    HEV_OBJECT (&t.session)->klass = &klass;
+    HevSocks5 *s = HEV_SOCKS5 (&t.session);
+    s->type = HEV_SOCKS5_TYPE_UDP_IN_UDP;
+    s->timeout = 1000;
+    s->udp_associated = 1;
+    t.session.data.task = hev_task_self ();
+    assert (!hev_task_mutex_init (&t.mutex));
+    t.session.mutex = &t.mutex;
+    t.token = fv_tx_register (tx);
+    s->fv_rx_fd = t.rx;
+    s->fv_rx_token = fv_rx_register (t.rx);
+    assert (s->fv_rx_token && t.token);
+    struct udp_pcb *pcb = udp_new_ip_type (v6 ? IPADDR_TYPE_V6 : IPADDR_TYPE_V4);
+    assert (pcb);
+    udp_bind_netif (pcb, &dev);
+    ip_addr_t dest;
+    assert (ipaddr_aton (v6 ? "2001:db8::20" : "192.0.2.20", &dest));
+    assert (udp_connect (pcb, &dest, 38000) == ERR_OK);
+    t.session.pcb = pcb;
+    offer (0);
+    consume (0); /* native loopback proof, excluded from all measurements */
+    assert (t.calls == 1 && !t.sleeps);
+    if (mode == NATIVE) fv_rx_retire (s);
+    t.calls = 0;
+    unsigned n = mode == SATURATED ? 32 : mode == MIXED ? 10 : 1;
+    if (fragmented (mode)) dev.mtu = 600;
+    uint64_t popped = fv_udp_stat (FV_POPPED);
+#if FV_HEV_PRESSURE == 1
+    uint64_t before[FV_PRESSURE_COUNT];
+    for (unsigned i = 0; i < FV_PRESSURE_COUNT; ++i)
+        before[i] = fv_hev_pressure_stat (i);
+#endif
+    for (unsigned i = 1; i <= n; ++i) offer (i);
+    uint64_t start = clock_gettime_nsec_np (CLOCK_MONOTONIC);
+    for (unsigned i = 1; i <= n; ++i) consume (i);
+    uint64_t elapsed = clock_gettime_nsec_np (CLOCK_MONOTONIC) - start;
+    unsigned int consumed = fv_udp_stat (FV_POPPED) - popped;
+    assert (consumed == (mode == NATIVE ? 0 : n));
+    dev.mtu = 0;
+    unsigned lost = n - t.delivered;
+    printf ("IPv%d,%s,%u,%u,%u,%u,%u,%u,%u,%u,%.3f,%d", v6 ? 6 : 4, names[mode], n,
+            consumed, t.calls, t.blocked, t.sleeps, t.delivered, lost, t.partial,
+            elapsed / 1e6, t.last_rc);
+    if (mode == NATIVE) assert (t.calls == 2 && t.sleeps == 1 && lost == 1);
+#if FV_HEV_PRESSURE == 1
+    #define DELTA(i) (fv_hev_pressure_stat (i) - before[i])
+    for (unsigned i = 0; i < FV_PRESSURE_COUNT; ++i)
+        printf (",%llu", (unsigned long long)DELTA (i));
+    assert (DELTA (FV_OFFERED) == consumed && DELTA (FV_ACCEPTED) == t.delivered);
+    assert (DELTA (FV_DROPPED) == consumed - t.delivered);
+    assert (DELTA (FV_DROPPED) == DELTA (FV_EXHAUSTED) + DELTA (FV_EXPIRED) +
+            DELTA (FV_CANCELLED) + DELTA (FV_HARD) + DELTA (FV_AMBIGUOUS));
+    assert (DELTA (FV_CANCELLED) == (mode == CANCEL || mode == RETIRE));
+    assert (DELTA (FV_HARD) == fatal (mode));
+    assert (DELTA (FV_AMBIGUOUS) == (mode == SHORT || mode == FRAGMENT || prefix_only (mode)));
+    assert (DELTA (FV_EXHAUSTED) == (mode == SATURATED ? n : mode == MIXED ? 2 : 0));
+    assert (DELTA (FV_LOCK_BUSY) == (mode == BUSY));
+    assert (DELTA (FV_SLEEPS) == (mode == NATIVE ? 0 : t.sleeps));
+    assert (DELTA (FV_RETRIES) + consumed ==
+            (mode == NATIVE ? 0 : fragmented (mode) ? 1 : t.calls));
+    assert (DELTA (FV_RECOVERED) == (mode == CLEAR ? 0 : mode == MIXED ? 6 : t.delivered));
+    assert (DELTA (FV_BLOCKED) == (mode == FRAGMENT || mode == NATIVE ? 0 : t.blocked));
+    assert (t.sleeps <= n * 4);
+    if (mode == REAL) {
+        assert (t.delivered + DELTA (FV_EXPIRED) == 1);
+    } else {
+        assert (DELTA (FV_EXPIRED) == (mode == DEADLINE));
+        assert (t.delivered == (mode == MIXED ? 8 : mode <= FOUR || mode == BUSY));
+    }
+    if (mode == SATURATED) assert (t.calls == n * 5);
+    if (mode == DEADLINE) assert (t.calls == 1 && t.sleeps == 1);
+    if (mode == RETIRE) assert (t.calls == 1 && t.sleeps == 1);
+    if (prefix_only (mode))
+        assert (t.calls == 1 && !t.sleeps && t.partial == 1 && !t.blocked && lost == 1);
+    #undef DELTA
+#else
+    assert (t.delivered == (mode == MIXED ? 4 : mode == CLEAR || mode == ONE || mode == BUSY));
+    if (prefix_only (mode)) {
+        unsigned int repeated = mode < STALE_IO_0;
+        assert (t.sleeps == repeated && t.calls == 1 + repeated && t.partial == t.calls);
+    } else {
+        assert (t.sleeps == (mode == MIXED ? 8 : mode != CLEAR && !fatal (mode) &&
+                             mode != SHORT && !fragmented (mode) ? n : 0));
+    }
+    if (mode == SATURATED || mode == TWO || mode == FOUR) assert (t.calls == n * 2);
+    if (mode == RETIRE) assert (t.calls == 2 && t.sleeps == 1);
+#endif
+    if (mode == CANCEL) assert (t.calls == 1 && t.sleeps == 1);
+    if (mode == HARD || mode == BADFD || mode == SHORT) assert (t.calls == 1 && !t.sleeps);
+    if (fragmented (mode)) assert (t.partial == 2 && t.calls == 3 && !t.sleeps);
+    putchar ('\n');
+    udp_remove (pcb);
+    fv_rx_retire (s);
+    fv_tx_unregister (t.token);
+    close (t.rx);
+    close (tx);
+}
+
+static void exercise (void *arg)
+{
+    for (int v6 = 0; v6 <= 1; v6++)
+        for (int mode = CLEAR; mode <= (v6 ? REAL : FRAGMENT_BADFD); mode++)
+            run_case (mode, v6);
+}
+
+int main (void)
+{
+    puts ("family,case,offered,popped,writes,refused,sleeps,accepted,not_delivered,partial_writes,wall_ms,last_fwd_rc"
+#if FV_HEV_PRESSURE == 1
+          ",fv_offered,fv_accepted,fv_blocked,fv_sleeps,fv_retries,fv_recovered,fv_dropped,"
+          "fv_exhausted,fv_expired,fv_cancelled,fv_hard,fv_ambiguous,fv_lock_busy"
+#endif
+    );
+    lwip_init ();
+    assert (netif_add_noaddr (&dev, NULL, netif_init_handler, ip_input));
+    ip4_addr_t addr4, mask, gw;
+    ip6_addr_t addr6;
+    ip4_addr_set_loopback (&addr4);
+    ip4_addr_set_any (&mask);
+    ip4_addr_set_any (&gw);
+    netif_set_addr (&dev, &addr4, &mask, &gw);
+    ip6_addr_set_loopback (&addr6);
+    netif_add_ip6_address (&dev, &addr6, NULL);
+    netif_set_up (&dev);
+    netif_set_link_up (&dev);
+    netif_set_default (&dev);
+    netif_set_flags (&dev, NETIF_FLAG_PRETEND_TCP);
+    assert (!hev_task_system_init ());
+    HevTask *task = hev_task_new (256 * 1024);
+    assert (task);
+    hev_task_run (task, exercise, NULL);
+    hev_task_system_run ();
+    hev_task_system_fini ();
+    return 0;
+}

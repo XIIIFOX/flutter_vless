@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 from provider_windows import crosscheck
-from report_udp_cpu import MIB, _report, series, require, write
+from report_udp_cpu import MIB, GROUP_COUNTS, _report, series, require, write
 
 CORE = ("seq", "kind", "pid", "generation")
 STAMP = CORE + ("uptime_ns",)
@@ -82,7 +82,8 @@ def integrity(r, clocks, snapshots):
         require(set(m)==set(previous) and all(type(v) in (float,int,bool) and math.isfinite(v)
                                               and v>=0 for v in m.values()) and
                 all(m[k]==previous[k] for k in POLICY) and
-                all(m[k]>=previous[k] for k in COUNTERS), "Go settings or counters changed")
+                all(m[k]>=previous[k] for k in COUNTERS) and
+                all(m[k]>=previous[k] for k in GROUP_COUNTS if k in m), "Go settings or counters changed")
         previous = m
     start, end = r["transferStartedAt"], r["transferEndedAt"]
     require(clocks[0]["uptime_ns"]/1e9 <= start < r["lastBodyAt"] <= end <= clocks[-1]["uptime_ns"]/1e9
@@ -114,6 +115,31 @@ def minutes(trial, r):
                        mbit_s=None if tail else rx*1280*8/60000000)
 
 
+def fixed_windows(trial, r):
+    """Keep contiguous packet time apart from irregular CPU poll boundaries."""
+    send, recv = r["sentBy100ms"], r["receivedBy100ms"]
+    require(len(send)==len(recv)==(r["sampleSeconds"]+10)*10 and
+            all(type(n) is int and n>=0 for data in (send,recv) for n in data) and
+            sum(send)==r["sent"] and sum(recv)==r["received"],"invalid packet timeline")
+    delta = 0
+    for i in range(0,len(send),50):
+        tx,rx = send[i:i+50],recv[i:i+50]
+        tail = i >= r["sampleSeconds"]*10
+        if tail and not (sum(tx) or sum(rx)):
+            continue
+        # A burst receives its send timestamp after the last send. Either
+        # sign is possible here. This is not a socket queue length.
+        history = []
+        for a,b in zip(tx,rx):
+            delta += a-b
+            history.append(delta)
+        yield dict(trial=trial,start_s=i//10,end_s=i//10+5,tail=tail,
+                   sent=sum(tx),received=sum(rx),sent_minus_received=delta,
+                   min_difference=min(history),max_difference=max(history),
+                   min_rx_100ms=min(rx),max_rx_100ms=max(rx),
+                   mbit_s=None if tail else sum(rx)*1280*8/5000000)
+
+
 def analyze(path):
     r = json.loads((path/"receipt.json").read_bytes())
     ticks = numbers(path/"cpu.csv")
@@ -141,8 +167,10 @@ def analyze(path):
     # Keep exported pairs and provider_peak_pct limited to the same full
     # windows. Independently veto a hot provider edge, even if a setup poll
     # was not ready yet, and require consistent cumulative process clocks.
-    paired_ok = (paired_ok and provider_agrees(ticks,provider) and
-                 cpu_below_limit(provider, ("cpu_us",), start, end))
+    clock_agreement = provider_agrees(ticks,provider)
+    provider_budget = cpu_below_limit(provider, ("cpu_us",), start, end)
+    process_budget = cpu_below_limit(ticks, ("user_us","system_us"), start, end)
+    paired_ok = paired_ok and clock_agreement and provider_budget
     # Role clocks are read first, followed by process CPU and the paired
     # provider poll. The latter bounds start-edge skew for stable threads.
     # Allow two microseconds per thread for user/system integer truncation.
@@ -159,9 +187,11 @@ def analyze(path):
                   bracket_partial=incomplete, sample_rows=len(ticks), runtime_rows=len(snapshots),
                   provider_peak_pct=max(w["provider_cpu_pct"] for w in pairs),
                   min_window_mbps=min(w["received_mbps"] for w in windows),
-                  below_41_93=sum(w["received_mbps"]<41.93 for w in windows))
+                  below_41_93=sum(w["received_mbps"]<41.93 for w in windows),
+                  provider_clock_ok=clock_agreement, provider_cpu_ok=provider_budget,
+                  process_cpu_ok=process_budget)
     result["passed"] = (result["passed"] and paired_ok and active_pairs_ok and not incomplete and peak<50
-                        and cpu_below_limit(ticks, ("user_us","system_us"), start, end)
+                        and process_budget
                         and r["maxSendGapMs"]<1000 and r["offeredMbps"]>=41.93
                         and r["sent"]==r["planned"] and abs(r["seconds"]-target)<1)
     runtime = []
@@ -171,7 +201,7 @@ def analyze(path):
                             live_mib=m["heap_live_bytes"]/MIB,go_mib=m["runtime_memory_bytes"]/MIB,
                             goal_mib=m["heap_goal_bytes"]/MIB,goroutines=m["goroutines"],
                             udp_pairs=m["queue_active"],queue_peak=m["queue_peak"],
-                            **{k:m[k] for k in COUNTERS}))
+                            **{k:m.get(k) for k in COUNTERS+GROUP_COUNTS}))
     return [result],windows,flows,pairs,brackets,runtime,bins
 
 
@@ -184,6 +214,9 @@ def main():
     require(len({t.name for t in args.trials})==len(args.trials),"duplicate trial")
     args.out.mkdir(exist_ok=True,parents=True)
     groups = list(zip(*(analyze(t) for t in args.trials)))
+    fixed = [row for trial in args.trials for row in
+             fixed_windows(trial.name,json.loads((trial/"receipt.json").read_bytes()))]
+    write(args.out/"iphone-fixed.csv",fixed)
     for suffix,data in zip(("udp","windows","flows","provider","brackets","go","minutes"),groups):
         write(args.out/f"iphone-{suffix}.csv",[r for group in data for r in group])
     if not all(r["passed"] for group in groups[0] for r in group):

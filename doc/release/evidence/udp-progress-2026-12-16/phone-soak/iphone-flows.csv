@@ -1,2 +1,3 @@
 trial,flow,flows,sent,received,unsent,lost,duplicates,reordered,badPackets,wrongClient,verifiedBytes,setupRTTMs,maxGapMs
 s41,1,1,737280,737280,0,0,0,0,0,0,943718400,15.304833,27.469417
+s42,1,1,14745600,14745600,0,0,0,0,0,0,18874368000,12.575208,44.346625

@@ -1,0 +1,61 @@
+name: Windows worker memory control
+on:
+  push:
+    branches: [fr/macos-connected-progress-cpu]
+    paths:
+      - '.github/workflows/windows-worker-gc.yml'
+      - 'tool/windows/runtime_gc_control.py'
+permissions:
+  contents: read
+
+jobs:
+  gc-control:
+    if: github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      MACHINE: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare the diagnostic probe for the same published workers
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'psutil setup failed' }
+          python tool/windows/install_published_runtime.py --directory build/windows-hour
+          if ($LASTEXITCODE) { throw 'Published runtime verification failed' }
+          Copy-Item example/windows/xray/tun2socks.exe,example/windows/xray/wintun.dll build/windows-hour
+          python tool/windows/runtime_gc_control.py prepare
+      - name: Compile the diagnostic probe in the temporary directory
+        shell: cmd
+        env:
+          CL: /O2 /DNDEBUG /MD
+        run: call build\windows-hour\gc_build.cmd build\windows-hour
+      - name: Record Go collections over two load and idle cycles
+        run: python -u tool/windows/runtime_gc_control.py measure
+      - name: Release owned VPN filters if needed
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path build/windows-hour/runtime_probe.exe) {
+            & build/windows-hour/runtime_probe.exe release-protection
+            if ($LASTEXITCODE) { throw 'Failed to release test policy' }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gc-${{ matrix.os }}
+          path: |
+            build/windows-hour/control-results.json
+            build/windows-hour/gc-results.json
+            build/windows-hour/published-runtime-results.json
+          retention-days: 30

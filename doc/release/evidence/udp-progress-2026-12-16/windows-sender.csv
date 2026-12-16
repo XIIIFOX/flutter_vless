@@ -1,0 +1,3 @@
+run,runner,profile,sender,passed,failures,phase_windows,failed_windows,pauses,mid_group,peak_gap_ms,with_sink_pause,sink_lead_ge_10_ms,waits,timer_covered,timer_cpu_s,overruns,with_late_timer
+49699389345,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,36,1,162,72,109.9061,157,0,0,True,1.78125,9,11
+49699395179,windows-2022,portableclient2abba-ipv6,send-first,False,phase_control phase_observed worker_cpu_coverage,36,1,88,40,89.1649,88,1,0,True,0.390625,0,0

@@ -1,0 +1,6 @@
+trial,stage,guest_in_errors,guest_rcvbuf_errors,origin_drops,server_drops,client_drops,tun_drops,sink_drops,socket_drop_total
+half-close120,before,0,0,,,,,,
+half-close120,6.0,0,0,0,0,0,0,0,0
+half-close120,66.14,0,0,0,0,0,0,0,0
+half-close120,119.0,0,0,0,0,0,0,0,0
+half-close120,after,0,0,,,,,,

@@ -1,0 +1,4 @@
+trial,wave,offset_s,fresh_ok,repeat_ok,connect_timeouts,other_errors,missed_slots,max_late_ms,max_connect_ms,max_payload_ms,max_total_ms,peak_1s_pct,peak_rss_mib,min_udp_mbps,passed
+mixed120,1,10,180,20,0,0,0,0.931888,2.011834,10.941041,1011.290417,10.984611,63.0,41.884361,False
+mixed120,2,40,180,20,0,0,0,1.077481,1.090125,10.587375,1010.614709,14.995841,67.0,41.927076,False
+mixed120,3,70,180,20,0,0,0,2.816159,3.499125,9.935292,1010.238292,11.994736,69.75,41.858609,False

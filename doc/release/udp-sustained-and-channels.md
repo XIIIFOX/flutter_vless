@@ -12,6 +12,10 @@ result archives. Timings in the manifest use UTC.
 
 ## Tracking the performance goal
 
+The [next measurements](udp-transfer-and-close.md) extend the same index
+with physical iPhone grouping, mixed Android traffic, an independent
+Windows sender clock and induced HEV reader delays on hosted Macs.
+
 The [combined UDP table](evidence/sustained-2026-12-16/udp-trials.csv) joins
 the individual trials and their time series in this report, the [Android
 measurements](evidence/sustained-2026-12-16/android.md) and the [physical

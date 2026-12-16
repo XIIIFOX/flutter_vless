@@ -1,0 +1,90 @@
+[
+  {
+    "id": 49699389345,
+    "head_sha": "7cbe664a16bd2b6ed6c95c8c47ea5eb67aacb3d9",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T02:12:10Z",
+    "updated_at": "2026-12-16T02:23:47Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49699389345",
+    "artifacts": [
+      {
+        "id": 16954952508,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:a821e93c1d2e5bc5baa73d17dc7c7b4cbda0af709e59cdbeb8ec34cdd8c7734b",
+        "size_in_bytes": 87376
+      }
+    ]
+  },
+  {
+    "id": 49699395179,
+    "head_sha": "7cbe664a16bd2b6ed6c95c8c47ea5eb67aacb3d9",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T02:12:12Z",
+    "updated_at": "2026-12-16T02:21:28Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49699395179",
+    "artifacts": [
+      {
+        "id": 16955207716,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:1df7d96b9d7ee69eb2445f55ec9eea47315472c7f15c27ed3b9346f5d74f77c0",
+        "size_in_bytes": 81998
+      }
+    ]
+  },
+  {
+    "id": 49699651117,
+    "head_sha": "3fe2f26cf6d565297aa8d883a54ca45895af38dc",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T02:13:56Z",
+    "updated_at": "2026-12-16T02:32:05Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49699651117",
+    "artifacts": [
+      {
+        "id": 16956345195,
+        "name": "default-release-macos-26-intel-1",
+        "digest": "sha256:bf65e2c3b7d1db395eef3f6e597c2dc8a60caf07f5b257fee68343003c6cd35a",
+        "size_in_bytes": 3056714
+      },
+      {
+        "id": 16955840229,
+        "name": "default-release-macos-26-1",
+        "digest": "sha256:5a9f7dfa530da7cf19dff45f3993fe573538fcf0edadd5d17728e8d5f69078d9",
+        "size_in_bytes": 2597731
+      }
+    ]
+  },
+  {
+    "id": 49699656686,
+    "head_sha": "3fe2f26cf6d565297aa8d883a54ca45895af38dc",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T02:13:58Z",
+    "updated_at": "2026-12-16T02:26:18Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49699656686",
+    "artifacts": [
+      {
+        "id": 16955284575,
+        "name": "default-release-macos-26-intel-1",
+        "digest": "sha256:47a902647b49a38d6ec7496126faa50e341bc5b904459d11390a653cd547d87f",
+        "size_in_bytes": 3069875
+      },
+      {
+        "id": 16954597639,
+        "name": "default-release-macos-26-1",
+        "digest": "sha256:08fabc3d69eaf37f77431e8a05ec44ce2bcc0f73039199cf84271905dfbbe8ff",
+        "size_in_bytes": 2593231
+      }
+    ]
+  }
+]

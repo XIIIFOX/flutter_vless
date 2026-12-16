@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Replay Mac UDP credit pilots/hours from Actions. Export relative clocks only.
+
+Usage: python3 tool/report_mac_udp_soaks.py OUT RUN:ARTIFACT_DIR [RUN:ARTIFACT_DIR ...]
+A run directory with one immediate child per architecture also works. Supply all
+runs for this index together. A failed gate writes the evidence and exits 1.
+"""
+import argparse
+import csv
+from hashlib import sha256
+import json
+import math
+from pathlib import Path
+import re
+from statistics import median
+import subprocess
+import sys
+import tempfile
+
+from report_udp_trials import near, paired, read, require, row
+
+
+REPLAY = Path(__file__).resolve().parent / "fixtures/intel_attribution/udp_soak.py"
+SUMMARY, INTERVALS = "macos-soaks", "macos-soak-intervals"
+KEY = ("run", "arch", "mode")
+TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reordered",
+          "bad_packets", "mbit_s", "remaining_cpu_pct", "peak_rss_bytes", "max_gap_ms", "max_send_gap_ms")
+
+
+def target(identity):
+    require(re.fullmatch(r"[1-9][0-9]*", identity["run"]) and identity["arch"] in ("x86_64", "arm64")
+            and re.fullmatch(r"credit-(pilot|hour)-ipv[46]", identity["mode"]), "invalid Mac UDP identity")
+    return 180 if "-pilot-" in identity["mode"] else 3600
+
+
+def reasons(issues):
+    # Never copy untrusted log lines, exception messages or runner paths to CSV.
+    codes = set()
+    for issue in issues:
+        codes.add(next((k for k in ("cpu", "clock", "timeout", "buffer", "rate", "gap", "stall",
+                                    "delivery", "guard", "spill", "reader", "latency", "sender", "probe")
+                        if k in issue.lower()), "receipt"))
+    return " ".join(sorted(codes))
+
+
+def replay(folder, work, profile, family):
+    # Copy only the expected inert inputs. The script runs from the checkout.
+    stem = "fanout-video-" + family + "-guard"
+    for filename in [stem + suffix for suffix in (".log", ".txt", "-before.txt", "-after.txt")] + [
+            "fanout-spike-control.log"]:
+        (work / filename).write_bytes((folder / filename).read_bytes())
+    original, = json.loads((folder / "fanout-video.json").read_bytes())
+    source = json.loads((folder / "fanout-soak.json").read_bytes())
+    raw = (work / (stem + ".log")).read_bytes()
+    digest = sha256(raw).hexdigest()
+    require(source["log_sha256"] == digest == original["sha256"], "Mac raw log hash mismatch")
+    result = subprocess.run([sys.executable, "-B", "-E", "-s", REPLAY, work, profile], cwd=work,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+    require(result.returncode in (0, 1) and (work / "fanout-soak.json").is_file(),
+            "Mac UDP replay did not produce evidence")
+    video, = json.loads((work / "fanout-video.json").read_bytes())
+    checked = json.loads((work / "fanout-soak.json").read_bytes())
+    require(video == original and checked["profile"] == profile
+            and all(checked[k] == source[k] for k in ("profile", "issues", "passed", "total", "log_sha256"))
+            and checked["passed"] is (result.returncode == 0) and checked["passed"] is (not checked["issues"]),
+            "Mac UDP source disagrees with replay")
+    require("overview" in checked and "overview" in source and
+            near(source["overview"]["active"]["peak_pct"], checked["overview"]["active"]["peak_pct"]),
+            "Mac UDP missing or inconsistent active coverage")
+    return checked, [json.loads(v.split(b"=", 1)[1]) for v in raw.splitlines() if v.startswith(b"FV_SPIKE=")]
+
+
+def extract(folder, run, work):
+    profile = json.loads((folder / "fanout-soak.json").read_bytes())["profile"]
+    identity = dict(run=run, arch=(folder / "runner.txt").read_text().splitlines()[0], mode=profile)
+    seconds = target(identity)
+    checked, frames = replay(folder, work, profile, profile.split("-")[-1])
+    summary = dict(identity, passed=checked["passed"], issues=reasons(checked["issues"]),
+                   sha256=checked["log_sha256"],
+                   control_sha256=sha256((work / "fanout-spike-control.log").read_bytes()).hexdigest(),
+                   target_s=seconds, initial_rss_bytes=frames[0]["rss"],
+                   peak_1s_pct=checked["overview"]["active"]["peak_pct"],
+                   peak_5s_pct=checked["five_second_cpu"]["raw_peak"],
+                   **{k: checked["total"][k] for k in TOTALS})
+    samples = []
+    ticks = [w for w in read(work, "fanout-spike") if w["state"] != "idle"]
+    require(len(ticks) == len(frames) - 4, "Mac sample count mismatch")
+    for i, (w, frame) in enumerate(zip(ticks, frames[1:]), 1):
+        g = frame["go"]
+        samples.append(dict(identity, step_s=1, window=i, end_s=w["end_s"], seconds=w["dt"],
+                            sent=w["sent"], verified=w["received"], cpu_pct=w["cpu_pct"],
+                            hev_pct=w["hev_pct"], rss_bytes=w["rss_bytes"], go_live=w["go_live"],
+                            go_runtime=w["go_runtime"], gc_cycles=int(g["gc_cycles"]), gc_ms=w["gc_ms"],
+                            reader_ms=w["reader_ms"], spill_sent=w["spill_sent"], guard_waits=w["guard_waits"]))
+    for w in read(work, "fanout-video"):
+        # Keep the original raw window value, including any fractional end.
+        samples.append(dict(identity, step_s=5, window=w["window"], end_s=w["elapsed_s"],
+                            seconds=w["seconds"], sent=w["sent"], verified=w["received"],
+                            cpu_pct=w["remaining_cpu_pct"], hev_pct=w["hev_cpu_pct"], rss_bytes=w["rss_bytes"]))
+    return summary, samples
+
+
+def export(out, specs):
+    totals, intervals = [], []
+    for arg in specs:
+        run, path = arg.split(":", 1) if isinstance(arg, str) else arg
+        folder = Path(path)
+        sources = ([folder] if (folder / "runner.txt").is_file() else
+                   sorted(p.parent for p in folder.glob("*/runner.txt")))
+        require(sources, "missing Mac UDP runner")
+        for source in sources:
+            with tempfile.TemporaryDirectory() as work:
+                total, samples = extract(source, str(run), Path(work))
+            totals.append(total)
+            intervals.extend(samples)
+    require(totals, "no Mac UDP inputs")
+    out = Path(out)
+    with tempfile.TemporaryDirectory() as tmp:
+        # Validate exactly the serialized evidence before publishing either file.
+        for table, rows in ((SUMMARY, totals), (INTERVALS, intervals)):
+            with (Path(tmp) / (table + ".csv")).open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, list(rows[0]), lineterminator="\n")
+                writer.writeheader()
+                writer.writerows(rows)
+        indexed = list(trials(Path(tmp)))
+        out.mkdir(parents=True, exist_ok=True)
+        for file in Path(tmp).iterdir():
+            (out / file.name).write_bytes(file.read_bytes())
+    return indexed
+
+
+def series(record, samples, step):
+    result = []
+    end = 0.
+    for i, w in enumerate((v for v in samples if v["step_s"] == str(step)), 1):
+        dt, cpu = float(w["seconds"]), float(w["cpu_pct"])
+        count, sent, rss = int(w["verified"]), int(w["sent"]), int(w["rss_bytes"])
+        require(int(w["window"]) == i and dt > 0 and near(w["end_s"], end + dt)
+                and min(count, sent) >= 0 and 0 < rss <= int(record["peak_rss_bytes"])
+                and math.isfinite(cpu) and math.isfinite(float(w["hev_pct"])), "invalid Mac UDP interval")
+        point = dict(start=end, end=float(w["end_s"]), dt=dt, cpu=cpu, sent=sent, count=count, rss=rss)
+        if step == 1:
+            point.update(gc=int(w["gc_cycles"]), pause=float(w["reader_ms"]))
+            require(point["gc"] >= (result[-1]["gc"] if result else 0)
+                    and all(0 <= float(w[k]) < math.inf for k in
+                            ("go_live", "go_runtime", "gc_ms", "reader_ms", "guard_waits", "spill_sent")),
+                    "invalid Mac Go or reader counters")
+        result.append(point)
+        end = point["end"]
+    require(result and near(record["seconds"], end)
+            and near(record["remaining_cpu_pct"], sum(w["cpu"]*w["dt"] for w in result) / end)
+            and float(record[f"peak_{step}s_pct"]) == max(w["cpu"] for w in result)
+            and sum(w["sent"] for w in result) == int(record["sent"])
+            and sum(w["count"] for w in result) == int(record["received"]), "Mac UDP totals or peak")
+    return result
+
+
+def indexed(record, samples):
+    seconds = target(record)
+    require(int(record["target_s"]) == seconds and bool(record["issues"]) == (record["passed"] == "False")
+            and all(re.fullmatch("[a-f0-9]{64}", record[k]) for k in ("sha256", "control_sha256"))
+            and near(record["mbit_s"], int(record["received"]) * .01024 / float(record["seconds"])),
+            "Mac UDP source decision, speed or target")
+    ticks, windows = [series(record, samples, step) for step in (1, 5)]
+    initial = int(record["initial_rss_bytes"])
+    require(len(ticks)+len(windows) == len(samples) and initial > 0 and
+            max(initial, max(w["rss"] for w in ticks)) == int(record["peak_rss_bytes"]), "Mac UDP memory coverage")
+    cursor = 0
+    for w in windows:
+        first = cursor
+        while cursor < len(ticks) and ticks[cursor]["end"] <= w["end"]:
+            cursor += 1
+        data = ticks[first:cursor]
+        require(data and near(data[-1]["end"], w["end"]) and data[-1]["rss"] == w["rss"]
+                and sum(v["count"] for v in data) == w["count"]
+                and near(w["cpu"], sum(v["cpu"]*v["dt"] for v in data) / w["dt"], 1e-5),
+                "Mac UDP clock, delivery or CPU alignment")
+        w["ticks"] = data
+    require(cursor == len(ticks), "unmatched Mac UDP tail")
+    full = [w for w in windows if w["dt"] >= 4]
+    coverage = (len(ticks) >= seconds and len(full) >= seconds // 5 and ticks[-1]["end"] >= seconds - .1
+                and all(v["dt"] <= 1.5 and v["cpu"] >= 0 for v in ticks)
+                and all(i <= v["end"] <= i + .5 for i, v in enumerate(ticks[:-1], 1)))
+    p1, p5 = float(record["peak_1s_pct"]), float(record["peak_5s_pct"])
+    t = row("macOS " + record["arch"], record["run"], record["mode"], record, seconds,
+            verified=record["received"], missing=record["lost"], bad=record["bad_packets"],
+            speed=record["mbit_s"], gap=max(float(record["max_gap_ms"]), float(record["max_send_gap_ms"])),
+            mean=record["remaining_cpu_pct"], peak=max(p1, p5), short_peak=p1,
+            memory=int(record["peak_rss_bytes"])/2**20, windows=[w["cpu"] for w in full],
+            rates=[w["count"] * .01024 / w["dt"] for w in full])
+    if t["source_passed"] == "True":
+        require(not set(t["flags"].split()) - {"short"} and sum(v["pause"] > 0 for v in ticks) == 3,
+                "Mac UDP passed despite failed gates")
+    if seconds < 3600:
+        t["flags"] = (t["flags"] + " pilot").strip()
+    if not coverage:
+        t["flags"] = (t["flags"] + " incomplete").strip()
+    return t, windows, initial
+
+
+def groups(progress_dir):
+    if not progress_dir:
+        return
+    folder = Path(progress_dir)
+    present = [(folder / (name + ".csv")).exists() for name in (SUMMARY, INTERVALS)]
+    if not any(present):
+        return
+    require(all(present), "incomplete Mac soak tables")
+    seen = set()
+    for record, samples in paired(folder, SUMMARY, INTERVALS, KEY):
+        require(record["sha256"] not in seen, "duplicate Mac UDP evidence")
+        seen.add(record["sha256"])
+        yield indexed(record, samples)
+
+
+def trials(progress_dir):
+    for trial, _, _ in groups(progress_dir):
+        yield trial
+
+
+def minutes(progress_dir, trial):
+    """Use whole source windows for means and bytes, including every tail once.
+
+    Boundary-crossing samples count towards both neighboring peak checks.
+    The final minute includes any extra elapsed drain time. No packet split,
+    extrapolation, or clipping of a fractional peak.
+    """
+    matches = [group for group in groups(progress_dir)
+               if all(group[0][k] == trial[k] for k in ("platform", "trial", "mode"))]
+    require(len(matches) == 1, "Mac UDP minute identity")
+    actual, windows, initial = matches[0]
+    require(actual["flags"] == trial["flags"] and near(actual["cpu_peak_pct"], float(trial["cpu_peak_pct"])),
+            "stale Mac UDP trial")
+    count = actual["target_s"] // 60
+    ticks = [v for w in windows for v in w["ticks"]]
+    for i in range(count):
+        start, end = 60*i, 60*(i+1)
+        subset = windows[12*i:None if i+1 == count else 12*(i+1)]
+        if not subset:
+            continue
+        def peak(rows, observed):
+            return max([w["cpu"] for w in rows] +
+                       [w["cpu"] for w in observed if w["start"] < end and start < w["end"]])
+        block = [v for w in subset for v in w["ticks"]]
+        elapsed = sum(w["dt"] for w in subset)
+        verified = sum(w["count"] for w in subset)
+        rss = [v["rss"] / 2**20 for v in block]
+        units = [w["cpu"]*w["dt"]*10000/w["count"] for w in subset
+                 if w["count"] and w["dt"] >= 4 and not any(v["pause"] for v in w["ticks"])]
+        p1 = peak(block, ticks)
+        yield dict(platform=trial["platform"], trial=trial["trial"], mode=trial["mode"], flags=trial["flags"],
+                   start_s=start, end_s=end, sampled_s=elapsed, verified=verified,
+                   mbit_s=verified*.01024/elapsed, zero_payload_windows=sum(w["count"] == 0 for w in subset),
+                   tcp_windows=0, cpu_pct=sum(w["cpu"]*w["dt"] for w in subset)/elapsed,
+                   cpu_peak_pct=max(p1, peak(subset, windows)), cpu_1s_peak_pct=p1,
+                   worker_gap_windows=None, etw_pct=None, etw_peak_pct=None, cost_clock="process",
+                   quiet_windows=len(units), quiet_us_per_packet=median(units) if units else None,
+                   rss_mib=median(rss), peak_rss_mib=max(max(rss), initial/2**20 if not i else 0),
+                   private_mib=None, go_sample_s=block[-1]["end"], go_alloc_bytes=None, go_sys_bytes=None,
+                   go_gc_count=block[-1]["gc"], go_pause_ns=None)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("specs", nargs="+", help="run:artifact_directory")
+    args = parser.parse_args()
+    rows = export(args.out, args.specs)
+    print(len(rows), "Mac UDP pilots/hours indexed")
+    if any(r["source_passed"] != "True" or "incomplete" in r["flags"].split() for r in rows):
+        raise SystemExit("Failed gates retained in the Mac UDP tables")
+
+
+if __name__ == "__main__":
+    main()

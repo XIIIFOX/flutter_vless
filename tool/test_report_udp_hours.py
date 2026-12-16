@@ -1,5 +1,8 @@
 """Unit tests for sustained UDP minute tables."""
 import unittest
+from pathlib import Path
+from report_udp_hours import phone_minutes
+from report_udp_trials import added_phones
 
 from report_udp_hours import summarize
 
@@ -15,6 +18,28 @@ def win(**changes):
 
 
 class MinuteTests(unittest.TestCase):
+    def test_phone_minutes_use_real_packets_and_do_not_clip_boundary_cpu(self):
+        extra = Path(__file__).resolve().parents[1]/"doc/release/evidence/udp-progress-2026-12-16"
+        journals = {}
+        trials = {r["trial"]:r for r in added_phones(extra,set(),journals)}
+        samples,side = journals["s41"]
+        rows = list(phone_minutes(trials["s41"],samples,side))
+        self.assertEqual(len(rows),3)
+        self.assertEqual(sum(r["verified"] for r in rows),737280)
+        self.assertTrue(all(r["flags"] == "short" and r["mbit_s"] == 41.94304 for r in rows))
+        self.assertLess(sum(r["sampled_s"] for r in rows),180)
+        self.assertTrue(all(r["rss_mib"] is None and r["cpu_1s_peak_pct"] is None for r in rows))
+        self.assertEqual([r["go_gc_count"] for r in rows],["41","73","105"])
+        # A crossing interval affects both peak checks. The mean is based
+        # solely on complete CPU samples inside each 60-second bucket.
+        crossing = next(b for b in side["brackets"] if float(b["start_s"])<60<float(b["end_s"]))
+        crossing.update(cpu="52.125",missed_at_edges="1")
+        side["minutes"].append(dict(trial="s41",minute="4",tail="True",sent="1",received="1",mbit_s=""))
+        changed = list(phone_minutes(trials["s41"],samples,side))
+        self.assertEqual([r["cpu_pct"] for r in rows],[r["cpu_pct"] for r in changed])
+        self.assertEqual([r["worker_gap_windows"] for r in changed],[1,1,0])
+        self.assertEqual([r["cpu_peak_pct"] for r in changed[:2]],[52.125,52.125])
+
     def test_wave_retained_and_process_time_distinct_from_scheduler(self):
         rows = [win() for _ in range(12)]
         rows[-1] = win(seconds=6, schedule_ms=5250, process_cpu_pct=80, schedule_cpu_pct=75,
@@ -52,6 +77,23 @@ class MinuteTests(unittest.TestCase):
         self.assertIsNone(t["etw_pct"])
         with self.assertRaises(ValueError):
             summarize(trial, block, 12, ticks=fine[:-1])
+
+    def test_android_excludes_overlapping_tails_only_from_quiet_cost(self):
+        trial = dict(run("Android emulator"), etw_peak_pct=None)
+        base = dict(elapsed_ns=5_000_000_000, cpu_pct=10, verified=20480, rss_mib=56,
+                    wave="0", tcp_overlap=False)
+        # A delayed FIN can fall in the next minute even with no new TCP attempts.
+        block = [dict(base) for _ in range(24)]
+        block[11].update(wave="1", tcp_overlap=True, cpu_pct=20)
+        block[12].update(tcp_overlap=True, cpu_pct=35, verified=20000)
+        ticks = [dict(cpu_pct=12)]*120
+        begin = summarize(trial, block, 0, ticks=ticks)
+        end = summarize(trial, block, 12, ticks=ticks)
+        for r in (begin,end):
+            self.assertEqual((r["tcp_windows"],r["quiet_windows"]), (1,11))
+            self.assertEqual(r["quiet_us_per_packet"],10*5*10000/20480)
+        self.assertEqual(end["verified"], 11*20480+20000)
+        self.assertEqual(end["cpu_peak_pct"],35)
 
 
 if __name__ == "__main__":

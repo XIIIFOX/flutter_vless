@@ -1,0 +1,161 @@
+# UDP forwarding, TCP close latency and reader stalls
+
+These are experiments on `fr/macos-connected-progress-cpu`. A successful
+test of an instrumented binary does not qualify the ordinary Example.
+The [previous report](udp-sustained-and-channels.md) describes the earlier
+198 trials, their controls and the outstanding limits.
+
+## What the measurements mean
+
+* The target is 4,096 numbered 1,280-byte payloads per second, or
+  41.94304 Mbit/s. A full hour requires 14,745,600 intact packets.
+  Keep missing, unsent, invalid, duplicate and out-of-order counts separate.
+* CPU is percent of a logical core. Require strictly below 50% in every
+  reliable interval, including edge peaks. Check for delivery gaps of at
+  least one second, missed starts and TCP timeouts separately. Speed in a
+  short window can vary across a boundary. The tables keep those dips.
+* [Trials](evidence/udp-progress-2026-12-16/udp-trials.csv) retain failures,
+  incomplete attribution and short runs.
+  [Minute summaries](evidence/udp-progress-2026-12-16/udp-minutes.csv)
+  provide context for peaks. Blank fields mean missing or inapplicable data.
+  [Actions receipts](evidence/udp-progress-2026-12-16/actions.json)
+  bind the hosted tests to commits and original archive SHA-256 digests.
+  A failing workflow can contain a valid negative control.
+* The network endpoints are controlled locally on each device or runner.
+  This avoids public server variability. It does not measure internet
+  throughput, long-distance congestion or a service provider.
+
+## Physical iPhone 13 Pro Max
+
+The actual packet tunnel extension ran a local VLESS WebSocket/TLS profile.
+Each trial started a new extension, with a single Go P, GOGC 10, a 30 MiB
+Go memory limit and the same HEV wait path. Compare the
+[scalar and grouped builds](udp-sustained-and-channels.md#matched-phone-control-for-grouping).
+The table gives whole-process CPU and the identified Go and HEV worker
+fractions. The process also includes time outside both groups. The worker
+figures cannot isolate individual Xray functions. Memory here is physical
+footprint. The counts of live channel pairs describe the UDP associations
+under test and do not give a general HEV session count.
+
+| Trial | Build | Flows | CPU mean / peak % | Go / HEV mean % | GC cycles | Allocated MiB | Peak MiB | Incomplete worker windows |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| s33 | 160 | 1 | 46.70 / 48.00 | 38.80 / 7.88 | 166 | 159.14 | 13.45 | 0 |
+| s34 | 160 | 8 | 47.76 / 48.51 | 39.64 / 8.10 | 168 | 160.45 | 14.97 | 0 |
+| s35 | 160 | 4 | 47.19 / 47.72 | 39.16 / 8.01 | 167 | 159.71 | 14.24 | 0 |
+| s36 | 159 | 4 | 44.41 / 44.98 | 36.35 / 7.99 | 33 | 31.24 | 13.88 | 0 |
+| s37 | 159 | 8 | 44.27 / 45.75 | 36.14 / 8.08 | 34 | 31.89 | 14.92 | 2 |
+| s38 | 159 | 1 | 44.24 / 44.67 | 36.26 / 7.95 | 32 | 30.88 | 13.24 | 2 |
+| s39 | 159 | 1 | 43.95 / 44.90 | 36.06 / 7.86 | 32 | 30.48 | 13.47 | 0 |
+| s40 | 160 | 1 | 47.52 / 49.55 | 39.52 / 7.97 | 166 | 159.03 | 13.58 | 0 |
+
+All eight [one-minute trials](evidence/udp-progress-2026-12-16/phone/iphone-udp.csv)
+received exactly 245,760 packets each. CPU uses the complete interior
+intervals in this series. The reduction in allocation and GC occurs on the
+grouped path. HEV CPU stayed near 8%. Trials s37 and s38 remain failed.
+The 4- and 8-flow tests have one trial per variant in a fixed order.
+
+Diagnostic 161 adds bounded recording and edge checks to 159. Apply
+[sampling](../../tool/fixtures/ios-owned-profile-161-sampling.patch) and
+[sender](../../tool/fixtures/ios-owned-profile-161-sender.patch) in that
+order. Use the same grouped Xray and HEV archives as 159. SHA-256 of the
+signed 161 extension executable was
+`81be9f7ee2a667ea87939dfed4f98893c37ad7e4d103e02b25e0b84fefb73c55`.
+The [longer-run exporter](../../tool/fixtures/ios_owned_profile/report_udp_soak.py)
+cross-checks the packet receipts, provider clock, sampled CPU edges and
+Go journal. The 180 s s41 pilot verified 737,280 packets at 41.94315 Mbit/s.
+CPU averaged 44.08% and peaked at 46.45%, footprint peaked at 13.60 MiB
+and the longest delivery gap was 27.47 ms.
+
+## Android emulator
+
+The isolated API 35 ARM64 emulator ran a real VpnService with the V3 port
+reuse candidate and Xray through local VLESS WebSocket. The TUN worker
+SHA-256 was `3c35c7e40230a1ae6beb63a36258d0f597d8c75b3917434f00d071f7294187bc`
+and Xray was `6a4ef2ad1ae4294a111fb2726a9331193bad5b6216a7bdde92156e35bd01ce48`.
+Combined CPU and RSS cover the TUN and client Xray workers. The server
+and load generator are outside this sum. The server has its own columns.
+Each run has three waves of 200 TCP exchanges, 10/s for 20 seconds,
+including 20 repeated source ports per wave. Exchange time includes the
+read for trailing bytes and connection close.
+
+| Trial | TUN / Xray % | CPU mean / 1 s peak % | Peak RSS MiB | UDP gap ms | Median payload / whole TCP ms | Max whole TCP ms |
+|---|---:|---:|---:|---:|---:|---:|
+| [mixed120](evidence/udp-progress-2026-12-16/android-udp-combined-phases.csv) | 4.57 / 4.15 | 8.72 / 15.00 | 69.88 | 12.90 | 3.78 / 1004.47 | 1011.29 |
+| [half-close120](evidence/udp-progress-2026-12-16/android-udp-half-close-phases.csv) | 5.18 / 4.86 | 10.04 / 15.00 | 60.25 | 9.67 | 4.27 / 4.41 | 9.10 |
+
+Both received all 491,520 UDP datagrams at 41.94304 Mbit/s and all
+600 TCP replies with zero connect timeouts. Every full-duplex exchange
+in mixed120 exceeded one second. A client calling `shutdownOutput()` after
+the fixed request still read the entire response and EOF. It eliminated
+the long wait in this control. This change only applies to a client that
+knows it has finished sending. Applying it to arbitrary proxy streams
+would risk cutting off legitimate data.
+
+## Windows Wintun
+
+Both IPv6 pilots ran 180 seconds with 600 exact concurrent TCP exchanges
+and 737,280 verified UDP datagrams. The sender records the times around
+the actual sends and an independent timer in another interpreter. Each
+pilot missed one of 36 sender-phase controls. Both have missing process
+ticks in at least one worker. ETW recorded no lost events. A zero worker
+tick does not imply idle time.
+
+| Runner | Process mean / peak % | ETW mean / peak % | Peak RSS MiB | Max receive gap ms | Sender pauses / coincident timer delays |
+|---|---:|---:|---:|---:|---:|
+| [2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/49699389345) | 14.82 / 33.13 | 24.72 / 33.33 | 78.25 | 173.43 | 162 / 11 |
+| [2022](https://github.com/XIIIFOX/flutter_vless/actions/runs/49699395179) | 19.54 / 33.13 | 26.79 / 36.54 | 77.09 | 116.53 | 88 / 0 |
+
+No measured wait for socket writability occurred. The
+[sender observations](evidence/udp-progress-2026-12-16/windows-sender.csv)
+alone cannot distinguish thread scheduling, Python contention and work
+inside a socket call. The control moves only the sender into its own
+process and checks its closure, clock and completion totals.
+
+## Hosted macOS
+
+The runner executes the instrumented forwarding path on loopback.
+There is no installed Network Extension in this test. CPU subtracts
+the origin and client load threads from process time. RSS covers the
+whole harness. The reader pauses after 32,768, 98,304 and 196,608 packets.
+The requested waits were 60, 85 and 115 ms. Actual waits vary with
+scheduling and are preserved in [reader_ns](evidence/udp-progress-2026-12-16/macos-trials.csv).
+The guard stops the writer at 128 outstanding socket packets. Once
+HEV verifies progress to 64, the next wait has its own 200 ms deadline.
+Spurious wakes do not extend the deadline.
+
+| Limit | Host | IP | Lost without / with guard | Guard CPU mean / raw peak % | Guard Mbit/s | Guard gap ms |
+|---|---|---|---:|---:|---:|---:|
+| [256](https://github.com/XIIIFOX/flutter_vless/actions/runs/49699656686) | Intel | v4 | 337 / 0 | 20.11 / 28.92 | 41.939 | 180.15 |
+| 256 | Intel | v6 | 564 / 0 | 21.62 / 34.74 | 41.944 | 191.78 |
+| 256 | arm64 | v4 | 623 / 0 | 7.04 / 38.21 | 41.940 | 394.99 |
+| 256 | arm64 | v6 | 498 / 0 | 6.23 / 6.65 | 41.942 | 216.76 |
+| [64](https://github.com/XIIIFOX/flutter_vless/actions/runs/49699651117) | Intel | v4 | 537 / 0 | 22.87 / 31.52 | 41.944 | 222.42 |
+| 64 | Intel | v6 | 697 / 0 | 22.15 / 27.92 | 41.944 | 141.22 |
+| 64 | arm64 | v4 | 721 / 20 | 9.32 / 10.67 | 40.551 | 201.55 |
+| 64 | arm64 | v6 | 676 / 0 | 8.99 / 10.44 | 41.936 | 172.80 |
+
+All eight controls lost packets. The unguarded Intel IPv6 run at 64
+peaked at 81.07%. At 256 the guarded arm64 IPv4 peak of 38.21% is a
+short edge interval. The largest full-window reading was 8.15%.
+Each arm ran only one minute. The 64-packet arm64 IPv4 candidate missed
+IDs 197420–197439. The first Xray read, dispatch and peer write counts
+all stopped at 245,741 including one setup packet. All 5,418 native
+spill writes were received. Loss therefore preceded the first measured
+Xray read. The host UDP full-buffer counter rose by 20. A host counter
+cannot identify a particular socket.
+
+## Recheck the index
+
+Use the committed CSV sources to reproduce the joins without device
+identifiers, app data, server credentials or local signing material.
+
+```sh
+E=doc/release/evidence
+A="$E/udp-progress-2026-12-16"
+for report in trials hours
+do
+  python3 -B "tool/report_udp_${report}.py" "$E/sustained-2026-12-16" \
+    "$E/udp-attribution-2026-12-16" --progress-dir "$A" --out "$A" --check
+done
+python3 -B -m unittest discover -s tool -p 'test_report_udp_*.py'
+```

@@ -1,0 +1,7 @@
+run,runner,ip,duration_s,worker,wave,offset,started_s,ended_s,connections,upload_bytes,download_bytes,median_lifetime_ms,start_lag_max_ms,error,p95_ms,worst_ms
+49699389345,windows-2025,udp-ipv6,180,checkpoint-abba,1,30,30.0,51.25,200,1024000,1638400,1344.0,41.0,,1375.0,1593.0
+49699389345,windows-2025,udp-ipv6,180,checkpoint-abba,2,90,90.0,111.25,200,1024000,1638400,1344.0,41.0,,1360.0,1453.0
+49699389345,windows-2025,udp-ipv6,180,checkpoint-abba,3,150,150.047,171.235,200,1024000,1638400,1344.0,78.0,,1406.0,1656.0
+49699395179,windows-2022,udp-ipv6,180,portable-client2-abba,1,30,30.016,52.25,200,1024000,1638400,2344.0,247.0,,2360.0,2656.0
+49699395179,windows-2022,udp-ipv6,180,portable-client2-abba,2,90,90.0,112.516,200,1024000,1638400,2344.0,13.0,,2360.0,2406.0
+49699395179,windows-2022,udp-ipv6,180,portable-client2-abba,3,150,150.016,172.25,200,1024000,1638400,2344.0,16.0,,2360.0,2360.0

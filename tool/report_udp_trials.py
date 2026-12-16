@@ -1,8 +1,11 @@
 """Join sanitized per-platform UDP tables. This is a measurement index, not release approval."""
 import argparse
-from collections import defaultdict
+from bisect import bisect_left
+from collections import Counter, defaultdict
+from itertools import accumulate
 import csv
 import io
+import json
 import math
 from pathlib import Path
 
@@ -77,18 +80,51 @@ def row(platform, trial, mode, r, seconds, *, verified, missing, bad, speed, gap
                 bad=bad, duplicates=duplicate, reordered=reorder)
 
 
+MAC_CREDIT = ("spill-credit", "spill-credit-single", "spill-credit-buffer")
+
+
 def mac_mode(r):
     # Keep deliberately reduced queue limits distinct in the combined
     # table. Otherwise the diagnostics look like the ordinary 256-slot arm.
-    guarded = r.get("group_comparison") == "spill-guard"
-    pressure = guarded or r.get("group_comparison") == "spill-pressure"
+    comparison = r.get("group_comparison")
+    guarded = comparison in ("spill-guard", *MAC_CREDIT)
+    pressure = comparison in ("spill-guard", "spill-pressure", "spill-credit", "spill-credit-buffer")
     candidate = r["mode"].endswith("-guard")
     require((guarded and (candidate or r["mode"].endswith("-spill"))
              and r.get("guard_enabled") == str(candidate))
             or (not guarded and not candidate and r.get("guard_enabled") != "True"),
             "Mac native spill guard mismatch")
     require(pressure == (r.get("pressure64_enabled") == "True"), "Mac pressure mismatch")
-    return r["mode"] + ("/pressure64" if pressure else "")
+    suffix = "/pressure64" if pressure else ""
+    if comparison in MAC_CREDIT:
+        require(r["reader_stall"] == "True" and r["guard_credit"] == str(candidate),
+                "Mac reader policy")
+        suffix += "/reader-stalls"
+        if comparison == "spill-credit-buffer":
+            suffix += "/buffer1MiB"
+    return r["mode"] + suffix
+
+
+def mac_credit(r, samples):
+    mac_mode(r)
+    enlarged = r["group_comparison"] == "spill-credit-buffer"
+    previous = [0, 0, 0]
+    for w in samples:
+        delays = json.loads(w["go_reader_ns"])
+        require(isinstance(delays, list) and len(delays) == 3 and
+                all(type(t) is int and (not old or old == t) and (not t or minimum <= t < 10**9)
+                    for t, old, minimum in zip(delays, previous, (60000000, 85000000, 115000000)))
+                and all(not t or i == 0 or delays[i-1] for i,t in enumerate(delays))
+                and all(w["go_"+k] == r[k] for k in ("pressure64_enabled","guard_credit","reader_stall")),
+                "Mac reader pause timeline")
+        previous = delays
+        if enlarged or r.get("read8_sockets") or w.get("go_read8_sockets"):
+            keys = ("read8_buffer","read8_sockets","read8_failures","read8_before","read8_after")
+            require(all(w["go_"+k] == r[k] for k in keys) and r["read8_buffer"] == str(enlarged)
+                    and r["read8_sockets"] == "1" and r["read8_failures"] == "0"
+                    and int(r["read8_before"]) > 0 and int(r["read8_after"]) ==
+                    max(int(r["read8_before"]), 1048576 if enlarged else 0), "Mac UDP socket budget")
+    require(all(previous) and previous == json.loads(r["reader_ns"]), "Mac reader pause totals")
 
 
 def near(value, expected, tolerance=2e-6):
@@ -116,7 +152,9 @@ def mac_coverage(r, samples):
             and near(r["peak_cpu_pct"], peak) and int(r["raw_ge50"]) == hits
             and all(sum(int(w[k]) for w in samples) == int(r[k]) for k in ("sent", "received")),
             "Mac interval totals")
-    if r.get("group_comparison") == "spill-guard":
+    if r.get("group_comparison") in MAC_CREDIT:
+        mac_credit(r, samples)
+    if r.get("group_comparison") in ("spill-guard", *MAC_CREDIT):
         keys = ("guard_enabled", "guard_waits", "guard_resumed", "guard_expired", "guard_cancelled",
                 "guard_ns", "guard_max_ns", "pressure64_enabled", "spill_sent", "spill_seen",
                 "spill_started", "spill_resumed", "spill_pending", "spill_peak")
@@ -185,6 +223,177 @@ def phone_coverage(r, samples):
             "iPhone attribution or CPU summary " + trial)
 
 
+def phone_controls(r, samples, target, flows, provider):
+    """Check each fresh channel client and pair both process clocks on the same edges."""
+    name, count = r["trial"], int(r["flows"])
+    seconds = float(r["seconds"])
+    require(count in (1, 4, 8) and len(flows) == count and r["arm"] == "queue"
+            and r["hev_build"] in ("channels-wait", "channels-wait-group")
+            and int(r["peer_success"]) == int(r["peer_attempts"]) == count
+            and int(r["sent"]) + int(r["unsent"]) == target * 4096, "iPhone path or target " + name)
+    for i, f in enumerate(flows, 1):
+        sent, received = int(f["sent"]), int(f["received"])
+        require(int(f["flow"]) == i and int(f["flows"]) == count
+                and sent + int(f["unsent"]) == target * 4096 // count
+                and received + int(f["lost"]) == sent and int(f["verifiedBytes"]) == 1280 * received
+                and 0 <= int(f["wrongClient"]) <= int(f["badPackets"])
+                and 0 <= float(f["maxGapMs"]) < math.inf, "iPhone client accounting " + name)
+    for k in ("sent", "received", "unsent", "lost", "duplicates", "reordered",
+              "badPackets", "verifiedBytes", "wrongClient"):
+        counts = [int(f[k]) for f in flows]
+        require(min(counts) >= 0 and sum(counts) == int(r["wrong_client" if k == "wrongClient" else k]),
+                "iPhone client totals " + name)
+    require(max(float(f["maxGapMs"]) for f in flows) == float(r["max_flow_gap_ms"])
+            and len(samples) == len(provider), "iPhone provider or flow coverage " + name)
+    for i,(w,p) in enumerate(zip(samples, provider)):
+        a,b = float(p["shift_start_ms"]),float(p["shift_end_ms"])
+        require(int(p["window"]) == i+1 and w["start_s"] == p["start_s"] and w["end_s"] == p["end_s"]
+                and (not i or provider[i-1]["shift_end_ms"] == p["shift_start_ms"])
+                and max(abs(a),abs(b)) <= 10 and near(p["provider_dt"],float(w["dt"])+(b-a)/1000)
+                and p["cpu_pct"] == w["cpu"] and p["go_pct"] == w["go"] and p["hev_pct"] == w["hev"]
+                and p["missed"] == w["missed_at_edges"] and 0 <= float(p["provider_cpu_pct"]) < math.inf
+                and near(p["cpu_delta_pp"],float(p["provider_cpu_pct"])-float(w["cpu"]))
+                and 0 < float(p["footprint_mib"]) <= float(r["peak_mib"]), "iPhone provider clock " + name)
+    peak = max(float(p["provider_cpu_pct"]) for p in provider)
+    if r["passed"] == "True":
+        require(abs(seconds-target) < 1 and float(r["active_s"]) >= target-11
+                and float(samples[0]["start_s"]) <= 6 and float(samples[-1]["end_s"]) >= seconds-6
+                and float(r["cpu_peak"]) < 50 and peak < 50 and float(r["mbps"]) >= 41.93
+                and max(float(r[k]) for k in ("maxGapMs","max_flow_gap_ms","maxSendGapMs")) < 1000
+                and not any(int(r[k]) for k in ("send_errno","receive_errno","wrong_client","lost",
+                    "badPackets","unsent","duplicates","reordered","queue_errors","queue_stale","queue_disposed"))
+                and int(r["queue_active"]) == count and int(r["queue_popped"]) == int(r["queue_queued"])
+                and int(r["queue_heads"])+int(r["queue_queued"]) == int(r["peer_writes"]) == int(r["sent"])+count
+                and all(p["ready"] == p["hev_running"] == "True" and int(p["down_packets"]) > 0
+                        and int(p["down_bytes"]) == int(p["down_packets"])*1312
+                        and p["up_packets"] == p["up_bytes"] == "0" for p in provider),
+                "iPhone incomplete load " + name)
+        if r["hev_build"].endswith("-group"):
+            require(r["group_enabled"] == "True" and int(r["group_packets"]) + int(r["group_scalar"])
+                    == int(r["peer_writes"]), "iPhone grouped delivery " + name)
+    return peak
+
+
+def phone_go(r, edges, snapshots):
+    # The first and last journal entries anchor the measured process.
+    seq = [1, *range(13, len(edges), 12), len(edges)]
+    require(len(snapshots) == int(r["runtime_rows"]) == len(seq)
+            and float(snapshots[0]["elapsed_s"]) <= 0
+            and float(snapshots[-1]["elapsed_s"]) >= float(r["seconds"]), "iPhone Go coverage")
+    keys = ("gc_cycles","gc_cpu_seconds","heap_allocated_total_bytes","gc_mark_assist_cpu_seconds",
+            "peer_writes","queue_popped","queue_queued","queue_heads","queue_errors","queue_stale",
+            "queue_disposed","gc_limiter_last_enabled_cycle")
+    for i,(tick,g) in enumerate(zip(seq, snapshots)):
+        t = float(g["elapsed_s"])
+        kind = 1 if not i else 2 if tick == len(edges) else 0
+        require(int(g["seq"]) == tick and int(g["kind"]) == kind
+                and -1e-6 <= t - edges[tick-1] <= 1.000001
+                and (not i or t > float(snapshots[i-1]["elapsed_s"]))
+                and all(0 <= float(g[k]) < math.inf and
+                        (not i or float(g[k]) >= float(snapshots[i-1][k])) for k in keys)
+                and 0 < float(g["live_mib"]) <= float(g["go_mib"]) and int(g["goroutines"]) > 0,
+                "iPhone Go clock or counters")
+        if r["passed"] == "True" and not kind and 0 < t < float(r["seconds"]):
+            require(g["udp_pairs"] == r["flows"], "iPhone channel count")
+    first,last = snapshots[0], snapshots[-1]
+    require(int(r["gc"]) == int(last["gc_cycles"])-int(first["gc_cycles"])
+            and near(r["gc_s"],float(last["gc_cpu_seconds"])-float(first["gc_cpu_seconds"]))
+            and near(r["alloc_mib"],(int(last["heap_allocated_total_bytes"])-int(first["heap_allocated_total_bytes"]))/2**20)
+            and all(last[k] == r[k] for k in ("live_mib","go_mib","peer_writes","queue_heads","queue_popped",
+                                              "queue_queued","queue_errors","queue_stale","queue_disposed")),
+            "iPhone Go summary")
+
+
+def phone_soak(r, samples, target, provider_peak, brackets, go, minutes):
+    """Use unclipped process intervals for peaks. Keep 100 ms delivery bins separate."""
+    duration = float(r["seconds"])
+    require(target == int(r["target_s"]) and target in (180,3600) and
+            3 <= len(brackets)+1 == int(r["sample_rows"]) <= target//5+32
+            and float(brackets[0]["start_s"]) <= 0 and float(brackets[-1]["end_s"]) >= duration,
+            "iPhone journal anchors")
+    edges = [float(brackets[0]["start_s"])]
+    active = []
+    for i,b in enumerate(brackets,1):
+        start,end,dt = (float(b[k]) for k in ("start_s","end_s","dt"))
+        overlaps = end > 0 and start < duration
+        require(int(b["window"]) == i and b["overlaps"] == str(overlaps)
+                and start == edges[-1] and start < end and 0 < dt <= 6 and near(dt,end-start)
+                and (dt >= 4 or i in (1,len(brackets)))
+                and min(float(b["user"]),float(b["system"])) >= 0
+                and near(b["cpu"],float(b["user"])+float(b["system"])), "iPhone bracket clock or CPU")
+        edges.append(end)
+        if overlaps:
+            active.append(b)
+    # No setup or drain intervals in the full-window mean, no clipped CPU
+    # at either edge. A fully enclosed measurement must match both logs.
+    inside = [b for b in active if float(b["start_s"]) >= 0 and float(b["end_s"]) <= duration]
+    require(len(inside) == len(samples) and all(all(b[k] == w[k] for k in b if k not in ("window","overlaps"))
+            for b,w in zip(inside,samples)), "iPhone journal and CPU windows")
+    peak = max(float(b["cpu"]) for b in active)
+    partial = sum(bool(int(b["missed_at_edges"]) or int(b["left"]) or not b["go_sys"] or
+                       not b["hev_sys"]) for b in active)
+    require(peak == float(r["bracket_peak_pct"]) and partial == int(r["bracket_partial"])
+            and partial >= int(r["partial_attribution"])
+            and provider_peak == float(r["provider_peak_pct"])
+            and near(r["min_window_mbps"],min(float(w["received_mbps"]) for w in samples))
+            and int(r["below_41_93"]) == sum(int(w["received_in_bins"])*1024 <
+                int(w["bins"])*419300 for w in samples), "iPhone interval summary")
+    phone_go(r, edges, go)
+    n = target//60
+    require(len(minutes) in (n,n+1), "iPhone minute coverage")
+    for i,m in enumerate(minutes):
+        tx,rx = int(m["sent"]),int(m["received"])
+        require(m["tail"] == str(i==n) and int(m["minute"]) == i+1 and min(tx,rx)>=0,
+                "iPhone minute order")
+        if i==n:
+            require(not m["mbit_s"] and tx+rx>0 and duration >= target-1e-5
+                    and (not tx or int(r["sent"])*.01024/float(r["offeredMbps"]) >= target-1e-5),
+                    "iPhone spurious delivery tail")
+        else:
+            # CPU windows only select a subset of the full 100 ms bins.
+            # They can constrain a minute's total, never reconstruct it.
+            contained = [w for w in samples if int(w["first_bin"]) >= i*600 and
+                         int(w["first_bin"])+int(w["bins"]) <= (i+1)*600]
+            require(near(m["mbit_s"],rx*.01024/60) and
+                    sum(int(w["sent_in_bins"]) for w in contained) <= tx and
+                    sum(int(w["received_in_bins"]) for w in contained) <= rx, "iPhone minute coverage or speed")
+    require(all(sum(int(m[k]) for m in minutes)==int(r[k]) for k in ("sent","received")),
+            "iPhone minute volume")
+    require(r["passed"] != "True" or (peak < 50 and not partial and r["paired_ok"] == r["active_pairs_ok"] == "True"
+            and float(r["offeredMbps"]) >= 41.93), "iPhone journal verdict")
+    return peak, partial
+
+
+def added_phones(folder, seen, hourly):
+    for directory, long in (("phone",False),("phone-soak",True)):
+        base = folder/directory
+        sides = ("flows","provider") + (("brackets","go","minutes") if long else ())
+        groups = {}
+        for name in sides:
+            groups[name] = defaultdict(list)
+            for record in read(base,"iphone-"+name):
+                groups[name][record["trial"]].append(record)
+        for r,samples in paired(base,"iphone-udp","iphone-windows",["trial"]):
+            trial = r["trial"]
+            require(trial and trial not in seen and ("target_s" in r) == long, "duplicate or mislabeled iPhone trial")
+            seen.add(trial)
+            target = int(r["target_s"]) if long else 60
+            phone_coverage(r,samples)
+            side = {k:v.pop(trial,[]) for k,v in groups.items()}
+            provider = phone_controls(r,samples,target,side["flows"],side["provider"])
+            peak, partial = float(r["cpu_peak"]), int(r["partial_attribution"])
+            if long:
+                peak,partial = phone_soak(r,samples,target,provider,side["brackets"],side["go"],side["minutes"])
+                if hourly is not None:
+                    hourly[trial] = (samples,side)
+            yield row("iPhone 13 Pro Max",trial,"/".join((r["arm"],r["hev_build"],r["port"],r["flows"]+"flow")),
+                      r,target,verified=r["received"],missing=r["lost"],bad=r["badPackets"],speed=r["mbps"],
+                      gap=max(float(r[k]) for k in ("maxGapMs","max_flow_gap_ms","maxSendGapMs")),
+                      mean=r["cpu"],peak=max(peak,provider),memory=r["peak_mib"],worker_gaps=partial,
+                      windows=[float(w["cpu"]) for w in samples],rates=[float(w["received_mbps"]) for w in samples])
+        require(not any(groups.values()),"unmatched extra iPhone evidence in "+directory)
+
+
 def android_coverage(r, samples):
     trial = r["trial"]
     s, hz = int(r["seconds"]), int(r["ticks_hz"])
@@ -232,6 +441,228 @@ def android_coverage(r, samples):
                  and r.get("by_deadline", "True") == "True" and int(r.get("last_live_socket_drops") or 0) == 0)),
             "Android drain or final decision " + trial)
     return full
+
+
+ANDROID_COMBINED = ("combined", "half-close", "client-pool32", "client-uplink2")
+# Keep the evidence tied to the measured V3 overlay and published Xray even
+# when a later fixture changes its own current build pins.
+ANDROID_TUN = "3c35c7e40230a1ae6beb63a36258d0f597d8c75b3917434f00d071f7294187bc"
+ANDROID_XRAY = "6a4ef2ad1ae4294a111fb2726a9331193bad5b6216a7bdde92156e35bd01ce48"
+
+
+def android_drops(r, drops):
+    roles = ("origin", "server", "client", "tun", "sink")
+    require(len(drops) >= 3 and drops[0]["stage"] == "before" and drops[-1]["stage"] == "after",
+            "Android socket coverage")
+    for field in ("guest_in_errors", "guest_rcvbuf_errors"):
+        values = [int(d[field]) for d in drops]
+        require(values[0] >= 0 and values == sorted(values)
+                and values[-1] - values[0] == int(r[field + "_delta"]), "Android guest drops")
+    live = []
+    previous = 0
+    for d in drops[1:-1]:
+        require(previous < float(d["stage"]) <= int(r["seconds"]) + .5, "Android socket observation order")
+        previous = float(d["stage"])
+        counts = [d[role + "_drops"] for role in roles]
+        if all(counts):
+            values = list(map(int, counts))
+            require(sum(values) == int(d["socket_drop_total"]) and min(values) >= 0
+                    and (not live or all(a <= b for a,b in zip(live[-1], values))), "Android socket losses")
+            live.append(values)
+        else:
+            require(not d["socket_drop_total"] and all(int(v) >= 0 for v in counts if v),
+                    "Android partial socket totals")
+    require(live and len(live) == int(r["socket_samples"]) and sum(live[-1]) == int(r["last_live_socket_drops"]),
+            "Android drop summary")
+
+
+def android_tcp(mode, r, samples, full, *, waves, tcp, phases, drops):
+    """Match all 600 slots with the phase table and one- and five-second samples."""
+    seconds = int(r["seconds"])
+    half = mode == "half-close"
+    paired_control = mode in ("client-pool32", "client-uplink2")
+    require(mode in ANDROID_COMBINED and seconds in (120, 3600)
+            and r["scope"] == ("hour" if seconds == 3600 else "screen")
+            and r["arm"] == "candidate" and r["tun_sha256"] == ANDROID_TUN
+            and r["xray_sha256"] == ANDROID_XRAY and r["pressure"] == "steady"
+            and r["paced"] == "True" and int(r["server_request"]) == 262144
+            and int(r["planned_pause_ms"]) == float(r["source_pause_ms"]) == 0
+            and r.get("tcp_client_half_close") == ("True" if half else None)
+            and r.get("tcp_client_control") == (mode if paired_control else None)
+            and r.get("tcp_slots") == ("32" if paired_control else None)
+            and r.get("tcp_client_uplink_only_s") == ("2" if mode == "client-uplink2" else None),
+            "Android mixed workload identity")
+    require(len(waves) == 3 and len(tcp) == len(phases) == 600, "Android TCP volume")
+    android_drops(r, drops)
+    offsets = (1200, 2400, 3300) if seconds == 3600 else (10, 40, 70)
+    one = [w for w in samples if w["step_s"] == "1"]
+    edges = list(accumulate((int(w["elapsed_ns"]) for w in one), initial=0))
+    # The first process sample precedes UDP start by less than 200 ms. Each
+    # scheduled edge and observed event must admit the SAME origin offset.
+    lower, upper = 0, 199_999_999
+
+    def align(sample, event):
+        nonlocal lower, upper
+        require(1 <= sample <= seconds, "Android TCP sample index")
+        lower = max(lower, edges[sample-1] + 1 - event)
+        upper = min(upper, edges[sample] - event)
+
+    def ns(ms):
+        t = float(ms)
+        require(0 <= t < 2**63/1e6 and near(t, round(t*1e6)/1e6, 1e-8), "Android TCP millisecond field")
+        return round(t*1e6)
+
+    starts, completions, spans, verified = Counter(), [], [], []
+    for wave, (summary, offset) in enumerate(zip(waves, offsets), 1):
+        ids = [i for i,w in enumerate(one, 1) if int(w["wave"]) == wave]
+        require(ids and ids == list(range(ids[0], ids[-1]+1)) and int(summary["wave"]) == wave
+                and int(summary["offset_s"]) == offset, "Android TCP wave label")
+        start, stop = offset*10**9, (offset+20)*10**9
+        lower = max(lower, edges[ids[0]-1] - start)
+        upper = min(upper, edges[ids[0]] - start - 1)
+        align(ids[-1], stop)
+        group = one[ids[0]-1:ids[-1]]
+        counts, peak = Counter(), Counter()
+        last = stop
+        for slot in range(200):
+            i = (wave-1)*200 + slot
+            a, p = tcp[i], phases[i]
+            status = a["status"]
+            good = status == "verified"
+            kind = "reuse" if 100 <= slot < 120 else "original" if slot < 20 else "fresh"
+            due = start + slot*100_000_000
+            late, total = ns(a["late_ms"]), ns(a["total_ms"])
+            require(a["wave"] == p["wave"] == str(wave) and a["slot"] == p["slot"] == str(slot)
+                    and a["kind"] == kind and ns(a["planned_ms"]) == due
+                    and status in ("verified","late","bind","connect","exchange")
+                    and a["timeout"] in ("True","False") and p["client_half_close"] == str(half)
+                    and p["verified"] == str(good) and p["ge1s"] == str(total >= 10**9)
+                    and ns(p["total_ms"]) == total and a["payload_ms"] == p["payload_ms"]
+                    and (late >= 100_000_000) == (status == "late"), "Android TCP slot")
+            peak["late"] = max(peak["late"], late)
+            peak["total"] = max(peak["total"], total)
+            connect = ns(a["connect_ms"]) if a["connect_ms"] else None
+            body = ns(a["payload_ms"]) if a["payload_ms"] else None
+            require((connect is not None) == (good or status == "exchange")
+                    and (connect is None or connect <= total)
+                    and ((body is None and not p["post_payload_ms"]) or
+                         (body is not None and connect is not None and connect <= body <= total
+                          and ns(p["post_payload_ms"]) == total - body)), "Android TCP payload timing")
+            if p["shutdown_ms"]:
+                require(half and connect is not None and connect <= ns(p["shutdown_ms"]) <=
+                        (total if body is None else body), "Android client shutdown")
+            if p["eof_wait_ms"] or p["local_close_ms"]:
+                require(half and body is not None and ns(p["eof_wait_ms"]) + ns(p["local_close_ms"]) ==
+                        total - body, "Android EOF timing")
+            if a["sample_1s"]:
+                index = int(a["sample_1s"])
+                align(index, due + late)
+            else:
+                require(status == "late", "Android TCP clock")
+                lower = max(lower, edges[-1] + 1 - due - late)
+            if status == "late":
+                require(total == 0 and a["timeout"] == "False", "Android missed slot")
+                counts["missed_slots"] += 1
+                continue
+            starts[index] += 1
+            last = max(last, due + late + total)
+            if good:
+                require(body is not None and a["timeout"] == "False"
+                        and (not half or (p["shutdown_ms"] and p["eof_wait_ms"])), "Android verified TCP")
+                peak["connect"] = max(peak["connect"], connect)
+                peak["payload"] = max(peak["payload"], body)
+                completions.append(due + late + total)
+                counts["repeat_ok" if kind == "reuse" else "fresh_ok"] += 1
+            else:
+                timeout = status == "connect" and a["timeout"] == "True"
+                counts["connect_timeouts" if timeout else "other_errors"] += 1
+        passed = (counts["fresh_ok"] == 180 and counts["repeat_ok"] == 20 and peak["total"] < 10**9
+                  and all(int(w["verified"]) and w["ge50"] == "0" for w in group)
+                  and min(ns(r["last_send_ms"]), ns(r["last_verified_ms"])) >= stop)
+        require(summary["passed"] == str(passed)
+                and all(int(summary[k]) == counts[k] for k in
+                        ("fresh_ok","repeat_ok","connect_timeouts","other_errors","missed_slots"))
+                and all(ns(summary["max_"+key+"_ms"]) == peak[key] for key in ("late","connect","payload","total"))
+                and near(summary["peak_1s_pct"], max(float(w["cpu_pct"]) for w in group))
+                and near(summary["peak_rss_mib"], max(float(w["rss_mib"]) for w in group))
+                and near(summary["min_udp_mbps"], min(int(w["verified"])*10240000/int(w["elapsed_ns"]) for w in group)),
+                "Android TCP wave outcome")
+        spans.append((ids[0], last))
+        verified.append(str(counts["fresh_ok"] + counts["repeat_ok"]))
+
+    # Map completions in timestamp order. No assumption that requests finish
+    # in issue order, particularly after a retry of the same source port.
+    completions.sort()
+    seen = 0
+    for i,w in enumerate(one, 1):
+        n = int(w["tcp_verified"])
+        require(int(w["tcp_attempts"]) == starts[i] and 0 <= n <= len(completions)-seen
+                and 0 <= int(w["wave"]) <= 3, "Android TCP sample counters")
+        for t in completions[seen:seen+n]:
+            align(i, t)
+        seen += n
+    require(seen == len(completions) and lower <= upper, "Android TCP clock or completion count")
+    for i,w in enumerate(full):
+        block = one[5*i:5*i+5]
+        require(all(int(w[k]) == sum(int(v[k]) for v in block) for k in ("tcp_attempts","tcp_verified"))
+                and int(w["wave"]) == max(int(v["wave"]) for v in block), "Android TCP 1s/5s mismatch")
+        # A late EOF can extend into the next sample. Exclude the whole
+        # possible overlap, including pending failures, from quiet cost.
+        w["tcp_overlap"] = any(5*i+5 >= first and edges[5*i] < end + upper for first,end in spans)
+    ok = sum(w["passed"] == "True" for w in waves)
+    require(ok == int(r["tcp_waves_ok"]) and int(r["tcp_replies"]) >= 0 and int(r["tcp_peer_errors"]) >= 0
+            and r["by_deadline"] == str(max(ns(r["last_send_ms"]), ns(r["last_verified_ms"])) <= seconds*10**9)
+            and all(
+        sum(int(w[k]) for w in waves) == int(r["tcp_"+k])
+        for k in ("fresh_ok","repeat_ok","connect_timeouts","other_errors","missed_slots")),
+        "Android TCP summary")
+    require(r["passed"] != "True" or (ok == 3 and int(r["tcp_replies"]) == 600 and int(r["tcp_peer_errors"]) == 0
+            and int(r["verified"]) == seconds*4096 and not any(int(r[k]) for k in
+                ("duplicates","bad","reordered","ge50_1s","ge50_5s"))
+            and max(float(r["max_gap_ms"]),float(r["max_send_gap_ms"])) < 1000
+            and max(ns(r["last_send_ms"]), ns(r["last_verified_ms"])) <= seconds*10**9),
+            "Android mixed success")
+    return "/".join(verified)
+
+
+def android_series(folder, extra=None):
+    """Legacy UDP and pressure inputs stay mandatory. Each mixed set is optional as a whole."""
+    if extra is not None:
+        require(extra.is_dir(), "missing Android input directory")
+    seen = set()
+    apks = {}
+    for mode in ("", "pressure", *ANDROID_COMBINED):
+        mixed = mode in ANDROID_COMBINED
+        base = extra if mixed and extra is not None else folder
+        prefix = "android-udp" + ("-" + mode if mode else "")
+        groups = {}
+        if mixed:
+            names = ("trials", "windows", "waves", "tcp", "phases", "drops")
+            present = [(base / f"{prefix}-{k}.csv").is_file() for k in names]
+            if not any(present):
+                continue
+            require(all(present), "incomplete Android evidence for " + mode)
+            for name in names[2:]:
+                groups[name] = defaultdict(list)
+                for record in read(base, prefix+"-"+name):
+                    groups[name][record["trial"]].append(record)
+        for r, samples in paired(base, prefix+"-trials", prefix+"-windows", ["trial"]):
+            trial = r["trial"]
+            require(trial and trial not in seen, "duplicate Android trial " + trial)
+            seen.add(trial)
+            full = android_coverage(r, samples)
+            tcp = None
+            if mixed:
+                apk = r["apk_sha256"]
+                require(len(apk) == 64 and all(v in "0123456789abcdef" for v in apk)
+                        and apks.setdefault(apk, mode) == mode, "Android APK control conflict")
+                tcp = android_tcp(mode, r, samples, full, **{k:g.pop(trial, []) for k,g in groups.items()})
+            label = mode if mixed else r.get("pressure", "standard")
+            if not mixed and int(r.get("induced_pause_us") or 0) > 0:
+                label = "reader-delay"
+            yield label, r, samples, full, tcp
+        require(not any(groups.values()), "unmatched Android evidence for " + mode)
+    require(extra is None or apks, "no mixed Android tables in requested directory")
 
 
 WINDOWS_KEY = ("run", "runner", "worker", "ip", "duration_s")
@@ -320,8 +751,11 @@ def windows_coverage(r, samples, tcp):
     return max(etw) if valid_etw else None, gaps
 
 
-def collect(folder, phone):
+def collect(folder, phone, android_dir=None, *, android_samples=None, progress_dir=None, phone_samples=None):
+    require(not (android_dir and progress_dir), "supply just one progress directory")
+    seen_phones = set()
     for r, samples in paired(phone, "iphone-udp", "iphone-windows", ["trial"]):
+        seen_phones.add(r["trial"])
         phone_coverage(r, samples)
         mode = "/".join((r["arm"], r["hev_build"], r["port"]))
         if r["hev_build"].startswith("channels"):
@@ -332,18 +766,46 @@ def collect(folder, phone):
                   mean=r["cpu"], peak=r["cpu_peak"], memory=r["peak_mib"], worker_gaps=int(r["partial_attribution"]),
                   windows=[float(w["cpu"]) for w in samples], rates=[float(w["received_mbps"]) for w in samples])
 
-    for kind in ("android-udp", "android-udp-pressure"):
-        for r, samples in paired(folder, kind+"-trials", kind+"-windows", ["trial"]):
-            s = int(r["seconds"])
-            full = android_coverage(r, samples)
-            p1, p5 = float(r["peak_1s_pct"]), float(r["peak_5s_pct"])
-            mode = "reader-delay" if int(r.get("induced_pause_us") or 0) > 0 else r.get("pressure", "standard")
-            yield row("Android emulator", r["trial"], r["arm"] + "/" + mode,
-                      r, s, verified=r["verified"], missing=r["missing"], bad=r["bad"], speed=r["received_mbps"],
-                      gap=r["max_gap_ms"], mean=r["mean_pct"], peak=max(p1,p5), short_peak=p1,
-                      memory=r["peak_rss_mib"], windows=[float(w["cpu_pct"]) for w in full],
-                      rates=[int(w["verified"]) * 1280 * 8 * 1000 / int(w["elapsed_ns"]) for w in full])
+    if progress_dir:
+        yield from added_phones(progress_dir, seen_phones, phone_samples)
 
+    for mode, r, samples, full, tcp in android_series(folder, progress_dir or android_dir):
+        s = int(r["seconds"])
+        if android_samples is not None and s == 3600:
+            android_samples.extend(samples)
+        p1, p5 = float(r["peak_1s_pct"]), float(r["peak_5s_pct"])
+        result = row("Android emulator", r["trial"], r["arm"] + "/" + mode,
+                     r, s, verified=r["verified"], missing=r["missing"], bad=r["bad"], speed=r["received_mbps"],
+                     gap=r["max_gap_ms"], mean=r["mean_pct"], peak=max(p1,p5), short_peak=p1, tcp=tcp,
+                     memory=r["peak_rss_mib"], windows=[float(w["cpu_pct"]) for w in full],
+                     rates=[int(w["verified"]) * 1280 * 8 * 1000 / int(w["elapsed_ns"]) for w in full])
+        # All 600 replies can arrive while the final EOF exceeds the deadline.
+        if tcp == "200/200/200" and (r["tcp_waves_ok"] != "3" or r["tcp_replies"] != "600"
+                                    or r["tcp_peer_errors"] != "0"):
+            result["flags"] = (result["flags"] + " tcp").strip()
+        yield result
+
+    identities = set()
+    for base in (folder, progress_dir):
+        if base is None:
+            continue
+        for result in desktops(base, current=base == progress_dir):
+            key = result['platform'], result['trial'], result['mode']
+            require(key not in identities, f"duplicate desktop {key}")
+            identities.add(key)
+            yield result
+    if progress_dir:
+        from report_mac_udp_soaks import trials
+        yield from trials(progress_dir)
+
+
+def desktops(folder, *, current):
+    probes = {}
+    if current:
+        for probe in read(folder, "windows-sender"):
+            require(probe["run"] not in probes and probe["sender"] in ("send-first", "spawn"),
+                    "duplicate or unexpected Windows sender")
+            probes[probe["run"]] = probe
     waves = defaultdict(list)
     for w in read(folder, "windows-waves"):
         waves[w["run"]].append(w)
@@ -351,13 +813,20 @@ def collect(folder, phone):
         s = int(r["duration_s"])
         tcp = waves.pop(r["run"], [])
         scheduler_peak, worker_gaps = windows_coverage(r,samples,tcp)
-        yield row(r["runner"], r["run"], r["ip"]+"/"+r["worker"], r, s, verified=r["verified"],
+        label = r["ip"]+"/"+r["worker"]
+        if current:
+            probe = probes.pop(r["run"], None)
+            require(probe and all(probe[k] == r[k] for k in ("runner","passed","failures"))
+                    and int(probe["phase_windows"]) == s//5 and 0 <= int(probe["failed_windows"]) <= s//5
+                    and (probe["sender"] != "spawn" or s == 180), "Windows sender identity")
+            label += "/" + probe["sender"]
+        yield row(r["runner"], r["run"], label, r, s, verified=r["verified"],
                   missing=r["missing"], bad=r["bad"], speed=r["received_mbps"], gap=r["max_verification_gap_ms"],
                   mean=r["mean_cpu_pct"], peak=r["peak_cpu_pct"], memory=r["peak_rss_mib"],
                   windows=[float(w["process_cpu_pct"]) for w in samples], rates=[float(w["mbps"]) for w in samples],
                   scheduler_peak=scheduler_peak, worker_gaps=worker_gaps,
                   tcp="/".join(w["error"] or w["connections"] for w in tcp))
-    require(not waves, "unmatched TCP waves")
+    require(not waves and not probes, "unmatched Windows evidence")
 
     for r, samples in paired(folder, "macos-trials", "macos-intervals", ["run", "arch", "mode"]):
         full = mac_coverage(r, samples)
@@ -380,14 +849,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("phone", type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--android-dir", type=Path, help="Additional mixed Android tables")
+    source.add_argument("--progress-dir", type=Path, help="Add mixed Android, iPhone, Mac and Windows evidence")
+    parser.add_argument("--out", type=Path, help="Index directory, defaults to additional input or folder")
     parser.add_argument("--check", action="store_true", help="verify the index without writing")
     args = parser.parse_args()
-    rows = list(collect(args.folder, args.phone))
-    dest = args.folder / "udp-trials.csv"
+    rows = list(collect(args.folder, args.phone, args.android_dir, progress_dir=args.progress_dir))
+    dest = (args.out or args.progress_dir or args.android_dir or args.folder) / "udp-trials.csv"
     text = render(rows)
     if args.check:
         require(dest.read_bytes() == text.encode(), "outdated UDP index")
     else:
+        dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(text.encode())
     print(len(rows), "trials indexed,", sum(r["target_s"] >= 3600 for r in rows), "hour attempts")
 

@@ -329,8 +329,26 @@ def stop_owned(child, stop_path, timeout):
             child.wait(timeout=5)
 
 
+def admit_churn_peer(directory, transport, peer_seconds, tcp_churn, inject_stalls, load_minutes,
+                     transfers_per_second, udp_downlink, udp_trial, sustained):
+    required = dict(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push",
+                    GITHUB_REF="refs/heads/fr/macos-connected-progress-cpu",
+                    RUNNER_ENVIRONMENT="github-hosted", RUNNER_ARCH="X64", RUNNER_OS="Windows",
+                    VLESS_FIXTURE_RUNTIME_SOURCE="published", VLESS_FIXTURE_TRANSPORT=transport,
+                    TCP_CHURN="true", TCP_PEER_EOF_AB="true", TCP_PEER_UPLINK_ONLY_S=str(peer_seconds))
+    if (os.name != "nt" or not __debug__ or type(peer_seconds) is not int or peer_seconds not in (1, 2)
+            or transport not in protocols.TRANSPORTS or not tcp_churn or inject_stalls
+            or (load_minutes, transfers_per_second) != (3, 5) or udp_downlink or udp_trial or sustained
+            or any(os.environ.get(key) != value for key, value in required.items())
+            or os.environ.get("UDP_DOWNLINK") == "true" or not (directory / "fixture-admitted").is_file()):
+        raise RuntimeError("Requires the dedicated published Wintun TCP peer comparison")
+
+
 def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport, tcp_churn=False,
-        *, udp_downlink=None, udp_trial=None, sustained=False):
+        *, udp_downlink=None, udp_trial=None, sustained=False, churn_peer_seconds=None):
+    if churn_peer_seconds is not None:
+        admit_churn_peer(directory, transport, churn_peer_seconds, tcp_churn, inject_stalls, load_minutes,
+                         transfers_per_second, udp_downlink, udp_trial, sustained)
     if udp_trial and udp_downlink not in ("udp-ipv4", "udp-ipv6"):
         raise ValueError("Worker A/B requires the original UDP sender")
     if udp_downlink:
@@ -364,7 +382,7 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
             origin, origin_tls, transport_outbound = servers.enter_context(
                 protocols.start(probe.with_name("xray.exe"), address, transport,
                                 churn.ChurnOrigin if tcp_churn or sustained else TlsPayloadServer,
-                                tcp_eof_control=eof_control))
+                                tcp_eof_control=eof_control, churn_peer_seconds=churn_peer_seconds))
             if eof_control:
                 report["peer_uplink_only_s"] = origin.eof_control
         dns = smoke.Server((address, 0), smoke.DirectDns)
@@ -447,7 +465,8 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 elif tcp_churn:
                     core = probe.with_name("xray.exe")
                     api_port = churn.owned_stats_port(workers["xray"], core)
-                    churn.measure(report, workers, core, api_port, target, origin_tls, origin, heap_port)
+                    churn.measure(report, workers, core, api_port, target, origin_tls, origin, heap_port,
+                                  peer_seconds=churn_peer_seconds)
                 else:
                     for label in ("early_load", "middle_load", "late_load"):
                         run_phase(report, label, load_seconds // 3, workers, start, transfer, **traffic_options)
@@ -490,6 +509,8 @@ def main():
     parser.add_argument("--transport", choices=protocols.TRANSPORTS)
     parser.add_argument("--exercise-stalls", action="store_true", help="Suspend each owned worker after the short soak")
     parser.add_argument("--tcp-churn", action="store_true", help="Three 20-second series of short verified TCP exchanges")
+    parser.add_argument("--tcp-peer-uplink-only", type=int, choices=(1, 2),
+                        help="Dedicated short TCP peer control on the test branch")
     parser.add_argument("--udp-downlink", choices=("udp-ipv4", "udp-ipv6", "udp-ipv4-limited", "udp-ipv6-limited"),
                         help="One isolated 60-second UDP run")
     args = parser.parse_args()
@@ -513,7 +534,8 @@ def main():
         if args.udp_downlink:
             report.update(transport=args.udp_downlink, load_minutes=1, transfers_per_second=4096)
         run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes,
-            args.transfers_per_second, args.exercise_stalls, args.transport, args.tcp_churn, udp_downlink=args.udp_downlink)
+            args.transfers_per_second, args.exercise_stalls, args.transport, args.tcp_churn,
+            udp_downlink=args.udp_downlink, churn_peer_seconds=args.tcp_peer_uplink_only)
         if args.udp_downlink and not all(report["udp"]["checks"].values()):
             raise AssertionError("UDP downlink failed a measurement gate; see soak-results.json")
         report["passed"] = True

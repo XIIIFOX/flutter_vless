@@ -7,6 +7,7 @@ on:
       runtime_source: {type: string, required: true}
       runner: {type: string, required: true}
       tcp_churn: {type: boolean, default: false}
+      tcp_peer_eof_ab: {type: boolean, default: false}
       soak_minutes: {type: string, default: '3'}
   workflow_dispatch:
     inputs:
@@ -87,7 +88,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}${{ inputs.udp_sender_process && format('-isolated-sender-{0}', inputs.runner) || startsWith(inputs.udp_duration, 'portable') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.tcp_peer_eof_ab && '-wintun-peer-eof-ab' || inputs.udp_sender_process && format('-isolated-sender-{0}', inputs.runner) || startsWith(inputs.udp_duration, 'portable') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -601,6 +602,8 @@ jobs:
     env:
       VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
       CHURN_PUSH: ${{ github.event_name == 'push' && inputs.tcp_churn }}
+      TCP_PEER_EOF_AB: ${{ inputs.tcp_peer_eof_ab }}
+      TCP_PEER_MINUTES: ${{ inputs.soak_minutes }}
       UDP_DOWNLINK: ${{ inputs.udp_downlink }}
       UDP_RECOVERY_PAIR: ${{ inputs.udp_recovery_pair }}
       UDP_WORKER_AB: ${{ inputs.udp_worker_ab }}
@@ -619,6 +622,12 @@ jobs:
           if [[ ( "$GITHUB_EVENT_NAME" != workflow_dispatch && "$CHURN_PUSH" != true ) || "$GITHUB_REF" != refs/heads/fr/macos-connected-progress-cpu || ! "$VLESS_FIXTURE_RUNTIME_SOURCE" =~ ^(build|published)$ ]]; then
             echo 'Dispatch the transport fixtures from fr/macos-connected-progress-cpu with build or published.' >&2
             exit 1
+          fi
+          if [[ "$TCP_PEER_EOF_AB" == true ]]; then
+            test "$CHURN_PUSH" = true
+            test "$VLESS_FIXTURE_RUNTIME_SOURCE" = published
+            test "$TCP_PEER_MINUTES" = 3
+            test "$UDP_DOWNLINK" != true
           fi
           if [[ "$UDP_RECOVERY_PAIR" == true ]]; then test "$UDP_DOWNLINK" = true; fi
           if [[ "$UDP_WORKER_AB" == true ]]; then
@@ -666,8 +675,17 @@ jobs:
           github.ref == 'refs/heads/fr/macos-connected-progress-cpu' }}
     strategy:
       fail-fast: false
-      matrix:
-        transport: ${{ fromJSON(inputs.udp_origin_ab && '["udp-origin-ab"]' || inputs.udp_adaptive_ab && '["udp-adaptive-ab"]' || inputs.udp_receive_ab && '["udp-receive-ab"]' || inputs.udp_copy_ab && '["udp-copy-ab"]' || inputs.udp_worker_ab && '["udp-worker-ab"]' || inputs.udp_recovery_pair && '["udp-ipv4","udp-ipv6","udp-ipv4-limited","udp-ipv6-limited"]' || inputs.udp_downlink && '["udp-ipv4","udp-ipv6"]' || '["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]') }}
+      matrix: >-
+        ${{ fromJSON(
+          inputs.tcp_peer_eof_ab && '{"transport":["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"],"peer_seconds":[1,2]}' ||
+          inputs.udp_origin_ab && '{"transport":["udp-origin-ab"]}' ||
+          inputs.udp_adaptive_ab && '{"transport":["udp-adaptive-ab"]}' ||
+          inputs.udp_receive_ab && '{"transport":["udp-receive-ab"]}' ||
+          inputs.udp_copy_ab && '{"transport":["udp-copy-ab"]}' ||
+          inputs.udp_worker_ab && '{"transport":["udp-worker-ab"]}' ||
+          inputs.udp_recovery_pair && '{"transport":["udp-ipv4","udp-ipv6","udp-ipv4-limited","udp-ipv6-limited"]}' ||
+          inputs.udp_downlink && '{"transport":["udp-ipv4","udp-ipv6"]}' ||
+          '{"transport":["vless-raw-reality-vision","vless-websocket-tls","vless-xhttp-h2-tls"]}') }}
     runs-on: ${{ inputs.runner == 'windows-2025' && 'windows-2025' || 'windows-2022' }}
     timeout-minutes: ${{ (startsWith(inputs.udp_duration, 'hour-') || startsWith(inputs.udp_duration, 'portable60-') || startsWith(inputs.udp_duration, 'checkpoint60-') || endsWith(inputs.udp_duration, '60sweep-ipv6')) && 88 || (inputs.udp_origin_ab || inputs.udp_adaptive_ab || inputs.udp_receive_ab || inputs.udp_copy_ab) && 32 || inputs.udp_worker_ab && 24 || inputs.soak_minutes == '45' && 55 || inputs.soak_minutes == '10' && 20 || 10 }}
     steps:
@@ -709,6 +727,19 @@ jobs:
           if ($LASTEXITCODE) { throw 'Observer build failed' }
           dotnet build/scheduling-probe/SchedulingProbe.dll selftest
           if ($LASTEXITCODE) { throw 'Observer selftest failed' }
+      - name: Verify the TCP peer controls before starting Wintun
+        if: inputs.tcp_peer_eof_ab
+        shell: pwsh
+        run: |
+          python tool/windows/test_runtime_tcp_churn.py
+          if ($LASTEXITCODE) { throw 'Offline TCP peer checks failed' }
+      - name: Warm the Go heap analysis tool before the XHTTP measurement
+        if: inputs.tcp_peer_eof_ab && matrix.transport == 'vless-xhttp-h2-tls'
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          go tool pprof -help *> $null
+          if ($LASTEXITCODE) { throw 'Go heap analysis tool unavailable' }
       - name: Measure exact payload through Wintun and the owned VLESS peer
         shell: pwsh
         env:
@@ -717,6 +748,8 @@ jobs:
           VLESS_FIXTURE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           VLESS_FIXTURE_MINUTES: ${{ inputs.soak_minutes }}
           TCP_CHURN: ${{ inputs.tcp_churn }}
+          TCP_PEER_UPLINK_ONLY_S: ${{ matrix.peer_seconds }}
+          TCP_PEER_EOF_AB: ${{ inputs.tcp_peer_eof_ab }}
           UDP_DOWNLINK: ${{ inputs.udp_downlink }}
           UDP_RECOVERY_PAIR: ${{ inputs.udp_recovery_pair }}
           UDP_WORKER_AB: ${{ inputs.udp_worker_ab }}
@@ -918,6 +951,10 @@ jobs:
           if ($env:TCP_CHURN -eq 'true') {
             $churnArgs = @('--tcp-churn')
             $expectedBytes = 3 * 200 * 8192
+            if ($env:TCP_PEER_EOF_AB -eq 'true') {
+              if ($env:TCP_PEER_UPLINK_ONLY_S -notin @('1','2')) { throw 'Unexpected peer arm' }
+              $churnArgs += @('--tcp-peer-uplink-only', $env:TCP_PEER_UPLINK_ONLY_S)
+            }
           }
           python tool/windows/runtime_soak.py --directory build/windows-transport --load-minutes $minutes @churnArgs `
             --transfers-per-second 5 --transport $env:VLESS_FIXTURE_TRANSPORT 2>&1 |
@@ -932,6 +969,18 @@ jobs:
           if ($env:TCP_CHURN -eq 'true' -and (@($results.churn_series).Count -ne 3 -or
                 @($results.churn_series | Where-Object { $_.connections -ne 200 }).Count -ne 0)) {
             throw 'Short TCP session counts diverged from the three scheduled bursts'
+          }
+          if ($env:TCP_PEER_EOF_AB -eq 'true') {
+            $control = $results.tcp_peer_control
+            if ($results.peer_uplink_only_s -ne [int]$env:TCP_PEER_UPLINK_ONLY_S -or
+                $null -ne $results.client_uplink_only_s -or !$results.tcp_phases -or
+                $control.freedom_user_level -ne 1 -or $control.clients -ne 40 -or
+                $control.socket_timeout_s -ne 6 -or $control.origin_hold_ms -ne 320 -or
+                $control.series -ne 3 -or $control.rate -ne 10 -or $control.seconds -ne 20 -or
+                $control.request_bytes -ne 5120 -or $control.response_bytes -ne 8192 -or
+                @($results.churn_samples).Count -ne 22) {
+              throw 'Short TCP peer comparison settings or samples differ'
+            }
           }
           "$($results.transport) transferred $($results.payload_bytes) exact bytes (TCP churn: $env:TCP_CHURN)." |
             Add-Content $env:GITHUB_STEP_SUMMARY
@@ -958,7 +1007,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-wintun-${{ matrix.transport }}
+          name: windows-wintun-${{ matrix.transport }}${{ inputs.tcp_peer_eof_ab && format('-peer{0}', matrix.peer_seconds) || '' }}
           path: |
             build/windows-transport/*.log
             build/windows-transport/*.pprof

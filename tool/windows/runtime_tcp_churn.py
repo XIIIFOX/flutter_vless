@@ -19,6 +19,9 @@ RATE = 10
 SECONDS = 20
 REQUEST_BYTES = 5120
 RESPONSE_BYTES = 8192
+SOCKET_TIMEOUT_S = 6
+ORIGIN_HOLD_MS = 320
+CONTROL_CLIENTS = 40
 
 
 def payload(key, size):
@@ -39,7 +42,7 @@ class Origin(PayloadOrigin):
             return
         read_at = time.perf_counter_ns() if self.server.trace_phases else None
         # The real incident had a median completed socket lifetime of 321 ms.
-        time.sleep(0.32)
+        time.sleep(ORIGIN_HOLD_MS / 1000)
         body = payload("reply-" + key, RESPONSE_BYTES)
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
@@ -65,7 +68,7 @@ class ChurnOrigin(TlsPayloadServer):
 def exchange(target, source, tls, token, key, scheduled, trace=None):
     started = time.monotonic()
     with ExitStack() as stack:
-        raw = stack.enter_context(socket.create_connection(target, timeout=6))
+        raw = stack.enter_context(socket.create_connection(target, timeout=SOCKET_TIMEOUT_S))
         local = raw.getsockname()
         assert local[0] == source, "TCP connection bypassed the owned Wintun adapter"
         if trace:
@@ -165,11 +168,21 @@ def phase_result(results, origin):
     return result
 
 
-def burst(number, start, target, tls, origin, *, phases=False):
+def check_peer(origin, seconds, phases):
+    observed = getattr(origin, 'churn_peer_seconds', None)
+    if seconds != observed or (seconds is not None and (
+            not phases or type(seconds) is not int or seconds not in (1, 2))):
+        raise ValueError("Unverified short TCP peer control")
+
+
+def burst(number, start, target, tls, origin, *, phases=False, peer_seconds=None):
+    check_peer(origin, peer_seconds, phases)
     origin.trace_phases = phases
     attempt = observed_exchange if phases else exchange
     identifiers = [f"series-{number}-{i}" for i in range(SECONDS*RATE)]
-    with ThreadPoolExecutor(max_workers=24) as pool:
+    # At 10 requests/s a 3.34 s lifetime needs at least 34 slots. Apply
+    # the same headroom to BOTH controls. Legacy and UDP waves keep 24.
+    with ThreadPoolExecutor(max_workers=CONTROL_CLIENTS if peer_seconds is not None else 24) as pool:
         futures = []
         for i, key in enumerate(identifiers):
             due = start + i/RATE
@@ -236,7 +249,13 @@ def capture_xray_heap(directory, worker, port, stage):
     return observation
 
 
-def measure(report, workers, core, port, target, tls, origin, heap_port=None):
+def measure(report, workers, core, port, target, tls, origin, heap_port=None, *, peer_seconds=None):
+    check_peer(origin, peer_seconds, True)
+    if peer_seconds is not None:
+        report.update(peer_uplink_only_s=peer_seconds, tcp_peer_control=dict(
+            freedom_user_level=1, clients=CONTROL_CLIENTS, socket_timeout_s=SOCKET_TIMEOUT_S,
+            series=SERIES, rate=RATE, seconds=SECONDS, origin_hold_ms=ORIGIN_HOLD_MS,
+            request_bytes=REQUEST_BYTES, response_bytes=RESPONSE_BYTES))
     started=time.monotonic()
     def snapshot(phase):
         row=sample(workers,started,report["payload_bytes"])
@@ -250,7 +269,7 @@ def measure(report, workers, core, port, target, tls, origin, heap_port=None):
     with ThreadPoolExecutor(max_workers=1) as scheduler:
         for i in range(1,SERIES+1):
             start=time.monotonic()
-            future=scheduler.submit(burst,i,start,target,tls,origin,phases=True)
+            future=scheduler.submit(burst,i,start,target,tls,origin,phases=True,peer_seconds=peer_seconds)
             for offset in (5,10,15,20):
                 sleep_until(start+offset)
                 snapshot(f"series-{i}-load-{offset}")

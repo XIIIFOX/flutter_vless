@@ -18,5 +18,6 @@ jobs:
     with:
       validation: wintun-transports
       tcp_churn: true
+      tcp_peer_eof_ab: true
       runtime_source: published
       runner: windows-2022

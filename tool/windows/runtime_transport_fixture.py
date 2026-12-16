@@ -47,6 +47,22 @@ def isolate_tcp_eof(peer, transport):
     peer['policy'] = {'levels': {'0': {'uplinkOnly': 2}}}
 
 
+def churn_peer(peer, transport, seconds):
+    """Return a peer-only control. Preserve the client and the origin allowlist."""
+    if (transport not in TRANSPORTS or type(seconds) is not int or seconds not in (1, 2)
+            or 'policy' in peer or [i['protocol'] for i in peer['inbounds']] != ['vless']
+            or [o['protocol'] for o in peer['outbounds']] != ['freedom']):
+        raise ValueError('Expected an isolated VLESS short TCP peer')
+    freedom = peer['outbounds'][0]
+    settings = freedom['settings']
+    if set(settings) != {'redirect', 'finalRules'}:
+        raise ValueError('Unexpected Freedom settings in TCP control')
+    # Create a new settings object. Both arms opt into the same dedicated
+    # level. Only its uplinkOnly value differs, never the inbound level.
+    return dict(peer, outbounds=[dict(freedom, settings=dict(settings, userLevel=1))],
+                policy={'levels': {'1': {'uplinkOnly': seconds}}})
+
+
 def isolate_client_eof(config, transport):
     """Select a separate level for the test TCP outbound. Leave the UDP relay at level zero."""
     payloads = [o for o in config['outbounds'] if o.get('tag') == 'payload']
@@ -67,7 +83,9 @@ def isolate_client_eof(config, transport):
 
 
 @contextmanager
-def start(core, underlay, transport, payload_server, *, tcp_eof_control=False):
+def start(core, underlay, transport, payload_server, *, tcp_eof_control=False, churn_peer_seconds=None):
+    if tcp_eof_control and churn_peer_seconds is not None:
+        raise ValueError('TCP and sustained UDP peer controls are mutually exclusive')
     case = next(case for case in protocol.CASES if case.name == transport and case.name in TRANSPORTS)
     with TemporaryDirectory(prefix='wintun-fixture-') as name, ExitStack() as owned:
         directory = Path(name)
@@ -92,6 +110,9 @@ def start(core, underlay, transport, payload_server, *, tcp_eof_control=False):
         if tcp_eof_control:
             isolate_tcp_eof(peer, transport)
             origin.eof_control = peer['policy']['levels']['0']['uplinkOnly']
+        if churn_peer_seconds is not None:
+            peer = churn_peer(peer, transport, churn_peer_seconds)
+            origin.churn_peer_seconds = peer['policy']['levels']['1']['uplinkOnly']
         outbound = client['outbounds'][0]
         outbound['settings']['address'] = underlay
         outbound['tag'] = 'payload'

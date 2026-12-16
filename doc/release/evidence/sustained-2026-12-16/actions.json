@@ -328,6 +328,25 @@
     ]
   },
   {
+    "id": 49673546133,
+    "head_sha": "abc56ec39dd035e43c13f525f905a69c7d29909e",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-15T23:25:14Z",
+    "updated_at": "2026-12-16T00:33:26Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49673546133",
+    "artifacts": [
+      {
+        "id": 16946263508,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:b955c39dc7d42d75ab28560dd62385f8c8060d3dbfac67e6f5d9ab3985c136f9",
+        "size_in_bytes": 238383
+      }
+    ]
+  },
+  {
     "id": 49674091041,
     "head_sha": "619980a78da1febb2fb62c20d7796b6793165e4d",
     "head_branch": "fr/macos-connected-progress-cpu",

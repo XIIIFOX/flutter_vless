@@ -10,6 +10,90 @@ The [Actions manifest](evidence/sustained-2026-12-16/actions.json) records
 the tested commits, conclusions and verified SHA-256 digests of the downloaded
 result archives. Timings in the manifest use UTC.
 
+## Tracking the performance goal
+
+The [combined UDP table](evidence/sustained-2026-12-16/udp-trials.csv) joins
+the individual trials and their time series in this report, the [Android
+measurements](evidence/sustained-2026-12-16/android.md) and the [physical
+iPhone measurements](udp-attribution-and-xray.md#physical-iphone-13-pro-max).
+All use 4,096 numbered 1,280-byte payloads per second. The target is 5 MiB/s,
+or 41.94304 Mbit/s. A full hour requires 14,745,600 checked datagrams.
+Preserve incomplete attempts, short trials, negative controls and errors.
+Do not average a high CPU interval away. A working connection must continue
+delivering data, including after reconnect.
+
+* Check for less than 50% of one logical CPU in every measured interval,
+  at least 41.93 Mbit/s over the transfer and gaps below one second. Require
+  exact payloads with no missing, unsent, duplicated or reordered packets.
+  `min_full_mbit_s` and `full_below_41_93` retain rate dips separately.
+  Small differences can arise when a packet group crosses a sample boundary.
+* The `source_passed` column preserves the original verdict. The `flags`
+  column marks an original failure, volume or order error, low mean rate,
+  stall, CPU breach, incomplete TCP waves and short duration separately.
+  An empty field cannot establish general release readiness. The scope of
+  each test is different. Missing values are left blank.
+* Full intervals are nominally five seconds. Mac keeps its measured
+  intervals of four seconds or longer here and retains short tails in
+  the raw peak. Android includes a second peak for one-second samples.
+  Windows also preserves scheduled time independently of process ticks.
+  `worker_gap_windows` counts intervals with a zero-tick worker on Windows
+  or incomplete thread attribution on the iPhone. The latter can coexist
+  with a complete process CPU measurement.
+  iPhone CPU windows use their actual lengths and rates use whole 100 ms
+  bins inside each window. Memory is process footprint on the phone
+  and RSS or working set on the other platforms.
+* A combined soak adds 200 short TCP exchanges at ten per second after
+  20, 40 and 55 minutes. Compare the initial connection, reconnects and
+  late CPU, Go, session and memory trends separately. Earlier [TCP and
+  memory regressions](vpn-forwarding-performance-regressions.md),
+  [allocation controls](macos-memory-attribution.md) and [protocol tests](macos-spike-and-protocols.md)
+  document other configurations. They cannot qualify a different build.
+
+Regenerate the index from the repository root with the following command.
+Add `--check` to validate the saved CSV byte for byte. The command checks
+index consistency only. The platform-specific reports own their test gates.
+
+```sh
+python3 -B tool/report_udp_trials.py doc/release/evidence/sustained-2026-12-16 \
+  doc/release/evidence/udp-attribution-2026-12-16
+```
+
+## Current scope and open checks
+
+The cross-platform goal remains open. These are measurements of separate
+candidates. None of the private UDP variants is selected for general use.
+Window CPU is relative to one logical core. For Windows the first peak is
+process time and the second is scheduled time. For Android they are the
+one-second and five-second peaks. The minimum rate uses full intervals.
+
+| Hour | Peak CPU % | Peak MiB | Mbit/s mean / min | Lost UDP | Longest gap ms | Remaining issue |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Android, instrumented | 33.99 / 16.40 | 59.50 | 41.940 / 40.883 | 992 | 132.29 | Drops at the test server and Java sink |
+| Android, clean | 18.00 / 15.80 | 60.75 | 41.943 / 41.913 | 0 | 93.61 | Server buffer and generator also changed |
+| Windows 2022 IPv4, diagnostic | 19.69 / 21.39 | 67.27 | 41.943 / 40.686 | 0 | 179.42 | Passed this workload, diagnostic binary |
+| Windows 2025 IPv6, diagnostic | 42.19 / 15.19 | 72.22 | 41.942 / 40.905 | 507 | 152.68 | Missing IDs after the outbound counter |
+| Windows 2022 IPv6, clean | 16.56 / 30.97 | 68.09 | 41.943 / 41.427 | 0 | 136.29 | CPU coverage and one TCP wave |
+| Windows 2025 IPv4, clean | 27.83 / 31.00 | 78.74 | 41.943 / 39.485 | 0 | 271.11 | CPU coverage |
+| Windows 2025 IPv6, checkpoints | 23.75 / 31.27 | 73.13 | 41.943 / 36.910 | 0 | 233.89 | CPU coverage in 87 intervals |
+
+Android used an isolated ARM64 API 35 emulator with VpnService and Xray
+VLESS/WS. The separate [TCP check](evidence/sustained-2026-12-16/android-tcp-candidate-waves.csv)
+completed 1,080 fresh and 120 repeated connections with zero connect
+timeouts. This did not run concurrently with the Android UDP hour.
+The [socket checks](evidence/sustained-2026-12-16/android.md) separate
+the 844 server drops and 148 sink drops in the first hour from the
+tun2socks receive drops reproduced by an injected reader delay.
+
+On the real iPhone 13 Pro Max, the first queue pair averaged 52.55%
+for the whole extension, including 40.92% on Xray threads and 11.60% on
+HEV. The process peaked at 55.01%. Two intervals in one trial have partial
+thread attribution. All 30 earlier trials verified their data, but the
+new multiple-flow fixture still needs device testing. In the latest
+Mac comparison 44 of 48 full Intel windows reached 50%. All 48 full Apple
+Silicon windows stayed below 50%. These are short, hosted forwarding
+tests. They cannot rule out late growth, a delivery stall during a real
+VPN session or a reconnect failure.
+
 ## Windows
 
 [2022 IPv4](https://github.com/XIIIFOX/flutter_vless/actions/runs/49657760979)
@@ -203,6 +287,45 @@ overflow, checksum, ordering or write errors. The three TCP waves delivered
 peak RSS 79.53 MiB. Process mean / peak were 12.18 / 25.94% and scheduled
 mean / peak were 15.99 / 20.58%. These 36 five-second samples confirm that
 the counters work on a live runner. They cannot explain a loss at minute 42.
+
+#### One hour with the IPv6 checkpoints
+
+[Server 2025, IPv6](https://github.com/XIIIFOX/flutter_vless/actions/runs/49673546133)
+at `abc56ec3` recorded 14,745,600 replies at the calibrated Xray counter,
+at each of `read`, `written` and `tun`, and at the final verifier. All
+18,874,368,000 useful bytes matched. No ring overflow, write failure, bad
+checksum, corruption, reordering or duplicate was observed. Winsock reported
+131,072 bytes before and 524,288 bytes after tuning. All 600 concurrent
+TCP exchanges completed. The slowest took 1.500 seconds including EOF.
+This run did not reproduce the earlier 507 lost datagrams.
+
+| Metric | Measurement |
+| --- | --- |
+| Mbit/s over the hour | 41.94304 |
+| Largest send / verification gap | 172.41 / 233.89 ms |
+| ETW CPU mean / peak | 23.14 / 31.27% |
+| ETW CPU by successive ten-minute intervals | 22.98 / 22.97 / 23.37 / 23.02 / 23.23 / 23.26% |
+| ETW peak during / outside TCP waves | 29.86 / 31.27% |
+| Process CPU mean / peak with missing observations | 2.35 / 23.75% |
+| Combined RSS warm / late / peak / idle | 70.75 / 35.79 / 73.13 / 36.57 MiB |
+| Combined private memory initial / late / peak / idle | 88.82 / 93.23 / 99.97 / 93.70 MiB |
+| Xray Go allocated heap peak / after drain / idle | 6.35 / 2.66 / 3.57 MiB |
+| Xray GC cycles from preparation to drain | 2,788 |
+
+**CPU coverage failed** despite a complete 720-window scheduler trace with
+no lost events. In 74 intervals Xray accumulated cycles with zero process
+time. In 20 intervals tun2socks did likewise. Seven affected both, giving
+87 distinct intervals. Do not rely on the 2.35% process mean. The ETW series
+shows no sustained rise during this run.
+
+Eight five-second intervals fell below 41.93 Mbit/s. At the minimum
+(120.015–125.031 s) the source sent 18,093 packets and the receiver
+verified 18,080, or 36.910 Mbit/s. In the next interval the counts were
+22,867 and 22,880, or 47.009 Mbit/s. Together they account for exactly
+40,960 packets in ten seconds. The deficit in the first interval was
+already visible at the sender. The largest receive gap ended at 124.040 s.
+The socket return times alone cannot isolate what delayed the sender or
+receiver. The first TCP wave began at 1,200 s.
 
 ### Timing the end of each TCP exchange
 

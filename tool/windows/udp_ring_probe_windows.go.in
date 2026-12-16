@@ -1,0 +1,91 @@
+// Test-only adapter for the pinned Wintun diagnostic overlay.
+// Inject refusal *before* allocating. A successful allocation is never retried.
+package tun
+
+import (
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/xjasonlyu/tun2socks/v2/buffer"
+	"golang.org/x/sys/windows"
+)
+
+const ringMode = "RING_MODE"
+
+type ringExperiment struct {
+	spill            ringQueue
+	mu               sync.Mutex
+	until            time.Time
+	next             uint32
+	injected, actual uint64
+	recovery         [3]int64
+	send             func([]byte) error
+}
+
+func (r *ringExperiment) report() any {
+	stats := r.spill.snapshot()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return struct {
+		Mode     string    `json:"mode"`
+		Pulses   uint32    `json:"pulses"`
+		Injected uint64    `json:"injected"`
+		Actual   uint64    `json:"actual"`
+		Recovery [3]int64  `json:"recovery_us"`
+		Queue    ringStats `json:"queue"`
+	}{ringMode, r.next, r.injected, r.actual, r.recovery, stats}
+}
+
+// The driver may reject *all* traffic during a stall. Only a calibrated
+// UDP data frame from our own fixture can start an artificial stall.
+func (r *ringExperiment) refuse(frame []byte) bool {
+	if ringMode == "native" {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.until.IsZero() {
+		if time.Now().Before(r.until) {
+			r.injected++
+			return true
+		}
+		r.recovery[r.next-1] = time.Since(r.until.Add(-376 * time.Millisecond)).Microseconds()
+		r.until = time.Time{}
+	}
+	// A queued retry of the original frame must not rearm the same pulse.
+	if r.next < 3 && buffer.RingTrigger(frame, r.next) {
+		r.next++
+		r.until = time.Now().Add(376 * time.Millisecond)
+		r.injected++
+		return true
+	}
+	return false
+}
+
+func (tun *NativeTun) tryFrame(frame []byte) error {
+	r := &tun.ring
+	if r.refuse(frame) {
+		return errRingFull
+	}
+	packet, err := tun.session.AllocateSendPacket(len(frame))
+	if errors.Is(err, windows.ERROR_BUFFER_OVERFLOW) {
+		r.mu.Lock()
+		r.actual++
+		r.mu.Unlock()
+		return errRingFull
+	}
+	if err != nil {
+		return err
+	}
+	copy(packet, frame)
+	tun.session.SendPacket(packet)
+	return nil
+}
+
+func (tun *NativeTun) writeFrame(frame []byte) error {
+	if ringMode == "drop" {
+		return tun.tryFrame(frame)
+	}
+	return tun.ring.spill.write(frame, tun.ring.send)
+}

@@ -99,6 +99,10 @@ def overlay(source, target):
     native["tun_windows.go"] = once(driver, anchor, anchor + "\n\t\t\tbuffer.CheckpointTun(buf[offset:], false, true)")
     generated = {**worker, "buffer/fixture_checkpoint_windows.go": HELPER.read_text(encoding="utf-8")}
     generated.update({"internal/fixturewintun/" + name: code for name, code in native.items()})
+    import runtime_udp_ring as ring
+    mode = ring.requested()
+    if mode:
+        ring.instrument(generated, mode)
     files = {}
     for name, code in generated.items():
         virtual = source / name
@@ -114,7 +118,10 @@ def overlay(source, target):
 def validate(raw, pid, report):
     udp = report["udp"]
     sent = udp["sent"]
-    if (set(raw) != {"pid", "sent", *STAGES, *ERRORS} or raw["pid"] != pid or raw["sent"] != sent
+    fields = {"pid", "sent", *STAGES, *ERRORS}
+    if "ring_mode" in report:
+        fields.add("ring")
+    if (set(raw) != fields or raw["pid"] != pid or raw["sent"] != sent
             or any(type(raw[k]) is not int or raw[k] < 0 for k in ("pid", "sent", *ERRORS))):
         raise ValueError("Wrong checkpoint owner or fields")
     previous = udp["origin"]["datagrams"]
@@ -141,6 +148,9 @@ def validate(raw, pid, report):
         previous = row["count"]
     valid &= udp["verified"] <= previous - raw["ring_overflow"]
     verified = valid and not any(raw[k] for k in ERRORS) and udp["planned"] == sent == previous == udp["verified"]
+    if "ring_mode" in report:
+        import runtime_udp_ring as ring
+        verified &= ring.validate(raw["ring"], report["ring_mode"])
     return dict(raw, valid=valid, verified=verified)
 
 

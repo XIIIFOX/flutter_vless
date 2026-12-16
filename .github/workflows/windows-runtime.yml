@@ -29,6 +29,11 @@ on:
         description: Isolate the sender for the IPv6 ABBA pilot or the matched hour
         type: boolean
         default: false
+      udp_ring:
+        description: Wintun diagnostic overlay (drop and queue inject three 376 ms refusals, native only observes real pressure with queue)
+        type: choice
+        options: ['off', drop, queue, native]
+        default: 'off'
       udp_downlink:
         description: Run isolated IPv4 and IPv6 UDP on Wintun (wintun-transports, published, 60s each)
         type: boolean
@@ -88,7 +93,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}${{ inputs.tcp_peer_eof_ab && '-wintun-peer-eof-ab' || inputs.udp_sender_process && format('-isolated-sender-{0}', inputs.runner) || startsWith(inputs.udp_duration, 'portable') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.tcp_peer_eof_ab && '-wintun-peer-eof-ab' || inputs.udp_ring && inputs.udp_ring != 'off' && format('-ring-{0}-{1}', inputs.runner, inputs.udp_ring) || inputs.udp_sender_process && format('-isolated-sender-{0}', inputs.runner) || startsWith(inputs.udp_duration, 'portable') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -614,6 +619,7 @@ jobs:
       UDP_SCHEDULE: ${{ inputs.udp_schedule }}
       UDP_DURATION: ${{ inputs.udp_duration }}
       UDP_SENDER_PROCESS: ${{ inputs.udp_sender_process }}
+      UDP_RING: ${{ inputs.udp_ring }}
       UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
       TCP_CHURN: ${{ inputs.tcp_churn }}
     steps:
@@ -639,6 +645,13 @@ jobs:
             test "$UDP_RECOVERY_PAIR" != true
             test "$UDP_WORKER_AB" != true
             test "$UDP_COPY_AB" != "$UDP_RECEIVE_AB"
+          fi
+          if [[ -n "$UDP_RING" && "$UDP_RING" != off ]]; then
+            test "$UDP_SENDER_PROCESS" = true
+            case "$UDP_RING-$UDP_DURATION" in
+              drop-checkpointabba-ipv6|queue-checkpointabba-ipv6|native-checkpointabba-ipv6|native-checkpoint60sweep-ipv6) ;;
+              *) exit 2 ;;
+            esac
           fi
           if [[ "$UDP_SENDER_PROCESS" == true ]]; then
             [[ "$GITHUB_REF" == refs/heads/fr/macos-connected-progress-cpu ]]
@@ -760,6 +773,7 @@ jobs:
           UDP_SCHEDULE: ${{ inputs.udp_schedule }}
           UDP_DURATION: ${{ inputs.udp_duration }}
           UDP_SENDER_PROCESS: ${{ inputs.udp_sender_process }}
+          UDP_RING: ${{ inputs.udp_ring }}
           UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
         run: |
           if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
@@ -805,10 +819,19 @@ jobs:
                     if ($LASTEXITCODE) { throw 'Isolated sender tests failed' }
                     $env:FV_WINTUN_ISOLATE_SENDER = '1'
                   }
+                  if ($env:UDP_RING -and $env:UDP_RING -ne 'off') {
+                    python tool/windows/test_runtime_udp_ring.py
+                    if ($LASTEXITCODE) { throw 'Wintun queue receipt tests failed' }
+                    $env:FV_WINTUN_RING = $env:UDP_RING
+                  }
                   python tool/windows/runtime_udp_sustained.py --directory build/windows-transport
                   if ($LASTEXITCODE) { throw 'Sustained UDP verification failed' }
                   $family = ($env:UDP_DURATION -split '-')[1]
                   $result = Get-Content "build/windows-transport/sustained-udp-$family-results.json" -Raw | ConvertFrom-Json
+                  if ($env:FV_WINTUN_RING -and ($result.ring_mode -ne $env:FV_WINTUN_RING -or
+                      $result.checkpoint.ring.mode -ne $env:FV_WINTUN_RING)) {
+                    throw 'Missing Wintun queue evidence'
+                  }
                   if ($env:UDP_SENDER_PROCESS -eq 'true') {
                     $sender = $result.udp.sender_probe.spawn
                     $packets = if ($env:UDP_DURATION.EndsWith('60sweep-ipv6')) { 14745600 } else { 737280 }

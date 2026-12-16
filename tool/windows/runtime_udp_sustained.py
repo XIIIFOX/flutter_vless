@@ -231,6 +231,8 @@ def main():
     folder = parser.parse_args().directory.resolve()
     seconds, family = profile(os.environ["UDP_DURATION"])
     isolated = spawn.requested(os.environ["UDP_DURATION"])
+    import runtime_udp_ring as ring
+    ring_mode = ring.requested()
     if (pair.admit(folder) != "origin" or os.getenv("UDP_ORIGIN_FACTOR") != "parallelism"
             or os.getenv("UDP_SCHEDULE") != "true"):
         raise SystemExit("Requires the dedicated origin candidate and scheduler")
@@ -253,6 +255,8 @@ def main():
                   tun_sha256=candidate.receipt["arms"]["B"]["tun_sha256"])
     if isolated:
         report["sender_process"] = "spawn"
+    if ring_mode:
+        report["ring_mode"] = ring_mode
     if report["udp_duration"] in phase.MODES:
         report["phase_arm"] = phase.MODES[report["udp_duration"]]
     if checkpoints:

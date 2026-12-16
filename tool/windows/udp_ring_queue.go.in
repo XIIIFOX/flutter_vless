@@ -1,0 +1,231 @@
+// Test-only Wintun spill queue. The zero value is ready to use.
+package tun
+
+import (
+	"errors"
+	"net"
+	"sync"
+	"time"
+)
+
+// Only a failed allocation, before ownership passes to Wintun, may report this.
+var errRingFull = errors.New("fixture Wintun ring full")
+
+const (
+	ringPacketLimit = 4096
+	ringByteLimit   = 4 << 20
+	ringMaxAge      = 700 * time.Millisecond
+	ringDelay       = time.Millisecond
+	ringRate        = 24
+	ringMaxBatch    = 128
+)
+
+// All counters are cumulative except Pending. At any snapshot:
+// Dropped = Rejected + Cancelled + Expired + Errors
+// Queued = Drained + Pending + Cancelled + Expired + Errors - DirectErrors
+// Overflows counts allocation failures including retries of the same packet.
+type ringStats struct {
+	Overflows    uint64 `json:"overflows"`
+	Queued       uint64 `json:"queued"`
+	Drained      uint64 `json:"drained"`
+	Dropped      uint64 `json:"dropped"`
+	Errors       uint64 `json:"errors"`
+	DirectErrors uint64 `json:"direct_errors"`
+	Rejected     uint64 `json:"rejected"`
+	Cancelled    uint64 `json:"cancelled"`
+	Expired      uint64 `json:"expired"`
+	Pending      uint64 `json:"pending"`
+	PeakPackets  uint64 `json:"peak_packets"`
+	PeakBytes    uint64 `json:"peak_bytes"`
+	MaxAgeUS     uint64 `json:"max_age_us"`
+}
+
+type ringFrame struct {
+	data []byte
+	send func([]byte) error
+	at   time.Time
+}
+
+// Allocate the slots, stop signal and worker only after the first refusal.
+type ringSpill struct {
+	slots [ringPacketLimit]ringFrame
+	head  int
+	bytes int
+	stop  chan struct{}
+	done  chan struct{}
+}
+
+type ringQueue struct {
+	// Writers serialize the direct allocation with the transition to spill.
+	// The drain never takes this lock. The state lock protects snapshots and
+	// FIFO accounting and is released for every send and timer wait.
+	writers sync.Mutex
+	mu      sync.Mutex
+	closed  bool
+	spill   *ringSpill
+	stats   ringStats
+}
+
+// send must make one nonblocking attempt on its argument, must not retain
+// that argument or capture the caller's packet, and must not re-enter write
+// or close. A nil return means submitted or admitted for asynchronous drain.
+func (q *ringQueue) write(frame []byte, send func([]byte) error) error {
+	q.writers.Lock()
+	defer q.writers.Unlock()
+	q.mu.Lock()
+	if q.closed {
+		q.mu.Unlock()
+		return net.ErrClosed
+	}
+	if q.spill == nil {
+		q.mu.Unlock()
+		err := send(frame)
+		if err == nil {
+			return nil
+		}
+		q.mu.Lock()
+		if !errors.Is(err, errRingFull) {
+			q.stats.DirectErrors++
+			q.stats.Errors++
+			q.stats.Dropped++
+			q.mu.Unlock()
+			return err
+		}
+		q.stats.Overflows++
+	}
+	defer q.mu.Unlock()
+	w := q.spill
+	if len(frame) > ringByteLimit || q.stats.Pending >= ringPacketLimit ||
+		(w != nil && len(frame) > ringByteLimit-w.bytes) {
+		q.stats.Rejected++
+		q.stats.Dropped++
+		return errRingFull
+	}
+	first := w == nil
+	if first {
+		w = &ringSpill{stop: make(chan struct{}), done: make(chan struct{})}
+		q.spill = w
+	}
+	i := (w.head + int(q.stats.Pending)) % ringPacketLimit
+	data := make([]byte, len(frame))
+	copy(data, frame)
+	w.slots[i] = ringFrame{data: data, send: send, at: time.Now()}
+	w.bytes += len(data)
+	q.stats.Queued++
+	q.stats.Pending++
+	q.stats.PeakPackets = max(q.stats.PeakPackets, q.stats.Pending)
+	q.stats.PeakBytes = max(q.stats.PeakBytes, uint64(w.bytes))
+	if first {
+		go q.drain(w)
+	}
+	return nil
+}
+
+// Coarse Windows timer ticks must not cap the drain below the 4096 packets/s
+// offered by the fixture. Never accumulate credit across failed attempts.
+func ringBudget(elapsed time.Duration) int {
+	elapsed = min(elapsed, ringMaxBatch*ringDelay)
+	return min(ringMaxBatch, max(1, int(elapsed*ringRate/ringDelay)))
+}
+
+func (q *ringQueue) drain(w *ringSpill) {
+	last := time.Now()
+	timer := time.NewTimer(ringDelay)
+	defer timer.Stop()
+	for {
+		select {
+		case <-w.stop:
+		case <-timer.C:
+		}
+		now := time.Now()
+		limit := ringBudget(now.Sub(last))
+		last = now
+		for i := 0; i < limit; i++ {
+			q.mu.Lock()
+			if q.closed {
+				q.finishLocked(w)
+				q.mu.Unlock()
+				return
+			}
+			// Keep the head reserved, including its byte and slot charges,
+			// until the operation completes. A later write cannot bypass it.
+			item := w.slots[w.head]
+			if time.Since(item.at) >= ringMaxAge {
+				q.stats.Expired++
+				q.stats.Dropped++
+			} else {
+				q.mu.Unlock()
+				err := item.send(item.data)
+				q.mu.Lock()
+				if errors.Is(err, errRingFull) {
+					q.stats.Overflows++
+					q.mu.Unlock()
+					break
+				}
+				if err == nil {
+					q.stats.Drained++
+				} else {
+					q.stats.Errors++
+					q.stats.Dropped++
+				}
+			}
+			q.stats.observe(item.at)
+			w.bytes -= len(item.data)
+			w.slots[w.head] = ringFrame{}
+			w.head = (w.head + 1) % ringPacketLimit
+			q.stats.Pending--
+			if q.closed || q.stats.Pending == 0 {
+				q.finishLocked(w)
+				q.mu.Unlock()
+				return
+			}
+			q.mu.Unlock()
+		}
+		timer.Reset(ringDelay)
+	}
+}
+
+func (s *ringStats) observe(at time.Time) {
+	s.MaxAgeUS = max(s.MaxAgeUS, uint64(time.Since(at).Microseconds()))
+}
+
+func (q *ringQueue) finishLocked(w *ringSpill) {
+	if q.stats.Pending != 0 {
+		q.stats.observe(w.slots[w.head].at)
+		q.stats.Cancelled += q.stats.Pending
+		q.stats.Dropped += q.stats.Pending
+		q.stats.Pending = 0
+		clear(w.slots[:])
+	}
+	q.spill = nil
+	close(w.done)
+}
+
+// Call before ending the Wintun session. Concurrent callers wait for the same
+// in-flight submission. Later writes cannot touch the session or its counters.
+func (q *ringQueue) close() {
+	q.writers.Lock()
+	q.mu.Lock()
+	w := q.spill
+	if !q.closed {
+		q.closed = true
+		if w != nil {
+			close(w.stop)
+		}
+	}
+	q.mu.Unlock()
+	q.writers.Unlock()
+	if w != nil {
+		<-w.done
+	}
+}
+
+func (q *ringQueue) snapshot() ringStats {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	s := q.stats
+	if s.Pending != 0 {
+		s.observe(q.spill.slots[q.spill.head].at)
+	}
+	return s
+}

@@ -42,6 +42,12 @@ def worker_kind(data):
     check(portable == ("portable_build" in checks) and
           ("receive_buffer" in data) == ("receive_buffer" in checks) == (not portable), "worker markers")
     kind = "checkpoint" if tracing else "portable" if portable else "instrumented"
+    if "ring_mode" in data:
+        import runtime_udp_ring as ring
+        check(kind == "checkpoint" and data["ring_mode"] in ring.MODES and data.get("sender_process") == "spawn"
+              and (data.get("udp_duration") == "checkpointabba-ipv6"
+                   or data["ring_mode"] == "native" and data.get("udp_duration") == "checkpoint60sweep-ipv6"),
+              "unexpected Wintun queue experiment")
     if "udp_duration" in data:
         profile = data["udp_duration"]
         check(isinstance(profile, str) and load.profile(profile) == (data["load_minutes"] * 60, data["transport"]),
@@ -62,6 +68,8 @@ def verify_checkpoint(data):
     u = data["udp"]
     digests = data.get("checkpoint_inputs")
     expected = len(checkpoint.WORKER) + len(checkpoint.NATIVE) + 1
+    if "ring_mode" in data:
+        expected += 2
     check(data["transport"] == "udp-ipv6" and isinstance(digests, list) and len(digests) == expected
           and all(isinstance(d, str) and re.fullmatch("[0-9a-f]{64}", d) for d in digests)
           and digests == sorted(set(digests)), "checkpoint inputs")
@@ -339,7 +347,8 @@ def tables(data, run, runner):
         checks.pop("qpc_cpu")
     check(decision == data["passed"] and checks == u["checks"], "recomputed gates")
     common = dict(run=run, runner=runner, ip=data["transport"], duration_s=seconds,
-                  worker=kind + ("-" + mode.lower() if mode else ""))
+                  worker=kind + ("-" + mode.lower() if mode else "")
+                  + ("-ring-" + data["ring_mode"] if "ring_mode" in data else ""))
     windows = []
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], raw)):
         dt = b["seconds"] - a["seconds"]
@@ -448,6 +457,19 @@ def checkpoint_rows(data, run, runner):
         row["first_gaps"]=json.dumps(stage["first_gaps"],separators=(',',':'))
         rows.append(row)
     return rows
+
+
+def ring_rows(data, run, runner):
+    if "ring_mode" not in data:
+        return []
+    c = verify_checkpoint(data)
+    if c is None:
+        return []
+    r = c["ring"]
+    return [dict(run=run, runner=runner, mode=r["mode"], seconds=data["load_minutes"]*60,
+                 valid=c["valid"], verified=c["verified"], pulses=r["pulses"],
+                 injected=r["injected"], actual=r["actual"], lost_at_ring=c["ring_overflow"],
+                 **{f"recovery_{i}_us": us for i, us in enumerate(r["recovery_us"], 1)}, **r["queue"])]
 
 
 def phase_rows(data, run, runner):
@@ -588,7 +610,7 @@ def main():
     parser.add_argument("inputs", nargs="+", help="run:runner:receipt.json")
     args = parser.parse_args()
     names = ("sustained", "intervals", "go", "waves", "losses", "checkpoints", "tcp-phases", "abba", "abba-pairs",
-             "sweep")
+             "sweep", "ring")
     outputs = [[] for _ in names]
     for spec in args.inputs:
         run, runner, path = spec.split(":", 2)
@@ -598,14 +620,15 @@ def main():
         base = tables(data,run,runner)
         for group, rows in zip(outputs, (*base,loss_rows(data,run,runner),
                                         checkpoint_rows(data,run,runner),phase_rows(data,run,runner),
-                                        *abba_rows(data,base[1]),abba_rows(data,base[1],sweep=True)[0])):
+                                        *abba_rows(data,base[1]),abba_rows(data,base[1],sweep=True)[0],
+                                        ring_rows(data,run,runner))):
             group.extend(rows)
     args.out.mkdir(exist_ok=True, parents=True)
     for kind, rows in zip(names, outputs):
         path = args.out / f"windows-{kind}.csv"
         if rows:
             write(path, rows)
-        elif kind in ("losses", "checkpoints", "tcp-phases", "abba", "abba-pairs", "sweep"):
+        elif kind in ("losses", "checkpoints", "tcp-phases", "abba", "abba-pairs", "sweep", "ring"):
             # A new successful export into the same directory must not inherit
             # another run's optional losses or instrumentation.
             path.unlink(missing_ok=True)

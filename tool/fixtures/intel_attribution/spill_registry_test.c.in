@@ -526,9 +526,11 @@ int main(int argc, char **argv)
     else if (!strcmp(arm, "credit-583")) matched_burst(pressure ? REDUCED : FV_POOL, 583);
     else if (!strcmp(arm, "credit-775")) matched_burst(pressure ? REDUCED : FV_POOL, 775);
     else if (!strcmp(argv[1], "pressure64-legacy")) pressure_without_spill();
-    else if (!strcmp(argv[1], "pressure64-unguarded")) frozen_burst(0);
+    else if (!strcmp(argv[1], "pressure64-unguarded")) frozen_burst(0, 0);
+    else if (!strcmp(argv[1], "pressure64-unguarded-small")) frozen_burst(0, 1);
     else if (!strcmp(argv[1], "pressure64-guard")) guarded_burst();
-    else if (!strcmp(argv[1], "pressure64-guard-timeout")) frozen_burst(1);
+    else if (!strcmp(argv[1], "pressure64-guard-timeout")) frozen_burst(1, 0);
+    else if (!strcmp(argv[1], "pressure64-guard-timeout-small")) frozen_burst(1, 1);
     else if (!strcmp(argv[1], "pressure64-guard-tx")) guard_cancel(RETIRE_TX);
     else if (!strcmp(argv[1], "pressure64-guard-rx")) guard_cancel(RETIRE_RX);
     else if (!strcmp(argv[1], "pressure64-guard-truncate")) guard_cancel(WRONG_TAIL);

@@ -88,10 +88,19 @@ static uint64_t guard_debit(struct link *l)
 /* Stop reading until the entire burst has been offered. After an expired
  * guard the caller resumes the native path. Even successful writes can
  * still be lost in this negative control, and must never count as a pass. */
-static void frozen_burst(int guard)
+static void frozen_burst(int guard, int restricted)
 {
     struct link l;
     burst_start(&l);
+    int capacity = RECEIVE_BUFFER;
+    if (restricted) {
+        capacity = 128 * 1024;
+        socklen_t len = sizeof(capacity);
+        assert(!setsockopt(l.b, SOL_SOCKET, SO_RCVBUF, &capacity, len));
+        capacity = 0;
+        assert(!getsockopt(l.b, SOL_SOCKET, SO_RCVBUF, &capacity, &len));
+        assert(len == sizeof(capacity) && capacity == 128 * 1024);
+    }
     uint64_t before = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     for (unsigned n = FIRST_NATIVE; n <= LAST_PACKET; ++n) {
         int result = burst_offer(&l, n, 0);
@@ -115,7 +124,10 @@ static void frozen_burst(int guard)
     burst_prefix(&l);
     unsigned last = REDUCED;
     unsigned seen = 0;
-    for (;;) {
+    /* If the host delivered every frame, the final verified digest
+     * already ended the spill. A further native read would be invalid.
+     * A separate, smaller socket still has to demonstrate actual loss. */
+    while (seen < NATIVE_BURST) {
         struct input in;
         expect_native(&l, &in);
         ssize_t n = recvmsg(l.b, &in.msg, MSG_DONTWAIT);
@@ -135,12 +147,20 @@ static void frozen_burst(int guard)
         fv_rx_seen(l.rx, &in.msg, SIZE);
     }
     struct snapshot end = snapshot();
-    assert(seen && seen < NATIVE_BURST && end.v[SEEN] == seen);
-    assert(end.v[PENDING] == NATIVE_BURST - seen && !end.v[RESUMED]);
-    assert(guard_debit(&l) == (guard ? FV_GUARD_BUDGET_NS : 0));
-    assert(!fv_udp_stat(FV_FALLBACK) && !group_send(&l, 0, 1));
+    assert(seen && end.v[SEEN] == seen && end.v[PENDING] == NATIVE_BURST - seen);
+    assert(!fv_udp_stat(FV_FALLBACK));
+    if (seen == NATIVE_BURST) {
+        unsigned char byte;
+        assert(!restricted && last == LAST_PACKET && end.v[RESUMED] == 1 && !guard_debit(&l));
+        assert(recv(l.b, &byte, 1, MSG_DONTWAIT) == -1 && errno == EAGAIN);
+        rearm(&l);
+        small_group(&l);
+    } else {
+        assert(!end.v[RESUMED] && !group_send(&l, 0, 1));
+        assert(guard_debit(&l) == (guard ? FV_GUARD_BUDGET_NS : 0));
+    }
     printf("frozen guard=%d rcvbuf=%d size=%d prefix=%d native_sent=%d native_seen=%u "
-           "missing=%u expired=%llu wait_ns=%llu\n", guard, RECEIVE_BUFFER, SIZE, REDUCED,
+           "missing=%u expired=%llu wait_ns=%llu\n", guard, capacity, SIZE, REDUCED,
            NATIVE_BURST, seen, NATIVE_BURST - seen, guard_count(FV_GUARD_EXPIRED),
            guard_count(FV_GUARD_NS));
     retire(&l);

@@ -39,6 +39,7 @@ def check(sanitizer):
         for mode in ("legacy", "healthy", "failure", "retirement", "stress",
                      "pressure64-legacy", "pressure64", "pressure64-stress",
                      "pressure64-unguarded", "pressure64-guard", "pressure64-guard-timeout",
+                     "pressure64-unguarded-small", "pressure64-guard-timeout-small",
                      "pressure64-guard-tx", "pressure64-guard-rx", "pressure64-guard-truncate",
                      "pressure64-guard-race", "pressure64-guard-error",
                      "pressure64-credit-583", "credit-583", "pressure64-credit-775", "credit-775",

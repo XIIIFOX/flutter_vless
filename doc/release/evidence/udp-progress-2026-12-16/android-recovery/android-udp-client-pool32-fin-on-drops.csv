@@ -1,0 +1,6 @@
+trial,stage,guest_in_errors,guest_rcvbuf_errors,origin_drops,server_drops,client_drops,tun_drops,sink_drops,socket_drop_total
+client-pool32-fin-on-recovery,before,12728,12728,,,,,,
+client-pool32-fin-on-recovery,6.01,12728,12728,0,0,0,0,0,0
+client-pool32-fin-on-recovery,66.16,12728,12728,0,0,0,0,0,0
+client-pool32-fin-on-recovery,119.0,12728,12728,0,0,0,0,0,0
+client-pool32-fin-on-recovery,after,12728,12728,,,,,,

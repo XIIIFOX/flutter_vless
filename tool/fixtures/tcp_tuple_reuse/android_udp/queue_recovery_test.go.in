@@ -1,4 +1,4 @@
-// Host-only Android worker probe. A non-reading peer must actually lose
+// Android worker probe. A non-reading peer must actually lose
 // packets before the second burst can count as a recovery check.
 package proxy
 

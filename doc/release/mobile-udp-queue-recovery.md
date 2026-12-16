@@ -11,13 +11,13 @@ change in how subsequent datagrams are delivered.
 | Ordinary iOS | The [Swift package](../../ios/flutter_vless/Package.swift) selects Xray iOS 26.11.9 r1 and Tun2SocksKit 5.15.0 by default. The private channel registry is absent. | No pressure marker in the local arm64 Xray archive. |
 | Grouped iOS diagnostic SDK | A full queue permanently disabled grouping for that pair. This differed from the Mac proof failure but had the same performance risk. | Reproduced by the existing accepted-prefix test. The new candidate handled a 350 ms reader pause and resumed grouping on the same pair. |
 | Ordinary Android | [Xray](../../packages/flutter_vless_android/android/src/main/kotlin/com/github/tfox/flutter_vless/xray/core/XrayCoreManager.kt) and [tun2socks](../../packages/flutter_vless_android/android/src/main/kotlin/com/github/tfox/flutter_vless/xray/service/XrayVPNService.kt) run separately. No shared channel registry or unacknowledged spill count. | Source review. No shipping binary changes. |
-| Android adaptive queue | The [overlay](../../third_party/tun2socks-udp-queue/README.md) changes socket capacity. Its final flag stops capacity checks and leaves reads enabled. | Both the socket and the wrapper delivered 64/64 subsequent datagrams after a forced overflow on the host. |
+| Android adaptive queue | The [overlay](../../third_party/tun2socks-udp-queue/README.md) changes socket capacity. Its final flag stops capacity checks and leaves reads enabled. | Both the socket and the wrapper delivered 64/64 subsequent datagrams after a forced overflow on the host and in the emulator. |
 
-These are local tests and an unsigned SDK build. No mobile VPN or Mac VPN
-was started or reconfigured. The [earlier iPhone hour](udp-transfer-and-close.md#one-hour-on-the-physical-phone)
+The iOS candidate was tested on the host and built unsigned. Android
+also ran its per-app VPN on a disposable emulator. The Mac VPN and the
+physical phone were untouched. The [earlier iPhone hour](udp-transfer-and-close.md#one-hour-on-the-physical-phone)
 used another binary and recorded zero queue errors. It gives no evidence
-that a queue overflow caused its CPU spike. The Android worker test below
-uses the host UDP stack and does not measure Android kernel performance.
+that a queue overflow caused its CPU spike.
 
 ## Private iOS candidate
 
@@ -55,8 +55,16 @@ was credited. The independent HEV test passed all 15 Darwin scheduler
 and kqueue cases. Its local output and connection setup use test doubles.
 The host test does not exercise all extension or radio behavior.
 
-The full build produced an unsigned arm64 framework with SHA-256
-`2913a7767bac3986d43312353d01d772716db49b59dc5f98b06474bb57310d5d`.
+There was a second failure at startup. With a 4 KiB socket, 128 native
+writes could leave 124–125 replies outstanding after 896 further
+exchanges. Only one native proof is now sent. The registry withholds
+subsequent frames until that head matches and discards them if it fails.
+The [startup test](../../tool/fixtures/ios_owned_profile/ios_pressure_test.go.in)
+also checks grouping after drain. ASan/UBSan and TSan covered 64 reuse
+cycles with 8–1,536 byte messages.
+
+The final unsigned arm64 framework has SHA-256
+`3f0ee20fd25c7eade9903efd642b42f5ecb8bff622272562ea0382d32c72941e`.
 Only the candidate contained the `queue_pressure_rejected` marker.
 Both control frameworks and the local ordinary archive lacked it.
 
@@ -93,3 +101,47 @@ Use the prepared `patched` directory from the
 ```sh
 python3 -B tool/fixtures/tcp_tuple_reuse/android_udp/queue_recovery.py "$ANDROID_WORKER"
 ```
+
+## Android API 35 arm64 emulator
+
+The same [worker probe](evidence/udp-progress-2026-12-16/android-recovery/socket-recovery.csv)
+read 29/2,048 in the intentionally unserviced burst and then 64/64 in
+order in each of six runs. Both implementations recovered on the same
+association and released all reservations. Build using Go 1.26.3 and
+NDK 28.2.13676358. Run only on a dedicated test emulator.
+
+```sh
+F=tool/fixtures/tcp_tuple_reuse/android_udp
+python3 -B "$F/queue_recovery.py" "$ANDROID_WORKER" --android-out "$OUT/recovery.test" \
+  --cc "$NDK_BIN/aarch64-linux-android26-clang"
+adb -s "$TEST_EMULATOR" push "$OUT/recovery.test" /data/local/tmp/fv-queue-replay.test
+adb -s "$TEST_EMULATOR" shell 'chmod 700 /data/local/tmp/fv-queue-replay.test && /data/local/tmp/fv-queue-replay.test -test.count=3 -test.run=^TestFVQueueRecovery$ -test.v'
+```
+
+The [VPN fixture](../../tool/fixtures/tcp_tuple_reuse/android_udp/README.md#separate-sender-and-server-controls)
+uses a per-app route and a real Xray pair. In each 30 s run the source
+paused for 136 ms before ID 8,192. The worker stayed identical. The
+buffer setting applies only to the fixture server. Pacing controls how
+quickly the source catches up. CPU and RSS include the client and
+tun2socks, excluding the traffic generator and peer.
+
+| Server buffer and sender | Trials | Lost / sent | CPU mean % | Peak 1 s % | Peak RSS MiB |
+|---|---:|---:|---:|---:|---:|
+| 8 KiB, burst | 1 | 614 / 122,880 | 10.10 | 14.00 | 59.13 |
+| Default, burst | 1 | 257 / 122,880 | 10.13 | 13.00 | 58.88 |
+| 256 KiB, burst | 1 | 33 / 122,880 | 10.20 | 13.00 | 59.63 |
+| Default, paced | 3 | 0 / 368,640 | 10.20–12.33 | 24.01 | 59.75 |
+| 256 KiB, paced | 3 | 0 / 368,640 | 10.03–10.87 | 15.00 | 59.25 |
+
+[Socket counters](evidence/udp-progress-2026-12-16/android-recovery/android-udp-pressure-drops.csv)
+assign the lost packets to the server and final reader respectively
+as 614 + 0, 247 + 10 and 0 + 33. The client and TUN counters stayed
+at zero. The first default paced run finished 0.184 ms after the
+deadline and remains a [failed trial](evidence/udp-progress-2026-12-16/android-recovery/android-udp-pressure-trials.csv).
+All three paced 256 KiB trials met the deadline at 41.94304 Mbit/s.
+
+The separate [120 s mixed trial](evidence/udp-progress-2026-12-16/android-recovery/android-udp-client-pool32-fin-on-trials.csv)
+delivered 491,520/491,520 datagrams and 600/600 TCP replies across
+three waves. Mean CPU was 10.08%, peak 14.00%, peak RSS 67.13 MiB,
+longest verification gap 7.60 ms. These are diagnostic pilots under
+emulation. Their sender and server settings do not change app defaults.

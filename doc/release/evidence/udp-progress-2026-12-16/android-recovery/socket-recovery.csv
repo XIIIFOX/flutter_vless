@@ -1,0 +1,13 @@
+platform,run,mode,sent,received,missing,after_sent,after_received
+macOS-arm64,1,socket,2048,49,1999,64,64
+macOS-arm64,1,adaptive,2048,49,1999,64,64
+macOS-arm64,2,socket,2048,49,1999,64,64
+macOS-arm64,2,adaptive,2048,49,1999,64,64
+macOS-arm64,3,socket,2048,49,1999,64,64
+macOS-arm64,3,adaptive,2048,49,1999,64,64
+Android-API35-arm64,1,socket,2048,29,2019,64,64
+Android-API35-arm64,1,adaptive,2048,29,2019,64,64
+Android-API35-arm64,2,socket,2048,29,2019,64,64
+Android-API35-arm64,2,adaptive,2048,29,2019,64,64
+Android-API35-arm64,3,socket,2048,29,2019,64,64
+Android-API35-arm64,3,adaptive,2048,29,2019,64,64

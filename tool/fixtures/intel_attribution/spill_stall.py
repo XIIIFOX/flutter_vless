@@ -111,6 +111,33 @@ def timer_context(frames, controls):
                 median_sent_minus_read8_after=deficit(10, 30))
 
 
+def gap_candidates(total):
+    """Bracket possible one-second verification gaps using the shared 100 ms clock.
+
+    Two occupied edge bins can contribute less than 200 ms. At least
+    nine whole empty bins must lie between them. Counts are group send
+    completions and payload verifications, not reads at the tunnel boundary.
+    """
+    sent, verified = total["sent_by_100ms"], total["received_by_100ms"]
+    require(len(sent) == len(verified) > 0
+            and all(type(n) is int and n >= 0 for bins in (sent, verified) for n in bins)
+            and sum(sent) == total["sent"] and sum(verified) == total["received"],
+            "inconsistent transfer bins")
+    previous = None
+    result = []
+    for i, count in enumerate(verified):
+        if not count:
+            continue
+        if previous is not None and i - previous >= 10:
+            start = previous + 1
+            result.append(dict(start_s=start/10, end_s=i/10,
+                               send_completions=sum(sent[start:i]),
+                               sending_bins=sum(n > 0 for n in sent[start:i]),
+                               verified_next_bin=count))
+        previous = i
+    return result
+
+
 def summarize(folder):
     source = json.loads((folder/"fanout-soak.json").read_bytes())
     video, = json.loads((folder/"fanout-video.json").read_bytes())
@@ -162,6 +189,7 @@ def summarize(folder):
                 guard_expired=final["guard_expired"], guard_max_ms=final["guard_max_ns"]/1e6,
                 freeze=freeze, all_active=context(active, controls), peak=context([peak], controls),
                 max_gap_ms=gap["max_gap_ms"], gap_window=window_context(gap),
+                possible_second_gaps=gap_candidates(t),
                 peak_5s_pct=max(r["cpu_pct"] for r in aligned),
                 ge50_5s=sum(r["cpu_pct"] >= 50 for r in aligned),
                 worst_tick=timer_context(frames, controls), gc_limiter=active[-1]["gc_limiter"])

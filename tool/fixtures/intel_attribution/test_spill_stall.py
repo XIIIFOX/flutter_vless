@@ -1,7 +1,7 @@
 """Offline counter tests for the failed single-flow macOS spill path."""
 import unittest
 
-from spill_stall import balance, stall
+from spill_stall import balance, gap_candidates, stall
 
 
 def stage(start, resume, sent, seen, pending, expired=0):
@@ -59,6 +59,23 @@ class SpillStallTests(unittest.TestCase):
         rows = [stage(1, 0, 3, 2, 1, 1), stage(0, 1, 0, 1, 0)]
         self.assertIsNone(stall(rows))
         self.assertIsNone(stall([stage(0, 0, 0, 0, 0)]))
+
+    def test_gap_counts_only_whole_empty_interior_bins(self):
+        # Ignore startup, shutdown, an eight-bin pause and sends on both edges.
+        rx = [0]*10 + [1] + [0]*8 + [1] + [0]*9 + [4] + [0]*12
+        tx = [0]*10 + [1] + [0]*8 + [1, 2] + [0]*7 + [1, 1] + [0]*12
+        data = dict(sent_by_100ms=tx, received_by_100ms=rx, sent=6, received=6)
+        self.assertEqual(gap_candidates(data), [dict(start_s=2.0, end_s=2.9,
+                                                     send_completions=3, sending_bins=2,
+                                                     verified_next_bin=4)])
+        self.assertEqual(gap_candidates(dict(data, sent_by_100ms=rx))[0]["send_completions"], 0)
+
+    def test_gap_rejects_mismatched_clocks_or_totals(self):
+        data = dict(sent_by_100ms=[1, 2], received_by_100ms=[1, 2], sent=3, received=3)
+        for key, value in (("sent", 2), ("received", 4), ("sent_by_100ms", [3]),
+                           ("received_by_100ms", [-1, 4]), ("sent_by_100ms", [True, 2])):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                gap_candidates(dict(data, **{key: value}))
 
 
 if __name__ == "__main__":

@@ -111,6 +111,15 @@
       "worst_tick_overlap_ms": 78.78237500017349
     },
     "peak_5s_pct": 23.445632684703476,
+    "possible_second_gaps": [
+      {
+        "end_s": 285.7,
+        "send_completions": 368,
+        "sending_bins": 5,
+        "start_s": 284.6,
+        "verified_next_bin": 40
+      }
+    ],
     "reader_completion_s": [
       9.00458783333329,
       25.000163749999956,
@@ -235,6 +244,15 @@
       "worst_tick_overlap_ms": 75.29182500002207
     },
     "peak_5s_pct": 87.76494180679914,
+    "possible_second_gaps": [
+      {
+        "end_s": 599.9,
+        "send_completions": 320,
+        "sending_bins": 3,
+        "start_s": 599.0,
+        "verified_next_bin": 325
+      }
+    ],
     "reader_completion_s": [
       9.015326573000038,
       25.014872488000037,

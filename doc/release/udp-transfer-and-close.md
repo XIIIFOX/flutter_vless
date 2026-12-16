@@ -789,6 +789,24 @@ fallback both matter. The peak interval lasted 998.4 ms. A separate
 five-second threshold violations. The ten-minute median Go live heap
 remained about 2.16 MiB on Intel and 1.80–1.83 MiB on Apple Silicon.
 
+The [shared clock replay](../../tool/fixtures/intel_attribution/spill_stall.py)
+also checks 100 ms bins between verified packets. A gap of at least
+one second requires at least nine entirely empty bins because the two
+edge bins together contain less than 200 ms. Each host had exactly one
+such interval. The measured gap durations above include the edges.
+
+| Host | Empty verification bins (s) | Packets in completed send groups | Bins with sends | Verified in next 100 ms | First missing ID's send bin (s) |
+|---|---|---:|---:|---:|---:|
+| Intel | 599.0–599.9 | 320 | 3 of 9 | 325 | 602.1–602.2 |
+| Apple Silicon | 284.6–285.7 | 368 | 5 of 11 | 40 | 286.2–286.3 |
+
+Both senders slowed and still completed some sends while verification
+was silent. The first permanently missing ID in each log belongs to
+a later group. A total stop of the generator cannot explain the whole
+interval. These clocks alone cannot distinguish delayed verification
+in the test client from delayed forwarding. The Intel five-second
+window averaged 25.00% CPU with no GC cycle or guard expiry.
+
 The opt-in extended guard gives the reader a single 750 ms deadline
 instead of 200 ms. It keeps the same 128/64 high and low watermarks.
 Only actual reads permit re-entry. A full deadline is a recorded
@@ -796,6 +814,37 @@ failure. This tests prevention of an irreversible spill. It cannot
 recover a datagram already lost and may move pressure upstream.
 Loopback tests cover a 350 ms stall followed by verified drain, a
 full timeout and receiver retirement under memory and thread sanitizers.
+
+### Extended reader deadline on the diagnostic adapter
+
+The [Apple Silicon IPv4 pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49771749952)
+received 737,280 of 737,280 packets in 180.008 s at 41.94114 Mbit/s.
+The longest gap was 240.54 ms, peak RSS was 36.69 MiB and mean CPU
+was 6.60%. The largest full second reached 20.66%. The last 64 packets
+fell in a 4.366 ms fragment at 54.13%. Both clocks include this same
+tail. The CPU and channel checks remain failed. Full Xray volume and
+matching HEV output were independently verified.
+
+The Intel job stalled while checking out the consumer revision. The
+[first Intel retry](https://github.com/XIIIFOX/flutter_vless/actions/runs/49774203702)
+failed in the unguarded socket test before starting the workload.
+Neither attempt supplies Intel performance data. The old test requested
+one more socket read even if all 519 native datagrams had arrived.
+The assertion alone cannot establish how many had arrived on that host.
+The revised test checks re-entry after complete ordered delivery and
+keeps a separate 128 KiB negative control that must lose packets.
+All 29 modes passed locally with ASan/UBSan and again with TSan. The
+small socket received 97 of 519 packets with and without the expired
+20 ms guard. This deliberately frozen reader is separate from the
+750 ms workload.
+
+The [next Intel attempt](https://github.com/XIIIFOX/flutter_vless/actions/runs/49775509269)
+observed 391 of 519 frames in the 512 KiB unguarded control and passed
+that check. The original cumulative 20 ms guard then failed its expected
+resume count. No expiry counters were logged at that assertion. This
+attempt also produced no throughput or CPU measurements. Subsequent
+jobs retain the error counters, run all independent socket cases and
+measure delivery before the socket checks. Both steps can fail the job.
 
 ## Recheck the index
 

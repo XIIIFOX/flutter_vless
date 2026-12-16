@@ -37,6 +37,15 @@ struct fv_channel {
     anchor = "static uint16_t fv_port("
     text = replace(text, anchor, (HERE / "spill.c.in").read_text() + "\n" + anchor)
 
+    # Both paths enforce one admission bound. The original scalar offer
+    # owns overflow accounting after every partial group and handoff.
+    anchor = """(s->count >= FV_PER_PAIR &&
+             (fv.stats[FV_ACTIVE] != 1 || atomic_load(&fv_mac_mode) < 2))"""
+    text = replace(text, anchor, """(s->count >= FV_PRESSURE64 &&
+             s->count >= fv_mac_admission_limit(s, atomic_load(&fv_mac_mode)))""")
+    text = replace(text, "if (fv.stats[FV_ACTIVE] == 1) limit = FV_POOL;",
+                   "limit = fv_mac_admission_limit(s, 2);")
+
     # Never reactivate on either kind of retirement. Preserve the aggregate
     # sent-seen deficit as evidence even after the slot is recycled.
     for spaces in (4, 8):
@@ -88,9 +97,19 @@ def install(root):
     code = registry(inputs[REGISTRY])
     anchor = "extern void fv_mac_channels_enable(int);"
     bridge = replace(inputs[BRIDGE], anchor, anchor + """
+extern void fv_mac_pressure64_enable(int);
+extern int fv_mac_pressure64_enabled(void);
 extern void fv_mac_spill_enable(int);
 extern void fv_spill_snapshot(unsigned long long *);""")
     bridge += """
+func SetProbePressure64(enabled bool) {
+    var selected C.int
+    if enabled { selected = 1 }
+    C.fv_mac_pressure64_enable(selected)
+}
+
+func ProbePressure64Enabled() bool { return C.fv_mac_pressure64_enabled() == 1 }
+
 func SetProbeSpill(enabled bool) {
     var selected C.int
     if enabled { selected = 1 }
@@ -106,15 +125,18 @@ func ProbeSpillMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) 
 """
     anchor = "socks.SetProbeQueue(macQueueMode)"
     metrics = replace(inputs[METRICS], anchor, anchor +
-                      '\nsocks.SetProbeSpill(macQueueMode == 2 && os.Getenv("FV_MAC_SPILL") == "1")')
+                      '\nsocks.SetProbeSpill(macQueueMode == 2 && os.Getenv("FV_MAC_SPILL") == "1")'
+                      '\nsocks.SetProbePressure64(macQueueMode == 2 && os.Getenv("FV_MAC_PRESSURE64") == "1")')
     anchor = "type desktopVPNRuntimeMetrics struct {"
     declarations = "".join(
         '\nSpill%s %s `json:"spill_%s"`' % (key, "bool" if key == "Enabled" else "uint64", key.lower())
         for key in FIELDS)
-    metrics = replace(metrics, anchor, anchor + declarations)
+    metrics = replace(metrics, anchor, anchor + declarations +
+                      '\nPressure64Enabled bool `json:"pressure64_enabled"`')
     anchor = "encoded, err := json.Marshal(snapshot)"
     metrics = replace(metrics, anchor,
-        ", ".join("snapshot.Spill" + key for key in FIELDS) + " = socks.ProbeSpillMetrics()\n" + anchor)
+        ", ".join("snapshot.Spill" + key for key in FIELDS) + " = socks.ProbeSpillMetrics()\n" +
+        "snapshot.Pressure64Enabled = socks.ProbePressure64Enabled()\n" + anchor)
     changes = {name: subprocess.check_output(["gofmt"], input=text, text=True)
                for name, text in ((BRIDGE, bridge), (METRICS, metrics))}
     changes[REGISTRY] = code

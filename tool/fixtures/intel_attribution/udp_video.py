@@ -195,10 +195,23 @@ CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queu
                 'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
 
 
-def channel_receipt(samples, binary, total, *, check_mode=False):
+def check_pressure(samples, arm, pressure):
+    """Historical builds omit the flag. Both pressure arms must attest every sample."""
+    require(not pressure or arm in READ8_ARMS, 'unexpected pressure arm')
+    for frame in samples:
+        g = frame['go']
+        require(g.get('pressure64_enabled',False) is pressure, 'wrong queue pressure')
+        if pressure:
+            require(type(g.get('queue_peak')) is int and 0<=g['queue_peak']<=64, 'pressure queue limit')
+    if pressure and samples[-1]['go']['queue_overflow']:
+        require(samples[-1]['go']['queue_peak']==64, 'pressure overflow below limit')
+
+
+def channel_receipt(samples, binary, total, *, check_mode=False, pressure=False):
     """Check the selected path through the entire transfer, including its initial proof."""
     require(binary in CHANNEL_MODES and len(samples)>=5 and
             samples[0]['state']=='start' and samples[-4]['state']=='end', 'missing channel samples')
+    check_pressure(samples,binary,pressure)
     check_mode = check_mode or CHANNEL_MODES[binary]>=2 or any('queue_mode' in s['go'] for s in samples[:-3])
     before = None
     for sample in samples[:-3]:
@@ -218,7 +231,7 @@ def channel_receipt(samples, binary, total, *, check_mode=False):
     if binary!='control':
         # A reversible spill is separately confirmed by HEV. Never credit
         # overflow on the control path or infer delivery from a full queue.
-        spilled = spill_receipt(samples,binary,total)['spill_sent'] if binary=='spill' else 0
+        spilled = spill_counters(samples,binary,total,pressure=pressure)['spill_sent'] if binary=='spill' else 0
         require(m['peer_writes']==m['queue_heads']+m['queue_queued']+spilled==total['sent']+1 and
                 m['queue_queued']==m['queue_popped']>0 and m['queue_empty']>0 and
                 m['queue_heads']>0 and 0<m['queue_peak']<=(256 if CHANNEL_MODES[binary]>=2 else 128),
@@ -238,7 +251,8 @@ READ8_KEYS = ('read8_calls','read8_packets','read8_multi','read8_errors')
 SPILL_KEYS = ('spill_started','spill_sent','spill_seen','spill_resumed','spill_pending','spill_peak')
 READ8_ARMS = ('read8','spill')
 GROUP_ARMS = ('grouped',) + READ8_ARMS
-READ8_COMPARISONS = ('read8','read8-single','spill-single')
+SPILL_COMPARISONS = ('spill-single','spill-pressure')
+READ8_COMPARISONS = ('read8','read8-single') + SPILL_COMPARISONS
 GROUP_COMPARISONS = ('grouped','grouped-single') + READ8_COMPARISONS
 
 
@@ -303,12 +317,13 @@ def read8_receipt(samples, arm, total):
     return counters
 
 
-def spill_receipt(samples, arm, total):
+def spill_counters(samples, arm, total, *, pressure=False):
     """Distinguish confirmed socket delivery from a permanent channel fallback."""
     require(arm in READ8_ARMS, 'unexpected spill arm')
     enabled = arm=='spill'
     # Pending can rise and fall. The remaining fields are cumulative.
     mode2_counters(samples,'spill_enabled',enabled,tuple(k for k in SPILL_KEYS if k!='spill_pending'))
+    check_pressure(samples,arm,pressure)
     for frame in samples:
         g = frame['go']
         require(g.get('group_enabled') is True and g.get('read8_enabled') is True
@@ -326,11 +341,20 @@ def spill_receipt(samples, arm, total):
                 and g['queue_overflow']==started==resumed
                 and pending==0 and sent==seen
                 and ((started==sent==peak==0) or
-                     (0<started<=sent and 0<peak<=sent-started+1 and g['queue_peak']==256))
+                     (0<started<=sent and 0<peak<=sent-started+1 and g['queue_peak']==(64 if pressure else 256)))
                 and g['peer_writes']==g['queue_heads']+g['queue_queued']+sent==total['sent']+1
                 and g['queue_popped']==g['queue_queued'],
                 'unreconciled UDP spill')
     return {k:g[k] for k in ('spill_enabled',)+SPILL_KEYS}
+
+
+def spill_receipt(samples, arm, total, *, pressure=False):
+    # Exercise is a separate requirement. A clean transfer without a spill
+    # remains a valid channel measurement, but cannot prove recovery.
+    counters = spill_counters(samples,arm,total,pressure=pressure)
+    if pressure and arm=='spill':
+        require(counters['spill_resumed']>0, 'spill pressure not exercised')
+    return counters
 
 
 def relief_receipt(samples, arm, policy):
@@ -375,7 +399,7 @@ def scheduler_receipt(samples, arm):
 
 def pressure_pair(selected):
     require(selected in ('default','single','wake32')+GROUP_COMPARISONS, 'unknown queue comparison')
-    if selected=='spill-single':
+    if selected in SPILL_COMPARISONS:
         a,b = 'read8','spill'
     elif selected in READ8_COMPARISONS:
         a,b = 'grouped','read8'
@@ -383,16 +407,20 @@ def pressure_pair(selected):
         a,b = 'borrow','grouped'
     else:
         a,b = ('relief','wake32') if selected=='wake32' else ('borrow','relief')
-    procs = 'single' if selected=='single' or selected.endswith('-single') else 'default'
+    procs = 'single' if selected in ('single','spill-pressure') or selected.endswith('-single') else 'default'
     return [('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)], procs
 
 
-def channel_environment(env, arm, policy):
+def channel_environment(env, arm, policy, *, pressure=False):
     """Never let an inherited experimental switch turn a control into a candidate."""
     env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if arm else '0'
     env.pop('FV_MAC_GROUP',None)
     env.pop('FV_MAC_READ8',None)
     env.pop('FV_MAC_SPILL',None)
+    env.pop('FV_MAC_PRESSURE64',None)
+    if pressure:
+        require(arm in READ8_ARMS and policy=='single', 'invalid pressure profile')
+        env['FV_MAC_PRESSURE64'] = '1'
     if arm in GROUP_ARMS:
         env['FV_MAC_GROUP'] = '1'
     if arm in READ8_ARMS:
@@ -443,6 +471,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
         cases = [('ipv6',0,'borrow'),('ipv6',0,'single'),('ipv4',0,'single'),('ipv4',0,'borrow')]
     relief = os.getenv('FV_QUEUE_RELIEF') or 'disabled'
     grouping = relief if relief in GROUP_COMPARISONS else None
+    pressure = grouping=='spill-pressure'
     if relief!='disabled':
         require(channels and slices and tracing and not scheduling,
                 'relief comparison requires exactly one scheduling policy')
@@ -457,7 +486,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             env['FV_SENDER_SLICED'] = '1' if arm=='sliced' or (slices and channels) else '0'
             if tracing:
                 env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
-            channel_environment(env, arm if channels else None, 'default' if scheduling else relief)
+            channel_environment(env, arm if channels else None, 'default' if scheduling else relief,
+                                pressure=pressure)
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -517,9 +547,9 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                                 item['read8'] = read8_receipt(frames,arm,total)
                             except (ValueError, KeyError) as exc:
                                 item['issues'].append(str(exc))
-                        if grouping=='spill-single':
+                        if grouping in SPILL_COMPARISONS:
                             try:
-                                item['spill'] = spill_receipt(frames,arm,total)
+                                item['spill'] = spill_receipt(frames,arm,total,pressure=pressure)
                             except (ValueError, KeyError) as exc:
                                 item['issues'].append(str(exc))
                     if scheduling:
@@ -532,7 +562,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                     except (ValueError, KeyError) as exc:
                         item['issues'].append(str(exc))
                     try:
-                        item['channels'] = channel_receipt(frames,arm,total,check_mode=True)
+                        item['channels'] = channel_receipt(frames,arm,total,check_mode=True,pressure=pressure)
                     except (ValueError, KeyError) as exc:
                         if str(exc) not in item['issues']:
                             item['issues'].append(str(exc))

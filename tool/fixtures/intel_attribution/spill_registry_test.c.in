@@ -58,18 +58,22 @@ static void small_group(struct link *l)
     rearm(l);
 }
 
-static void episode(struct link *l, int drain)
+static void episode(struct link *l, int drain, unsigned limit)
 {
-    const unsigned limit = FV_POOL;
     struct snapshot start = snapshot();
+    unsigned long long overflow = fv_queue_overflow();
     backlog_group(l, limit - 3);
     if (drain) group_take(l, 0, NATIVE);
     assert(group_send(l, limit - 2, 8) == 3);
     assert(!group_send(l, limit + 1, 5));
-    assert(fv.in_use == limit);
+    assert(fv.in_use == limit && channel(l)->count == limit);
+    /* A partial group leaves its tail for scalar handling. Merely offering
+     * an oversized group must not count an overflow or start a spill. */
+    assert(fv_queue_overflow() == overflow && snapshot().v[STARTED] == start.v[STARTED]);
     assert(channel(l)->state == (drain ? FV_DRAIN : FV_HEAD));
     for (unsigned k = 1; k <= 5; k++) assert(scalar(l, limit + k) == 1);
     struct snapshot full = snapshot();
+    assert(fv_queue_overflow() == overflow + 1);
     assert(full.v[STARTED] == start.v[STARTED] + 1 && full.v[PENDING] == 5);
     assert(full.v[SENT] == start.v[SENT] + 5 && full.v[SEEN] == start.v[SEEN]);
     if (!drain) group_take(l, 0, NATIVE);
@@ -103,7 +107,7 @@ static void healthy(void)
 {
     struct link a, b;
     setup(&a, 1);
-    for (unsigned i = 0; i < 8; i++) episode(&a, i & 1);
+    for (unsigned i = 0; i < 8; i++) episode(&a, i & 1, FV_POOL);
     setup(&b, 2);
     backlog_group(&a, FV_PER_PAIR);
     backlog_group(&b, FV_PER_PAIR);
@@ -126,6 +130,91 @@ static void healthy(void)
     assert(end.v[STARTED] == 10 && end.v[RESUMED] == 10 && end.v[SENT] == 66);
     assert(end.v[SENT] == end.v[SEEN] && !end.v[PENDING]);
     assert(fv_queue_overflow() == 10 && !fv_udp_stat(FV_FALLBACK));
+}
+
+enum { REDUCED = 64 };
+
+static void pressure_limits(void)
+{
+    struct link a, b;
+    setup(&a, 2);
+    assert(fv_mac_pressure64_enabled());
+    /* Scalar-only submission must allow the physical head plus all 64
+     * frames and report one real overflow on the next scalar attempt. */
+    for (unsigned trial = 0; trial < 4; ++trial) {
+        assert(scalar(&a, 0) == 1);
+        if (trial & 1) group_take(&a, 0, NATIVE);
+        for (unsigned n = 1; n <= REDUCED; ++n) assert(scalar(&a, n) == 1);
+        assert(channel(&a)->count == REDUCED && fv.in_use == REDUCED);
+        assert(!group_send(&a, REDUCED + 1, 1));
+        assert(fv_queue_overflow() == trial && snapshot().v[STARTED] == trial);
+        assert(scalar(&a, REDUCED + 1) == 1);
+        assert(fv_queue_overflow() == trial + 1 && snapshot().v[PENDING] == 1);
+        if (!(trial & 1)) group_take(&a, 0, NATIVE);
+        drain_frames(&a, REDUCED);
+        group_take(&a, REDUCED + 1, NATIVE);
+        rearm(&a);
+        assert(snapshot().v[RESUMED] == trial + 1 && !snapshot().v[PENDING]);
+    }
+    for (unsigned i = 0; i < 8; ++i) episode(&a, i & 1, REDUCED);
+    assert(fv_udp_stat(FV_PEAK) == REDUCED && fv_queue_overflow() == 12);
+
+    /* A second active pair keeps its usual 128-slot limit. Removing that
+     * pair must neither discard nor overtake the original 128-frame prefix. */
+    setup(&b, 1);
+    backlog_group(&a, FV_PER_PAIR - 1);
+    assert(scalar(&a, FV_PER_PAIR) == 1);
+    assert(channel(&a)->count == FV_PER_PAIR && !group_send(&a, FV_PER_PAIR + 1, 8));
+    backlog_group(&b, FV_PER_PAIR);
+    assert(fv.in_use == FV_POOL && fv_queue_overflow() == 12);
+    group_take(&b, 0, NATIVE);
+    drain_frames(&b, FV_PER_PAIR);
+    rearm(&b);
+    retire(&b);
+    assert(channel(&a)->count == FV_PER_PAIR && fv.in_use == FV_PER_PAIR);
+    assert(!group_send(&a, FV_PER_PAIR + 1, 8));
+    assert(scalar(&a, FV_PER_PAIR + 1) == 1);
+    assert(fv_queue_overflow() == 13 && snapshot().v[PENDING] == 1);
+    group_take(&a, 0, NATIVE);
+    drain_frames(&a, FV_PER_PAIR);
+    group_take(&a, FV_PER_PAIR + 1, NATIVE);
+    rearm(&a);
+    assert(snapshot().v[RESUMED] == 13);
+
+    /* Toggle only while quiescent. No registration or link replacement. */
+    fv_mac_pressure64_enable(0);
+    assert(!fv_mac_pressure64_enabled());
+    episode(&a, 0, FV_POOL);
+    fv_mac_pressure64_enable(1);
+    assert(fv_mac_pressure64_enabled());
+    episode(&a, 1, REDUCED);
+    retire(&a);
+    struct snapshot end = snapshot();
+    assert(end.v[STARTED] == 15 && end.v[RESUMED] == 15 && end.v[SENT] == 85);
+    assert(!end.v[PENDING] && fv_queue_overflow() == 15 && !fv_udp_stat(FV_FALLBACK));
+}
+
+static void pressure_without_spill(void)
+{
+    struct link l;
+    setup(&l, 1);
+    assert(fv_mac_pressure64_enabled());
+    backlog_group(&l, REDUCED);
+    assert(!group_send(&l, REDUCED + 1, 8));
+    assert(fv.in_use == REDUCED && !fv_queue_overflow());
+    assert(!scalar(&l, REDUCED + 1));
+    unsigned char bytes[FV_BYTES];
+    size_t n = wire(bytes, &l, REDUCED + 1);
+    assert(send(l.a, bytes, n, MSG_DONTWAIT) == (ssize_t)n);
+    group_take(&l, 0, NATIVE);
+    drain_frames(&l, REDUCED);
+    group_take(&l, REDUCED + 1, NATIVE);
+    assert(fv_udp_stat(FV_PEAK) == REDUCED && fv_queue_overflow() == 1);
+    assert(fv_udp_stat(FV_FALLBACK) == 1 && !group_send(&l, 0, 3));
+    unsigned long long m[NCOUNTERS];
+    fv_spill_snapshot(m);
+    for (int i = 0; i < NCOUNTERS; ++i) assert(!m[i]);
+    retire(&l);
 }
 
 static void failed_send(int during)
@@ -316,6 +405,7 @@ static void retirement(void)
 enum { SPILL_ROUNDS = 128 };
 struct overlap {
     struct link l;
+    unsigned limit;
     atomic_uint turn;
 };
 
@@ -329,20 +419,21 @@ static void *spill_producer(void *arg)
     struct overlap *o = arg;
     for (unsigned round = 0; round < SPILL_ROUNDS; round++) {
         await_turn(o, round * 4);
-        backlog_group(&o->l, FV_POOL);
-        assert(scalar(&o->l, 257) == 1);
+        backlog_group(&o->l, o->limit);
+        assert(scalar(&o->l, o->limit + 1) == 1);
         atomic_store(&o->turn, round * 4 + 1);
         await_turn(o, round * 4 + 2);
         if (round & 1) sched_yield();
-        assert(scalar(&o->l, 258) == 1);
+        assert(scalar(&o->l, o->limit + 2) == 1);
         atomic_store(&o->turn, round * 4 + 3);
     }
     return NULL;
 }
 
-static void stress(void)
+static void stress(unsigned limit)
 {
     struct overlap o;
+    o.limit = limit;
     atomic_init(&o.turn, 0);
     setup(&o.l, 1);
     pthread_t writer;
@@ -350,11 +441,11 @@ static void stress(void)
     for (unsigned round = 0; round < SPILL_ROUNDS; round++) {
         await_turn(&o, round * 4 + 1);
         group_take(&o.l, 0, NATIVE);
-        drain_frames(&o.l, FV_POOL);
+        drain_frames(&o.l, limit);
         struct input in;
         expect_native(&o.l, &in);
         unsigned char bytes[FV_BYTES];
-        size_t n = wire(bytes, &o.l, 257);
+        size_t n = wire(bytes, &o.l, limit + 1);
         assert(real_read(&o.l, &in) == (ssize_t)n && !memcmp(in.bytes, bytes, n));
         atomic_store(&o.turn, round * 4 + 2);
         if (!(round & 1)) sched_yield();
@@ -362,7 +453,7 @@ static void stress(void)
         await_turn(&o, round * 4 + 3);
         /* If the acknowledgement won, the next packet is local. Otherwise
          * it extended the native train and must be read from the socket. */
-        size_t len = wire(bytes, &o.l, 258);
+        size_t len = wire(bytes, &o.l, limit + 2);
         prepare(&in);
         int result = fv_rx_pop(o.l.rx, &in.msg);
         assert(result >= 0);
@@ -383,6 +474,7 @@ static void stress(void)
     struct snapshot end = snapshot();
     assert(end.v[STARTED] == SPILL_ROUNDS && end.v[RESUMED] == SPILL_ROUNDS);
     assert(end.v[SEEN] == end.v[SENT] && end.v[SEEN] >= SPILL_ROUNDS);
+    assert(fv_udp_stat(FV_PEAK) == limit);
     assert(fv_queue_overflow() == SPILL_ROUNDS && !fv_udp_stat(FV_FALLBACK));
 }
 
@@ -393,11 +485,17 @@ int main(int argc, char **argv)
         if (mode == 2) continue;
         fv_mac_channels_enable(mode);
         fv_mac_spill_enable(1);
+        fv_mac_pressure64_enable(1);
+        assert(!fv_mac_pressure64_enabled());
         unsigned long long m[NCOUNTERS];
         fv_spill_snapshot(m);
         assert(!m[ENABLED]);
     }
     fv_mac_channels_enable(2);
+    assert(!fv_mac_pressure64_enabled());
+    int pressure = !strncmp(argv[1], "pressure64", 10);
+    fv_mac_pressure64_enable(pressure);
+    assert(fv_mac_pressure64_enabled() == pressure);
     if (!strcmp(argv[1], "legacy")) {
         fv_mac_spill_enable(0);
         assert(legacy_groups() == 0);
@@ -406,8 +504,11 @@ int main(int argc, char **argv)
         for (int i = 0; i < NCOUNTERS; ++i) assert(!m[i]);
         return 0;
     }
-    fv_mac_spill_enable(1);
-    if (!strcmp(argv[1], "healthy")) healthy();
+    fv_mac_spill_enable(strcmp(argv[1], "pressure64-legacy") != 0);
+    if (!strcmp(argv[1], "pressure64-legacy")) pressure_without_spill();
+    else if (!strcmp(argv[1], "pressure64")) pressure_limits();
+    else if (!strcmp(argv[1], "pressure64-stress")) stress(REDUCED);
+    else if (!strcmp(argv[1], "healthy")) healthy();
     else if (!strcmp(argv[1], "failure")) {
         failed_send(0);
         failed_send(1);
@@ -416,7 +517,7 @@ int main(int argc, char **argv)
     } else if (!strcmp(argv[1], "retirement")) {
         retirement();
         concurrent_retirement();
-    } else if (!strcmp(argv[1], "stress")) stress();
+    } else if (!strcmp(argv[1], "stress")) stress(FV_POOL);
     else return 2;
     assert(!fv_udp_stat(FV_ACTIVE) && !fv.in_use);
     assert(fv_udp_stat(FV_ENQUEUED) == fv_udp_stat(FV_POPPED) + fv_udp_stat(FV_DISPOSED));

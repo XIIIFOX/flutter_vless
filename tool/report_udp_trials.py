@@ -77,6 +77,14 @@ def row(platform, trial, mode, r, seconds, *, verified, missing, bad, speed, gap
                 bad=bad, duplicates=duplicate, reordered=reorder)
 
 
+def mac_mode(r):
+    # Keep deliberately reduced queue limits distinct in the combined
+    # table. Otherwise the diagnostics look like the ordinary 256-slot arm.
+    pressure = r.get("group_comparison") == "spill-pressure"
+    require(pressure == (r.get("pressure64_enabled") == "True"), "Mac pressure mismatch")
+    return r["mode"] + ("/pressure64" if pressure else "")
+
+
 def collect(folder, phone):
     for r, samples in paired(phone, "iphone-udp", "iphone-windows", ["trial"]):
         require(len(samples) == int(r["windows"]), "missing phone sample")
@@ -127,7 +135,7 @@ def collect(folder, phone):
         full = [w for w in samples if float(w["seconds"]) >= 4]
         require([int(w["window"]) for w in samples] == list(range(1, len(samples)+1)) and
                 sum(int(w["received"]) for w in samples) == int(r["received"]), "Mac interval coverage")
-        yield row("macOS " + r["arch"], r["run"], r["mode"], r, 60, verified=r["received"],
+        yield row("macOS " + r["arch"], r["run"], mac_mode(r), r, 60, verified=r["received"],
                   missing=r["lost"], bad=r["bad_packets"], speed=r["mbit_s"], gap=r["max_gap_ms"],
                   mean=r["remaining_cpu_pct"], peak=r["peak_cpu_pct"], memory=float(r["peak_rss_bytes"])/2**20,
                   windows=[float(w["cpu_pct"]) for w in full], rates=[float(w["mbps"]) for w in full])

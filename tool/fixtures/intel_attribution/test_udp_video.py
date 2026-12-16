@@ -58,19 +58,21 @@ class VideoTest(unittest.TestCase):
         from report_udp_comparison import paired_variants
         for selected,policy,n in (('grouped','default',4),('grouped-single','single',1),
                                   ('read8','default',4),('read8-single','single',1),
-                                  ('spill-single','single',1)):
+                                  ('spill-single','single',1),('spill-pressure','single',1)):
             cases,actual = pressure_pair(selected)
             self.assertEqual(actual,policy)
             a,b = ('grouped','read8') if selected.startswith('read8') else ('borrow','grouped')
-            if selected=='spill-single':
+            if selected in ('spill-single','spill-pressure'):
                 a,b = 'read8','spill'
             self.assertEqual(cases,[('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)])
             rows = []
             for ip,_,arm in cases:
                 env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_CHANNELS='4',GOMAXPROCS='7',
-                           FV_MAC_SPILL='1')
-                channel_environment(env,arm,actual)
+                           FV_MAC_SPILL='1',FV_MAC_PRESSURE64='1')
+                channel_environment(env,arm,actual,pressure=selected=='spill-pressure')
                 expected = dict(FV_MAC_CHANNELS='2')
+                if selected=='spill-pressure':
+                    expected['FV_MAC_PRESSURE64'] = '1'
                 if arm in ('grouped','read8','spill'):
                     expected['FV_MAC_GROUP'] = '1'
                 if arm in ('read8','spill'):
@@ -91,11 +93,15 @@ class VideoTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     paired_variants(wrong)
         for arm in (None,'control','single','channels','wake32','relief'):
-            env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_SPILL='1')
+            env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_SPILL='1',FV_MAC_PRESSURE64='1')
             channel_environment(env,arm,'disabled')
+            self.assertNotIn('FV_MAC_PRESSURE64',env)
             self.assertNotIn('FV_MAC_SPILL',env)
             self.assertNotIn('FV_MAC_READ8',env)
             self.assertNotIn('FV_MAC_GROUP',env)
+        for arm,policy in (('read8','default'),('grouped','single'),(None,'disabled')):
+            with self.assertRaises(ValueError):
+                channel_environment({},arm,policy,pressure=True)
 
     def test_grouped_volume_and_control(self):
         # Setup singleton, two eight-packet fragments and one two-packet fallback.
@@ -286,6 +292,46 @@ class VideoTest(unittest.TestCase):
             spill_receipt(spill_samples(False,True),'read8',total)
         with self.assertRaises(ValueError):
             channel_receipt(spill_samples(True,False),'read8',total)
+
+    def test_pressure_requires_evidence_in_both_arms_and_recovery_only_in_candidate(self):
+        from report_udp_comparison import observe_channel, observe_spill
+        total = dict(sent=320)
+        for arm,episodes in (('read8',False),('spill',False),('spill',True)):
+            frames = spill_samples(arm=='spill',episodes)
+            for f in frames:
+                f['go'].update(pressure64_enabled=True,queue_peak=min(64,f['go']['queue_peak']))
+            trial = dict(total=total,passed=True,issues=[],group_comparison='spill-pressure',
+                         channels=channel_receipt(frames,arm,total,pressure=True))
+            channel = observe_channel(trial,frames,arm)
+            self.assertTrue(channel['channel_verified'])
+            if arm=='spill' and not episodes:
+                with self.assertRaisesRegex(ValueError,'not exercised'):
+                    spill_receipt(frames,arm,total,pressure=True)
+                with self.assertRaises(ValueError):
+                    observe_spill(trial,frames,arm,channel)
+                trial.update(passed=False,issues=['spill pressure not exercised'])
+            else:
+                trial['spill'] = spill_receipt(frames,arm,total,pressure=True)
+            extra = observe_spill(trial,frames,arm,channel)
+            self.assertTrue(extra['pressure64_enabled'])
+            self.assertIs(extra['spill_verified'],trial['passed'])
+            self.assertIs(extra['spill_rearmed'],episodes)
+            with self.assertRaises(ValueError):
+                channel_receipt(frames,arm,total)
+            for index,change in ((0,dict(pressure64_enabled=1)),(-1,dict(pressure64_enabled=False)),
+                                 (1,dict(queue_peak=65)),(-1,dict(queue_peak=65))):
+                before = frames[index]['go']
+                frames[index]['go'] = dict(before,**change)
+                with self.assertRaises(ValueError):
+                    channel_receipt(frames,arm,total,pressure=True)
+                frames[index]['go'] = before
+            if episodes:
+                frames[-1]['go']['queue_peak'] = 63
+                with self.assertRaises(ValueError):
+                    spill_receipt(frames,arm,total,pressure=True)
+            del frames[0]['go']['pressure64_enabled']
+            with self.assertRaises(ValueError):
+                channel_receipt(frames,arm,total,pressure=True)
 
     def test_failed_spill_is_retained_and_never_credited(self):
         from report_udp_comparison import observe_channel, observe_spill

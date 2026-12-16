@@ -17,7 +17,7 @@ from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_COMPARISON
 def observe_channel(trial, frames, arm):
     """Keep fallback evidence without granting a pass to mixed transport."""
     try:
-        extra = channel_receipt(frames, arm, trial['total'])
+        extra = channel_receipt(frames, arm, trial['total'],pressure=trial.get('group_comparison')=='spill-pressure')
     except ValueError as exc:
         require(not trial['passed'] and str(exc) in trial['issues'] and 'channels' not in trial,
                 'unrecorded channel failure')
@@ -37,8 +37,9 @@ def observe_channel(trial, frames, arm):
 
 def observe_spill(trial, frames, arm, channel):
     """Keep the original outside-queue count and identify confirmed spills separately."""
+    pressure = trial.get('group_comparison')=='spill-pressure'
     try:
-        detail = spill_receipt(frames, arm, trial['total'])
+        detail = spill_receipt(frames, arm, trial['total'],pressure=pressure)
     except ValueError as exc:
         require(not trial['passed'] and str(exc) in trial['issues'] and 'spill' not in trial,
                 'unrecorded spill failure')
@@ -48,6 +49,8 @@ def observe_spill(trial, frames, arm, channel):
         require(detail == trial.get('spill') and trial['spill']['spill_enabled'] is detail['spill_enabled']
                 and all(type(trial['spill'][k]) is int for k in SPILL_KEYS), 'spill receipt')
         verified = True
+    if pressure:
+        detail['pressure64_enabled'] = all(f['go'].get('pressure64_enabled') is True for f in frames)
     remaining = channel['writes_outside_queue'] - detail['spill_sent']
     if arm=='spill' and trial['passed']:
         require(verified and channel['channel_verified'] and remaining==0, 'unaccounted native writes')
@@ -214,6 +217,8 @@ def extract(folder, run):
                     sample.update({'go_'+k:end['go'][k] for k in ('read8_enabled',)+READ8_KEYS})
                 if 'spill' in variants:
                     sample.update({'go_'+k:end['go'][k] for k in ('spill_enabled',)+SPILL_KEYS})
+                    if trial['group_comparison']=='spill-pressure':
+                        sample['go_pressure64_enabled'] = end['go'].get('pressure64_enabled')
                 if 'mb_packets' in end['go']:
                     sample.update({'go_'+k:end['go'][k] for k in BATCH_KEYS})
             samples.append(sample)

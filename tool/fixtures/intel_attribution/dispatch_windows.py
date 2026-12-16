@@ -22,7 +22,7 @@ from report_udp_comparison import extract as comparison
 import sender_trace
 from udp_spike import records
 from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_ARMS, GROUP_KEYS,
-                       QUEUE_WAIT_KEYS, READ8_ARMS, READ8_KEYS, SPILL_KEYS)
+                       QUEUE_WAIT_KEYS, READ8_ARMS, READ8_KEYS, SPILL_KEYS, check_pressure)
 
 
 def groups(trace, start, windows):
@@ -61,12 +61,13 @@ def groups(trace, start, windows):
     require(previous == sampled == len(trace), 'unmatched groups')
 
 
-def counters(frames, arm, windows):
+def counters(frames, arm, windows, *, pressure=False):
     """Subtract the setup exchange. Peak values are cumulative gauges.
 
     Native heads are physical sends, not a count of actual task wakeups.
     Atomics are sampled separately, so only reconcile volume after drain.
     """
+    check_pressure(frames,arm,pressure)
     tagged = any(k in f['go'] for f in frames for k in BATCH_KEYS)
     keys = CHANNEL_KEYS + (BATCH_KEYS if tagged else ())
     grouped = arm in GROUP_ARMS or 'group_enabled' in frames[0]['go']
@@ -113,6 +114,8 @@ def counters(frames, arm, windows):
             delta['group_enabled'] = b['group_enabled']
         if read8:
             delta['read8_enabled'] = b['read8_enabled']
+        if pressure:
+            delta['pressure64_enabled'] = b['pressure64_enabled']
         if spill:
             delta.update(spill_enabled=b['spill_enabled'], spill_pending=b['spill_pending'],
                          spill_peak_to_date=b['spill_peak'])
@@ -158,7 +161,8 @@ def extract(folder, run):
         summary, _ = sender_trace.analyze(trace, origin, case['total'], work)
         sender_trace.policy(mode, log.splitlines(), summary)
         sent = list(groups(trace, origin, windows))
-        channel = list(counters(frames, mode.split('-')[1], windows))
+        channel = list(counters(frames, mode.split('-')[1], windows,
+                                pressure=case.get('group_comparison')=='spill-pressure'))
         identified = [r for r in aligned if r['mode'] == mode]
         require(len(windows) == len(identified) == len(sent) == len(channel), 'missing window')
         peak = max(windows, key=lambda w: w['remaining_cpu_pct'])

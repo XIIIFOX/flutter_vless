@@ -5,6 +5,7 @@ After group_sdk.install, run with Go 1.27.3 on PATH:
 python3 -B test_udp_group_go.py /path/to/disposable/routing [--mac]
 """
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -33,7 +34,11 @@ def run(routing, mac=False):
             base = original.read_text() + registry_suffix(True)
         current = spill_sdk.registry(base)
         allowed = {base, current}
-        has_spill = registry.read_text() == current
+        # The first spill-only archive predates the opt-in pressure test.
+        legacy = "85ccf02d5928e3da2b1f2d18d826bd071f16683401311174d220aa76e1da3a31"
+        if hashlib.sha256(registry.read_bytes()).hexdigest() == legacy:
+            allowed.add(registry.read_text())
+        has_spill = registry.read_text() != base
     else:
         allowed = {(HERE / "udp_channels.c").read_text() + registry_suffix(False)}
     if registry.read_text() not in allowed or (
@@ -65,9 +70,18 @@ def run(routing, mac=False):
         if has_spill:
             shutil.copyfile(HERE.parent / "intel_attribution/spill_bridge_test.go.in",
                             tmp / "spill_bridge_test.go")
-        subprocess.run(["go", "test", "-race", "-mod=readonly", "-run", "^TestUDPGroup",
-                        "-count=4", "-timeout=60s", "-v", "."],
-                       check=True, cwd=tmp, env=env, timeout=300)
+        command = ["go", "test", "-race", "-mod=readonly", "-run", "^TestUDPGroup",
+                   "-count=4", "-timeout=60s", "-v", "."]
+        subprocess.run(command, check=True, cwd=tmp, env=env, timeout=300)
+        if has_spill and registry.read_text() == current:
+            pressure = test.replace("const groupLimit = 256", "const groupLimit = 64")
+            pressure = pressure.replace("SetProbeQueue(2)",
+                "SetProbeQueue(2)\nSetProbePressure64(true)\n"
+                'if !ProbePressure64Enabled() { panic("pressure option ignored") }')
+            pressure = pressure.replace("SetProbeQueue(0)", "SetProbePressure64(false)\nSetProbeQueue(0)")
+            (tmp / "udp_group_test.go").write_text(pressure)
+            print("Repeating with pressure limit 64", flush=True)
+            subprocess.run(command, check=True, cwd=tmp, env=env, timeout=300)
 
 
 if __name__ == "__main__":

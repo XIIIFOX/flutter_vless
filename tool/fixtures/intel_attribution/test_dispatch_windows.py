@@ -144,6 +144,14 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual((b['spill_seen'],b['spill_pending'],b['spill_resumed']),(4,0,1))
         self.assertEqual(c['spill_peak_to_date'],4)
         self.assertNotIn('spill_peak',c)
+        for i,sample in enumerate(data):
+            sample['go'].update(pressure64_enabled=True,queue_peak=64 if i else 0)
+        controlled = list(counters(data,'spill',windows,pressure=True))
+        self.assertTrue(all(w['pressure64_enabled'] and w['queue_peak_to_date']==64 for w in controlled))
+        with self.assertRaises(ValueError):
+            list(counters(data,'spill',windows))
+        for sample in data:
+            sample['go']['pressure64_enabled'] = False
         data[3]['go']['queue_errors'] = 1
         for f in data[4:]:
             f['go']['queue_errors'] = 1

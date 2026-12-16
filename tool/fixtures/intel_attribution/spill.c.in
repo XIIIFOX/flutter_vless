@@ -7,9 +7,41 @@ enum {
     FV_SPILL_RESUMED, FV_SPILL_PENDING, FV_SPILL_PEAK, FV_SPILL_NSTATS
 };
 static unsigned long long fv_spill[FV_SPILL_NSTATS];
+static int fv_pressure64;
 _Static_assert(sizeof(fv) + sizeof(fv_lock) + sizeof(fv_pressure) +
-               sizeof(fv_mac_mode) + sizeof(fv_mac_overflow) + sizeof(fv_spill)
+               sizeof(fv_mac_mode) + sizeof(fv_mac_overflow) + sizeof(fv_spill) +
+               sizeof(fv_pressure64)
                < 464 * 1024, "macOS UDP budget with native spill");
+
+/* Test admission pressure only. Keep the 256 physical slots, original
+ * proof bounds, and the 128-slot policy for two or more active pairs. */
+enum { FV_PRESSURE64 = 64 };
+_Static_assert(FV_PRESSURE64 < FV_PER_PAIR && FV_PER_PAIR < FV_POOL,
+               "unexpected UDP pressure limits");
+
+void fv_mac_pressure64_enable(int enable)
+{
+    pthread_mutex_lock(&fv_lock);
+    fv_pressure64 = enable == 1 && atomic_load(&fv_mac_mode) == 2;
+    pthread_mutex_unlock(&fv_lock);
+}
+
+int fv_mac_pressure64_enabled(void)
+{
+    pthread_mutex_lock(&fv_lock);
+    int enabled = fv_pressure64 && atomic_load(&fv_mac_mode) == 2;
+    pthread_mutex_unlock(&fv_lock);
+    return enabled;
+}
+
+/* Both senders hold fv_lock here. A second pair can retire when the first
+ * already owns more than 64 slots. Never truncate its accepted prefix. */
+static unsigned fv_mac_admission_limit(const struct fv_channel *s, int mode)
+{
+    if (mode < 2 || fv.stats[FV_ACTIVE] != 1) return FV_PER_PAIR;
+    if (mode == 2 && fv_pressure64 && s->confirmed) return FV_PRESSURE64;
+    return FV_POOL;
+}
 
 /* Only the startup hook sets this, after selecting the queue mode. */
 void fv_mac_spill_enable(int enable)

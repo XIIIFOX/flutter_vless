@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from report_udp_trials import paired, row, render
+from report_udp_trials import mac_mode, paired, row, render
 
 
 def trial(seconds=3600, **changes):
@@ -45,6 +45,15 @@ class TrialIndexTests(unittest.TestCase):
                        dict(rates=[]), dict(passed="unknown"), dict(scheduler_peak=float("inf"))):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 trial(**change)
+
+    def test_reduced_queue_is_not_an_ordinary_trial(self):
+        r = dict(mode="ipv4-read8")
+        self.assertEqual(mac_mode(r), "ipv4-read8")
+        limited = dict(r, group_comparison="spill-pressure", pressure64_enabled="True")
+        self.assertEqual(mac_mode(limited), "ipv4-read8/pressure64")
+        for bad in (dict(r, pressure64_enabled="True"), dict(limited, pressure64_enabled="False")):
+            with self.assertRaises(ValueError):
+                mac_mode(bad)
 
     def test_job_alone_is_not_a_mac_trial_id(self):
         with tempfile.TemporaryDirectory() as name:

@@ -134,7 +134,7 @@ on:
         description: Compare queue waits, grouped I/O or reversible socket spill with default Go scheduling or one P
         type: choice
         default: disabled
-        options: [disabled, default, single, wake32, grouped, grouped-single, read8, read8-single, spill-single]
+        options: [disabled, default, single, wake32, grouped, grouped-single, read8, read8-single, spill-single, spill-pressure]
       macos_udp_channel_procs:
         description: Compare default Go scheduling and one P on the same single-association queue
         type: boolean

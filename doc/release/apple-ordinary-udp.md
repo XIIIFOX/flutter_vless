@@ -66,6 +66,11 @@ IPv6. A control without pressure delivered every message in every build.
 | Actions Intel, original 5.15.0 archive, 100 ms | 0/2 | 0/16 | 16/16 |
 | Actions Intel, default fixed library, 3 × 100 ms | 6/6 | 48/48 | 48/48 |
 | Actions Intel, default fixed library, 350 ms | 0/2 | 16/16 | 16/16 |
+| Actions Apple Silicon, original 5.15.0 archive, 100 ms | 0/2 | 0/16 | 16/16 |
+| Actions Apple Silicon, default fixed library, 3 × 100 ms | 6/6 | 48/48 | 48/48 |
+| Actions Apple Silicon, default fixed library, 350 ms | 0/2 | 16/16 | 16/16 |
+| Actions iOS simulator, default fixed library, 3 × 100 ms | 6/6 | 48/48 | 48/48 |
+| Actions iOS simulator, default fixed library, 350 ms | 0/2 | 16/16 | 16/16 |
 
 On the local 100 ms runs, the reply arrived 26.99–31.00 ms after the queue
 drained on macOS and 27.00–30.83 ms later on the simulator. The old
@@ -81,6 +86,15 @@ at `b1555d85` recorded 130.56–172.48 ms of actual hold for a requested
 also passed the 8 MiB TCP integrity check in each direction and the IPv6
 TCP/UDP checks. The short integrity fixture measured 12.9 Mbit/s down and
 73.1 Mbit/s up. It does not qualify the sustained 41.93 Mbit/s workload.
+
+The [Apple Silicon and iOS simulator job](https://github.com/XIIIFOX/flutter_vless/actions/runs/49835202562/job/153553635734)
+recorded 101.25–175.63 ms and 103.01–106.60 ms respectively for the
+100 ms trials. It verified the 8 MiB payload in each direction on both
+platforms. The short fixture measured 151.8/185.9 Mbit/s down/up on macOS
+and 60.9/134.5 Mbit/s on the simulator. The job also linked the iPhone slice.
+Across the three hosted environments the 350 ms trials actually held the
+queues for 350.86–412.50 ms. All six held datagrams were lost, all 48
+subsequent replies arrived and all six original associations survived.
 
 Unsigned Release Example builds contained the recovery symbol on macOS
 arm64, macOS x86_64 and iOS arm64. The static libraries Xcode selected

@@ -85,6 +85,22 @@ class DispatchTest(unittest.TestCase):
         self.assertNotIn('queue_overflow',data[-1])
         self.assertIsNone(data[0]['mb_max_to_date'])
 
+    def test_grouped_deltas_exclude_setup(self):
+        data = samples()
+        for i,sample in enumerate(data):
+            sample['go'].update(group_enabled=True,group_calls=i,group_packets=8*i,
+                                group_offered=8*i,group_scalar=1)
+        windows = [window(i,i) for i in [1,2,3]]
+        for row in counters(data,'grouped',windows):
+            self.assertIs(row['group_enabled'],True)
+            self.assertEqual((row['group_calls'],row['group_packets'],row['group_offered'],
+                              row['group_scalar']), (1,8,8,0))
+        with self.assertRaises(ValueError):
+            list(counters(data,'borrow',windows))
+        del data[-1]['go']['group_packets']
+        with self.assertRaises(ValueError):
+            list(counters(data,'grouped',windows))
+
     def test_counter_reversal_or_partial_schema(self):
         for key,value in [('queue_heads',0),('mb_packets',1),('queue_mode',1),
                           ('queue_queued',False),('gomaxprocs',2),('mb_chunks8',None)]:

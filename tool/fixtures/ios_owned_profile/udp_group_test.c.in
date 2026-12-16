@@ -1,0 +1,335 @@
+/* Share the loopback socket and scatter-read helpers, not their test cases. */
+#define main unused_single_packet_driver
+#include "base_channel_test.h"
+#undef main
+
+struct group {
+    unsigned char header[22], payload[8][FV_BYTES];
+    size_t hlen, size[8];
+};
+
+static void init_group(struct group *g, unsigned id, unsigned seq)
+{
+    memset(g, 0, sizeof(*g));
+    g->hlen = id & 1 ? 22 : 10;
+    g->header[3] = id & 1 ? 4 : 1;
+    g->header[4] = id & 1 ? 0x20 : 198;
+    g->header[5] = id & 1 ? 0x01 : 18;
+    g->header[g->hlen - 3] = (unsigned char)id;
+    g->header[g->hlen - 2] = 0x46;
+    g->header[g->hlen - 1] = 0xa0;
+    for (unsigned i = 0; i < 8; ++i) {
+        unsigned n = seq + i;
+        size_t len = n % 8 == 0 ? 1 : n % 8 == 1 ? FV_BYTES - g->hlen : 1280;
+        g->size[i] = len;
+        memset(g->payload[i], (int)((n * 17 + id) & 255), len);
+        if (len >= sizeof(n)) memcpy(g->payload[i], &n, sizeof(n));
+    }
+}
+
+static int offer(uint64_t token, const struct group *g, size_t count, int omit)
+{
+#define ITEM(i) (omit == (i) ? NULL : g->payload[i]), g->size[i]
+    return fv_tx_group(token, omit == -2 ? NULL : g->header, g->hlen, count,
+                       ITEM(0), ITEM(1), ITEM(2), ITEM(3), ITEM(4), ITEM(5), ITEM(6), ITEM(7));
+#undef ITEM
+}
+
+static int group_send(struct link *l, unsigned seq, unsigned count)
+{
+    struct group g;
+    init_group(&g, l->id, seq);
+    int accepted = offer(l->tx, &g, count, -1);
+    memset(&g, 0, sizeof(g));
+    return accepted;
+}
+
+static void group_take(struct link *l, unsigned seq, int mode)
+{
+    struct input in;
+    prepare(&in);
+    int n = fv_rx_pop(l->rx, &in.msg);
+    if (mode == NATIVE) {
+        assert(n == 0);
+        n = (int)real_read(l, &in);
+        assert(n > 0);
+        fv_rx_seen(l->rx, &in.msg, (size_t)n);
+    } else {
+        assert(n > 0);
+    }
+    struct group g;
+    init_group(&g, l->id, seq);
+    assert((size_t)n == g.hlen + g.size[0]);
+    assert(!memcmp(in.bytes, g.header, g.hlen));
+    assert(!memcmp(in.bytes + g.hlen, g.payload[0], g.size[0]));
+}
+
+static void batch_boundaries(void)
+{
+    struct link l;
+    bind_pair(&l, 1);
+    attach(&l);
+    assert(!group_send(&l, 0, 8));             /* NEW */
+    assert(submit(&l, 0, SIZE) == 1);
+    assert(submit(&l, 1, SIZE) == 1);
+    assert(!group_send(&l, 0, 8));             /* PROOF */
+    take(&l, 0, SIZE, NATIVE);
+    assert(!group_send(&l, 0, 8));             /* confirmed but proof pending */
+    take(&l, 1, SIZE, NATIVE);
+    rearm(&l);
+    struct group g;
+    init_group(&g, l.id, 0);
+    assert(!offer(0, &g, 8, -1) && !offer(l.rx, &g, 8, -1));
+    assert(!offer(l.tx, &g, 0, -1) && !offer(l.tx, &g, 9, -1));
+    assert(!offer(l.tx, &g, 8, -2) && !offer(l.tx, &g, 8, 0));
+    g.hlen = SIZE_MAX;
+    assert(!offer(l.tx, &g, 8, -1));
+    g.hlen = 10;
+    assert(!offer(l.tx, &g, 8, -1));
+    g.hlen = 22;
+    g.header[2] = 1;
+    assert(!offer(l.tx, &g, 8, -1));
+    g.header[2] = 0;
+    g.size[0] = 0;
+    assert(!offer(l.tx, &g, 8, -1));
+    g.size[0] = SIZE_MAX;
+    assert(!offer(l.tx, &g, 8, -1));
+    g.size[0] = FV_BYTES - g.hlen + 1;
+    assert(!offer(l.tx, &g, 8, -1));
+    struct fv_channel *s = &fv.channels[l.tx % FV_PAIRS];
+    int owned = s->owned;
+    s->owned = -1;                              /* deterministic failed head */
+    assert(!group_send(&l, 0, 8));
+    s->owned = owned;
+    assert(s->state == FV_IDLE && !s->pending && !s->count && !s->disabled);
+#ifdef FV_GROUP_MAC
+    for (int mode = 0; mode <= 4; ++mode) {
+        if (mode == 2) continue;
+        fv_mac_channels_enable(mode);
+        assert(!group_send(&l, 0, 8));
+    }
+    fv_mac_channels_enable(2);
+#endif
+    unsigned long long heads = fv_udp_stat(FV_HEADS), queued = fv_udp_stat(FV_ENQUEUED);
+    init_group(&g, l.id, 0);
+    assert(offer(l.tx, &g, 8, 3) == 3);        /* IDLE, HEAD plus two */
+    memset(&g, 0, sizeof(g));
+    init_group(&g, l.id, 3);
+    g.size[2] = SIZE_MAX;
+    assert(offer(l.tx, &g, 8, -1) == 2);       /* HEAD, append two */
+    assert(fv.in_use == 4 && s->pending == 1);
+    group_take(&l, 0, NATIVE);
+    assert(group_send(&l, 5, 8) == 8);         /* DRAIN */
+    for (unsigned i = 1; i < 13; ++i) group_take(&l, i, LOCAL);
+    assert(fv_udp_stat(FV_HEADS) == heads + 1);
+    assert(fv_udp_stat(FV_ENQUEUED) == queued + 12);
+    rearm(&l);
+    for (unsigned count = 1; count <= 8; ++count) {
+        assert(group_send(&l, 0, count) == (int)count);
+        group_take(&l, 0, NATIVE);
+        for (unsigned i = 1; i < count; ++i) group_take(&l, i, LOCAL);
+        rearm(&l);
+    }
+    uint64_t stale = l.tx;
+    fv_tx_unregister(l.tx);
+    fv_rx_unregister(l.rx);
+    attach(&l);
+    assert(stale != l.tx && stale % FV_PAIRS == l.tx % FV_PAIRS);
+    assert(submit(&l, 0, SIZE) == 1);
+    take(&l, 0, SIZE, NATIVE);
+    rearm(&l);
+    assert(!offer(stale, &g, 1, -1));
+    assert(group_send(&l, 0, 1) == 1);
+    group_take(&l, 0, NATIVE);
+    rearm(&l);
+    retire(&l);
+    assert(!fv_udp_stat(FV_STALE) && !fv_udp_stat(FV_FALLBACK));
+}
+
+/* A native head plus exactly count frames. */
+static void backlog_group(struct link *l, unsigned count)
+{
+    for (unsigned sent = 0; sent <= count;) {
+        unsigned n = count + 1 - sent;
+        if (n > 8) n = 8;
+        assert(group_send(l, sent, n) == (int)n);
+        sent += n;
+    }
+}
+
+static void overflow_prefix(void)
+{
+    struct link l;
+    setup(&l, 2);
+#ifdef FV_GROUP_MAC
+    unsigned limit = FV_POOL;
+#else
+    unsigned limit = FV_PER_PAIR;
+#endif
+    backlog_group(&l, limit - 3);
+    assert(group_send(&l, limit - 2, 8) == 3);
+    assert(!group_send(&l, limit + 1, 5));
+    assert(fv.in_use == limit && fv_udp_stat(FV_PEAK) == limit);
+    assert(!fv_udp_stat(FV_FALLBACK));
+#ifdef FV_GROUP_MAC
+    assert(!fv_queue_overflow());
+#endif
+    /* Only the suffix is retried by the original scalar sender. */
+    for (unsigned n = limit + 1; n <= limit + 5; ++n) {
+        struct group g;
+        unsigned char wire[FV_BYTES];
+        init_group(&g, l.id, n);
+        size_t len = g.hlen + g.size[0];
+        memcpy(wire, g.header, g.hlen);
+        memcpy(wire + g.hlen, g.payload[0], g.size[0]);
+        assert(!fv_tx_push(l.tx, wire, len));
+        assert(send(l.a, wire, len, MSG_DONTWAIT) == (ssize_t)len);
+    }
+    assert(fv_udp_stat(FV_FALLBACK) == 1);
+#ifdef FV_GROUP_MAC
+    assert(fv_queue_overflow() == 1);
+    assert(!fv_pressure.stats[FV_WAITS] && !fv_pressure.stats[FV_RETRIES]);
+#endif
+    group_take(&l, 0, NATIVE);
+    for (unsigned n = 1; n <= limit; ++n) group_take(&l, n, LOCAL);
+    for (unsigned n = limit + 1; n <= limit + 5; ++n) group_take(&l, n, NATIVE);
+    assert(!group_send(&l, 0, 8) && !fv.in_use);
+    retire(&l);
+}
+
+static void shared_pool(void)
+{
+    struct link a, b, c;
+    setup(&a, 2);
+    setup(&b, 3);
+    setup(&c, 4);
+    backlog_group(&a, 126);
+    backlog_group(&b, 126);
+    assert(group_send(&c, 0, 8) == 5);   /* one head plus four free frames */
+    assert(fv.in_use == FV_POOL && !group_send(&a, 127, 2));
+    group_take(&c, 0, NATIVE);
+    for (unsigned i = 1; i <= 4; i++) group_take(&c, i, LOCAL);
+    rearm(&c);
+    assert(group_send(&a, 127, 8) == 2); /* two live peers cap depth at 128 */
+    assert(group_send(&b, 127, 8) == 2);
+    retire(&c);
+    fv_tx_unregister(a.tx);
+    assert(!group_send(&a, 129, 1) && !group_send(&b, 129, 1));
+    group_take(&a, 0, NATIVE);
+    group_take(&b, 0, NATIVE);
+    for (unsigned n = 1; n <= 128; ++n) {
+        group_take(&a, n, LOCAL);
+        group_take(&b, n, LOCAL);
+    }
+    rearm(&b);
+    retire(&a);
+    retire(&b);
+#ifdef FV_GROUP_MAC
+    setup(&a, 3);
+    backlog_group(&a, 196);
+    setup(&b, 4);
+    assert(!group_send(&a, 197, 8));     /* new peer reduces admission limit */
+    retire(&b);
+    assert(group_send(&a, 197, 8) == 8);
+    retire(&a);
+#endif
+    assert(!fv.in_use && fv_udp_stat(FV_PEAK) == FV_POOL);
+    assert(fv_udp_stat(FV_FALLBACK) == 1 && !fv_udp_stat(FV_STALE));
+}
+
+struct closing_group {
+    struct link channel;
+    atomic_int barrier;
+    int accepted;
+};
+
+static void *send_during_close(void *arg)
+{
+    struct closing_group *race = arg;
+    struct group g;
+    init_group(&g, race->channel.id, 0);
+    atomic_store(&race->barrier, 1);
+    while (atomic_load(&race->barrier) != 2) sched_yield();
+    race->accepted = offer(race->channel.tx, &g, 8, -1);
+    return NULL;
+}
+
+static void closing_groups(void)
+{
+    for (unsigned round = 0; round < 128; ++round) {
+        struct closing_group race;
+        atomic_init(&race.barrier, 0);
+        struct link *l = &race.channel;
+        setup(l, 1 + (round & 1));
+        unsigned long long disposed = fv_udp_stat(FV_DISPOSED);
+        pthread_t sender;
+        assert(!pthread_create(&sender, NULL, send_during_close, &race));
+        while (!atomic_load(&race.barrier)) sched_yield();
+        atomic_store(&race.barrier, 2);
+        if (round & 2) sched_yield();
+        if (round & 1) fv_rx_unregister(l->rx);
+        else fv_tx_unregister(l->tx);
+        assert(!pthread_join(sender, NULL));
+        assert(race.accepted == 0 || race.accepted == 8);
+        assert(!group_send(l, 8, 8));
+        if (race.accepted && !(round & 1)) {
+            group_take(l, 0, NATIVE);
+            for (unsigned i = 1; i < 8; ++i) group_take(l, i, LOCAL);
+        }
+        assert(fv_udp_stat(FV_DISPOSED) == disposed + ((round & 1) && race.accepted ? 7 : 0));
+        retire(l);
+        assert(!fv_udp_stat(FV_ACTIVE) && !fv.in_use);
+    }
+}
+
+enum { GROUP_ROUNDS = 1024, GROUP_CHANNELS = 4 };
+
+static void *group_producer(void *arg)
+{
+    struct link *l = arg;
+    for (unsigned r = 0; r < GROUP_ROUNDS; ++r) {
+        while (atomic_load(&l->consumed) != r) sched_yield();
+        assert(group_send(l, 8 * r, 8) == 8);
+    }
+    return NULL;
+}
+
+static void group_concurrent(void)
+{
+    struct link channels[GROUP_CHANNELS];
+    pthread_t writers[GROUP_CHANNELS];
+    for (unsigned i = 0; i < GROUP_CHANNELS; ++i) {
+        setup(&channels[i], i + 1);
+        assert(!pthread_create(&writers[i], NULL, group_producer, &channels[i]));
+    }
+    for (unsigned r = 0; r < GROUP_ROUNDS; ++r) {
+        for (unsigned i = 0; i < GROUP_CHANNELS; ++i) {
+            struct link *l = &channels[i];
+            group_take(l, 8 * r, NATIVE);
+            for (unsigned k = 1; k < 8; ++k) group_take(l, 8 * r + k, LOCAL);
+            rearm(l);
+            atomic_store(&l->consumed, r + 1);
+        }
+    }
+    for (unsigned i = 0; i < GROUP_CHANNELS; ++i) {
+        assert(!pthread_join(writers[i], NULL));
+        retire(&channels[i]);
+    }
+}
+
+int main(void)
+{
+#ifdef FV_GROUP_MAC
+    fv_mac_channels_enable(2);
+#endif
+    batch_boundaries();
+    overflow_prefix();
+    shared_pool();
+    closing_groups();
+    group_concurrent();
+    assert(!fv_udp_stat(FV_ACTIVE) && !fv.in_use && !fv_udp_stat(FV_STALE));
+    assert(fv_udp_stat(FV_FALLBACK) == 1);
+    assert(fv_udp_stat(FV_POPPED) + fv_udp_stat(FV_DISPOSED) == fv_udp_stat(FV_ENQUEUED));
+    puts("UDP groups: proof, stale tokens, partial admission, fallback, 32768 concurrent packets passed");
+    return 0;
+}

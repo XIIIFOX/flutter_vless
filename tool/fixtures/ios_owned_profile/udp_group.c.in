@@ -1,0 +1,73 @@
+/* Append to udp_channels.c or its generated macOS variant (FV_GROUP_MAC).
+ * The caller serializes the whole send, including the unaccepted suffix.
+ * The return value counts datagrams already consumed. The scalar path owns
+ * proof, errors, overflow policy, stale counters and any socket fallback.
+ * All payload pointers are borrowed only for this call. */
+int fv_tx_group(uint64_t token, const void *header, size_t hlen, size_t num,
+                const void *p0, size_t n0, const void *p1, size_t n1,
+                const void *p2, size_t n2, const void *p3, size_t n3,
+                const void *p4, size_t n4, const void *p5, size_t n5,
+                const void *p6, size_t n6, const void *p7, size_t n7)
+{
+    const unsigned char *h = header;
+    if (!token || !h || !num || num > 8 || (hlen != 10 && hlen != 22) ||
+        h[0] || h[1] || h[2] || h[3] != (hlen == 10 ? 1 : 4)) return 0;
+    const void *payload[] = {p0, p1, p2, p3, p4, p5, p6, p7};
+    const size_t size[] = {n0, n1, n2, n3, n4, n5, n6, n7};
+    unsigned valid = 0;
+    while (valid < num && payload[valid] && size[valid] && size[valid] <= FV_BYTES - hlen)
+        ++valid;
+    if (!valid) return 0;
+
+    unsigned accepted = 0;
+    pthread_mutex_lock(&fv_lock);
+    struct fv_channel *s = &fv.channels[token % FV_PAIRS];
+    if (s->tx != token || !s->rx || s->disabled || !s->confirmed ||
+        (s->state != FV_IDLE && s->state != FV_HEAD && s->state != FV_DRAIN)) goto done;
+    unsigned limit = FV_PER_PAIR;
+#ifdef FV_GROUP_MAC
+    if (atomic_load(&fv_mac_mode) != 2) goto done;
+    if (fv.stats[FV_ACTIVE] == 1) limit = FV_POOL;
+#endif
+
+    if (s->state == FV_IDLE) {
+        /* This wakeup is a real SOCKS reply. Keep the matching bytes until
+         * fv_rx_seen validates them. A failed send leaves IDLE unchanged. */
+        size_t len = hlen + n0;
+        memcpy(s->head.data, header, hlen);
+        memcpy(s->head.data + hlen, p0, n0);
+        if (send(s->owned, s->head.data, len, MSG_DONTWAIT) != (ssize_t)len) goto done;
+        s->head.len = (unsigned short)len;
+        s->state = FV_HEAD;
+        ++s->pending;
+        ++fv.stats[FV_HEADS];
+        accepted = 1;
+    }
+
+    /* A second active pair can reduce the limit below an existing backlog.
+     * A retired TX can still own unread slots, even with one active pair. */
+    if (s->count >= limit || fv.in_use >= FV_POOL) goto done;
+    unsigned count = valid - accepted;
+    if (count > limit - s->count) count = limit - s->count;
+    if (count > FV_POOL - fv.in_use) count = FV_POOL - fv.in_use;
+    for (unsigned end = accepted + count; accepted < end; ++accepted) {
+        unsigned index = fv.available;
+        if (index) fv.available = fv.frames[index - 1].next;
+        else index = ++fv.next;
+        struct fv_frame *frame = &fv.frames[index - 1];
+        frame->next = 0;
+        frame->len = (unsigned short)(hlen + size[accepted]);
+        memcpy(frame->data, header, hlen);
+        memcpy(frame->data + hlen, payload[accepted], size[accepted]);
+        if (s->last) fv.frames[s->last - 1].next = index;
+        else s->first = index;
+        s->last = index;
+    }
+    s->count += count;
+    fv.in_use += count;
+    fv.stats[FV_ENQUEUED] += count;
+    if (fv.in_use > fv.stats[FV_PEAK]) fv.stats[FV_PEAK] = fv.in_use;
+done:
+    pthread_mutex_unlock(&fv_lock);
+    return (int)accepted;
+}

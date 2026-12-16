@@ -8,7 +8,9 @@ from intel_history import require
 from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
-from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, batch_receipt, channel_receipt, pressure_pair, scheduler_receipt, relief_receipt, QUEUE_WAIT_KEYS, validate, wait_receipt
+from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_KEYS, QUEUE_WAIT_KEYS,
+                       batch_receipt, channel_receipt, group_receipt, pressure_pair,
+                       scheduler_receipt, relief_receipt, validate, wait_receipt)
 
 
 def observe_channel(trial, frames, arm):
@@ -40,28 +42,43 @@ def recheck_gate(trial, windows, arm):
             'inconsistent original gate')
 
 
-def extract(folder, run):
-    arch = (folder/'runner.txt').read_text().splitlines()[0]
-    require(arch in ('arm64','x86_64') and run.isdecimal(), 'runner')
-    paths = trace(folder)
-    controls = records((folder/'fanout-spike-control.log').read_text(), '')
-    trials = json.loads((folder/'fanout-video.json').read_bytes())
+def paired_variants(trials):
     variants = {v['mode'].split('-')[1] for v in trials}
-    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'}, {'borrow','single'}, {'borrow','relief'}, {'relief','wake32'}), 'unexpected builds')
-    if 'relief' in variants:
-        cases, expected = pressure_pair('wake32' if 'wake32' in variants else trials[0]['relief']['policy'])
+    require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'},
+                         {'borrow','single'}, {'borrow','relief'}, {'relief','wake32'}, {'borrow','grouped'}),
+            'unexpected builds')
+    if 'relief' in variants or 'grouped' in variants:
+        if 'grouped' in variants:
+            selected = trials[0].get('group_comparison')
+            require(selected in ('grouped','grouped-single') and
+                    all(t.get('group_comparison')==selected for t in trials), 'group comparison mismatch')
+        else:
+            selected = 'wake32' if 'wake32' in variants else trials[0]['relief']['policy']
+        cases, expected = pressure_pair(selected)
         require([v['mode'] for v in trials] == [ip+'-'+arm for ip,_,arm in cases]
                 and {v['relief']['policy'] for v in trials}=={expected} and
                 len({v['relief']['parallelism'] for v in trials})==1, 'relief comparison mismatch')
     if 'single' in variants:
         require([v['mode'] for v in trials] == ['ipv6-borrow','ipv6-single','ipv4-single','ipv4-borrow'],
                 'scheduler order')
+    return variants
+
+
+def extract(folder, run):
+    arch = (folder/'runner.txt').read_text().splitlines()[0]
+    require(arch in ('arm64','x86_64') and run.isdecimal(), 'runner')
+    paths = trace(folder)
+    controls = records((folder/'fanout-spike-control.log').read_text(), '')
+    trials = json.loads((folder/'fanout-video.json').read_bytes())
+    variants = paired_variants(trials)
     require(set(paths) == {f'ipv{v}-{arm}' for v in [4,6] for arm in variants}, 'pairing')
     totals, samples, idle = [], [], []
     for trial in trials:
         mode = trial['mode']
         _, arm = mode.split('-')
         identity = dict(run=run, arch=arch, mode=mode)
+        if 'grouped' in variants:
+            identity['group_comparison'] = trial['group_comparison']
         log = (folder/f'fanout-video-{mode}.log').read_text()
         frames = records(log, 'FV_SPIKE=')
         windows = records(log, 'FV_UDP_VIDEO_WINDOW=')
@@ -74,7 +91,7 @@ def extract(folder, run):
         require(peak == trial['peak_cpu_pct'] and counters(log, True, total) == trial['reads'], 'worker mismatch')
         if arm in CHANNEL_MODES:
             extra = observe_channel(trial, frames, arm)
-            if 'relief' in variants:
+            if 'relief' in variants or 'grouped' in variants:
                 from channel_latency import latency_report
                 detail = relief_receipt(frames,arm,trial['relief']['policy'])
                 latency = latency_report(frames)
@@ -84,6 +101,11 @@ def extract(folder, run):
                 if detail['queue_timeouts'] or detail['queue_cancelled']:
                     require(not trial['passed'] and 'incomplete relief wait' in trial['issues'], 'missed wait')
                 extra.update(detail)
+            if 'grouped' in variants:
+                group = group_receipt(frames,arm,total)
+                require(group==trial.get('group') and trial['group']['group_enabled'] is group['group_enabled'],
+                        'grouping receipt')
+                extra.update(group)
             if 'single' in variants:
                 actual = scheduler_receipt(frames, arm)
                 require(trial['parallelism']==actual, 'scheduler receipt')
@@ -119,8 +141,10 @@ def extract(folder, run):
             if arm in CHANNEL_MODES:
                 end, = [f for f in frames[:-3] if abs(f['time']-frames[0]['time']-window['end_s']) < 1e-6]
                 sample.update({'go_'+k:end['go'][k] for k in CHANNEL_KEYS})
-                if 'relief' in variants:
+                if 'relief' in variants or 'grouped' in variants:
                     sample.update({'go_'+k:end['go'][k] for k in QUEUE_WAIT_KEYS})
+                if 'grouped' in variants:
+                    sample.update({'go_'+k:end['go'][k] for k in ('group_enabled',)+GROUP_KEYS})
                 if 'mb_packets' in end['go']:
                     sample.update({'go_'+k:end['go'][k] for k in BATCH_KEYS})
             samples.append(sample)

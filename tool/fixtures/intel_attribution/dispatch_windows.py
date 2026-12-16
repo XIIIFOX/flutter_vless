@@ -21,7 +21,7 @@ from intel_history import require
 from report_udp_comparison import extract as comparison
 import sender_trace
 from udp_spike import records
-from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, QUEUE_WAIT_KEYS
+from udp_video import BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_KEYS, QUEUE_WAIT_KEYS
 
 
 def groups(trace, start, windows):
@@ -68,12 +68,17 @@ def counters(frames, arm, windows):
     """
     tagged = any(k in f['go'] for f in frames for k in BATCH_KEYS)
     keys = CHANNEL_KEYS + (BATCH_KEYS if tagged else ())
+    grouped = arm=='grouped' or 'group_enabled' in frames[0]['go']
+    if grouped:
+        keys += GROUP_KEYS
     if 'queue_waits' in frames[0]['go']:
         keys += QUEUE_WAIT_KEYS
     first = frames[0]
     prev = first
     for f in frames:
         go = f['go']
+        if grouped:
+            require(go.get('group_enabled') is (arm=='grouped'), 'wrong grouping arm')
         require(type(go['queue_mode']) is int and go['queue_mode'] == CHANNEL_MODES[arm]
                 and type(go['gomaxprocs']) is int and go['gomaxprocs'] == first['go']['gomaxprocs']
                 and go['gomaxprocs'] > 0, 'scheduler or channel mode')
@@ -92,6 +97,8 @@ def counters(frames, arm, windows):
                 'system CPU clock')
         state = ('native' if a['queue_errors'] else 'mixed' if b['queue_errors'] else 'channel')
         delta = {k: b[k] - a[k] for k in keys if k not in ('mb_max', 'queue_active', 'queue_peak', 'queue_wait_max_ns')}
+        if grouped:
+            delta['group_enabled'] = b['group_enabled']
         if arm in ('relief','wake32') or 'runnable' in b or 'gc_pause' in b:
             from channel_latency import latency_delta
             delta.update(latency_delta(a,b))
@@ -112,6 +119,7 @@ def extract(folder, run):
     require(modes in (['ipv6-channels','ipv6-borrow','ipv4-borrow','ipv4-channels'],
                       ['ipv6-borrow','ipv6-single','ipv4-single','ipv4-borrow'],
                       ['ipv6-borrow','ipv6-relief','ipv4-relief','ipv4-borrow'],
+                      ['ipv6-borrow','ipv6-grouped','ipv4-grouped','ipv4-borrow'],
                       ['ipv6-relief','ipv6-wake32','ipv4-wake32','ipv4-relief']), 'dispatch trials')
     rows = []
     require(len(trials) == len(cases), 'missing trial')

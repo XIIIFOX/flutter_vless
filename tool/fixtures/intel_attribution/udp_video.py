@@ -178,7 +178,8 @@ def batch_receipt(samples, total):
     return current
 
 
-CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2, 'relief':3, 'wake32':4}
+CHANNEL_MODES = {'control':0, 'channels':1, 'borrow':2, 'single':2, 'relief':3, 'wake32':4,
+                 'grouped':2}
 CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queue_queued','queue_popped',
                 'queue_errors','queue_empty','queue_stale','queue_active','queue_peak','queue_disposed')
 
@@ -215,11 +216,38 @@ def channel_receipt(samples, binary, total, *, check_mode=False):
 
 QUEUE_WAIT_KEYS = ('queue_waits','queue_resumed','queue_timeouts','queue_cancelled',
                    'queue_wait_ns','queue_wait_max_ns','queue_expired','queue_retries')
+GROUP_KEYS = ('group_calls','group_packets','group_offered','group_scalar')
+
+
+def group_receipt(samples, arm, total):
+    """Verify the active implementation. Read independent atomic totals only at rest."""
+    require(arm in ('borrow','grouped') and len(samples)>=5 and samples[0]['state']=='start'
+            and samples[-4]['state']=='end' and all(s['state']=='idle' for s in samples[-3:]),
+            'incomplete grouping samples')
+    enabled = arm=='grouped'
+    previous = dict.fromkeys(GROUP_KEYS,0)
+    for sample in samples:
+        g = sample['go']
+        require(g.get('group_enabled') is enabled and type(g.get('queue_mode')) is int
+                and g['queue_mode']==2, 'wrong grouping mode')
+        current = {k:g.get(k) for k in GROUP_KEYS}
+        require(all(type(v) is int and v>=previous[k] for k,v in current.items()),
+                'invalid grouping counter')
+        previous = current
+    calls,packets,offered,scalar = current.values()
+    if enabled:
+        require(0 < packets <= offered <= g['mb_packets']-g['mb_one']
+                and 2*calls <= offered <= 8*calls and calls <= g['mb_chunks8']-g['mb_one']
+                and packets+scalar == g['mb_packets'] == total['sent']+1,
+                'unreconciled UDP grouping')
+    else:
+        require(not any(current.values()), 'non-scalar group control')
+    return dict(group_enabled=enabled, **current)
 
 
 def relief_receipt(samples, arm, policy):
     """Check all counters at rest after the final packet, never infer waits from queue occupancy."""
-    require(arm in ('borrow','relief','wake32') and policy in ('default','single'), 'unknown queue comparison')
+    require(arm in ('borrow','relief','wake32','grouped') and policy in ('default','single'), 'unknown queue comparison')
     require(len(samples)>=5 and samples[0]['state']=='start' and samples[-4]['state']=='end'
             and all(s['state']=='idle' for s in samples[-3:]), 'incomplete relief samples')
     actual = samples[0]['go']['gomaxprocs']
@@ -258,10 +286,25 @@ def scheduler_receipt(samples, arm):
 
 
 def pressure_pair(selected):
-    require(selected in ('default','single','wake32'), 'unknown queue wait comparison')
-    a,b = ('relief','wake32') if selected=='wake32' else ('borrow','relief')
-    procs = 'single' if selected=='single' else 'default'
+    require(selected in ('default','single','wake32','grouped','grouped-single'), 'unknown queue comparison')
+    if selected in ('grouped','grouped-single'):
+        a,b = 'borrow','grouped'
+    else:
+        a,b = ('relief','wake32') if selected=='wake32' else ('borrow','relief')
+    procs = 'single' if selected in ('single','grouped-single') else 'default'
     return [('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)], procs
+
+
+def channel_environment(env, arm, policy):
+    """Never let an inherited experimental switch turn a control into a candidate."""
+    env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if arm else '0'
+    env.pop('FV_MAC_GROUP',None)
+    if arm=='grouped':
+        env['FV_MAC_GROUP'] = '1'
+    if policy!='disabled':
+        env.pop('GOMAXPROCS',None)
+        if arm=='single' or policy=='single':
+            env['GOMAXPROCS'] = '1'
 
 
 def measure(folder, run, buffers=False, drain=False, recovery=False):
@@ -301,6 +344,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
         require(channels and slices and tracing, 'scheduler comparison requires traced channel slices')
         cases = [('ipv6',0,'borrow'),('ipv6',0,'single'),('ipv4',0,'single'),('ipv4',0,'borrow')]
     relief = os.getenv('FV_QUEUE_RELIEF') or 'disabled'
+    grouping = relief if relief in ('grouped','grouped-single') else None
     if relief!='disabled':
         require(channels and slices and tracing and not scheduling,
                 'relief comparison requires exactly one scheduling policy')
@@ -315,11 +359,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             env['FV_SENDER_SLICED'] = '1' if arm=='sliced' or (slices and channels) else '0'
             if tracing:
                 env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
-            env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if channels else '0'
-            if scheduling or relief!='disabled':
-                env.pop('GOMAXPROCS',None)
-                if arm=='single' or relief=='single':
-                    env['GOMAXPROCS'] = '1'
+            channel_environment(env, arm if channels else None, 'default' if scheduling else relief)
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -356,26 +396,33 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 from udp_drain_stats import counters
                 item['reads'] = counters(log, binary in ('drain','wait','control','channels'),total)
                 if channels:
+                    frames = extract('FV_SPIKE')
                     if relief!='disabled':
                         try:
                             from channel_latency import latency_report
-                            item['relief'] = relief_receipt(extract('FV_SPIKE'),arm,relief)
-                            item['latency'] = latency_report(extract('FV_SPIKE'))
+                            item['relief'] = relief_receipt(frames,arm,relief)
+                            item['latency'] = latency_report(frames)
                             if item['relief']['queue_timeouts'] or item['relief']['queue_cancelled']:
                                 item['issues'].append('incomplete relief wait')
                         except (ValueError, KeyError) as exc:
                             item['issues'].append(str(exc))
+                    if grouping:
+                        item['group_comparison'] = grouping
+                        try:
+                            item['group'] = group_receipt(frames,arm,total)
+                        except (ValueError, KeyError) as exc:
+                            item['issues'].append(str(exc))
                     if scheduling:
                         try:
-                            item['parallelism'] = scheduler_receipt(extract('FV_SPIKE'),arm)
+                            item['parallelism'] = scheduler_receipt(frames,arm)
                         except (ValueError, KeyError) as exc:
                             item['issues'].append(str(exc))
                     try:
-                        item['dispatch'] = batch_receipt(extract('FV_SPIKE'),total)
+                        item['dispatch'] = batch_receipt(frames,total)
                     except (ValueError, KeyError) as exc:
                         item['issues'].append(str(exc))
                     try:
-                        item['channels'] = channel_receipt(extract('FV_SPIKE'),arm,total,check_mode=True)
+                        item['channels'] = channel_receipt(frames,arm,total,check_mode=True)
                     except (ValueError, KeyError) as exc:
                         item['issues'].append(str(exc))
                 if native_wait:

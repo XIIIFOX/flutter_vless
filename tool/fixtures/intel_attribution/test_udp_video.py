@@ -2,7 +2,9 @@
 import shutil
 import subprocess
 import unittest
-from udp_video import PAYLOAD, PPS, SECONDS, TARGET, batch_receipt, buffer_path, channel_receipt, generate, pressure_pair, scheduler_receipt, relief_receipt, QUEUE_WAIT_KEYS, validate, wait_receipt
+from udp_video import (PAYLOAD, PPS, SECONDS, TARGET, GROUP_KEYS, QUEUE_WAIT_KEYS, batch_receipt,
+                       buffer_path, channel_environment, channel_receipt, generate, group_receipt,
+                       pressure_pair, scheduler_receipt, relief_receipt, validate, wait_receipt)
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -29,8 +31,84 @@ class VideoTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pressure_pair('other')
 
+    def test_grouped_comparison_policy(self):
+        from report_udp_comparison import paired_variants
+        for selected,policy,n in (('grouped','default',4),('grouped-single','single',1)):
+            cases,actual = pressure_pair(selected)
+            self.assertEqual(actual,policy)
+            self.assertEqual(cases,[('ipv6',0,'borrow'),('ipv6',0,'grouped'),
+                                    ('ipv4',0,'grouped'),('ipv4',0,'borrow')])
+            rows = []
+            for ip,_,arm in cases:
+                env = dict(FV_MAC_GROUP='1',FV_MAC_CHANNELS='4',GOMAXPROCS='7')
+                channel_environment(env,arm,actual)
+                expected = dict(FV_MAC_CHANNELS='2')
+                if arm=='grouped':
+                    expected['FV_MAC_GROUP'] = '1'
+                if policy=='single':
+                    expected['GOMAXPROCS'] = '1'
+                self.assertEqual(env,expected)
+                rows.append(dict(mode=ip+'-'+arm,group_comparison=selected,
+                                 relief=dict(policy=policy,parallelism=n)))
+            self.assertEqual(paired_variants(rows),{'borrow','grouped'})
+            for wrong in (rows[::-1],rows[:2]+rows[:1:-1],
+                          [dict(rows[0],group_comparison='single')]+rows[1:],
+                          [dict(rows[0],relief=dict(policy=policy,parallelism=n+1))]+rows[1:],
+                          [dict(r,relief=dict(policy='single' if n>1 else 'default',parallelism=n)) for r in rows]):
+                with self.assertRaises(ValueError):
+                    paired_variants(wrong)
+
+    def test_grouped_volume_and_control(self):
+        # Setup singleton, two eight-packet fragments and one two-packet fallback.
+        stats = dict(group_enabled=True,queue_mode=2,group_calls=3,group_packets=16,
+                     group_offered=18,group_scalar=3,mb_packets=19,mb_one=1,mb_chunks8=4)
+        total = dict(sent=18)
+        def series(last):
+            return [dict(state=s,go=dict(last)) for s in ('start','transfer','end','idle','idle','idle')]
+        samples = series(stats)
+        samples[0]['go'].update(group_calls=0,group_packets=0,group_offered=0,group_scalar=1)
+        # Independent in-flight atomics need not form a coherent sum in one sample.
+        samples[1]['go'].update(group_offered=10)
+        receipt = group_receipt(samples,'grouped',total)
+        self.assertEqual(receipt,{k:stats[k] for k in ('group_enabled',)+GROUP_KEYS})
+        for n in (2,8):
+            edge = dict(stats,group_calls=1,group_packets=n,group_offered=n,group_scalar=1,
+                        mb_packets=n+1,mb_chunks8=2)
+            self.assertEqual(group_receipt(series(edge),'grouped',dict(sent=n))['group_packets'],n)
+        control = dict(stats,group_enabled=False,**dict.fromkeys(GROUP_KEYS,0))
+        self.assertIs(group_receipt(series(control),'borrow',total)['group_enabled'],False)
+        for key in GROUP_KEYS:
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                group_receipt(series(dict(control,**{key:1})),'borrow',total)
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                broken = series(stats)
+                broken[2]['go'][key] -= 1
+                group_receipt(broken,'grouped',total)
+        for key,bad in (('group_enabled',False),('group_enabled',1),('queue_mode',3),
+                        ('group_calls',1),('group_calls',4),('group_calls',True),
+                        ('group_offered',19),('group_offered',15),('group_scalar',2),
+                        ('group_packets',0),('group_packets',16.),('mb_packets',20)):
+            with self.subTest(key=key,bad=bad), self.assertRaises(ValueError):
+                group_receipt(series(dict(stats,**{key:bad})),'grouped',total)
+        for broken in (dict(stats,group_calls=3,group_offered=5,group_packets=5,group_scalar=14),
+                       dict(stats,group_calls=0,group_offered=0,group_packets=0,group_scalar=19)):
+            with self.assertRaises(ValueError):
+                group_receipt(series(broken),'grouped',total)
+        for key in ('group_enabled',)+GROUP_KEYS:
+            broken = series(control)
+            del broken[-1]['go'][key]
+            with self.assertRaises(ValueError):
+                group_receipt(broken,'borrow',total)
+        with self.assertRaises(ValueError):
+            group_receipt(samples,'grouped',dict(sent=19))
+        for index in (0,1,-1):
+            broken = series(stats)
+            broken[index]['go']['group_enabled'] = False
+            with self.assertRaises(ValueError):
+                group_receipt(broken,'grouped',total)
+
     def test_bounded_wait_coverage_and_no_exercise(self):
-        for mode,arm in ((2,'borrow'),(3,'relief'),(4,'wake32')):
+        for mode,arm in ((2,'borrow'),(3,'relief'),(4,'wake32'),(2,'grouped')):
             baseline = dict.fromkeys(QUEUE_WAIT_KEYS,0)
             baseline.update(gomaxprocs=1,gogc=100,memory_limit_bytes=201326592,queue_mode=mode,queue_peak=250)
             samples = [dict(state=state,go=baseline.copy()) for state in ('start','load','end','idle','idle','idle')]
@@ -40,7 +118,7 @@ class VideoTest(unittest.TestCase):
             for sample in samples[1:]:
                 sample['go'].update(queue_peak=256,queue_retries=3,queue_waits=2,queue_resumed=2,
                                     queue_wait_ns=30000,queue_wait_max_ns=20000)
-            if arm=='borrow':
+            if arm in ('borrow','grouped'):
                 with self.assertRaises(ValueError):
                     relief_receipt(samples,arm,'single')
                 continue
@@ -296,7 +374,7 @@ FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
 
     def test_paired_report_rechecks_order_and_rate(self):
         from report_udp_comparison import recheck_gate
-        for arm,target in (('relief','channel'), ('wake32','channel'), ('sliced','native wait')):
+        for arm,target in (('relief','channel'), ('wake32','channel'), ('grouped','channel'), ('sliced','native wait')):
             rows,end = receipts()
             trial = dict(total=end,passed=True,issues=[])
             recheck_gate(trial, rows, arm)

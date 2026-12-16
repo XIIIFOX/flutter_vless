@@ -25,6 +25,7 @@ SHARED = HERE.parent / 'ios_owned_profile'
 sys.path.insert(0, str(SHARED))
 import hev_channels
 import hev_channels_wait
+import group_sdk
 
 
 # Pinned r2 with UDP interruption and mapdns fixes. Check the scheduler
@@ -123,7 +124,7 @@ def prepare(root, registry):
         folder = Path(tmp).resolve(strict=True)
         expected = folder / 'expected.c'
         ring(expected)
-        if registry.read_bytes() != expected.read_bytes():
+        if registry.read_bytes() != expected.read_bytes() + group_sdk.registry_suffix(True).encode():
             raise ValueError('Expected the generated Xray macOS channel registry')
         print(hashlib.sha256(registry.read_bytes()).hexdigest(), registry.name)
         stage = folder / 'source'

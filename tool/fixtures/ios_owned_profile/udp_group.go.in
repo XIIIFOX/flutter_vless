@@ -1,0 +1,184 @@
+package socks
+
+/*
+#cgo noescape fv_tx_group
+#cgo nocallback fv_tx_group
+#include <stdint.h>
+#include <stddef.h>
+extern int fv_tx_group(uint64_t, const void *, size_t, size_t,
+    const void *, size_t, const void *, size_t, const void *, size_t, const void *, size_t,
+    const void *, size_t, const void *, size_t, const void *, size_t, const void *, size_t);
+*/
+import "C"
+
+import (
+	"context"
+	"net"
+	"sync/atomic"
+	"unsafe"
+
+	"github.com/xtls/xray-core/common/buf"
+	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/protocol"
+	"github.com/xtls/xray-core/features/stats"
+	"github.com/xtls/xray-core/transport/internet/stat"
+)
+
+var groupEnabled atomic.Bool
+var groupCalls, groupPackets, groupOffered, groupScalar atomic.Uint64
+
+func SetProbeGroup(enabled bool) { groupEnabled.Store(enabled) }
+
+func ProbeGroupMetrics() (bool, uint64, uint64, uint64, uint64) {
+	return groupEnabled.Load(), groupCalls.Load(), groupPackets.Load(), groupOffered.Load(), groupScalar.Load()
+}
+
+// Keep the ordinary dispatcher on every other protocol, before peer
+// verification and for unfamiliar connection wrappers.
+func probeResponseGroup(conn stat.Connection) func(context.Context, buf.MultiBuffer) bool {
+	if !groupEnabled.Load() {
+		return nil
+	}
+	var out stats.Counter
+	if counter, ok := conn.(*stat.CounterConnection); ok {
+		conn, out = counter.Connection, counter.WriteCounter
+	}
+	t, ok := conn.(*TempUDPConn)
+	if !ok || t.peer == nil {
+		return nil
+	}
+	return func(ctx context.Context, mb buf.MultiBuffer) bool {
+		peer := t.peer.connected.Load()
+		request := protocol.RequestHeaderFromContext(ctx)
+		if peer == nil || request == nil {
+			return false
+		}
+		t.probeFlush(peer, out, request, mb)
+		return true
+	}
+}
+
+// SOCKS uses the current payload's override when present. A missing
+// override reuses the request header, never the preceding packet's tuple.
+func probeTarget(b *buf.Buffer, r *protocol.RequestHeader) (xnet.Address, xnet.Port) {
+	if b.UDP != nil {
+		return b.UDP.Address, b.UDP.Port
+	}
+	return r.Address, r.Port
+}
+
+// Take an immediately available prefix only. The pinned core represents
+// IP addresses as comparable [4]byte / [16]byte values. Domain names,
+// empty packets and unusual sizes stay on Xray's ordinary encoder.
+func probePrefix(mb buf.MultiBuffer, req *protocol.RequestHeader) int {
+	if len(mb) < 2 {
+		return len(mb)
+	}
+	a, port := probeTarget(mb[0], req)
+	if !a.Family().IsIP() {
+		return 1
+	}
+	maxPayload := int32(1536 - 10)
+	if a.Family().IsIPv6() {
+		maxPayload -= 12
+	}
+	for i, b := range mb {
+		if i == 8 {
+			return i
+		}
+		target, p := probeTarget(b, req)
+		if p != port || target != a || b.Len() == 0 || b.Len() > maxPayload {
+			if i == 0 {
+				return 1
+			}
+			return i
+		}
+	}
+	return len(mb)
+}
+
+func (t *TempUDPConn) probeFlush(peer *net.UDPConn, out stats.Counter, req *protocol.RequestHeader, mb buf.MultiBuffer) {
+	for len(mb) > 0 {
+		size := probePrefix(mb, req)
+		t.probeChunk(peer, out, req, mb[:size])
+		mb = mb[size:]
+	}
+}
+
+// Hold the same ordering lock across a partially accepted batch and its
+// fallback. Only a synchronous non-blocking C offer holds the close lock.
+// Each payload remains live until either that offer or its scalar write ends.
+func (t *TempUDPConn) probeChunk(peer *net.UDPConn, out stats.Counter, req *protocol.RequestHeader, chunk buf.MultiBuffer) {
+	ch := &t.peer.channel
+	ch.send.Lock()
+	defer ch.send.Unlock()
+	defer buf.ReleaseMulti(chunk)
+	accepted := 0
+	if len(chunk) > 1 {
+		address, port := probeTarget(chunk[0], req)
+		header, err := EncodeUDPPacket(&protocol.RequestHeader{Address: address, Port: port}, nil)
+		if err == nil {
+			t.Timer.Update()
+			accepted = ch.probeOffer(header.Bytes(), chunk)
+			if accepted > 0 {
+				count := int64(accepted) * int64(header.Len())
+				for _, b := range chunk[:accepted] {
+					count += int64(b.Len())
+				}
+				peerWrites.Add(uint64(accepted))
+				if out != nil {
+					out.Add(count)
+				}
+			}
+			header.Release()
+		}
+	}
+	if accepted == len(chunk) {
+		return
+	}
+	groupScalar.Add(uint64(len(chunk) - accepted))
+	for _, b := range chunk[accepted:] {
+		address, port := probeTarget(b, req)
+		packet, err := EncodeUDPPacket(&protocol.RequestHeader{Address: address, Port: port}, b.Bytes())
+		if err != nil {
+			continue
+		}
+		t.Timer.Update()
+		n, err := ch.replyLocked(peer, packet.Bytes())
+		if err == nil && n == int(packet.Len()) {
+			peerWrites.Add(1)
+		}
+		if out != nil {
+			out.Add(int64(n))
+		}
+		packet.Release()
+	}
+}
+
+func (ch *probeChannel) probeOffer(header []byte, chunk buf.MultiBuffer) int {
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	if ch.closed || ch.token == 0 {
+		return 0
+	}
+	var part [8][]byte
+	for i, b := range chunk {
+		part[i] = b.Bytes()
+	}
+	// Pass pointers to byte arrays individually. No slice header or array
+	// of Go pointers crosses the boundary. C consumes every pointer inline.
+	accepted := int(C.fv_tx_group(ch.token, unsafe.Pointer(unsafe.SliceData(header)),
+		C.size_t(len(header)), C.size_t(len(chunk)),
+		unsafe.Pointer(unsafe.SliceData(part[0])), C.size_t(len(part[0])),
+		unsafe.Pointer(unsafe.SliceData(part[1])), C.size_t(len(part[1])),
+		unsafe.Pointer(unsafe.SliceData(part[2])), C.size_t(len(part[2])),
+		unsafe.Pointer(unsafe.SliceData(part[3])), C.size_t(len(part[3])),
+		unsafe.Pointer(unsafe.SliceData(part[4])), C.size_t(len(part[4])),
+		unsafe.Pointer(unsafe.SliceData(part[5])), C.size_t(len(part[5])),
+		unsafe.Pointer(unsafe.SliceData(part[6])), C.size_t(len(part[6])),
+		unsafe.Pointer(unsafe.SliceData(part[7])), C.size_t(len(part[7]))))
+	groupCalls.Add(1)
+	groupOffered.Add(uint64(len(chunk)))
+	groupPackets.Add(uint64(accepted))
+	return accepted
+}

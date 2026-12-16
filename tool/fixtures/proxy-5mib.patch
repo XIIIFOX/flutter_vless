@@ -1,6 +1,52 @@
 --- a/test/support/proxy_routing_soak.dart
 +++ b/test/support/proxy_routing_soak.dart
-@@ -189,13 +189,37 @@
+@@ -53,6 +53,7 @@
+       throw ArgumentError.value(
+           strategyFilter, 'strategyFilter', 'Unknown strategy');
+     }
++    final slowTransfers = <String>[];
+     for (final (name, policy, probe) in policies) {
+       if (strategyFilter != null && name != strategyFilter) continue;
+       fast.available = slow.available = true;
+@@ -119,7 +120,7 @@
+         }
+
+         final bytes = await _sustain(
+-            name, clients, payloadUri, session, duration, report);
++            name, clients, payloadUri, session, duration, report, slowTransfers);
+         _require(await _route(client, directUri) == 'direct',
+             '$name direct route after load');
+         if (probe == null) {
+@@ -154,7 +155,11 @@
+             'recovery_ms': recovery.elapsedMilliseconds,
+           });
+         }
+-        report({'strategy': name, 'phase': 'pass', 'verified_bytes': bytes});
++        report({
++          'strategy': name,
++          'phase': slowTransfers.contains(name) ? 'slow' : 'pass',
++          'verified_bytes': bytes,
++        });
+       } finally {
+         for (final client in clients) {
+           client.close(force: true);
+@@ -168,6 +173,7 @@
+         });
+       }
+     }
++    _require(slowTransfers.isEmpty, 'Below 41.93 Mbit/s: $slowTransfers');
+   } finally {
+     await Future.wait(
+         [fast, slow, direct].map((peer) => peer.server.close(force: true)));
+@@ -181,6 +187,7 @@
+   ProxySession session,
+   Duration duration,
+   void Function(Map<String, Object?>) report,
++  List<String> slowTransfers,
+ ) async {
+   final samples = session.samples;
+   var previousMetrics = await samples?.call();
+@@ -189,13 +196,39 @@
    var previousBytes = 0;
    var verified = 0;
    var completed = 0;
@@ -30,19 +76,22 @@
 +  }
 +
 +  while (verified < target) {
++    final pairStartUs = verified * 1000000 ~/ rate;
++    _Peer.waitForBlock = (offset) =>
++        waitUntil(pairStartUs + offset * 1000000 ~/ (rate ~/ clients.length));
 +    final transfers = await Future.wait(
 +        clients.map((client) => _bulk(client, uri, record)));
      verified += transfers.reduce((left, right) => left + right);
      completed += transfers.length;
-+    final scheduledUs = verified * 1000000 ~/ rate;
-+    await waitUntil(scheduledUs);
-     final now = load.elapsed;
+-    final now = load.elapsed;
 -    if (now - previousTime >= const Duration(seconds: 10) || now >= duration) {
 +    if (verified % (10 * rate) == 0 || verified == target) {
++      await waitUntil(verified * 1000000 ~/ rate);
++      final now = load.elapsed;
        final metrics = await samples?.call();
        final cpu = metrics != null && previousMetrics != null
            ? (metrics.cpuSeconds - previousMetrics.cpuSeconds) /
-@@ -208,16 +232,21 @@
+@@ -208,16 +241,21 @@
          'end_s': now.inMicroseconds / 1e6,
          'verified_bytes': verified - previousBytes,
          'completed_total': completed,
@@ -61,12 +110,12 @@
 -  final averageMbps = verified * 8 / load.elapsed.inMicroseconds;
 -  _require(averageMbps >= 12, '$name traffic averaged $averageMbps Mbit/s');
 +  final averageMbps = verified * 8 / previousTime.inMicroseconds;
-+  _require(verified == target && averageMbps >= 41.93,
-+      '$name traffic averaged $averageMbps Mbit/s');
++  _require(verified == target, 'Unexpected traffic volume');
++  if (averageMbps < 41.93) slowTransfers.add(name);
    return verified;
  }
 
-@@ -261,7 +290,7 @@
+@@ -261,7 +299,7 @@
    throw StateError('Expected route $expected, last route $latest');
  }
 
@@ -75,7 +124,7 @@
    final response = await _request(client, uri);
    final label = response.headers.value('x-route-fixture');
    _require(response.statusCode == 200 && (label == 'fast' || label == 'slow'),
-@@ -271,6 +300,7 @@
+@@ -271,6 +309,7 @@
    await for (final chunk in response.timeout(const Duration(seconds: 4))) {
      _require(chunk.every((value) => value == byte),
          'Bulk response failed byte verification');
@@ -83,17 +132,22 @@
      total += chunk.length;
    }
    _require(
-@@ -329,10 +359,15 @@
+@@ -283,6 +322,8 @@
+
+   static const payloadLength = 1024 * 1024;
+   static const blockSize = 64 * 1024;
++  // Both local origins use the same timeline regardless of the chosen route.
++  static late Future<void> Function(int) waitForBlock;
+   final HttpServer server;
+   final String label;
+   final Duration probeLatency;
+@@ -329,10 +370,11 @@
        case '/bulk':
          response.headers.set('x-route-fixture', label);
          response.contentLength = payloadLength;
-+        final clock = Stopwatch()..start();
++        final schedule = waitForBlock;
          for (var offset = 0; offset < payloadLength; offset += blockSize) {
-+          final wait = offset * 1000000 ~/ (2560 * 1024) -
-+              clock.elapsedMicroseconds;
-+          if (wait > 0) {
-+            await Future<void>.delayed(Duration(microseconds: wait));
-+          }
++          await schedule(offset);
            response.add(payload);
            await response.flush();
 -          await Future<void>.delayed(const Duration(milliseconds: 60));

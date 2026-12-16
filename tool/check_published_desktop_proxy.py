@@ -15,7 +15,7 @@ BUILD = CONSUMER / 'build'
 APPLE_TAG = 'xray-macos-v26.11.9-r2'
 APPLE_ARCHIVE = '697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96'
 WINDOWS_PE = '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8'
-PACED_FIXTURE = 'db67467ee2043ad2e60a8c071ce4caa9835fb1d6271fe28e6dc3185a49dbc8b9'
+PACED_FIXTURE = '1726a81199b007767799cc6027c9d168d2002815e713470d4e173818c789038d'
 
 
 def fixture_digest():
@@ -107,7 +107,7 @@ def verify():
         if not passed['verified_bytes'] or sum(r['verified_bytes'] for r in loads) != passed['verified_bytes']:
             raise ValueError(f'Incomplete byte counts for {strategy}')
         if paced:
-            if len(loads) != 6 or any(
+            if len(loads) != 6 or passed['verified_bytes']*8e-6/loads[-1]['end_s'] < 41.93 or any(
                     r['target_bytes_per_second'] != 5*2**20 or r['verified_bytes'] != 50*2**20
                     or r['completed_total'] != i*50 or r['cpu_one_core'] >= .5
                     or not 0 < r['max_gap_us'] < 1000000

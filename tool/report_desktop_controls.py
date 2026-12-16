@@ -26,7 +26,7 @@ def require(ok, message):
 
 def proxy(rows, runner, run, paced=False, conclusion="success"):
     present = {v["strategy"] for v in rows}
-    aborted = [s for s in present if not any(w["strategy"]==s and w["phase"]=="pass" for w in rows)]
+    aborted = [s for s in present if not any(w["strategy"]==s and w["phase"] in ("pass","slow") for w in rows)]
     if aborted:
         order = ("random","roundRobin","leastPing","leastLoad")
         require(paced and conclusion == "failure" and aborted == [rows[-1]["strategy"]]
@@ -40,12 +40,12 @@ def proxy(rows, runner, run, paced=False, conclusion="success"):
             continue
         events = [v for v in rows if v["strategy"] == strategy]
         start, = [v for v in events if v["phase"] == "startup"]
-        end = next((v for v in events if v["phase"]=="pass"),None)
+        end = next((v for v in events if v["phase"] in ("pass","slow")),None)
         stop, = [v for v in events if v["phase"] == "stop"]
         recovery = [v for v in events if v["phase"] == "recovery"]
         require(len(recovery) == int(bool(end) and strategy in ("leastLoad", "leastPing")), "recovery evidence")
         require([v["phase"] for v in events] == ["startup"] + 6*["load"] +
-                len(recovery)*["recovery"] + (["pass"] if end else []) + ["stop"], "proxy phase order")
+                len(recovery)*["recovery"] + ([end["phase"]] if end else []) + ["stop"], "proxy phase order")
         prev, count, verified = 0, 0, 0
         group = []
         for w in (v for v in events if v["phase"] == "load"):
@@ -70,7 +70,8 @@ def proxy(rows, runner, run, paced=False, conclusion="success"):
                               recovery_ms=recovery[0]["recovery_ms"] if recovery else None))
             prev, count, verified = t, w["completed_total"], verified+n
         rate_ok = verified*8e-6/prev >= (41.93 if paced else 12)
-        require((rate_ok and end and verified == end["verified_bytes"]) or
+        require((end and verified == end["verified_bytes"] and ((rate_ok and end["phase"]=="pass")
+                or (not rate_ok and paced and conclusion=="failure" and end["phase"]=="slow"))) or
                 (not rate_ok and not end and strategy in aborted), "proxy volume")
         require(prev >= 60 or conclusion == "failure", "unreported short proxy run")
         for item in group:
@@ -175,6 +176,7 @@ def export(folder, runs, dest):
                     paced = "paced_fixture" in meta
                     if paced:
                         require(meta["paced_fixture"] in {
+                                "1726a81199b007767799cc6027c9d168d2002815e713470d4e173818c789038d",
                                 "109149aa59d5e6e83fc33ac5a118e36ee6cfa462f1d35e134844b16d4593f70e",
                                 "db67467ee2043ad2e60a8c071ce4caa9835fb1d6271fe28e6dc3185a49dbc8b9"},
                                 "unexpected paced fixture")

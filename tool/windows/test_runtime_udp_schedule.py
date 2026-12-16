@@ -1,5 +1,6 @@
 import io
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -22,11 +23,12 @@ class ScheduleCoverage(unittest.TestCase):
         self.assertFalse(all(w["cpu_pct"] < 50 for w in r["windows"]))
 
     def test_incomplete(self):
-        for changes in (dict(lost_events=1), dict(valid=False), dict(windows=sample()["windows"][:-1])):
+        for changes in (dict(lost_events=1), dict(valid=False), dict(windows=sample()["windows"][:-1]),
+                        dict(real_time_buffers_lost=1), dict(buffers_lost=1), dict(reason="buffers_lost")):
             self.assertFalse(observer.validate(dict(sample(), **changes)))
 
     def test_bad_windows(self):
-        for field, value in (("xray_ms", 0), ("tun2socks_ms", -2), ("ms", 999),
+        for field, value in (("xray_ms", 0), ("tun2socks_ms", -2), ("ms", 999), ("events_lost", 1),
                              ("cpu_pct", 49.98), ("cpu_pct", float("nan"))):
             r = sample()
             r["windows"][4][field] = value
@@ -72,7 +74,7 @@ class ScheduleCoverage(unittest.TestCase):
         with self.assertRaises(ValueError):
             observer._bounds(report, [1000, 6000], 2)
 
-    def simulate(self, count, record):
+    def simulate(self, count, record, *, frequency=10_000_000, edit=None):
         # Exercise the observer protocol without starting Windows or an ETW session.
         class Input(io.StringIO):
             def close(self):
@@ -103,14 +105,20 @@ class ScheduleCoverage(unittest.TestCase):
 
         env = dict(UDP_ORIGIN_AB="true", VLESS_FIXTURE_RUNNER_ENVIRONMENT="github-hosted")
         fake_os = SimpleNamespace(name="nt", getenv=env.get)
-        stamps = [i * 50_000_000 + 9007199254740993 for i in range(count + 1)]
+        stamps = [i * 5 * frequency + 9007199254740993 for i in range(count + 1)]
         report = {"samples": {"udp": []}, "udp": {"checks": {}}}
         workers = {"xray": SimpleNamespace(pid=1), "tun2socks": SimpleNamespace(pid=2)}
         with patch.object(observer, "os", fake_os), patch.object(Path, "resolve", return_value="probe"), \
+                patch.object(observer, "_frequency", return_value=frequency), \
                 patch.object(observer.subprocess, "Popen", Child), patch.object(observer, "_qpc", side_effect=stamps):
             with observer.observe(report, workers, seconds=count * 5):
-                for _ in stamps:
-                    report["samples"]["udp"].append(dict(scheduler_counter=observer.counter()))
+                for i, _ in enumerate(stamps):
+                    processes = {k: {"pid": v.pid} for k, v in workers.items()}
+                    row = dict(scheduler_counter=observer.counter(), processes=processes,
+                               sample_ms=1., qpc_s=123. + i*5)
+                    if edit:
+                        edit(i, row)
+                    report["samples"]["udp"].append(row)
         return report["udp"]
 
     def test_stream_hour_and_strict_threshold(self):
@@ -128,6 +136,64 @@ class ScheduleCoverage(unittest.TestCase):
         result = self.simulate(12, record)
         self.assertEqual(result["checks"], dict(scheduler_coverage=False, scheduler_cpu=False))
         self.assertEqual(result["schedule"]["reason"], "late_boundary")
+
+    def test_exact_tick_grid_and_threshold_do_not_assume_ten_mhz(self):
+        for freq in (10_000_000, 8_000_000, 3_579_545):
+            step = 1000.0 / freq
+            elapsed = freq * 5
+            for ticks in ((elapsed-1)//2, (elapsed+1)//2):
+                row = dict(ms=elapsed * step, xray_ms=(ticks-freq) * step, tun2socks_ms=freq * step,
+                           cpu_pct=100. * ticks / elapsed)
+                record = dict(sample(1), windows=[row])
+                with self.subTest(frequency=freq, ticks=ticks):
+                    gates = self.simulate(1, record, frequency=freq)["checks"]
+                    self.assertTrue(gates["scheduler_coverage"])
+                    self.assertEqual(gates["scheduler_cpu"], 2*ticks < elapsed)
+
+    def test_valid_summary_cannot_substitute_other_window_or_round_away_a_peak(self):
+        for changes, cause in (
+                (dict(ms=4900., xray_ms=1900., cpu_pct=100.*2400/4900), "window_ticks"),
+                (dict(xray_ms=1800.00005, cpu_pct=100.*2300.00005/5000), "worker_ticks"),
+                (dict(xray_ms=math.nextafter(2000., 0.), cpu_pct=math.nextafter(50., 0.)), "worker_ticks")):
+            record = sample(12)
+            for row in record["windows"]:
+                row.update(xray_ms=1950., cpu_pct=49.)
+            record["windows"][7].update(changes)
+            with self.subTest(cause=cause):
+                self.assertTrue(observer.validate(record))
+                result = self.simulate(12, record)
+                self.assertEqual(result["checks"], dict(scheduler_coverage=False, scheduler_cpu=False))
+                self.assertEqual(result["schedule"]["reason"], cause)
+
+    def test_each_sample_belongs_to_the_observed_workers(self):
+        def swap(i, row):
+            if i == 2:
+                row["processes"]["xray"]["pid"] = 2
+                row["processes"]["tun2socks"]["pid"] = 1
+        result = self.simulate(12, sample(), edit=swap)
+        self.assertEqual(result["schedule"]["reason"], "worker_identity")
+        self.assertFalse(result["checks"]["scheduler_coverage"])
+        self.assertFalse(result["checks"]["scheduler_cpu"])
+
+    def test_clock_alignment_is_common_to_the_entire_trace(self):
+        def jitter(i, row):
+            row["qpc_s"] += (i % 3) * .0004
+
+        def drift(i, row):
+            # Each adjacent pair differs by only 0.4 ms within the one-ms
+            # sample span. Across the whole trace the epochs cannot agree.
+            row["qpc_s"] += i * .0004
+
+        self.assertTrue(self.simulate(12, sample(), edit=jitter)["checks"]["scheduler_coverage"])
+        invalid = self.simulate(12, sample(), edit=drift)
+        self.assertEqual(invalid["schedule"]["reason"], "sample_clock")
+        self.assertFalse(invalid["checks"]["scheduler_coverage"])
+
+    def test_buffer_loss_rejects_even_when_event_loss_is_zero(self):
+        record = dict(valid=False, lost_events=0, windows=[], reason="buffers_lost")
+        invalid = self.simulate(12, record)
+        self.assertEqual(invalid["schedule"], record)
+        self.assertEqual(invalid["checks"], dict(scheduler_coverage=False, scheduler_cpu=False))
 
 
 if __name__ == "__main__":

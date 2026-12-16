@@ -438,6 +438,14 @@ class Tables(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cycle summary"):
             report.tables(d, "1", "windows-2022")
 
+    def test_etw_replay_rejects_fractional_worker_ticks_even_when_sum_and_cpu_match(self):
+        d = data()
+        # This trace uses a 100 Hz clock. Totals and the percentage remain
+        # unchanged, but neither recorded worker slice is on the tick grid.
+        d["udp"]["schedule"]["windows"][1].update(xray_ms=1001, tun2socks_ms=499)
+        with self.assertRaisesRegex(ValueError, "worker_ticks"):
+            report.tables(d, "1", "windows-2025")
+
     def test_inconsistent_totals_are_rejected(self):
         for field in ("missing", "verified", "received_mbps"):
             d = data()

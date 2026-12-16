@@ -154,7 +154,14 @@ def verify_cpu(samples, u, valid):
         # All ETW windows share one QPC frequency, not necessarily 10 MHz.
         ticks = samples[-1]["scheduler_counter"] - samples[0]["scheduler_counter"]
         check(ticks > 0, "scheduler clock")
-        ms_per_tick = sum(e["ms"] for e in etw) / ticks
+        # Reconstruct the one integer frequency for archived reports. The
+        # live capture uses QueryPerformanceFrequency directly. Per-window
+        # values must reproduce both independent CPU slices on this grid.
+        frequency = round(1000 * ticks / sum(e["ms"] for e in etw))
+        pids = {role: samples[0]["processes"][role]["pid"] for role in ROLES}
+        reason = schedule.check_trace(u["schedule"], samples, pids, frequency)
+        check(reason is None, f"scheduler timing: {reason}")
+        ms_per_tick = 1000 / frequency
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], windows)):
         dt, qpc = b["seconds"] - a["seconds"], b["qpc_s"] - a["qpc_s"]
         check(dt == w["seconds"] > 0 and b["seconds"] == w["end_s"] and

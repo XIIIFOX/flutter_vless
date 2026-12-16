@@ -415,6 +415,43 @@ reading fell to 45.00%. Across the surrounding 53–87 s Xray reported
 0.468 ms of cumulative GC pause. This supports a process time accounting
 discrepancy. Its exact cause remains unproven. Both measurements stand.
 
+### Verifying scheduler time independently
+
+A five-second interval with work and missing process ticks fails
+coverage. Do not repair it with averages. In the [earlier checkpoint
+hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49673546133),
+87 of the 705 intervals outside TCP waves had at least one such worker.
+No worker was missing ticks in the 15 intervals overlapping a wave.
+These are unweighted means of the individual quiet intervals from
+[the sampling table](evidence/sustained-2026-12-16/windows-intervals.csv).
+
+| Quiet interval | Count | Process % | Scheduled % | Cycles / verified datagram |
+| --- | ---: | ---: | ---: | ---: |
+| Missing worker ticks | 87 | 0.790 | 23.061 | 131,532 |
+| Both workers nonzero | 618 | 2.448 | 23.027 | 131,375 |
+
+Even the latter process values disagree with the independent schedule.
+Scheduled CPU differs by 0.034 percentage points and cycles per packet
+by 0.12% between the groups. This makes the process counter unreliable
+as a sole measure of cost on this host. It cannot establish that the
+worker actually stopped. Cycles are compared as counts only, following
+[Microsoft's guidance](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-querythreadcycletime).
+
+The [scheduler validator](../../tool/windows/runtime_udp_schedule.py)
+cross-checks the original two workers against every boundary, verifies
+a single clock offset common to all samples, and reconstructs integer
+ticks for each scheduled slice. The strict limit requires twice the
+combined ticks to be less than elapsed ticks. Live validation obtains
+the frequency from QueryPerformanceFrequency. The offline report
+reconstructs the frequency from the complete trace before replaying
+the same arithmetic. This cannot identify an unknown clock scale
+from a single sample. Dropped events, worker changes and incomplete
+samples invalidate coverage. ETW measures scheduled time, which can
+include interruptions while a thread was scheduled. The [scheduler
+data](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/cswitch)
+and process time remain separate checks. Replaying all 3,852 previous
+five-second intervals preserved all seven tables byte for byte.
+
 ## Mac UDP forwarding
 
 [First comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49660063744)

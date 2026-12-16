@@ -10,6 +10,10 @@ From the repository root, set `ANDROID_HOME` and use JDK 21, Android API 35,
 Build Tools 35.0.0, NDK 28.2.13676358, Go 1.26.3 and Python 3.9+. The builder
 downloads pinned source modules, verifies the edits and creates a single-use
 APK with a temporary local test identity. It makes no device changes.
+The default control comes from the verified Maven Central protect1 AAR in
+the Gradle cache after a normal Example build. For an empty cache, pass
+the protect2 Maven directory below. Both AARs have identical old workers.
+The runtime source tree now contains the replacement worker.
 
 ```sh
 python3 -B tool/fixtures/tcp_tuple_reuse/android/build.py --out build/tuple-test.apk

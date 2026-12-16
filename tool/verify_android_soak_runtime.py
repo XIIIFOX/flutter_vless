@@ -30,13 +30,23 @@ def maven_file(component, suffix):
     return file, pin.attrib['value']
 
 
-def verify_payload(aar, apk):
+def verify_payload(aar, apk, abi="x86_64", repo=ROOT):
+    """Match Xray/data against Maven and the TCP worker against the package."""
     entries = {}
+    manifest = json.loads((repo / 'packages/flutter_vless_android/android/tun2socks.sha256.json').read_text())
     with zipfile.ZipFile(aar) as source, zipfile.ZipFile(apk) as installed:
         for name in ('libxray.so', 'libtun2socks.so', 'geoip.dat', 'geosite.dat'):
             library = name.endswith('.so')
-            original = source.read(('jni/x86_64/' if library else 'assets/') + name)
-            packaged = installed.read(('lib/x86_64/' if library else 'assets/') + name)
+            entry = (f'lib/{abi}/' if library else 'assets/') + name
+            if installed.namelist().count(entry) != 1:
+                raise ValueError(f'Expected exactly one {entry}')
+            packaged = installed.read(entry)
+            published = source.read((f'jni/{abi}/' if library else 'assets/') + name)
+            original = published
+            if name == 'libtun2socks.so':
+                original = (repo / 'android_runtime/xray_android/src/main/jniLibs' / abi / name).read_bytes()
+                if sha(original) != manifest[abi]:
+                    raise ValueError(f'Android worker checksum mismatch for {abi}')
             stripped = library and original != packaged
             expected = original
             if stripped:
@@ -49,8 +59,8 @@ def verify_payload(aar, apk):
                     subprocess.run([strip, '--strip-unneeded', path], check=True)
                     expected = path.read_bytes()
             if expected != packaged:
-                raise ValueError(f'APK payload differs from the published AAR: {name}')
-            entries[name] = {'aar_sha256': sha(original), 'apk_sha256': sha(packaged), 'ndk_stripped': stripped}
+                raise ValueError(f'APK payload differs from the verified input: {name}')
+            entries[name] = {'aar_sha256': sha(published), 'input_sha256': sha(original), 'apk_sha256': sha(packaged), 'ndk_stripped': stripped}
     return entries
 
 

@@ -2298,7 +2298,7 @@ jobs:
         run: |
           sdk_manager_path="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
           test -n "$sdk_manager_path"
-          "$sdk_manager_path" "platforms;android-36"
+          "$sdk_manager_path" "platforms;android-36" "ndk;28.2.13676358"
       - name: Build Android runtime local Maven repo
         run: tool/build_android_runtime_maven.sh
       - name: Generate Flutter Android project files
@@ -2308,6 +2308,14 @@ jobs:
         env:
           FLVLESS_EXPORT_ROUTING_PAIR: ${{ runner.temp }}/android-routing-pair
         run: python3 tool/with_android_local_runtime.py :flutter_vless_android:testDebugUnitTest --stacktrace
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.3'
+          cache: false
+      - name: Check Android worker inputs and TCP port reuse
+        run: |
+          python3 tool/test_android_packaged_worker.py
+          python3 tool/fixtures/tcp_tuple_reuse/run.py --cache "$RUNNER_TEMP/tuple-modules" --fetch --race --android-delay
       - uses: actions/setup-go@v6
         with:
           go-version-file: third_party/xray-mobile/go.mod
@@ -2341,7 +2349,7 @@ jobs:
           python3 tool/test_android_routing_builder.py
           python3 tool/test_android_routing_preview.py
           python3 tool/test_build_android_dns_preview.py
-      - name: Verify Maven Central Android runtime resolution
+      - name: Verify Maven Central Xray and Android VPN worker resolution
         run: tool/test_android_maven_runtime.sh
       - name: Preserve Android routing metadata checks
         if: always()

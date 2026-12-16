@@ -1,3 +1,8 @@
+## Unreleased
+
+* Restore quick TCP reconnections to the same destination from a recently closed source port. Retain TIME_WAIT protection against stale packets and duplicated SYNs.
+* Verify all four Android VPN workers before packaging and accept a clean end of the descriptor transfer on Android.
+
 ## 1.1.8
 
 * Pin the Xray-core `26.11.9-protect1` Maven runtime.

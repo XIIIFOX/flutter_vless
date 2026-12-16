@@ -30,6 +30,7 @@ var (
 )
 
 const tupleDest uint16 = 18083
+const duplicatePort uint16 = 60700
 
 type tupleWire struct {
 	guest, server *stack.Stack
@@ -42,6 +43,7 @@ type tupleStats struct {
 	first                          []byte
 	syn, replies, resets, accepted int
 	firstSeq, lastSeq              uint32
+	queuedDuplicate                bool
 }
 
 func (w *tupleWire) count(port uint16) tupleStats {
@@ -108,6 +110,26 @@ func (w *tupleWire) pipe(ctx context.Context, from, to *channel.Endpoint, out bo
 			}
 			w.stats[port] = z
 			w.mu.Unlock()
+		}
+		// Hold processing until both copies of the new SYN are queued on
+		// the same old endpoint. No sleep or packet ordering luck required.
+		if out && flags&header.TCPFlagSyn != 0 && seg.SourcePort() == duplicatePort && w.count(duplicatePort).syn == 2 {
+			if ep := w.get(duplicatePort); ep != nil {
+				ep.LockUser()
+				if ep.EndpointState() == tcp.StateTimeWait {
+					w.mu.Lock()
+					z := w.stats[duplicatePort]
+					z.queuedDuplicate = true
+					w.stats[duplicatePort] = z
+					w.mu.Unlock()
+					tupleInject(to, append([]byte(nil), b...))
+					tupleInject(to, b)
+					ep.UnlockUser()
+					v.Release()
+					continue
+				}
+				ep.UnlockUser()
+			}
 		}
 		tupleInject(to, b)
 		v.Release()
@@ -222,6 +244,24 @@ func TestTupleDuplicate(t *testing.T) {
 	}
 	if err := w.dial(p+1, 1, time.Second); err != nil {
 		t.Fatal("fresh control failed", err)
+	}
+}
+
+func TestTupleQueuedDuplicate(t *testing.T) {
+	w := newTupleWire(t)
+	ep := w.firstClose(t, duplicatePort)
+	time.Sleep(1200 * time.Millisecond)
+	err := w.dial(duplicatePort, 2, 1500*time.Millisecond)
+	got := w.count(duplicatePort)
+	if !got.queuedDuplicate {
+		t.Fatal("duplicate did not reach the original TIME_WAIT endpoint")
+	}
+	if os.Getenv("TUPLE_EXPECT_STALL") == "1" {
+		if !errors.Is(err, context.DeadlineExceeded) || got.syn < 3 || got.replies != 1 || got.accepted != 1 || got.resets != 0 || w.get(duplicatePort) != ep || ep.EndpointState() != tcp.StateTimeWait {
+			t.Fatal("original forwarder did not reproduce the duplicate SYN stall")
+		}
+	} else if err != nil || got.syn != 2 || got.replies != 2 || got.accepted != 2 || got.resets != 0 {
+		t.Fatalf("queued duplicate interrupted handoff: SYN=%d SYN+ACK=%d RST=%d accepts=%d error=%v", got.syn, got.replies, got.resets, got.accepted, err)
 	}
 }
 

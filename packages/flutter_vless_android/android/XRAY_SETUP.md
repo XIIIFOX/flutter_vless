@@ -4,7 +4,7 @@ This guide explains how to build the native libraries (`libxray.so` and `libtun2
 
 Android runtime files are stored in `android_runtime/xray_android/src/main` and published as the Maven Central AAR `dev.tfox.fluttervless:xray-android`. They are not stored in the `flutter_vless_android` Pub.dev package.
 
-The current revision is `26.11.9-protect1`. The same AAR and its SHA-256 checksum are also available in [GitHub Releases](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.11.9-protect1).
+The current published Xray dependency on this branch is `26.11.9-protect1`. The same AAR and its SHA-256 checksum are also available in [GitHub Releases](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.11.9-protect1).
 
 **Key Features:**
 - ✅ **Android 15+ Support**: Builds with 16KB page size alignment.
@@ -44,13 +44,25 @@ over the worker's inherited process pipes.
 
 ## 3. Build Tun2socks (`libtun2socks.so`)
 
-We use a custom Go-based build script (`build_tun2socks.sh`) instead of the old C-based one. This ensures 16KB page alignment and includes the socket-based FD passing logic.
+Run from the repository root with Go 1.26.3 for this worker, Python 3.9+
+and NDK 28.2.13676358. The separate Xray build keeps its own Go pin.
+The script verifies upstream module checksums and the gVisor source
+before and after applying the TCP TIME_WAIT patch. A rebuild writes
+all four runtime inputs and both checksum manifests. Use `--check`
+for a read-only comparison. Keep the module and package notices aligned.
 
 ```bash
-cd android
-chmod +x build_tun2socks.sh
-./build_tun2socks.sh
+packages/flutter_vless_android/android/build_tun2socks.sh --check
 ```
+
+The service sends one TUN descriptor over a same-UID socket after
+creating the private SOCKS config with permissions 0600. The worker
+validates this handoff before starting the standard tun2socks engine.
+A normal Example build selects the new workers directly from the
+runtime module until the updated AAR is available. The Maven dependency
+still supplies Xray and geodata. Publish a new AAR containing the same
+verified workers and advance the dependency before distributing the
+standalone package. Older AARs contain a different forwarder.
 
 ## 4. Verification (16KB Page Size)
 
@@ -80,7 +92,7 @@ Final releases use the manual **Publish Android Runtime AAR** workflow with
 to qualify the signed candidate first, then publish the same
 `existing_deployment_id` without rebuilding or uploading another bundle.
 It compiles all four routing-capable Core ABIs from pinned source in GitHub
-Actions, retains reviewed HEV/geodata bytes, verifies the AAR and signs the exact
+Actions, retains reviewed tun2socks and geodata bytes, verifies the AAR and signs the exact
 Maven files. One bundle is uploaded; the workflow waits for that deployment to
 reach `PUBLISHED` and retains the signed artifacts and provenance on failure.
 

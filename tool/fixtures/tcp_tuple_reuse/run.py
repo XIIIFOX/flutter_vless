@@ -1,4 +1,4 @@
-"""Compare the pinned TCP forwarder with a temporary TIME_WAIT candidate."""
+"""Compare the pinned TCP forwarder with the Android TIME_WAIT fix."""
 import argparse
 import hashlib
 import json
@@ -6,20 +6,12 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-PIN = json.loads((HERE.parents[2] / "third_party/tun2socks-native/pin-manifest.json").read_text())
-GV = "v0.0.0-20250828211149-1f30edfbb5d4"
-BEFORE = "073698db91e4217baf74b248d6ba4082750b0072e5bd6748e0576a195307dd12"
-AFTER = "f45b0197c1ef1e1cb605580c2471ab39a6bb7eea9099a016d749f2addb741371"
-
-
-def check_sources(root, expected):
-    tcp = root / "pkg/tcpip/transport/tcp"
-    data = b"".join((tcp / name).read_bytes() for name in ("connect.go", "endpoint.go", "forwarder.go"))
-    if hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError(f"Unexpected gVisor TCP sources in {root}")
+sys.path.insert(0, str(HERE.parents[2] / "third_party/tun2socks-native/android"))
+from forwarder import PIN, GV, GV_SUM, apply_patch
 
 
 def run(args, work):
@@ -54,17 +46,14 @@ def run(args, work):
     go("list", "-mod=readonly", "-deps", "-test", "./core", cwd=source, capture=True)
     env["GOPROXY"] = "off"
     gv = json.loads(go("mod", "download", "-json", "gvisor.dev/gvisor", cwd=source, capture=True))
-    if gv["Version"] != GV or gv["Sum"] != "h1:dYE7x98x3StwL1Ezt6vtZmfIMupziz7CPhivLZxAFA8=":
+    if gv["Version"] != GV or gv["Sum"] != GV_SUM:
         raise ValueError("Unexpected gVisor module")
     if args.fetch:
         args.cache.mkdir(parents=True)
         shutil.copytree(work / "modules/cache/download", archive)
     candidate = work / "candidate"
     shutil.copytree(gv["Dir"], candidate, copy_function=shutil.copyfile)
-    check_sources(candidate, BEFORE)
-    subprocess.run(["git", "apply", "--unidiff-zero", str(HERE / "gvisor-forwarder-timewait.patch")],
-                   check=True, cwd=candidate, env=env)
-    check_sources(candidate, AFTER)
+    apply_patch(candidate, env)
     shutil.copyfile(HERE / "guard_test.go.in", candidate / "pkg/tcpip/transport/tcp/tuple_guard_test.go")
     test = ["test", "-mod=readonly", "-count=1", "-parallel=8", "-timeout=90s", "-v"]
     if args.race:

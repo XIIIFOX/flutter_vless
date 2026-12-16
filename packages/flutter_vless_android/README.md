@@ -5,9 +5,11 @@ Use this package through the main `flutter_vless` dependency.
 
 ## Runtime
 
-Native libraries and geodata resolve through the pinned Maven Central AAR
-`dev.tfox.fluttervless:xray-android:26.11.9-protect1`, keeping the Dart package
-small while providing the complete runtime in the Android app.
+The source checkout resolves Xray and geodata from Maven Central
+(`dev.tfox.fluttervless:xray-android:26.11.9-protect1`) and stages the
+reviewed TCP forwarders from the Android runtime module. Each ABI must
+match `android/tun2socks.sha256.json`. The standalone wrapper needs a
+new Maven release with these workers before it can ship.
 
 ## Emulator Support
 

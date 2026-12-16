@@ -8,25 +8,35 @@
 +				s.DecRef()
 +				return false, reuse
 +			}
-@@ -1489,0 +1497,35 @@
+@@ -1489,0 +1497,53 @@
++}
++
++// timeWaitAdvances requires a strictly positive serial distance. The
++// exact half-range is ambiguous in both directions, including at wrap.
++func timeWaitAdvances(previous, next seqnum.Value) bool {
++	return int32(next-previous) > 0
 +}
 +
 +// forwardTimeWaitSyn is called only after handleTimeWaitSegment established
 +// that the peer sequence is beyond RcvNxt. Leave stale or ambiguous packets
 +// in TIME_WAIT. Do not change the duration or the existing listener path.
 +// +checklocks:e.mu
++// +checklocksalias:e.rcv.ep.mu=e.mu
 +// +checklocksalias:e.snd.ep.mu=e.mu
 +func (e *Endpoint) forwardTimeWaitSyn(s *segment) func() {
 +	f := e.forwarder
 +	if f == nil || !s.csumValid || s.flags&^(header.TCPFlagEce|header.TCPFlagCwr) != header.TCPFlagSyn || s.payloadSize() != 0 {
 +		return nil
 +	}
-+	if e.SendTSOk && (!s.parsedOptions.TS || !seqnum.Value(e.recentTimestamp()).LessThan(seqnum.Value(s.parsedOptions.TSVal))) {
++	if !timeWaitAdvances(e.rcv.RcvNxt, s.sequenceNumber) {
++		return nil
++	}
++	if e.SendTSOk && (!s.parsedOptions.TS || !timeWaitAdvances(seqnum.Value(e.recentTimestamp()), seqnum.Value(s.parsedOptions.TSVal))) {
 +		return nil
 +	}
 +	// The ISN clock advances for this tuple. Refuse a reopen while its
 +	// current value could overlap the previous local sequence space.
-+	if !e.snd.SndNxt.LessThan(generateSecureISN(s.id, f.stack.Clock(), f.listen.protocol.seqnumSecret)) {
++	if !timeWaitAdvances(e.snd.SndNxt, generateSecureISN(s.id, f.stack.Clock(), f.listen.protocol.seqnumSecret)) {
 +		return nil
 +	}
 +	// Detach from the closing endpoint and its receive memory accounting.
@@ -37,6 +47,14 @@
 +	if !f.reserveRequest(fresh.id) {
 +		fresh.DecRef()
 +		return nil
++	}
++	// No ACK for the new handshake can exist before we send the SYN+ACK.
++	// Discard queued duplicates and prevent late enqueues on this endpoint.
++	// Otherwise drainClosingSegmentQueue would reset the new connection
++	// before the forwarder has registered its replacement.
++	e.segmentQueue.freeze()
++	for queued := e.segmentQueue.dequeue(); queued != nil; queued = e.segmentQueue.dequeue() {
++		queued.DecRef()
 +	}
 +	// The dispatcher unregisters the old endpoint and unlocks it before
 +	// calling us. The closure holds only the forwarder and the fresh SYN.

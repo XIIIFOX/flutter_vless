@@ -177,7 +177,13 @@ def build(arm64, dest, sdk, tmp, queue=None, candidate=None, tcp=False, pressure
     run(tools / "aapt2", "link", "-I", jar, "--manifest", manifest, "-o", "unsigned.apk")
     with zipfile.ZipFile(arm64) as verified, zipfile.ZipFile(tmp / "unsigned.apk", "a", zipfile.ZIP_DEFLATED) as out:
         out.write(tmp / "classes.dex", "classes.dex")
-        for lib, sha in NATIVE.items():
+        # Keep the older recorded controls reproducible. The reviewed
+        # duplicate-SYN revision is a separate, exactly pinned fixture build.
+        expected = dict(NATIVE)
+        updated = "3b0e7cfc930ec09b398ecfe5d6d573f4dd69d2bda003c0a886da6ef99c257560"
+        if hashlib.sha256(verified.read("lib/arm64-v8a/libpatched.so")).hexdigest() == updated:
+            expected["libpatched.so"] = updated
+        for lib, sha in expected.items():
             name = "lib/arm64-v8a/" + lib
             out.writestr(name, check(verified.read(name), sha))
         if candidate:
@@ -194,7 +200,6 @@ def build(arm64, dest, sdk, tmp, queue=None, candidate=None, tcp=False, pressure
         "--out", "udp.apk", "aligned.apk")
     run(tools / "apksigner", "verify", "udp.apk")
     with zipfile.ZipFile(tmp / "udp.apk") as apk:
-        expected = dict(NATIVE)
         if fin_arm:
             expected[fin.LIB] = fin.SHA
         if candidate:

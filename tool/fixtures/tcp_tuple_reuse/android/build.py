@@ -13,9 +13,8 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[3]
-sys.path.insert(0, str(HERE.parent))
-from run import PIN, GV, check_sources, BEFORE, AFTER
+sys.path.insert(0, str(HERE.parents[3] / "third_party/tun2socks-native/android"))
+from forwarder import PIN, GV, GV_SUM, apply_patch
 
 
 VERSION = "26.11.9-protect2"
@@ -26,19 +25,26 @@ PUBLISHED = {
 }
 
 
-def published_xray(directory, tun):
-    """Use only the pinned Maven payload, never the older source-tree Xray."""
-    import io
-    files = {}
-    for suffix, expected in PUBLISHED.items():
-        payload = (directory / f"xray-android-{VERSION}.{suffix}").read_bytes()
-        if hashlib.sha256(payload).hexdigest() != expected:
-            raise ValueError(f"Unverified Maven {suffix}")
-        files[suffix] = payload
-    with zipfile.ZipFile(io.BytesIO(files["aar"])) as aar:
-        if aar.read("jni/arm64-v8a/libtun2socks.so") != tun:
-            raise ValueError("Published tun2socks differs from verified fixture control")
-        return aar.read("jni/arm64-v8a/libxray.so")
+def published_workers(directory):
+    """The runtime module now contains the fix. Keep a real published control."""
+    if directory is None:
+        directory = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle"))
+        directory /= "caches/modules-2/files-2.1/dev.tfox.fluttervless/xray-android/26.11.9-protect1"
+        aar, = directory.glob("*/xray-android-26.11.9-protect1.aar")
+        expected = "bd3aaa2015e4afe4b7e8b4ac0f03cd71a0d6cce2091ef95fee35fac7a5ec6a1d"
+    else:
+        stem = f"xray-android-{VERSION}"
+        if hashlib.sha256((directory / (stem + ".pom")).read_bytes()).hexdigest() != PUBLISHED["pom"]:
+            raise ValueError("Unverified Maven POM")
+        aar, expected = directory / (stem + ".aar"), PUBLISHED["aar"]
+    with aar.open("rb") as source:
+        if hashlib.sha256(source.read()).hexdigest() != expected:
+            raise ValueError("Unverified Maven AAR")
+        with zipfile.ZipFile(source) as payload:
+            tun = payload.read("jni/arm64-v8a/libtun2socks.so")
+            if hashlib.sha256(tun).hexdigest() != "5c34e81ee984ea655622f9cf19b54af826f461cd0e27fb4d0b4d18ce9edf309a":
+                raise ValueError("Published control is different")
+            return tun, payload.read("jni/arm64-v8a/libxray.so")
 
 
 def build(dest, sdk, work, maven=None):
@@ -67,24 +73,16 @@ def build(dest, sdk, work, maven=None):
 
     cmd("go", "version")
     src = module(PIN["module"] + "@" + PIN["module_version"], PIN["module_sum"])
-    gv = module("gvisor.dev/gvisor@" + GV, "h1:dYE7x98x3StwL1Ezt6vtZmfIMupziz7CPhivLZxAFA8=")
+    gv = module("gvisor.dev/gvisor@" + GV, GV_SUM)
     candidate = work / "gvisor"
     shutil.copytree(gv, candidate, copy_function=shutil.copyfile)
-    check_sources(candidate, BEFORE)
-    cmd("git", "apply", "--unidiff-zero", HERE.parent / "gvisor-forwarder-timewait.patch", cwd=candidate)
-    check_sources(candidate, AFTER)
-
+    apply_patch(candidate, env)
     lib = work / "lib/arm64-v8a"
     lib.mkdir(parents=True)
-    artifact = ROOT / "android_runtime/xray_android"
-    binary = "jniLibs/arm64-v8a/libtun2socks.so"
-    published = artifact / "src/main" / binary
-    expected = json.loads((artifact / "runtime-inputs.sha256.json").read_text())[binary]
-    if hashlib.sha256(published.read_bytes()).hexdigest() != expected:
-        raise ValueError("published ARM64 worker does not match the manifest")
-    shutil.copyfile(published, lib / "libpublished.so")
+    published, core = published_workers(maven)
+    (lib / "libpublished.so").write_bytes(published)
     if maven is not None:
-        (lib / "libxray.so").write_bytes(published_xray(maven, published.read_bytes()))
+        (lib / "libxray.so").write_bytes(core)
     for arm in ("stock", "patched"):
         path = work / arm
         shutil.copytree(src, path, copy_function=shutil.copyfile)

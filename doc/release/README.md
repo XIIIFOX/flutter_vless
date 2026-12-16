@@ -1,5 +1,8 @@
 # Package releases
 
+The [17 December Android Release Example report](android-release-tcp-reuse.md)
+updates the TCP port reuse finding from the preceding review.
+
 See the [16 December release review](release-review-2026-12-16.md)
 for the current blockers and the [performance criteria](performance-acceptance.md)
 for evaluating one-second and five-second peaks. The versions below describe

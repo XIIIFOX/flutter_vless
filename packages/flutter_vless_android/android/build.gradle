@@ -28,6 +28,47 @@ rootProject.allprojects {
 apply plugin: 'com.android.library'
 apply plugin: 'kotlin-android'
 
+// Keep the published Core and geodata byte-identical while qualifying
+// the four replacement workers in the runtime module. A standalone package
+// must get these same workers from Maven before the wrapper can be released.
+def coreArchive = configurations.create('flutterVlessCore') {
+    canBeConsumed = false
+    transitive = false
+}
+def coreFiles = layout.buildDirectory.dir('generated/flutterVlessCore')
+def runtimeInputs = file('../../../android_runtime/xray_android/src/main/jniLibs')
+def workerManifest = file('tun2socks.sha256.json')
+def stageCore = tasks.register('stageFlutterVlessCore', Sync) {
+    inputs.files(coreArchive)
+    inputs.file(workerManifest)
+    def useSourceWorkers = runtimeInputs.isDirectory()
+    from({ zipTree(coreArchive.singleFile) }) {
+        include 'jni/*/libxray.so', 'assets/geoip.dat', 'assets/geosite.dat'
+        if (!useSourceWorkers) include 'jni/*/libtun2socks.so'
+    }
+    if (useSourceWorkers) {
+        from(runtimeInputs) {
+            include '*/libtun2socks.so'
+            into 'jni'
+        }
+    }
+    into coreFiles
+    doLast {
+        def hashes = new groovy.json.JsonSlurper().parse(workerManifest)
+        ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'].each { abi ->
+            def worker = new File(destinationDir, "jni/${abi}/libtun2socks.so")
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            worker.withInputStream { stream ->
+                stream.eachByte(65536) { bytes, count -> digest.update(bytes, 0, count) }
+            }
+            if (digest.digest().encodeHex().toString() != hashes[abi]) {
+                throw new GradleException("The selected Android runtime lacks the reviewed TCP forwarder for ${abi}")
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(stageCore) }
+
 android {
     if (project.android.hasProperty("namespace")) {
         namespace 'com.github.tfox.flutter_vless'
@@ -83,6 +124,8 @@ android {
         androidTest.assets.srcDir '../../../tool/fixtures/compatibility'
         main {
             java.srcDirs += 'src/main/kotlin'
+            jniLibs.srcDir(coreFiles.map { it.dir('jni') })
+            assets.srcDir(coreFiles.map { it.dir('assets') })
         }
     }
     packaging {
@@ -159,5 +202,5 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.code.gson:gson:2.10.1'
-    implementation "dev.tfox.fluttervless:xray-android:${findProperty('flutterVlessXrayRuntimeVersion') ?: '26.11.9-protect1'}"
+    flutterVlessCore "dev.tfox.fluttervless:xray-android:${findProperty('flutterVlessXrayRuntimeVersion') ?: '26.11.9-protect1'}"
 }

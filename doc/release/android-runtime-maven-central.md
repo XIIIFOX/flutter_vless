@@ -23,6 +23,14 @@ The Pub.dev Android wrapper intentionally must not contain raw device runtime
 files under `packages/flutter_vless_android/android/src/main/jniLibs` or
 `packages/flutter_vless_android/android/src/main/assets`.
 
+For the [TCP port reuse change](android-release-tcp-reuse.md), verify
+the four worker digests against the **downloaded** AAR before publishing
+the wrapper. A source build can stage the new workers from
+`android_runtime` even when the Maven pin still refers to an old release.
+A Pub dry run does not test Gradle resolution. Build a consumer without
+the source runtime directory and without repository or version overrides.
+Keep publication on hold until that build uses the reviewed worker.
+
 The runtime AAR should contain both device and emulator ABIs:
 
 ```text

@@ -1,0 +1,416 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -598,6 +598,15 @@
+           if let arm = udpArm {
+             guard phase == .loopbackUDP, peer.session.transport == .webSocketTLSUDP else { throw Failure.input }
+             startOptions["ownedUDPGoArm"] = arm as NSString
++            if OwnedPerformanceUDP.seconds != 60 {
++              guard [180, 3600].contains(OwnedPerformanceUDP.seconds) else { throw Failure.input }
++              startOptions["ownedUDPSampleSeconds"] = String(OwnedPerformanceUDP.seconds) as NSString
++              startDiagnostics["sampleSeconds"] = OwnedPerformanceUDP.seconds
++              for name in [OwnedUDPSamples.cpuFile, OwnedUDPSamples.goFile] {
++                let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
++                if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
++              }
++            }
+           }
+           try tunnel.startTunnel(options: startOptions)
+ #else
+@@ -659,14 +668,26 @@
+           do {
+             receipt = try await OwnedPerformanceUDP.run(flows: udpFlows)
+           } catch {
+-            startDiagnostics["goAfter"] = await goReading(manager, ticket, arm)
++            let last = await goReading(manager, ticket, arm, final: true)
++            startDiagnostics["goAfter"] = last
++            if OwnedPerformanceUDP.seconds != 60 {
++              startDiagnostics["sampleFilesOK"] = copyUDPSamples(first, last)
++            }
+             throw error
+           }
+           receipt["goArm"] = arm
+           receipt["udpFixturePort"] = OwnedPerformanceProfile.udpFixturePort
+           receipt["goBefore"] = first
+-          let last = await goReading(manager, ticket, arm)
++          let last = await goReading(manager, ticket, arm, final: true)
+           receipt["goAfter"] = last
++          if OwnedPerformanceUDP.seconds != 60 {
++            receipt["sampleSeconds"] = OwnedPerformanceUDP.seconds
++            let saved = copyUDPSamples(first, last)
++            receipt["sampleFilesOK"] = saved
++            guard saved else {
++              throw OwnedPerformanceTransfer.Incomplete(cause: Failure.response, receipt: receipt)
++            }
++          }
+           guard let last, let pid = first["pid"] as? Int, pid == last["pid"] as? Int,
+                 let gen = first["generation"] as? UInt64, gen == last["generation"] as? UInt64,
+                 let start = first["uptime_ns"] as? UInt64, let end = last["uptime_ns"] as? UInt64,
+@@ -760,14 +781,74 @@
+
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB
++  // Only an authenticated long fixture session can export these two files.
++  // Never publish arbitrary App Group contents or a stale result from a
++  // previous process. Keep a valid prefix for failed trials if available.
++  private static func copyUDPSamples(_ before: [String: Any], _ after: [String: Any]?) -> Bool {
++    guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: OwnedPerformanceProfile.group),
++          let pid = before["pid"] as? UInt64, let generation = before["generation"] as? UInt64,
++          let first = before["uptime_ns"] as? UInt64 else { return false }
++    let source = group.appendingPathComponent(OwnedPerformanceProfile.diagnosticsDirectory, isDirectory: true)
++    let target = FileManager.default.temporaryDirectory
++    func read(_ name: String) throws -> Data {
++      let handle = try FileHandle(forReadingFrom: source.appendingPathComponent(name))
++      defer { try? handle.close() }
++      guard let data = try handle.read(upToCount: 512_001), data.count <= 512_000, data.last == 10 else {
++        throw Failure.response
++      }
++      return data
++    }
++    do {
++      let cpu = try read(OwnedUDPSamples.cpuFile)
++      guard cpu.starts(with: OwnedUDPSamples.header.utf8) else { return false }
++      let lines = cpu.dropFirst(OwnedUDPSamples.header.utf8.count).split(separator: 10)
++      guard !lines.isEmpty, lines.count <= OwnedPerformanceUDP.seconds / 5 + 32 else { return false }
++      for (i, line) in lines.enumerated() {
++        let values = line.split(separator: 44, omittingEmptySubsequences: false)
++        guard line.allSatisfy({ (48...57).contains($0) || $0 == 44 }),
++              values.count == 6 + OwnedUDPSamples.cpuFields.count,
++              values.allSatisfy({ !$0.isEmpty }), values[0].elementsEqual(String(i + 1).utf8),
++              values[2].elementsEqual(String(pid).utf8), values[3].elementsEqual(String(generation).utf8)
++        else { return false }
++      }
++      let go = try read(OwnedUDPSamples.goFile)
++      let snapshots = go.split(separator: 10)
++      guard !snapshots.isEmpty, snapshots.count <= OwnedPerformanceUDP.seconds / 60 + 5 else { return false }
++      for (i, bytes) in snapshots.enumerated() {
++        guard bytes.count <= 4608,
++              let row = try JSONSerialization.jsonObject(with: Data(bytes)) as? [String: Any],
++              Set(row.keys) == ["seq", "kind", "pid", "generation", "uptime_ns", "metrics"],
++              let seq = row["seq"] as? Int, (1...lines.count).contains(seq),
++              let kind = row["kind"] as? Int, (0...2).contains(kind),
++              row["pid"] as? UInt64 == pid, row["generation"] as? UInt64 == generation,
++              let uptime = row["uptime_ns"] as? UInt64,
++              i == 0 ? (uptime == first && seq == 1 && kind == 1) : uptime > first,
++              let metrics = row["metrics"] as? [String: NSNumber], OwnedUDPSamples.accepts(metrics)
++        else { return false }
++      }
++      let protection: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
++      try cpu.write(to: target.appendingPathComponent(OwnedUDPSamples.cpuFile), options: protection)
++      try go.write(to: target.appendingPathComponent(OwnedUDPSamples.goFile), options: protection)
++      return after?["sampleOK"] as? Bool == true && after?["kind"] as? Int == 2
++        && after?["sampleSeconds"] as? Int == OwnedPerformanceUDP.seconds
++        && after?["cpuRows"] as? Int == lines.count && after?["goRows"] as? Int == snapshots.count
++    } catch { return false }
++  }
++
+   @MainActor private static func goReading(_ manager: NETunnelProviderManager, _ ticket: UUID,
+-                                            _ arm: String) async -> [String: Any]? {
+-    guard let raw = await ownedHEVMessage(manager, action: "udp-go", ticket: ticket, timeout: 3),
++                                            _ arm: String, final: Bool = false) async -> [String: Any]? {
++    let long = OwnedPerformanceUDP.seconds != 60
++    let action = long && final ? "udp-go-final" : "udp-go"
++    guard let raw = await ownedHEVMessage(manager, action: action, ticket: ticket, timeout: 3),
+           let row = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+           row["arm"] as? String == arm, let stats = row["metrics"] as? [String: Any],
+           stats["gomaxprocs"] as? Int == ((arm == "stock" || arm == "local") ? 6 : 1),
+           stats["gogc"] as? Int == (arm == "p1gc50" ? 50 : (arm == "p1gc200" ? 200 : 10)),
+           stats["memory_limit_bytes"] as? Int == 30 * 1024 * 1024 else { return nil }
++    if long {
++      guard row["sampleSeconds"] as? Int == OwnedPerformanceUDP.seconds,
++            row["kind"] as? Int == (final ? 2 : 1), final || row["sampleOK"] as? Bool == true else { return nil }
++    }
+     return row
+   }
+
+diff --git a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+--- a/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_privacy/OwnedPerformanceProfile.swift
+@@ -179,3 +179,34 @@
+     }
+ }
+ #endif
++
++#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE && FLUTTER_VLESS_IOS_UDP_GO_AB
++/// Development fixture only. No raw thread IDs, names, credentials or profile data.
++public enum OwnedUDPSamples {
++    public static let cpuFile = "fv-ios-owned-perf-cpu.csv"
++    public static let goFile = "fv-ios-owned-perf-go.jsonl"
++    public static let cpuFields = [
++        "uptime_ns", "hev_us", "go_us", "hev_sys_us", "go_sys_us", "user_us",
++        "system_us", "threads", "hev", "go", "missed", "left", "added"
++    ]
++    public static let header = "seq,kind,pid,generation," + cpuFields.joined(separator: ",") + ",ready,hev_running\n"
++
++    public static func accepts(_ metrics: [String: NSNumber]) -> Bool {
++        let keys = Set(metrics.keys)
++        return (keys == required || keys == required.union(grouped))
++            && metrics.values.allSatisfy { $0.doubleValue.isFinite && $0.doubleValue >= 0 }
++    }
++
++    private static let grouped: Set<String> = [
++        "group_enabled", "group_calls", "group_packets", "group_offered", "group_scalar"
++    ]
++    private static let required: Set<String> = [
++        "queue_heads", "queue_queued", "queue_popped", "queue_errors", "queue_empty", "queue_stale",
++        "queue_active", "queue_peak", "queue_disposed", "peer_attempts", "peer_success", "peer_writes",
++        "gomaxprocs", "goroutines", "gogc", "memory_limit_bytes", "runtime_memory_bytes", "heap_live_bytes",
++        "heap_goal_bytes", "heap_allocated_total_bytes", "heap_scannable_bytes", "stack_scannable_bytes",
++        "gc_cycles", "gc_limiter_last_enabled_cycle", "gc_cpu_seconds", "gc_mark_assist_cpu_seconds",
++        "gc_mark_dedicated_cpu_seconds", "gc_mark_idle_cpu_seconds", "go_cpu_total_seconds", "go_cpu_idle_seconds"
++    ]
++}
++#endif
+diff --git a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+--- a/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
++++ b/ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift
+@@ -86,6 +86,7 @@
+     // Owned by watchdogQueue and set only by the explicit loopback start option.
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB
+     private let ownedCPU = OwnedThreadCPU()
++    private var ownedJournal: OwnedUDPJournal?
+     private var ownedUDPGo: (epoch: TunnelSessionAdmission.Epoch, ticket: UUID, arm: String)?
+ #endif
+     private var ownedHEVTest: (epoch: TunnelSessionAdmission.Epoch, ticket: UUID, used: Bool)?
+@@ -357,6 +358,17 @@
+         } else if options?["ownedUDPGoArm"] != nil {
+             throw tunnelError("UDP policy outside its test session")
+         }
++        var sampleSeconds: Int?
++        if let requested = options?["ownedUDPSampleSeconds"] {
++            guard ownedPerformance, ownedLoopbackSession?.transport == .webSocketTLSUDP,
++                  udpArm != nil, let duration = requested as? String, ["180", "3600"].contains(duration)
++            else { throw tunnelError("Invalid owned UDP sample duration") }
++            #if FLUTTER_VLESS_IOS_RESOURCE_DIAGNOSTICS
++            sampleSeconds = Int(duration)
++            #else
++            throw tunnelError("Owned UDP sampling unavailable")
++            #endif
++        }
+ #endif
+         let testingReplacement = ownedLoopbackSession?.replaceHEV == true
+         if testingReplacement {
+@@ -400,6 +412,14 @@
+             _ = try endpointAdmission.begin(epoch)
+             #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB
++            if sampleSeconds != nil || ownedJournal != nil { ownedCPU.resetSamples() }
++            ownedJournal = nil
++            if let seconds = sampleSeconds {
++                guard let directory = TunnelDebugStore.shared.logDirectoryURL() else {
++                    throw tunnelError("Missing owned UDP sample directory")
++                }
++                ownedJournal = try OwnedUDPJournal(directory: directory, seconds: seconds)
++            }
+             if let arm = udpArm, let session = ownedLoopbackSession {
+                 ownedUDPGo = (epoch, session.id, arm)
+             } else {
+@@ -1389,12 +1409,18 @@
+               OwnedPerformanceProfile.matches(config) else { completion?(nil); return true }
+         watchdogQueue.async {
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB
+-            if fields[0] == "owned-loopback-hev-udp-go" {
++            let final = fields[0] == "owned-loopback-hev-udp-go-final"
++            if fields[0] == "owned-loopback-hev-udp-go" || final {
+                 guard let test = self.ownedUDPGo, test.ticket == ticket,
+                       self.sessionAdmission.permitsRuntime(test.epoch),
+                       let spec = self.runtimeSpec, spec.epoch == test.epoch,
+                       self.endpointAdmission.ownsRuntime(spec.token), self.isForwardingReady(),
+                       self.hevLifecycle.isRunning else { completion?(nil); return }
++                if let journal = self.ownedJournal {
++                    completion?(journal.anchor(self.ownedCPU, final: final, arm: test.arm, generation: spec.token.generation))
++                    return
++                }
++                guard !final else { completion?(nil); return }
+                 let uptime = DispatchTime.now().uptimeNanoseconds
+                 let raw = Data(XRayGetProbeRuntimeMetrics().utf8)
+                 guard raw.count <= 4096,
+@@ -1779,12 +1805,19 @@
+             let running = self.hevLifecycle.isRunning
+             let stats = Socks5Tunnel.stats
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+-            if self.ownedUDPGo != nil && running && self.isForwardingReady() { self.ownedCPU.take() }
++            let point = self.ownedJournal?.recording == true ? self.ownedCPU.point(bounded: true) : nil
++            if self.ownedJournal == nil && self.ownedUDPGo != nil && running && self.isForwardingReady() {
++                self.ownedCPU.take()
++            }
+ #endif
+             recorder.append(generation: spec.token.generation, ready: self.isForwardingReady(),
+                             hevRunning: running, upPackets: stats.up.packets,
+                             upBytes: stats.up.bytes, downPackets: stats.down.packets,
+                             downBytes: stats.down.bytes)
++#if FLUTTER_VLESS_IOS_UDP_GO_AB && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++            // Go sampling and disk writes follow the two measurements of process CPU.
++            self.ownedJournal?.tick(point, generation: spec.token.generation, ready: self.isForwardingReady(), running: running)
++#endif
+         }
+         resourceTimer = timer
+         timer.resume()
+@@ -2035,6 +2068,96 @@
+ }
+
+ #if FLUTTER_VLESS_IOS_UDP_GO_AB && FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
++/// One writer on watchdogQueue. Keep only the initial response for a retried
++/// readiness query. A long transfer never returns the full stream over IPC.
++private final class OwnedUDPJournal {
++    private let seconds: Int
++    private let cpuFile: FileHandle
++    private let goFile: FileHandle
++    private var cpuRows = 0, goRows = 0, ticks = 0
++    private var failed = false, closed = false
++    private var first: Data?
++    var recording: Bool { first != nil && !closed }
++
++    init(directory: URL, seconds: Int) throws {
++        self.seconds = seconds
++        func open(_ name: String, _ header: String) throws -> FileHandle {
++            let url = directory.appendingPathComponent(name)
++            try Data(header.utf8).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++            let file = try FileHandle(forWritingTo: url)
++            try file.seekToEnd()
++            return file
++        }
++        cpuFile = try open(OwnedUDPSamples.cpuFile, OwnedUDPSamples.header)
++        goFile = try open(OwnedUDPSamples.goFile, "")
++    }
++
++    private func close() {
++        guard !closed else { return }
++        closed = true
++        do { try cpuFile.close() } catch { failed = true }
++        do { try goFile.close() } catch { failed = true }
++    }
++    deinit { close() }
++
++    // kind 0 is an ordinary co-sampled timer boundary. Kinds 1 and 2
++    // bracket setup and final drain and stay distinct from five-second ticks.
++    private func capture(_ point: [String: UInt64]?, kind: Int, generation: UInt64,
++                         ready: Bool, running: Bool) -> [String: Any]? {
++        guard !closed, cpuRows < seconds / 5 + 32, let point else { failed = true; return nil }
++        if !ready || !running { failed = true }
++        let fields = OwnedUDPSamples.cpuFields.compactMap { point[$0] }
++        guard fields.count == OwnedUDPSamples.cpuFields.count else { failed = true; return nil }
++        let seq = cpuRows + 1
++        let line = "\(seq),\(kind),\(getpid()),\(generation)," + fields.map { String($0) }.joined(separator: ",")
++            + ",\(ready ? 1 : 0),\(running ? 1 : 0)\n"
++        do {
++            try cpuFile.write(contentsOf: Data(line.utf8))
++            cpuRows = seq
++            if kind == 0 {
++                ticks += 1
++                guard ticks % 12 == 0 else { return nil }
++            }
++            let uptime = DispatchTime.now().uptimeNanoseconds
++            let raw = Data(XRayGetProbeRuntimeMetrics().utf8)
++            guard raw.count <= 4096,
++                  let metrics = try JSONSerialization.jsonObject(with: raw) as? [String: NSNumber],
++                  OwnedUDPSamples.accepts(metrics) else { failed = true; return nil }
++            let row: [String: Any] = ["seq": seq, "kind": kind, "pid": getpid(), "generation": generation,
++                                      "uptime_ns": uptime, "metrics": metrics]
++            var json = try JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])
++            json.append(10)
++            try goFile.write(contentsOf: json)
++            goRows += 1
++            return row
++        } catch { failed = true; return nil }
++    }
++
++    func tick(_ point: [String: UInt64]?, generation: UInt64, ready: Bool, running: Bool) {
++        guard recording else { return }
++        _ = capture(point, kind: 0, generation: generation, ready: ready, running: running)
++    }
++
++    func anchor(_ cpu: OwnedThreadCPU, final: Bool, arm: String, generation: UInt64) -> Data? {
++        guard !closed else { return nil }
++        if !final, let first { return first }
++        guard !final || recording else { return nil }
++        guard let point = cpu.point(bounded: true),
++              var row = capture(point, kind: final ? 2 : 1, generation: generation, ready: true, running: true)
++        else { close(); return nil }
++        if final { close() }
++        row["arm"] = arm
++        row["cpu"] = [point]
++        row["sampleSeconds"] = seconds
++        row["cpuRows"] = cpuRows
++        row["goRows"] = goRows
++        row["sampleOK"] = !failed && (!final || ticks > 0)
++        let data = try? JSONSerialization.data(withJSONObject: row)
++        if !final { first = data }
++        return data
++    }
++}
++
+ // Only the signed development fixture includes this sampler. No thread names,
+ // kernel IDs or credentials are returned to the app. A thread can disappear
+ // between polls. Keep its last counter and leave unmeasured work in residual CPU.
+@@ -2067,14 +2190,29 @@
+     }
+
+     // Only the serial watchdog queue accesses the cumulative counters.
++    private var sampled = false
++
++    func resetSamples() {
++        baseline.removeAll()
++        last.removeAll()
++        history.removeAll()
++        totals = [0, 0]
++        kernelTotals = [0, 0]
++        sampled = false
++    }
++
+     func take() {
+-        guard history.count < 24 else { return }
++        guard history.count < 24, let row = point(bounded: false) else { return }
++        history.append(row)
++    }
++
++    func point(bounded: Bool) -> [String: UInt64]? {
+         lock.lock()
+         let currentHEV = hevID
+         lock.unlock()
+         var list: thread_act_array_t?
+         var n: mach_msg_type_number_t = 0
+-        guard task_threads(mach_task_self_, &list, &n) == KERN_SUCCESS, let threads = list else { return }
++        guard task_threads(mach_task_self_, &list, &n) == KERN_SUCCESS, let threads = list else { return nil }
+         defer {
+             for i in 0..<Int(n) { mach_port_deallocate(mach_task_self_, threads[i]) }
+             vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: threads)),
+@@ -2103,12 +2241,15 @@
+             let micros = UInt64(b.user_time.seconds + b.system_time.seconds) * 1_000_000 +
+                          UInt64(b.user_time.microseconds + b.system_time.microseconds)
+             let sys = UInt64(b.system_time.seconds) * 1_000_000 + UInt64(b.system_time.microseconds)
++            // Bound churn without counting a returning thread's absolute CPU twice.
++            // A full table invalidates attribution, never the process counter.
++            if bounded && baseline[id] == nil && baseline.count >= 256 { missed += 1; continue }
+             if let (prior, priorSys, oldRole) = baseline[id] {
+                 if oldRole == bridge && micros >= prior && sys >= priorSys {
+                     totals[bridge ? 0 : 1] += micros - prior
+                     kernelTotals[bridge ? 0 : 1] += sys - priorSys
+                 } else { missed += 1 }
+-            } else if tagged && !history.isEmpty {
++            } else if tagged && sampled {
+                 // A new Go-owned thread has its marker from thread creation.
+                 totals[1] += micros
+                 kernelTotals[1] += sys
+@@ -2118,16 +2259,18 @@
+             found.insert(id)
+         }
+         var usage = rusage()
+-        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return }
++        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return nil }
+         let user = UInt64(usage.ru_utime.tv_sec) * 1_000_000 + UInt64(usage.ru_utime.tv_usec)
+         let kernel = UInt64(usage.ru_stime.tv_sec) * 1_000_000 + UInt64(usage.ru_stime.tv_usec)
+-        history.append(["uptime_ns": now, "hev_us": totals[0], "go_us": totals[1],
++        let row: [String: UInt64] = ["uptime_ns": now, "hev_us": totals[0], "go_us": totals[1],
+                         "hev_sys_us": kernelTotals[0], "go_sys_us": kernelTotals[1],
+                         "user_us": user, "system_us": kernel, "threads": UInt64(n),
+                         "hev": hev, "go": go, "missed": missed,
+                         "left": UInt64(last.subtracting(found).count),
+-                        "added": UInt64(found.subtracting(last).count)])
++                        "added": UInt64(found.subtracting(last).count)]
++        sampled = true
+         last = found
++        return row
+     }
+
+     func report() -> [[String: UInt64]] {

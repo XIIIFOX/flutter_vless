@@ -17,15 +17,16 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def series(samples, start, end, *, keep_incomplete=False, aborted=False, channels=False):
+def series(samples, start, end, *, keep_incomplete=False, aborted=False, channels=False, anchored=False):
     rows = []
     for a, b in zip(samples, samples[1:]):
         left, right = (s["uptime_ns"] / 1e9 - start for s in (a, b))
         require(right > left, "non-increasing clock")
-        if left < 0 or right > end - start:
+        if not anchored and (left < 0 or right > end - start):
             continue
         dt = right - left
-        require(4 <= dt <= 6, "missing watchdog interval")
+        limit = 0 if anchored and (a["kind"] == 1 or b["kind"] == 2) else 4
+        require(limit <= dt <= 6, "missing watchdog interval")
         for sample in (a, b):
             require(all(type(sample[k]) is int and sample[k] >= 0
                         for k in ("go", "hev", "missed", "left", "added")), "invalid worker count")
@@ -124,12 +125,16 @@ def group_delivery(before, after, arm, variant, sent, flows):
             and scalar >= flows and packets + scalar == sent + flows)
 
 
-def _report(directory):
+def _report(directory, *, journal=None):
     require(re.fullmatch(r"s[0-9]+", directory.name), "expected numbered trial")
     r = json.loads((directory / "receipt.json").read_bytes())
     require(r.get("phase") == "loopback-udp" and r.get("disconnected") and r.get("udpStep") == "verified",
             "expected verified UDP and teardown")
     before, after = r["goBefore"], r["goAfter"]
+    seconds = 60 if journal is None else r["sampleSeconds"]
+    require((journal is None and "sampleSeconds" not in r) or
+            (journal is not None and type(seconds) is int and seconds in (180,3600)),
+            "use the long-run reporter for journaled transfers")
     with (directory / "provider.csv").open() as f:
         provider = [{k: int(v) for k, v in row.items()} for row in csv.DictReader(f)]
     for key in ("pid", "generation"):
@@ -148,7 +153,7 @@ def _report(directory):
     for key in ("sent", "received", "unsent", "lost", "duplicates", "reordered",
                 "badPackets", "verifiedBytes", "sendErrno", "receiveErrno"):
         require(type(r[key]) is int and r[key] >= 0, "invalid packet or error counter")
-    require(r["planned"] == 245760 and r["payloadSize"] == 1280 and
+    require(r["planned"] == 4096 * seconds and r["payloadSize"] == 1280 and
             r["sent"] + r["unsent"] == r["planned"] and r["received"] + r["lost"] == r["sent"]
             and r["received"] * 1280 == r["verifiedBytes"], "invalid packet accounting")
     # Keep process CPU in full even when a thread disappears during a poll.
@@ -156,11 +161,11 @@ def _report(directory):
     # Only an explicitly failed, unsent transfer may end before a full CPU poll.
     # Preserve the measured part, leaving unavailable CPU fields empty.
     aborted = r["stage"] == "failed" and r["unsent"] > 0 and r["sendErrno"] > 0
-    rows = series(after["cpu"], r["transferStartedAt"], r["lastBodyAt"],
+    rows = series(after["cpu"] if journal is None else journal, r["transferStartedAt"], r["lastBodyAt"],
                   keep_incomplete=True, aborted=aborted, channels="udpFlows" in r)
     for k in ("sent", "received"):
         counts = r[k + "By100ms"]
-        require(len(counts) >= 600 and all(type(n) is int and n >= 0 for n in counts)
+        require(len(counts) >= seconds*10 and all(type(n) is int and n >= 0 for n in counts)
                 and sum(counts) == r[k], "invalid bin accounting")
         for w in rows:
             # Use only whole 100 ms bins contained in this CPU interval.
@@ -225,7 +230,7 @@ def _report(directory):
     group_ok = result["group_ok"] = group_delivery(a, b, arm, result["hev_build"], r["sent"], flows)
     for k in ("group_enabled", *GROUP_COUNTS):
         result[k] = b.get(k)
-    result["passed"] = (duration >= 49 and queue_ok and group_ok and not result["partial_attribution"] and
+    result["passed"] = (duration >= seconds - 11 and queue_ok and group_ok and not result["partial_attribution"] and
                         not r["sendErrno"] and not r["receiveErrno"] and
                         r["stage"] == "complete" and r["exact"] and r["rateOK"]
                         and not any(r[k] for k in ("lost", "duplicates", "reordered", "unsent", "badPackets"))

@@ -1,0 +1,131 @@
+diff --git a/example/ios/Runner/AppDelegate.swift b/example/ios/Runner/AppDelegate.swift
+--- a/example/ios/Runner/AppDelegate.swift
++++ b/example/ios/Runner/AppDelegate.swift
+@@ -242,7 +242,7 @@
+       case .direct: return 30
+ #if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+       case .loopbackFirst: return 180
+-      case .loopbackUDP: return 60
++      case .loopbackUDP: return OwnedPerformanceUDP.seconds
+ #endif
+       default: return 10
+       }
+@@ -1143,11 +1143,35 @@
+ /// associations share the same origin socket, sender clock and total rate.
+ private enum OwnedPerformanceUDP {
+   typealias Failure = OwnedPerformanceRunner.Failure
+-  static let size = 1280, rate = 4096, burst = 8, count = 60 * rate
++  static let size = 1280, rate = 4096, burst = 8, count = seconds * rate
++  static let seconds = duration(ProcessInfo.processInfo.arguments) ?? 0
++  static let binCount = (seconds + 10) * 10
++
++  static func duration(_ args: [String]) -> Int? {
++    let flag = "--owned-udp-seconds"
++    let choices = args.filter { $0.hasPrefix(flag) }
++    if choices.isEmpty { return 60 }
++    guard choices.count == 1 else { return nil }
++    return [60, 180, 3600].first { choices[0] == flag + "=" + String($0) }
++  }
++
++  // One bit per packet, including the final ID. 1.76 MiB at one hour.
++  struct Seen {
++    private var bits = [UInt64](repeating: 0, count: (count + 63) / 64)
++    subscript(id: Int) -> Bool {
++      get { (bits[id >> 6] & (UInt64(1) << (id & 63))) != 0 }
++      set {
++        precondition(newValue)
++        bits[id >> 6] |= UInt64(1) << (id & 63)
++      }
++    }
++  }
+   static let size4 = socklen_t(MemoryLayout<sockaddr_in>.size)
+   static var now: Double { ProcessInfo.processInfo.systemUptime }
+
+   static func flowCount(_ args: [String], allowed: Bool) throws -> Int {
++    guard duration(args) != nil,
++          allowed || !args.contains(where: { $0.hasPrefix("--owned-udp-seconds") }) else { throw Failure.input }
+     let flag = "--owned-udp-flows"
+     let choices = args.filter { $0.hasPrefix(flag) }
+     guard !choices.isEmpty else { return 1 }
+@@ -1278,7 +1302,19 @@
+   // strictly after the dispatch group has finished.
+   final class Sender: @unchecked Sendable {
+     var sent = 0, end = 0.0, maxLag = 0.0, maxGap = 0.0
+-    var bins = [Int](repeating: 0, count: 700)
++    private let cancellation = NSLock()
++    private var stopped = false
++    func cancel() {
++      cancellation.lock()
++      stopped = true
++      cancellation.unlock()
++    }
++    private func cancelled() -> Bool {
++      cancellation.lock()
++      defer { cancellation.unlock() }
++      return stopped
++    }
++    var bins = [Int](repeating: 0, count: binCount)
+     var code: Int32 = 0
+     func send(fd: Int32, peers: [sockaddr_in], start: Double, templates: [UInt8]) {
+       defer { end = now }
+@@ -1289,6 +1325,7 @@
+       var body = templates
+       body.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
+         for base in stride(from: 0, to: count, by: burst) {
++          if cancelled() { code = ECANCELED; return }
+           let ideal = start + Double(base) / Double(rate)
+           let slot = base / burst % history.count
+           let due = max(ideal, history[slot] + Double(burst * history.count) / Double(2 * rate))
+@@ -1298,7 +1335,7 @@
+             if status != KERN_SUCCESS && status != KERN_ABORTED { code = EIO; return }
+           }
+           let wake = now
+-          if wake - start >= 65 { code = ETIMEDOUT; return }
++          if wake - start >= Double(seconds + 5) { code = ETIMEDOUT; return }
+           history[slot] = wake
+           maxLag = max(maxLag, wake - ideal)
+           maxGap = max(maxGap, wake - last)
+@@ -1368,7 +1405,7 @@
+       return offset >= 4 && offset < nonce.count + 4 ? nonce[offset - 4] : UInt8(truncatingIfNeeded: i / size + offset * 31)
+     }
+     var packet = [UInt8](repeating: 0, count: size + 1)
+-    var seen = [Bool](repeating: false, count: count), bins = [Int](repeating: 0, count: 700)
++    var seen = Seen(), bins = [Int](repeating: 0, count: binCount)
+     var received = 0
+     var events = clients.map { pollfd(fd: $0.fd, events: Int16(POLLIN), revents: 0) }
+     let peers = clients.map { $0.peer }
+@@ -1382,7 +1419,7 @@
+     DispatchQueue(label: "owned-ios-udp-origin", qos: .userInitiated).async(group: done) {
+       sender.send(fd: origin, peers: peers, start: start, templates: templates)
+     }
+-    var stop = start + 70, ended = false
++    var stop = start + Double(seconds + 10), ended = false
+     reading: while true {
+       let time = now
+       if !ended, done.wait(timeout: .now()) == .success {
+@@ -1438,6 +1475,7 @@
+         }
+       }
+     }
++    if !ended { sender.cancel() }
+     done.wait()
+     let finish = max(last, sender.end), elapsed = max(0.000001, finish - start)
+     var i = 0, holes = 0, longest = 0, ranges = [[Int]]()
+@@ -1468,7 +1506,8 @@
+     let exact = sender.sent == count && received == count && bad == 0 && duplicates == 0 && reordered == 0
+       && clients.allSatisfy { $0.received == count / flows }
+     let offered = Double(sender.sent * size * 8) / senderSeconds / 1e6
+-    let rateOK = abs(offered / 41.94304 - 1) <= 0.01 && abs(60 / elapsed - 1) <= 0.01
++    let rateOK = abs(offered / 41.94304 - 1) <= 0.01 && abs(Double(seconds) / elapsed - 1) <= 0.01
++      && offered >= 41.93 && Double(received * size * 8) / elapsed / 1e6 >= 41.93
+     receipt.merge(["udpStep": "verified", "transferEndedAt": finish, "lastBodyAt": last,
+       "sent": sender.sent, "received": received, "lost": sender.sent - received, "unsent": count - sender.sent,
+       "verifiedBytes": received * size, "duplicates": duplicates, "badPackets": bad, "reordered": reordered,
+@@ -1480,6 +1519,6 @@
+       "sendErrno": sender.code, "receiveErrno": receiveError] as [String: Any]) { _, b in b }
+     guard receiveError == 0 && sender.code == 0 && ended else { throw Failure.transport }
+     guard exact else { throw Failure.payload }
+-    guard gap < 1, clients.allSatisfy({ $0.gap < 1 }), rateOK else { throw Failure.timeout }
++    guard sender.maxGap < 1, gap < 1, clients.allSatisfy({ $0.gap < 1 }), rateOK else { throw Failure.timeout }
+   }
+ }

@@ -7,7 +7,7 @@ replies to that same local client while its association is live.
 from array import array
 from bisect import bisect_right
 from collections import deque
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from itertools import chain
 import errno
@@ -25,6 +25,7 @@ import time
 
 import runtime_smoke as smoke
 import runtime_udp_witness as witness
+import runtime_udp_spawn as spawn
 
 
 SIZE, RATE, SECONDS = 1280, 4096, 60
@@ -80,7 +81,8 @@ def prepare(servers, config, address, family):
     proxy, relay = smoke.socks_datagram_pair(address, None)
     servers.enter_context(relay)
     proxy.verify_request = lambda request, source: source[0] == address
-    control = proxy.ipv6_payload = smoke.IPv6PayloadState()
+    isolated = spawn.requested(os.getenv("UDP_DURATION"))
+    control = proxy.ipv6_payload = spawn.Association() if isolated else smoke.IPv6PayloadState()
     smoke.start_profile_server(servers, proxy)
     servers.callback(control.close)
     config["outbounds"].append({"tag": "udp-origin", "protocol": "socks",
@@ -107,6 +109,8 @@ def qualify(client, endpoint, source, nonce):
         raise AssertionError("Unexpected SOCKS UDP destination, marker or fragmentation")
     if relay.sendto(request, peer) != len(request) or client.recv(65535) != challenge:
         raise AssertionError("Wintun challenge was not returned intact")
+    if isinstance(endpoint.control, spawn.Association):
+        endpoint.control.qualify(relay, peer)
     return peer
 
 
@@ -381,9 +385,14 @@ def measure(report, endpoint, workers, sample, *, core=None):
     limited = report["transport"].endswith("-limited")
     trace = core is not None
     sender = Sender(limited=limited, trace=trace, phase_arm=report.get("phase_arm"))
+    isolated = spawn.requested(report.get("udp_duration"))
+    if (isolated != ("sender_process" in report)
+            or isolated and (report["sender_process"] != "spawn" or not trace or limited
+                             or sender.phase_arm != phase.ABBA or report["transport"] != "udp-ipv6")):
+        raise ValueError("Invalid isolated Wintun sender")
     timer = witness.observe() if sender.direct else nullcontext()
     family = socket.AF_INET6 if ipv6 else socket.AF_INET
-    with timer as finish, socket.socket(family, socket.SOCK_DGRAM) as client:
+    with timer as finish, socket.socket(family, socket.SOCK_DGRAM) as client, ExitStack() as session:
         # Only the test sink receives extra headroom. Do not tune the workers.
         client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2 * 1024 * 1024)
         report["client_receive_capacity"] = client.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
@@ -397,34 +406,44 @@ def measure(report, endpoint, workers, sample, *, core=None):
             counter.calibrate(client, endpoint, peer, nonce)
         endpoint.relay.settimeout(0 if sender.direct else SEND_TIMEOUT)
         client.settimeout(0.05)
+        live = session.enter_context(spawn.session(endpoint, peer, nonce)) if isolated else sender
         rows = report["samples"]["udp"] = []
         epoch = time.monotonic()
         start = time.perf_counter()
         rx = Receiver(start, trace=trace)
         rows.append(dict(sample(workers, epoch, 0), sent=0))
-        thread = threading.Thread(target=sender.run, args=(start, endpoint, peer, nonce), daemon=True)
-        thread.start()
+        if isolated:
+            live.start(start)
+        else:
+            thread = threading.Thread(target=sender.run, args=(start, endpoint, peer, nonce), daemon=True)
+            thread.start()
         try:
             while True:
                 now = time.perf_counter()
                 if len(rows) <= SECONDS // 5 and now >= start + len(rows) * 5:
-                    rows.append(dict(sample(workers, epoch, rx.received * SIZE), sent=sender.sent))
+                    rows.append(dict(sample(workers, epoch, rx.received * SIZE), sent=live.sent))
                 if now >= start + SECONDS + DRAIN + 1:
                     raise TimeoutError("UDP sender or receiver exceeded the fixture deadline")
-                if sender.end is not None and now >= sender.end + DRAIN:
+                if live.end is not None and now >= live.end + DRAIN:
                     if len(rows) == 1:
-                        rows.append(dict(sample(workers, epoch, rx.received * SIZE), sent=sender.sent))
+                        rows.append(dict(sample(workers, epoch, rx.received * SIZE), sent=live.sent))
                     break
                 try:
                     packet = client.recv(65535)
                 except socket.timeout:
+                    if isolated:
+                        live.check_running()
                     continue
-                rx.accept(packet, nonce, time.perf_counter(), sender.began)
+                rx.accept(packet, nonce, time.perf_counter(), live.began)
         finally:
-            sender.cancel.set()
-            thread.join(2)
-            if thread.is_alive():
-                raise TimeoutError("UDP origin did not stop")
+            if isolated:
+                live.finish(sender)
+                session.close()
+            else:
+                sender.cancel.set()
+                thread.join(2)
+                if thread.is_alive():
+                    raise TimeoutError("UDP origin did not stop")
         report["payload_bytes"] = rx.received * SIZE
         result = report["udp"] = summarize(start, sender, rx, rows)
         if sender.direct:
@@ -432,6 +451,9 @@ def measure(report, endpoint, workers, sample, *, core=None):
             result["sender_probe"] = dict(mode="send-first", timeout_ms=SEND_TIMEOUT * 1000,
                                           readiness_waits=sender.waits, independent_timer=timing)
             result["checks"]["timer_coverage"] = timing["covered"]
+            if isolated:
+                result["sender_probe"]["spawn"] = live.receipt
+                endpoint.control.validate(endpoint.relay, peer)
         if sender.phase_arm:
             result["phase"] = phase.summarize(start, sender.completed, sender.phase_arm)
             result["checks"]["phase_observed"] = result["phase"]["observed"]

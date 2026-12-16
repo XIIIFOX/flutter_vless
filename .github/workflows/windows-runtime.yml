@@ -24,6 +24,10 @@ on:
         description: Run three 20-second bursts of 10 short TCP sessions per second through Wintun transports
         type: boolean
         default: false
+      udp_sender_process:
+        description: Run the matched 180s ABBA sender in a dedicated process
+        type: boolean
+        default: false
       udp_downlink:
         description: Run isolated IPv4 and IPv6 UDP on Wintun (wintun-transports, published, 60s each)
         type: boolean
@@ -83,7 +87,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}${{ startsWith(inputs.udp_duration, 'portable') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_sender_process && format('-isolated-sender-{0}', inputs.runner) || startsWith(inputs.udp_duration, 'portable') && format('-portable-{0}', inputs.runner) || inputs.udp_origin_ab && format('-udp-origin-ab-{0}-{1}', inputs.runner, inputs.origin_factor) || inputs.udp_adaptive_ab && '-udp-adaptive-ab' || inputs.udp_receive_ab && '-udp-receive-ab' || inputs.udp_copy_ab && '-udp-copy-ab' || inputs.validation == 'vision-gc' && '-vision-gc' || inputs.validation == 'stall-recovery' && '-stall-recovery' || inputs.validation == 'wintun-transports' && '-wintun-transports' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -606,6 +610,7 @@ jobs:
       UDP_ORIGIN_FACTOR: ${{ inputs.origin_factor }}
       UDP_SCHEDULE: ${{ inputs.udp_schedule }}
       UDP_DURATION: ${{ inputs.udp_duration }}
+      UDP_SENDER_PROCESS: ${{ inputs.udp_sender_process }}
       UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
       TCP_CHURN: ${{ inputs.tcp_churn }}
     steps:
@@ -625,6 +630,10 @@ jobs:
             test "$UDP_RECOVERY_PAIR" != true
             test "$UDP_WORKER_AB" != true
             test "$UDP_COPY_AB" != "$UDP_RECEIVE_AB"
+          fi
+          if [[ "$UDP_SENDER_PROCESS" == true ]]; then
+            [[ "$GITHUB_REF" == refs/heads/fr/macos-connected-progress-cpu ]]
+            [[ "$UDP_DURATION" == checkpointabba-ipv6 || "$UDP_DURATION" == portableclient2abba-ipv6 ]]
           fi
           if [[ -n "$UDP_DURATION" && "$UDP_DURATION" != comparison ]]; then
             test "$UDP_SCHEDULE" = true
@@ -714,6 +723,7 @@ jobs:
           UDP_ORIGIN_FACTOR: ${{ inputs.origin_factor }}
           UDP_SCHEDULE: ${{ inputs.udp_schedule }}
           UDP_DURATION: ${{ inputs.udp_duration }}
+          UDP_SENDER_PROCESS: ${{ inputs.udp_sender_process }}
           UDP_ADAPTIVE_AB: ${{ inputs.udp_adaptive_ab }}
         run: |
           if ($env:VLESS_FIXTURE_RUNTIME_SOURCE -eq 'published') {
@@ -754,10 +764,23 @@ jobs:
                   if ($LASTEXITCODE) { throw 'Sustained UDP regression failed' }
                   python tool/windows/test_report_udp_sustained.py
                   if ($LASTEXITCODE) { throw 'Sustained UDP reporting checks failed' }
+                  if ($env:UDP_SENDER_PROCESS -eq 'true') {
+                    python tool/windows/test_runtime_udp_spawn.py
+                    if ($LASTEXITCODE) { throw 'Isolated sender tests failed' }
+                    $env:FV_WINTUN_ISOLATE_SENDER = '1'
+                  }
                   python tool/windows/runtime_udp_sustained.py --directory build/windows-transport
                   if ($LASTEXITCODE) { throw 'Sustained UDP verification failed' }
                   $family = ($env:UDP_DURATION -split '-')[1]
                   $result = Get-Content "build/windows-transport/sustained-udp-$family-results.json" -Raw | ConvertFrom-Json
+                  if ($env:UDP_SENDER_PROCESS -eq 'true') {
+                    $sender = $result.udp.sender_probe.spawn
+                    if ($result.sender_process -ne 'spawn' -or !$result.udp.checks.isolated_sender -or
+                        !$sender.joined -or !$sender.socket_closed -or $sender.group_count -ne 92160 -or
+                        $sender.completion_count -ne 737280) {
+                      throw 'Isolated UDP sender evidence missing'
+                    }
+                  }
                   $minutes = if ($env:UDP_DURATION -match '^(hour|portable60|checkpoint60|portable60sweep|checkpoint60sweep)-') { 60 } else { 3 }
                   if ($env:UDP_DURATION.StartsWith('checkpoint') -and (!$result.checkpoint.valid -or !$result.checkpoint.verified)) {
                     throw 'Missing UDP stage counters'

@@ -93,6 +93,12 @@ def rows(data, run, runner, *, legacy=False):
     u = data["udp"]
     timeline = u["timeline"]
     timer, overruns = validate_timer(u, mode, legacy)
+    isolated = "sender_process" in data
+    check(isolated == ("isolated_sender" in u["checks"]) == ("spawn" in u.get("sender_probe", {})),
+          "isolated sender markers")
+    if isolated:
+        check(not legacy and data["sender_process"] == "spawn" and mode == phase.ABBA
+              and udp.spawn.valid(data) is u["checks"]["isolated_sender"], "isolated sender receipt")
     check(timeline.get("sender_clock") == "sendto return" and
           isinstance(timeline.get("sender_pauses"), list), "sender pause trace")
     received = timeline["receiver_pauses"]
@@ -102,7 +108,7 @@ def rows(data, run, runner, *, legacy=False):
     sink = overlaps(intervals)
     delayed = overlaps(overruns)
     common = dict(run=run, runner=runner, profile=data["udp_duration"],
-                  sender="timeout-first" if legacy else "send-first",
+                  sender="timeout-first" if legacy else "spawn" if isolated else "send-first",
                   passed=data["passed"], failures=summary[0]["failures"])
     late = [dict(common, due_ms=a, resumed_ms=b, late_ms=b-a) for a, b in overruns]
     last_id, last_end = -1, 0.

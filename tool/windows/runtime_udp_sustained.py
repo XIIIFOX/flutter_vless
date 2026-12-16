@@ -12,6 +12,7 @@ import runtime_tcp_churn as churn
 import runtime_udp_copy_ab as pair
 import runtime_udp_downlink as udp
 import runtime_udp_phase as phase
+import runtime_udp_spawn as spawn
 import runtime_udp_worker_ab as ab
 
 DURATIONS = {"pilot": 180, "hour": 3600, "portable": 180, "portable60": 3600,
@@ -159,6 +160,9 @@ def assess(report, seconds):
     checks = result["checks"]
     expected = seconds * udp.RATE
     checks.update(valid_load(report["concurrent"], seconds))
+    if ("sender_process" in report or "spawn" in result.get("sender_probe", {})
+            or "isolated_sender" in checks):
+        checks["isolated_sender"] = spawn.valid(report)
     mode = phase.MODES.get(report.get("udp_duration"))
     if (mode or "phase_arm" in report or "phase" in result
             or "phase_observed" in checks or "phase_control" in checks):
@@ -206,6 +210,7 @@ def main():
     parser.add_argument("--directory", required=True, type=Path)
     folder = parser.parse_args().directory.resolve()
     seconds, family = profile(os.environ["UDP_DURATION"])
+    isolated = spawn.requested(os.environ["UDP_DURATION"])
     if (pair.admit(folder) != "origin" or os.getenv("UDP_ORIGIN_FACTOR") != "parallelism"
             or os.getenv("UDP_SCHEDULE") != "true"):
         raise SystemExit("Requires the dedicated origin candidate and scheduler")
@@ -226,6 +231,8 @@ def main():
                   transfers_per_second=udp.RATE, payload_bytes=0, samples={},
                   phases={}, recovery=[], planned_worker_stalls=False, passed=False,
                   tun_sha256=candidate.receipt["arms"]["B"]["tun_sha256"])
+    if isolated:
+        report["sender_process"] = "spawn"
     if report["udp_duration"] in phase.MODES:
         report["phase_arm"] = phase.MODES[report["udp_duration"]]
     if checkpoints:

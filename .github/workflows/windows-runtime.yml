@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       udp_sender_process:
-        description: Run the matched 180s ABBA sender in a dedicated process
+        description: Isolate the sender for the IPv6 ABBA pilot or the matched hour
         type: boolean
         default: false
       udp_downlink:
@@ -633,7 +633,10 @@ jobs:
           fi
           if [[ "$UDP_SENDER_PROCESS" == true ]]; then
             [[ "$GITHUB_REF" == refs/heads/fr/macos-connected-progress-cpu ]]
-            [[ "$UDP_DURATION" == checkpointabba-ipv6 || "$UDP_DURATION" == portableclient2abba-ipv6 ]]
+            case "$UDP_DURATION" in
+              checkpointabba-ipv6|portableclient2abba-ipv6|checkpoint60sweep-ipv6|portable60sweep-ipv6) ;;
+              *) exit 2 ;;
+            esac
           fi
           if [[ -n "$UDP_DURATION" && "$UDP_DURATION" != comparison ]]; then
             test "$UDP_SCHEDULE" = true
@@ -775,9 +778,11 @@ jobs:
                   $result = Get-Content "build/windows-transport/sustained-udp-$family-results.json" -Raw | ConvertFrom-Json
                   if ($env:UDP_SENDER_PROCESS -eq 'true') {
                     $sender = $result.udp.sender_probe.spawn
+                    $packets = if ($env:UDP_DURATION.EndsWith('60sweep-ipv6')) { 14745600 } else { 737280 }
                     if ($result.sender_process -ne 'spawn' -or !$result.udp.checks.isolated_sender -or
-                        !$sender.joined -or !$sender.socket_closed -or $sender.group_count -ne 92160 -or
-                        $sender.completion_count -ne 737280) {
+                        !$sender.joined -or !$sender.socket_closed -or !$sender.resources_closed -or
+                        !$sender.channels_closed -or $sender.group_count -ne ($packets / 8) -or
+                        $sender.completion_count -ne $packets) {
                       throw 'Isolated UDP sender evidence missing'
                     }
                   }

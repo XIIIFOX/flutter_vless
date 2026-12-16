@@ -1,10 +1,9 @@
-"""Optional separate interpreter for the two hosted Wintun ABBA pilots.
+"""Optional separate interpreter for hosted Wintun ABBA and SWEEP measurements.
 
 The child borrows one qualified relay socket. The parent owns the control
 connection, receiver, sampling and all worker lifetimes. No per-packet pipe
 messages or reconstructed timestamps are used.
 """
-from array import array
 from contextlib import contextmanager, ExitStack
 import math
 import multiprocessing as mp
@@ -17,16 +16,26 @@ import runtime_smoke as smoke
 import runtime_udp_phase as phase
 
 FLAG = "FV_WINTUN_ISOLATE_SENDER"
-PACKETS = phase.ABBA_SECONDS * phase.RATE
-GROUPS = PACKETS // phase.BURST
-# Published starts, published returns, final sender clock, then both arrays.
-BYTES = (3 + GROUPS + PACKETS) * 8
+
+
+class Layout:
+    """One bounded shared allocation. No payloads or per-sample snapshots."""
+
+    def __init__(self, mode):
+        if mode not in (phase.ABBA, phase.SWEEP):
+            raise ValueError("Invalid isolated sender phase")
+        self.mode = mode
+        self.seconds = phase.LENGTH[mode]
+        self.packets = self.seconds * phase.RATE
+        self.groups = self.packets // phase.BURST
+        # Published starts, published returns, final sender clock, then both arrays.
+        self.size = (3 + self.groups + self.packets) * 8
 
 
 def requested(profile):
     flag = os.getenv(FLAG, "0")
-    if flag not in ("0", "1") or (flag == "1" and profile not in phase.ABBA_PROFILES):
-        raise ValueError("Isolated sender requires the dedicated IPv6 ABBA pilot")
+    if flag not in ("0", "1") or (flag == "1" and profile not in phase.MODES):
+        raise ValueError("Isolated sender requires a dedicated IPv6 ABBA or SWEEP profile")
     return flag == "1"
 
 
@@ -103,10 +112,10 @@ class Prefix:
             raise IndexError("Unpublished sender timestamp")
         return self.words[self.begin+index]
 
-    def snapshot(self):
-        result = array("d")
-        result.frombytes(self.words[self.begin:self.begin+len(self)].cast("B"))
-        return result
+    def view(self):
+        # Only after the writer exits. A view is capped at the published
+        # count, including an incomplete final group on failed transfers.
+        return self.words[self.begin:self.begin+len(self)].toreadonly()
 
 
 def publish(words, lock, index, value):
@@ -128,10 +137,12 @@ def read(words, lock, index):
 
 
 class Clock:
-    def __init__(self, words, lock):
-        self.words, self.lock = words, lock
-        self.began = Prefix(words, lock, 0, 3, GROUPS)
-        self.completed = Prefix(words, lock, 1, 3+GROUPS, PACKETS)
+    def __init__(self, words, lock, layout):
+        if words.nbytes < layout.size:
+            raise ValueError("Truncated shared sender clock")
+        self.words, self.lock, self.layout = words, lock, layout
+        self.began = Prefix(words, lock, 0, 3, layout.groups)
+        self.completed = Prefix(words, lock, 1, 3+layout.groups, layout.packets)
 
     @property
     def sent(self):
@@ -179,7 +190,7 @@ def handles():
     return len(os.listdir("/dev/fd"))
 
 
-def _send(pipe, shm, lock, relay, local, peer, header, nonce, revoked):
+def _send(pipe, shm, lock, relay, local, peer, header, nonce, revoked, mode):
     from runtime_udp_downlink import Sender
     from runtime_udp_sustained import duration
 
@@ -192,12 +203,13 @@ def _send(pipe, shm, lock, relay, local, peer, header, nonce, revoked):
                 stack.enter_context(relay)
                 words = stack.enter_context(shm.buf.cast("d"))
                 endpoint = ChildEndpoint(relay, local, peer, header, revoked)
-                clock = Clock(words, lock)
-                sender = Sender(trace=True, phase_arm=phase.ABBA)
+                layout = Layout(mode)
+                clock = Clock(words, lock, layout)
+                sender = Sender(trace=True, phase_arm=layout.mode)
                 sender.began, sender.completed = clock.began, clock.completed
                 sender.cancel = Cancellation(pipe)
                 before = handles()
-                with duration(phase.ABBA_SECONDS):
+                with duration(layout.seconds):
                     pipe.send("READY")
                     if not pipe.poll(15):
                         return
@@ -222,9 +234,9 @@ def _send(pipe, shm, lock, relay, local, peer, header, nonce, revoked):
 
 
 class Live(Clock):
-    def __init__(self, words, lock, pipe, worker):
-        super().__init__(words, lock)
-        self.pipe, self.worker = pipe, worker
+    def __init__(self, words, lock, pipe, worker, layout, stack):
+        super().__init__(words, lock, layout)
+        self.pipe, self.worker, self.stack = pipe, worker, stack
         self.receipt = {}
 
     def start(self, epoch):
@@ -246,7 +258,10 @@ class Live(Clock):
         self.worker.join(2)
         if self.worker.exitcode != 0 or not isinstance(result, dict):
             raise RuntimeError("Isolated sender failed")
-        sender.began, sender.completed = self.began.snapshot(), self.completed.snapshot()
+        # Keep both views alive only through summary generation. Copying the
+        # full SWEEP trace here would allocate another 126.56 MiB.
+        sender.began = self.stack.enter_context(self.began.view())
+        sender.completed = self.stack.enter_context(self.completed.view())
         sender.end, sender.sent = self.end, result.pop("sent")
         if (result.pop("start") != self.epoch or sender.end is None or sender.end < self.epoch
                 or len(sender.completed) != sender.sent
@@ -261,26 +276,27 @@ class Live(Clock):
                 raise ValueError("Invalid group clock")
         if sender.completed and sender.completed[-1] > sender.end:
             raise ValueError("Invalid completion clock")
-        self.receipt.update(result, joined=True, group_count=len(sender.began),
+        self.receipt.update(result, joined=True, shared_bytes=self.layout.size, group_count=len(sender.began),
                             completion_count=len(sender.completed), end_ms=(sender.end-self.epoch)*1000)
 
 
 @contextmanager
-def session(endpoint, peer, nonce):
+def session(endpoint, peer, nonce, mode=phase.ABBA):
     """Create the interpreter and socket before starting any transfer clocks."""
     from runtime_udp_downlink import COUNT, SECONDS, PORT
 
+    layout = Layout(mode)
     local = endpoint.relay.getsockname()
-    if (SECONDS != phase.ABBA_SECONDS or COUNT != PACKETS or len(nonce) != 16
+    if (SECONDS != layout.seconds or COUNT != layout.packets or len(nonce) != 16
             or endpoint.target != smoke.IPV6_PAYLOAD_TARGET or PORT != smoke.IPV6_PAYLOAD_PORT
             or endpoint.address != local[0] or not isinstance(endpoint.control, Association)):
-        raise ValueError("Isolated sender outside the admitted pilot")
+        raise ValueError("Isolated sender outside the admitted measurement")
     endpoint.verify_peer(peer)
     endpoint.control.validate(endpoint.relay, peer)
     ctx = mp.get_context("spawn")
     before = handles()
     with ExitStack() as stack:
-        shm = SharedMemory(create=True, size=BYTES)
+        shm = SharedMemory(create=True, size=layout.size)
         stack.callback(shm.unlink)
         stack.callback(shm.close)
         words = stack.enter_context(shm.buf.cast("d"))
@@ -292,7 +308,7 @@ def session(endpoint, peer, nonce):
         # resource-sharer listener. POSIX spawn duplicates the descriptor.
         relay = None if os.name == "nt" else endpoint.relay
         worker = ctx.Process(target=_send, args=(child, shm, lock, relay, local, peer, endpoint.header(),
-                                                 nonce, endpoint.control.revoked), daemon=True)
+                                                 nonce, endpoint.control.revoked, mode), daemon=True)
         worker.start()
         child.close()
         try:
@@ -302,7 +318,7 @@ def session(endpoint, peer, nonce):
                 raise RuntimeError("Isolated sender did not start")
             endpoint.verify_peer(peer)
             endpoint.control.validate(endpoint.relay, peer)
-            live = Live(words, lock, parent, worker)
+            live = Live(words, lock, parent, worker, layout, stack)
             yield live
         finally:
             if worker.is_alive():
@@ -320,22 +336,30 @@ def session(endpoint, peer, nonce):
 
 
 def valid(report):
-    """A missing or mismatched process receipt may never qualify the pilot."""
+    """A missing or mismatched process receipt may never qualify the run."""
     u = report["udp"]
     probe = u.get("sender_probe", {})
     data = probe.get("spawn", {})
     timer = probe.get("independent_timer", {})
-    if not (report.get("sender_process") == "spawn" and report.get("udp_duration") in phase.ABBA_PROFILES
-            and report.get("phase_arm") == phase.ABBA and u["checks"].get("timer_coverage") is True
+    mode = phase.MODES.get(report.get("udp_duration"))
+    if not (report.get("sender_process") == "spawn" and mode in phase.LENGTH
+            and report.get("phase_arm") == mode and u["checks"].get("timer_coverage") is True
             and probe.get("mode") == "send-first" and isinstance(data, dict)
             and timer.get("covered") is True and type(timer.get("last_ms")) in (float, int)
             and math.isfinite(timer["last_ms"])):
         return False
-    return (all(data.get(k) is True for k in ("joined", "socket_closed", "channels_closed", "resources_closed"))
+    layout = Layout(mode)
+    # The first ABBA pair predates the shared allocation field. The hourly
+    # profiles have always required the exact capacity in their receipt.
+    if mode == phase.SWEEP or "shared_bytes" in data:
+        if type(data.get("shared_bytes")) is not int or data["shared_bytes"] != layout.size:
+            return False
+    return (report.get("load_minutes") == layout.seconds // 60
+            and all(data.get(k) is True for k in ("joined", "socket_closed", "channels_closed", "resources_closed"))
             and all(type(data.get(k)) is int and data[k] > 0 for k in
                     ("handles_before", "handles_after", "parent_handles_before", "parent_handles_after"))
-            and type(data.get("group_count")) is int and data["group_count"] == GROUPS
-            and type(data.get("completion_count")) is int and data["completion_count"] == u["sent"] == PACKETS
+            and type(data.get("group_count")) is int and data["group_count"] == layout.groups
+            and type(data.get("completion_count")) is int and data["completion_count"] == u["sent"] == layout.packets
             and all(type(data.get(k)) in (int, float) and math.isfinite(data[k]) for k in ("cpu_s", "end_ms"))
-            and data["cpu_s"] >= 0 and phase.deadline(PACKETS-phase.BURST, phase.ABBA)*1000 <= data["end_ms"]
+            and data["cpu_s"] >= 0 and phase.deadline(layout.packets-phase.BURST, mode)*1000 <= data["end_ms"]
             <= u["measured_s"]*1000 <= timer["last_ms"] + 1e-6)

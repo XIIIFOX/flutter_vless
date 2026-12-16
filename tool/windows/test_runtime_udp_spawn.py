@@ -1,4 +1,4 @@
-"""Loopback-only checks for the Wintun ABBA fixture. No adapter or VPN."""
+"""Loopback-only checks for the Wintun ABBA and SWEEP fixtures. No adapter or VPN."""
 from contextlib import contextmanager, ExitStack
 from copy import deepcopy
 import multiprocessing as mp
@@ -21,18 +21,15 @@ NONCE = bytes(range(16))
 
 
 @contextmanager
-def pair():
+def pair(mode=phase.ABBA):
     with ExitStack() as stack:
-        stack.enter_context(load.duration(phase.ABBA_SECONDS))
-        def create(kind):
-            return stack.enter_context(socket.socket(socket.AF_INET, kind))
-
-        server = create(socket.SOCK_STREAM)
-        server.bind(("127.0.0.1", 0))
-        server.listen(1)
+        stack.enter_context(load.duration(phase.LENGTH[mode]))
+        # A TCP ephemeral port can already be occupied on UDP. Reuse
+        # the same paired reservation and retry rules as the live origin.
+        proxy, origin = smoke.socks_datagram_pair("127.0.0.1", None)
+        server = stack.enter_context(proxy).socket
+        relay = stack.enter_context(origin).socket
         local = server.getsockname()
-        relay = create(socket.SOCK_DGRAM)
-        relay.bind(local)
         relay.setblocking(False)
         stack.enter_context(socket.create_connection(local, timeout=2))
         accepted = stack.enter_context(server.accept()[0])
@@ -42,20 +39,20 @@ def pair():
             raise AssertionError("Expected initial control")
         stack.callback(control.control_close, accepted)
         endpoint = udp.Endpoint(smoke.IPV6_PAYLOAD_TARGET, local[0], relay, control)
-        client = create(socket.SOCK_DGRAM)
+        client = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         client.bind((local[0], 0))
         client.settimeout(2)
         control.qualify(relay, client.getsockname())
         yield endpoint, client
 
 
-def exercise(test, full=False):
+def exercise(test, full=False, mode=phase.ABBA):
     """The full local control can be invoked explicitly outside CI."""
-    with pair() as (endpoint, client):
+    with pair(mode) as (endpoint, client):
         peer = client.getsockname()
         header = endpoint.header()
-        sender = udp.Sender(trace=True, phase_arm=phase.ABBA)
-        with spawn.session(endpoint, peer, NONCE) as live:
+        sender = udp.Sender(trace=True, phase_arm=mode)
+        with spawn.session(endpoint, peer, NONCE, mode) as live:
             test.assertEqual(live.sent, 0)
             test.assertIsNone(live.end)
             test.assertEqual(len(live.began), 0)
@@ -63,7 +60,7 @@ def exercise(test, full=False):
                 live.began[0]
             start = time.perf_counter()
             live.start(start)
-            end = spawn.PACKETS if full else 64
+            end = udp.COUNT if full else 64
             for number in range(end):
                 packet, address = client.recvfrom(2048)
                 stamp = time.perf_counter()
@@ -75,37 +72,47 @@ def exercise(test, full=False):
                 test.assertLessEqual(live.began[number // udp.BURST], stamp)
                 test.assertGreaterEqual(live.sent + 1, number + 1)
             live.finish(sender)
-        test.assertIsNone(sender.error)
-        test.assertGreaterEqual(sender.sent, end)
-        test.assertEqual(sender.sent, len(sender.completed))
-        test.assertEqual(sender.sent, len(sender.began)*udp.BURST)
-        test.assertTrue(all(b-a >= .03125-1e-8 for a,b in zip(sender.began, sender.began[32:])))
-        test.assertTrue(all(t >= start+phase.deadline(i*udp.BURST, phase.ABBA)
-                            for i,t in enumerate(sender.began)))
-        test.assertTrue(all(b >= a for a,b in zip(sender.completed, sender.completed[1:])))
+            test.assertIsNone(sender.error)
+            test.assertGreaterEqual(sender.sent, end)
+            test.assertEqual(sender.sent, len(sender.completed))
+            test.assertEqual(sender.sent, len(sender.began)*udp.BURST)
+            test.assertTrue(all(b-a >= .03125-1e-8 for a,b in zip(sender.began, sender.began[32:])))
+            test.assertTrue(all(t >= start+phase.deadline(i*udp.BURST, mode)
+                                for i,t in enumerate(sender.began)))
+            test.assertTrue(all(b >= a for a,b in zip(sender.completed, sender.completed[1:])))
+            count = len(sender.began)
+            test.assertTrue(sender.completed.readonly and sender.began.readonly)
+            test.assertEqual(live.receipt["shared_bytes"], spawn.Layout(mode).size)
+            if full:
+                observed = phase.summarize(start, sender.completed, mode)
+        with test.assertRaises(ValueError):
+            len(sender.completed)
+        with test.assertRaises(ValueError):
+            len(sender.began)
         test.assertTrue(all(live.receipt[k] for k in ("joined","channels_closed","resources_closed","socket_closed")))
         test.assertEqual(live.receipt["completion_count"], sender.sent)
-        test.assertEqual(live.receipt["group_count"], len(sender.began))
+        test.assertEqual(live.receipt["group_count"], count)
         test.assertEqual(live.receipt["end_ms"], (sender.end-start)*1000)
         # Releasing the duplicate must not close the parent's socket.
         endpoint.verify_peer(peer)
         endpoint.relay.sendto(b"parent", peer)
         if full:
             test.assertEqual(client.recv(100), b"parent")
-            observed = phase.summarize(start, sender.completed, phase.ABBA)
             return live.receipt, [phase.seconds_in_band(w) for w in observed["windows"]]
 
 
-def receipt():
-    # Build a passing 180s ABBA shape including the existing ETW evidence.
+def receipt(*, hour=False):
     with patch("test_report_udp_sustained.traced", return_value=traced()):
-        d = measured()
+        d = measured(hour=hour)
     d["sender_process"] = "spawn"
     d["udp"]["sender_probe"]["spawn"] = dict(
         joined=True, channels_closed=True, socket_closed=True, resources_closed=True,
         group_count=92160, completion_count=737280, cpu_s=4., end_ms=179999.,
         parent_handles_before=60, parent_handles_after=60, handles_before=32, handles_after=30)
-    d["passed"] = load.assess(d, 180)
+    if hour:
+        d["udp"]["sender_probe"]["spawn"].update(
+            group_count=1843200, completion_count=14745600, end_ms=3599999., shared_bytes=132710424)
+    d["passed"] = load.assess(d, 3600 if hour else 180)
     return d
 
 
@@ -113,17 +120,67 @@ class Spawn(unittest.TestCase):
     def test_exact_profiles_and_explicit_flag(self):
         for flag, enabled in (("0", False), ("1", True)):
             with patch.dict(os.environ, {spawn.FLAG:flag}):
-                for profile in phase.ABBA_PROFILES:
+                for profile in (*phase.ABBA_PROFILES, *phase.SWEEP_PROFILES):
                     self.assertIs(spawn.requested(profile), enabled)
                 if enabled:
-                    for profile in (*phase.SWEEP_PROFILES, "pilot-ipv4", "hour-ipv6", None):
+                    for profile in ("checkpoint60-ipv6", "portable60-ipv6", "portable60sweep-ipv4",
+                                    "checkpoint60sweep-ipv4", "pilot-ipv4", "hour-ipv6", None):
                         with self.assertRaises(ValueError):
                             spawn.requested(profile)
         with patch.dict(os.environ, {spawn.FLAG:"true"}), self.assertRaises(ValueError):
             spawn.requested("checkpointabba-ipv6")
 
     def test_real_spawn_clocks_payload_ownership_and_cancellation(self):
-        exercise(self)
+        for mode in (phase.ABBA, phase.SWEEP):
+            exercise(self, mode=mode)
+
+    def test_sweep_rejects_mismatched_clocks_and_truncated_mapping(self):
+        with pair() as (endpoint, client):
+            with self.assertRaises(ValueError), spawn.session(endpoint, client.getsockname(), NONCE, phase.SWEEP):
+                self.fail("mismatched parent duration")
+        with self.assertRaises(ValueError):
+            spawn.Layout("B")
+        with self.assertRaises(ValueError):
+            spawn.Clock(memoryview(bytearray(16)), None, spawn.Layout(phase.SWEEP))
+
+    def test_sweep_clock_is_one_allocation_with_readonly_prefixes(self):
+        layout = spawn.Layout(phase.SWEEP)
+        self.assertEqual((layout.seconds, layout.packets, layout.groups, layout.size),
+                         (3600, 14745600, 1843200, 132710424))
+        with memoryview(bytearray(8*16)).cast("d") as words:
+            stamps = spawn.Prefix(words, mp.get_context("spawn").Lock(), 0, 3, 10)
+            stamps.append(1.)
+            stamps.append(2.)
+            with stamps.view() as written:
+                self.assertIs(written.obj, words.obj)
+                self.assertEqual(list(written), [1., 2.])
+                with self.assertRaises(TypeError):
+                    written[0] = 3.
+                with self.assertRaises(IndexError):
+                    written[2]
+
+    def test_full_hour_replay_needs_every_group_and_interval(self):
+        d = receipt(hour=True)
+        self.assertTrue(d["passed"])
+        original = d["udp"]["sender_probe"]["spawn"]
+        summary, *_ = report.rows(d, "7", "windows-2025")
+        self.assertEqual(summary[0]["phase_windows"], 720)
+        self.assertTrue(summary[0]["passed"])
+        for key in ("group_count", "completion_count", "shared_bytes", "end_ms"):
+            value = original.pop(key)
+            self.assertFalse(spawn.valid(d))
+            original[key] = value - 1
+            self.assertFalse(spawn.valid(d))
+            original[key] = value
+        d["phase_arm"] = phase.ABBA
+        self.assertFalse(spawn.valid(d))
+        d["phase_arm"] = phase.SWEEP
+        d["udp"]["phase"]["windows"][-1]["delta_ms"][:2] = [0., 0.]
+        d["udp"]["phase"]["observed"] = d["udp"]["checks"]["phase_observed"] = False
+        d["passed"] = load.assess(d, 3600)
+        self.assertFalse(d["passed"])
+        summary, *_ = report.rows(d, "7", "windows-2025")
+        self.assertEqual(summary[0]["failed_windows"], 1)
 
     def test_control_error_and_close_stop_live_sender(self):
         for revoke in ("close", "bad-control"):
@@ -143,7 +200,7 @@ class Spawn(unittest.TestCase):
                     self.assertIsNotNone(live.end)
                     live.finish(sender)
                 self.assertEqual(sender.error, "AssertionError")
-                self.assertLess(sender.sent, spawn.PACKETS)
+                self.assertLess(sender.sent, udp.COUNT)
                 self.assertGreater(sender.sent, 0)
 
     def test_no_second_controller_and_no_foreign_peer_or_port(self):

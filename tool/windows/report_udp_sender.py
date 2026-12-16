@@ -97,7 +97,7 @@ def rows(data, run, runner, *, legacy=False):
     check(isolated == ("isolated_sender" in u["checks"]) == ("spawn" in u.get("sender_probe", {})),
           "isolated sender markers")
     if isolated:
-        check(not legacy and data["sender_process"] == "spawn" and mode == phase.ABBA
+        check(not legacy and data["sender_process"] == "spawn" and mode in phase.LENGTH
               and udp.spawn.valid(data) is u["checks"]["isolated_sender"], "isolated sender receipt")
     check(timeline.get("sender_clock") == "sendto return" and
           isinstance(timeline.get("sender_pauses"), list), "sender pause trace")

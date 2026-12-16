@@ -388,7 +388,8 @@ def measure(report, endpoint, workers, sample, *, core=None):
     isolated = spawn.requested(report.get("udp_duration"))
     if (isolated != ("sender_process" in report)
             or isolated and (report["sender_process"] != "spawn" or not trace or limited
-                             or sender.phase_arm != phase.ABBA or report["transport"] != "udp-ipv6")):
+                             or sender.phase_arm != phase.MODES[report["udp_duration"]]
+                             or report["transport"] != "udp-ipv6")):
         raise ValueError("Invalid isolated Wintun sender")
     timer = witness.observe() if sender.direct else nullcontext()
     family = socket.AF_INET6 if ipv6 else socket.AF_INET
@@ -406,7 +407,8 @@ def measure(report, endpoint, workers, sample, *, core=None):
             counter.calibrate(client, endpoint, peer, nonce)
         endpoint.relay.settimeout(0 if sender.direct else SEND_TIMEOUT)
         client.settimeout(0.05)
-        live = session.enter_context(spawn.session(endpoint, peer, nonce)) if isolated else sender
+        live = (session.enter_context(spawn.session(endpoint, peer, nonce, sender.phase_arm))
+                if isolated else sender)
         rows = report["samples"]["udp"] = []
         epoch = time.monotonic()
         start = time.perf_counter()
@@ -438,7 +440,6 @@ def measure(report, endpoint, workers, sample, *, core=None):
         finally:
             if isolated:
                 live.finish(sender)
-                session.close()
             else:
                 sender.cancel.set()
                 thread.join(2)
@@ -462,6 +463,10 @@ def measure(report, endpoint, workers, sample, *, core=None):
                           origin=report.pop("origin_setup"), timeline=timeline(start, sender, rx))
             result["checks"]["origin_counter"] = counter.finish(len(endpoint.header()), sender.sent, rx.received)
             result["checks"]["id_balance"] = result["timeline"]["missing_ids"] == result["missing"]
+        if isolated:
+            # Phase and loss reports have consumed the read-only prefixes.
+            # Unmap before checking the final handle/association state.
+            session.close()
         if "origin_socket" in report:
             origin_ab.witness(report, endpoint, peer, workers["xray"], "after")
         endpoint.verify_peer(peer)

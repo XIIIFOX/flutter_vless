@@ -102,6 +102,8 @@ one-second and five-second peaks. The minimum rate uses full intervals.
 | Windows 2022 IPv6, clean | 16.56 / 30.97 | 68.09 | 41.943 / 41.427 | 0 | 136.29 | CPU coverage and one TCP wave |
 | Windows 2025 IPv4, clean | 27.83 / 31.00 | 78.74 | 41.943 / 39.485 | 0 | 271.11 | CPU coverage |
 | Windows 2025 IPv6, checkpoints | 23.75 / 31.27 | 73.13 | 41.943 / 36.910 | 0 | 233.89 | CPU coverage in 87 intervals |
+| Windows 2025 IPv6, sweep | 25.63 / 19.84 | 73.14 | 41.943 / 40.452 | 0 | 188.70 | Sender timing in 6 intervals |
+| Windows 2022 IPv6, sweep | 15.00 / 23.65 | 67.69 | 41.943 / 40.976 | 0 | 116.35 | Sender timing in 1 interval, CPU coverage in 95 |
 
 Android used an isolated ARM64 API 35 emulator with VpnService and Xray
 VLESS/WS. The separate [TCP check](evidence/sustained-2026-12-16/android-tcp-candidate-waves.csv)
@@ -121,6 +123,33 @@ showed both high CPU and packet loss. Apple Silicon had two brief raw
 peaks above 50% and losses after fallback. These short forwarding tests
 cannot rule out late growth, a stall during a real VPN session or a
 reconnect failure.
+
+### Early and late measurements
+
+Each pair compares minutes 5–15 with 50–60, taking medians of the
+ten entries in the [minute table](evidence/sustained-2026-12-16/udp-minutes.csv).
+The quiet cost alone excludes intervals with concurrent TCP. In
+particular, CPU still includes the final wave. Zero-tick and failed
+trials remain in this table and retain the limitations listed above.
+The final two columns use all 60 minutes.
+
+| Trial | Process CPU % | ETW % | Quiet µs / verified packet | RSS MiB | Private MiB | Lowest minute Mbit/s | Minutes below 41.93 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Android hour | 11.93 / 14.31 | — | 29.18 / 35.52 | 59.12 / 59.50 | — | 41.8550 | 2 |
+| Android steady-hour | 14.95 / 15.07 | — | 36.86 / 36.87 | 60.38 / 60.75 | — | 41.9407 | 0 |
+| 49657760979 | 10.77 / 6.48 | 16.65 / 14.71 | 40.82 / 35.86 | 34.78 / 35.41 | 91.92 / 92.79 | 41.9100 | 1 |
+| 49657770313 | 30.70 / 31.48 | 9.81 / 9.88 | 24.01 / 24.11 | 37.29 / 36.17 | 93.67 / 94.10 | 41.8565 | 2 |
+| 49663906448 | 4.92 / 4.43 | 24.45 / 24.78 | 59.36 / 59.78 | 35.04 / 35.05 | 92.63 / 93.19 | 41.8996 | 1 |
+| 49663915807 | 1.17 / 1.25 | 19.94 / 21.32 | 48.68 / 52.13 | 36.29 / 36.15 | 93.96 / 93.31 | 41.8989 | 1 |
+| 49673546133 | 2.11 / 2.20 | 22.93 / 23.14 | 56.27 / 56.70 | 36.18 / 35.66 | 93.43 / 93.15 | 41.9100 | 1 |
+| 49687985243 | 13.41 / 13.82 | 13.91 / 13.90 | 33.88 / 33.96 | 37.25 / 36.11 | 93.47 / 93.56 | 41.9100 | 1 |
+| 49687989784 | 5.48 / 5.33 | 13.56 / 13.40 | 33.01 / 32.64 | 35.36 / 35.27 | 92.38 / 92.70 | 41.9100 | 1 |
+
+The Android clean hour had ten short five-second dips and zero minute
+blocks below the target. For each of the two new Windows hours, only
+the last minute was below target. Both final snapshots were at
+3,600.047 s. Timing matters when comparing these rates with the exact
+payload counts. None of the averages override an individual failure.
 
 ## Windows
 
@@ -528,6 +557,59 @@ library. Small differences in true workload remain possible. TCP
 overlap was 30 s for A versus 33.735 or 36.734 s for B and statistics
 polls were unevenly distributed. Keep the original steady load, all
 failed process checks and any missing samples visible.
+
+### Two IPv6 hours with shifted sender deadlines
+
+[Windows 2025 with checkpoints](https://github.com/XIIIFOX/flutter_vless/actions/runs/49687985243)
+and [Windows 2022 with the portable worker](https://github.com/XIIIFOX/flutter_vless/actions/runs/49687989784)
+used commit `d72de744`, the respective `checkpoint60sweep-ipv6` and
+`portable60sweep-ipv6` profiles, and the original TCP client timeout.
+The local VLESS peer sent 4,096 UDP datagrams per second through Wintun.
+Both hours used schedule B throughout. This changes the test sender only.
+The hour cannot measure savings against schedule A on a different VM.
+
+| Windows | UDP verified | TCP verified | Process mean / peak % | ETW mean / peak % | Peak working set MiB | Max receive gap ms | Confirmed timing windows | Incomplete worker clocks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2025 | 14,745,600 | 600 | 13.48 / 25.63 | 14.05 / 19.84 | 73.14 | 188.70 | 714 / 720 | 0 |
+| 2022 | 14,745,600 | 600 | 5.65 / 15.00 | 13.93 / 23.65 | 67.69 | 116.35 | 719 / 720 | 95 |
+
+**Both hours failed the timing control.** The [sweep table](evidence/sustained-2026-12-16/windows-sweep.csv)
+retains 1,440 intervals and the five underlying per-second phase
+differences in each one. The difference between median first-send
+return offsets at opposite ends of the triangle must be within 0.4 ms
+of 1.708984375 ms in at least four seconds of **every** nominal
+five-second interval. On 2025 windows 3, 42, 44, 73, 74 and 200 missed
+this check. On 2022 window 9 missed it. All seven misses occurred
+outside the TCP waves. This tests the sender's observed cadence.
+A failure does not locate the scheduling delay inside the tunnel.
+
+* Both ETW traces passed validation with zero lost events. No five-second
+  process or scheduler interval reached 50%. On 2022, tun2socks
+  reported no process CPU increment in 95 windows with positive cycle
+  counts and 5.76–8.06% scheduled time on that same worker. These
+  windows all passed the timing control. The change to sender timing
+  therefore does not guarantee complete process readings. Keep the
+  failed worker gate. The reported process mean of 5.65% understates
+  the scheduled CPU in that run.
+* Both delivered exactly 18,874,368,000 useful bytes at 41.94304 Mbit/s.
+  Neither had a missing, invalid, duplicate, reordered or unsent packet.
+  The three [2025 worker checkpoints](evidence/sustained-2026-12-16/windows-checkpoints.csv)
+  also verified every sequence. There were no TCP timeouts in the six
+  waves of 200 short exchanges. Those waves do not restart the VPN.
+* During seconds 360–365 on 2025, the sender and verifier fell 704 and
+  728 packets behind the nominal count of 20,480. Both caught up in
+  the next interval. The rate went from 40.4521 to 43.4340 Mbit/s.
+  The CPU peak coincided with that recovery. The 96-packet deficit
+  at 980–985 s also reversed in one interval. The 2022 deficit of 472
+  at 385–390 s recovered in the same way. The last sample on both
+  systems covered 5.047 s and 20,479 packets, including time after the
+  nominal end. Report all these short dips alongside the hourly mean.
+* On 2025 and 2022 respectively, the [Xray heap](evidence/sustained-2026-12-16/windows-go.csv)
+  reached sampled peaks of 5.89 and 6.33 MiB, then 3.17 and 2.86 MiB at
+  the idle snapshot. From before load to the post-load reading, GC counts
+  increased by 2,779 and 2,832 with 10.44 and 34.56 ms cumulative recorded
+  pauses. No sustained late rise appears in the worker memory or quiet
+  cost comparison above. The heap figures cover Xray alone.
 
 ## Mac UDP forwarding
 

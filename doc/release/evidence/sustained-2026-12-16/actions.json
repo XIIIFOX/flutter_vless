@@ -586,6 +586,44 @@
     ]
   },
   {
+    "id": 49687985243,
+    "head_sha": "d72de7448eb1d8e210f3913d3c2c1c04120c1724",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T00:55:26Z",
+    "updated_at": "2026-12-16T02:02:56Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49687985243",
+    "artifacts": [
+      {
+        "id": 16952779790,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:d792456b8922b9e19780593b26234492f28e9d7898bc4a0d27093b0b113d011c",
+        "size_in_bytes": 307779
+      }
+    ]
+  },
+  {
+    "id": 49687989784,
+    "head_sha": "d72de7448eb1d8e210f3913d3c2c1c04120c1724",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T00:55:28Z",
+    "updated_at": "2026-12-16T02:02:34Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49687989784",
+    "artifacts": [
+      {
+        "id": 16951864849,
+        "name": "windows-wintun-udp-origin-ab",
+        "digest": "sha256:87b5f3010a4eebec2f0c31f684b6c9b86a02e04c000d1ad20d8f5813e4a2a49a",
+        "size_in_bytes": 289058
+      }
+    ]
+  },
+  {
     "id": 49689588950,
     "head_sha": "7148ca045ab98fe8835afa9983a88e50228de1f4",
     "head_branch": "fr/macos-connected-progress-cpu",

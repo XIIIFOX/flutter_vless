@@ -31,7 +31,7 @@ the ordinary installed extension.
 The [new FIFO](../../tool/fixtures/intel_attribution/spill_fifo.c.in)
 keeps the excess packets local and ordered. HEV reads the ordinary
 queue first, then that tail. Only a successful copy advances the
-consumption counter. The peak extra reservation is 2,048 fixed slots
+consumption counter. The initial FIFO uses 2,048 fixed slots
 across the registry, at most 1,024 per pair and less than 3,100 KiB
 of address space. Pages are touched on demand. A full queue gets one
 750 ms wait per uninterrupted blockage. Closing either endpoint cancels
@@ -54,9 +54,9 @@ receiver is rearmed with a real socket head on the next batch.
 | Shutdown, mismatch, oversized frame, timeout, competing associations | No acknowledgement on disposal, no transfer to a recycled endpoint, two refusals after one bounded wait |
 
 The [C tests](../../tool/fixtures/intel_attribution/spill_fifo_test.c.in)
-ran 39 cases under ASan/UBSan and again under TSan. The
+ran 41 cases under ASan/UBSan and again under TSan. The
 [Go bridge](../../tool/fixtures/intel_attribution/fifo_bridge_test.go.in)
-ran four cases three times with the race detector. Both Mac architectures
+ran four cases three times per capacity with the race detector. Both Mac architectures
 compiled. The bridge tests ran locally on Apple Silicon.
 
 ```sh
@@ -88,6 +88,7 @@ retain the one- and five-second samples.
 | [Arm IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 9.49 | 13.84 / 12.67 | 29.13 / 12.67 | 0/180 | 38.36 | 41.94149 | 0 | 191.46 |
 | [Intel IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 33.66 | 71.85 / 61.51 | 94.70 / 94.70 | 13/180 | 29.15 | 41.91495 | 0 | 237.73 |
 | [Arm IPv4 hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782079412) | 12.56 | 19.06 / 17.24 | 34.95 / 19.99 | 0/3600 | 40.14 | 41.94305 | 0 | 653.67 |
+| [Intel IPv4 repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49795448272) | 23.27 | 63.83 / 53.72 | 89.91 / 68.06 | 126/3600 | 42.94 | 41.91275 | 2238 | 1307.73 |
 
 | Trial | Overflow episodes / resumed | Extra frames queued / read | Peak extra slots | Left / rejected / disposed | HEV dropped | Fully drained |
 |---|---:|---:|---:|---:|---:|---|
@@ -97,6 +98,7 @@ retain the one- and five-second samples.
 | [Arm IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 3 / 3 | 1264 / 1264 | 600 | 0 / 0 / 0 | 0 | True |
 | [Intel IPv4 B](https://github.com/XIIIFOX/flutter_vless/actions/runs/49784610038) | 2 / 2 | 978 / 978 | 696 | 0 / 0 / 0 | 0 | True |
 | [Arm IPv4 hour](https://github.com/XIIIFOX/flutter_vless/actions/runs/49782079412) | 9 / 9 | 1931 / 1931 | 504 | 0 / 0 / 0 | 0 | True |
+| [Intel IPv4 repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49795448272) | 43 / 43 | 11506 / 11506 | 1024 | 0 / 0 / 0 | 0 | True |
 
 On the [first Intel IPv4 pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49781262748)
 11 of 180 one-second intervals reached 50%. The worst one measured
@@ -151,6 +153,65 @@ was recoverable. It records a mean of 18.43%, peak 74.70%, peak RSS
 p99 and bridge reconciliation are unknown and this job is excluded
 from the replayable tables. A new log fallback preserves numeric
 boundary and CPU counters even when the artifact service is unavailable.
+
+The [Intel repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49795448272)
+at `01b8748e` produced a complete archive. Its clock had irregular
+intervals near seconds 838 and 2,583. The CPU percentiles are reported
+as observed. This run failed clock, delivery, rate, delay and CPU checks.
+The [reconciled boundaries](evidence/udp-progress-2026-12-16/fifo-49795448272.json)
+count 14,743,362 payloads at the first Xray read, relay, HEV and end
+receiver. The deficit of 2,238 is entirely before the first read.
+The host-wide full-buffer counter rose by the same amount. It cannot
+identify a particular socket. The following two observations narrow
+the cause.
+
+* Around 374 s the cumulative deficit rose to approximately 413 packets
+  with no FIFO capacity wait. Additional queue space cannot explain
+  or prevent every input drop. The independent timer was up to 107 ms
+  late in the surrounding five seconds.
+* Around 2,903 s a further 1,825 datagrams were lost. The independent
+  timer was about 997 ms late. The receiver paused for 1,004.56 ms
+  while the sender gap in that window never exceeded 17.90 ms. The
+  1,024-slot FIFO filled. The 130 waits totalled 706.03 ms with a
+  maximum of 695.45 ms. At the end of the wait the tunnel measured
+  10.82% CPU over the interval with 3.49 ms of GC CPU time. This
+  pattern is consistent with backpressure on Xray while the reader
+  was stalled. It offers no evidence for a one-second GC pause.
+
+The maximum verification gap of 1,307.73 ms was elsewhere, around
+second 839. The independent timer ran 1,262.79 ms late and the sender
+gap reached 1,259.37 ms. The highest CPU interval at second 223 had
+zero new FIFO writes and no GC cycle. All 43 overflow episodes
+ended. Median minute CPU fell from 34.75% in the first ten minutes to
+16.88% in the last ten. Median RSS rose from 35.13 to 42.93 MiB and
+median live Go heap fell from 2.66 to 2.11 MiB. There was no persistent
+unread suffix. Instantaneous sample differences include frames in flight.
+
+## Bounded reserve
+
+The separate `fifo-reserve` profile at `eb170004` lets one association
+use 4,096 slots, one second at the test packet rate. The absolute limit
+across all associations is also 4,096. With multiple active associations
+the per-pair limit returns to 1,024 and all existing frames remain
+readable. Only slot 2,049 triggers the extra allocation. On the final
+pop or discard the extra 2,048 slots are freed, including their free-list
+references. Maximum frame storage is 6.02 MiB plus small bookkeeping
+overhead. This bound is per registry. Releasing memory to the allocator
+does not guarantee an immediate RSS reduction.
+
+The [regression](../../tool/fixtures/intel_attribution/spill_fifo_test.c.in)
+offers a conservative 4,046-frame tail while the consumer makes no
+progress. This adds 958 already pending, 1,263 additional writes and
+1,825 missing inputs from the incident. It is a synthetic capacity
+test. It checks the hard cap, adding and retiring a second association,
+ordered drain, repeated allocation, disposal and return to grouping.
+The original 1,024-slot profile remains available as a control.
+
+Replay the incident and its independent timer in an unpacked run directory.
+
+```sh
+python3 -B tool/fixtures/intel_attribution/spill_stall.py --fifo "$RUN_DIRECTORY"
+```
 
 ## Other platforms
 

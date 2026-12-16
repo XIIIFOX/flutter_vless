@@ -1,0 +1,47 @@
+{
+  "arm64": {
+    "counts": {
+      "before_xray": 0,
+      "hev_blocked": 0,
+      "hev_dropped": 0,
+      "hev_read": 14745600,
+      "host_equals_pre_hev_loss": true,
+      "host_full_delta": 0,
+      "lost": 0,
+      "received": 14745600,
+      "sent": 14745600,
+      "spill_pending": 0,
+      "xray_read": 14745600,
+      "xray_relay": 14745600
+    },
+    "events": [],
+    "freeze": null,
+    "guard_max_ms": 0.0,
+    "guard_waits": 0,
+    "log_sha256": "bc229f284123b8cc7030ec47c4ddbecd111ee4770e3feb27c2ae81565ce657e1",
+    "passed": true,
+    "peak": {
+      "cpu_pct": 34.94586795129347,
+      "cycles": 0,
+      "end_s": 2028.0121599583335,
+      "gc_cpu_pct": 0.0,
+      "ge50": 0,
+      "hash_us": 395.0835,
+      "hev_pct": 4.894019552298527,
+      "mbps": 41.21396351861117,
+      "socket_us": 835.104,
+      "spill_sent": 0,
+      "start_s": 2027.0021721666667,
+      "work_samples": 4,
+      "worst_tick_overlap_ms": 136.9600839998384
+    },
+    "possible_second_gaps": [],
+    "profile": "credit-hour-fifo-ipv4",
+    "worst_tick": {
+      "end_s": 356.38125295866666,
+      "lateness_ms": 659.8652090000314,
+      "median_sent_minus_read8_after": 0.0,
+      "median_sent_minus_read8_before": 0.0
+    }
+  }
+}

@@ -138,16 +138,40 @@ def gap_candidates(total):
     return result
 
 
-def summarize(folder):
+def fifo_windows(rows, windows, controls):
+    """Keep wait, clock and verification events even on an otherwise clean path."""
+    events = []
+    start = 0
+    for w in windows:
+        end = w["elapsed_s"]
+        span = [r for r in rows if start < r["end_s"] <= end]
+        require(span and abs(span[-1]["end_s"] - end) < 1e-6, "missing window boundary")
+        start = end
+        totals = {k: sum(row[k] for row in span) for k in
+                  ("sent", "received", "read8_packets", "guard_waits", "guard_ns",
+                   "spill_sent", "spill_seen", "gc_ms")}
+        if (totals["guard_waits"] or totals["guard_ns"] or w["max_gap_ms"] >= 1000 or
+                w["max_send_gap_ms"] >= 1000 or abs(totals["sent"]-totals["read8_packets"]) >= 256):
+            events.append(dict(window=w["window"], max_gap_ms=w["max_gap_ms"],
+                               max_send_gap_ms=w["max_send_gap_ms"], **totals,
+                               pending=span[-1]["spill_pending"], context=context(span, controls)))
+    return events
+
+
+def summarize(folder, *, fifo=False):
     source = json.loads((folder/"fanout-soak.json").read_bytes())
     video, = json.loads((folder/"fanout-video.json").read_bytes())
     stem = "fanout-video-ipv4-guard"
     raw = (folder/(stem+".log")).read_bytes()
     require(sha256(raw).hexdigest() == source["log_sha256"] == video["sha256"]
-            and source["profile"] == video["soak"] == "credit-hour-ipv4"
-            and video["group_comparison"] == "spill-credit-single"
-            and source["passed"] is False and video["passed"] is False and source["issues"],
-            "expected original failed credit hour")
+            and source["profile"] == video["soak"] and video["group_comparison"] == "spill-credit-single",
+            "unexpected credit hour")
+    if fifo:
+        require(source["profile"] in ("credit-hour-fifo-ipv4", "credit-hour-fifo-reserve-ipv4")
+                and source["passed"] is (not source["issues"]), "unexpected FIFO hour")
+    else:
+        require(source["profile"] == "credit-hour-ipv4" and source["passed"] is False
+                and video["passed"] is False and source["issues"], "expected original failed credit hour")
     log = raw.decode()
     frames, windows = records(log, "FV_SPIKE="), records(log, "FV_UDP_VIDEO_WINDOW=")
     t, = records(log, "FV_UDP_VIDEO=")
@@ -155,7 +179,8 @@ def summarize(folder):
     tx = list(accumulate(t["sent_by_100ms"]))
     require(t == video["total"] and seconds == 3600 and tx[-1] == t["sent"] == seconds*PPS
             and all(type(n) is int and n >= 0 for n in t["sent_by_100ms"])
-            and 0 <= t["first_missing"] <= t["last_missing"] < tx[-1], "invalid send bins")
+            and ((fifo and t["lost"] == 0) or 0 <= t["first_missing"] <= t["last_missing"] < tx[-1]),
+            "invalid send bins")
     reads = counters(log, True, t)
     before, after = [udp_full((folder/f"{stem}-{stage}.txt").read_text()) for stage in ("before", "after")]
     path = reconcile("ipv4", t, buffer_path(log, 0, verify_capacity=False), after-before)
@@ -168,7 +193,7 @@ def summarize(folder):
     rows = list(intervals(frames, [controls[0], controls[-1]], t))
     pauses = enrich(frames, rows)
     aligned = list(aligned_windows(rows, windows, []))
-    require(all(i in source["issues"] for i in interval_gate(rows, seconds)), "clock receipt mismatch")
+    require(all(i in source["issues"] for i in interval_gate(rows, seconds, fifo=fifo)), "clock receipt mismatch")
     freeze = stall(rows)
     require(counts["spill_pending"] == (freeze or {}).get("final_pending", 0), "pending mismatch")
     active = [r for r in rows if r["state"] != "idle"]
@@ -181,6 +206,15 @@ def summarize(folder):
         # Exclude the transition, injected reader pauses and end-of-run drain.
         freeze["before"] = context([r for r in active if 60 <= r["start_s"] and r["end_s"] <= start-5], controls)
         freeze["after"] = context([r for r in active if end+5 < r["start_s"] and r["end_s"] <= seconds], controls)
+    if fifo:
+        require(final["fifo_enabled"] is True and not any(final[k] for k in
+                ("fifo_used", "fifo_disposed", "fifo_rejected")), "incomplete FIFO accounting")
+        return dict(profile=source["profile"], log_sha256=source["log_sha256"],
+                    passed=source["passed"], counts=counts, freeze=freeze,
+                    events=fifo_windows(active, windows, controls),
+                    possible_second_gaps=gap_candidates(t), peak=context([peak], controls),
+                    guard_waits=final["guard_waits"], guard_max_ms=final["guard_max_ns"]/1e6,
+                    worst_tick=timer_context(frames, controls))
     return dict(passed=False, clock_failed="incomplete one-second clock" in source["issues"],
                 counts=counts, missing_ranges=t["missing_ranges"], longest_missing=t["longest_missing"],
                 first_missing_send_bin_s=bisect_right(tx, t["first_missing"])/10,
@@ -195,18 +229,20 @@ def summarize(folder):
                 worst_tick=timer_context(frames, controls), gc_limiter=active[-1]["gc_limiter"])
 
 
-def report(root):
+def report(root, *, fifo=False):
     result = {}
     for folder in root.glob("default-release-macos-*"):
         if folder.is_dir():
             arch = (folder/"runner.txt").read_text().splitlines()[0]
             require(arch in ("x86_64", "arm64") and arch not in result, "unexpected runner")
-            result[arch] = summarize(folder)
-    require(len(result) == 2, "need both Mac runners")
+            result[arch] = summarize(folder, fifo=fifo)
+    require(result and (fifo or len(result) == 2), "missing Mac runners")
     return result
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("campaign", type=Path)
-    print(json.dumps(report(cli.parse_args().campaign), indent=2, sort_keys=True, allow_nan=False))
+    cli.add_argument("--fifo", action="store_true", help="Inspect archived IPv4 FIFO hours by architecture")
+    args = cli.parse_args()
+    print(json.dumps(report(args.campaign, fifo=args.fifo), indent=2, sort_keys=True, allow_nan=False))

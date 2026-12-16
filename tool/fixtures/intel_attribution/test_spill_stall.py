@@ -1,7 +1,7 @@
 """Offline counter tests for the failed single-flow macOS spill path."""
 import unittest
 
-from spill_stall import balance, gap_candidates, stall
+from spill_stall import balance, fifo_windows, gap_candidates, stall
 
 
 def stage(start, resume, sent, seen, pending, expired=0):
@@ -11,6 +11,23 @@ def stage(start, resume, sent, seen, pending, expired=0):
 
 
 class SpillStallTests(unittest.TestCase):
+    def test_fifo_events_separate_reader_waits_from_independent_sender_gaps(self):
+        windows = [dict(window=i, elapsed_s=i, max_gap_ms=0, max_send_gap_ms=0) for i in range(1, 5)]
+        windows[2]["max_send_gap_ms"] = 1000
+        rows = [dict(start_s=i, end_s=i+1, uptime_s=i+1, dt=1, sent=300, received=300,
+                     read8_packets=300, guard_waits=0, guard_ns=0, spill_sent=0, spill_seen=0,
+                     spill_pending=0, gc_ms=0, cycles=0, cpu_pct=10, hev_pct=3) for i in range(4)]
+        rows[1].update(guard_waits=1, guard_ns=25000000, spill_pending=1, spill_sent=1)
+        rows[2].update(spill_seen=1)
+        rows[3].update(read8_packets=44)
+        out = fifo_windows(rows, windows, [])
+        self.assertEqual([item["window"] for item in out], [2, 3, 4])
+        self.assertEqual([item["guard_waits"] for item in out], [1, 0, 0])
+        self.assertEqual(out[0]["pending"], 1)
+        self.assertEqual(out[1]["spill_seen"], 1)
+        with self.assertRaises(ValueError):
+            fifo_windows(rows[1:], windows, [])
+
     def setUp(self):
         # 12 offered -> 10 read -> 8 HEV -> 7 delivered. The initial proof
         # adds one packet at both reads. Four native sends remain unqueued.

@@ -901,6 +901,64 @@ coverage for a successful run. Replaying all 30 earlier phone trials
 and 330 CPU windows preserved every original field. There are no new
 device measurements for builds 157 through 159 in this set.
 
+### Immediate SOCKS response groups on Darwin
+
+The [group installer](../../tool/fixtures/ios_owned_profile/group_sdk.py) runs on
+a pinned temporary copy of Xray. On the Mac select `grouped` or
+`grouped-single` in the same Actions workload as the wakeup comparison,
+with `runtime_consumer_sha=f5ed9874b5de238a6a839706690e39bb0b859696`.
+The SDK and probe executable are identical within each pair. The queue
+mode is 2 in both arms. One uses the ordinary per-datagram callback
+(`borrow`), the other enables a batch callback (`FV_MAC_GROUP=1`).
+The latter consumes only the buffers already returned by one dispatcher
+read. It groups up to eight adjacent nonempty IP responses with the
+same destination and port. It never waits for a group to fill.
+
+One SOCKS header serves that contiguous group. Each payload crosses
+the [cgo boundary](https://pkg.go.dev/cmd/cgo#hdr-Optimizing_calls_of_C_code)
+as a separate pointer to bytes. The synchronous C function copies the
+bytes before returning and never calls Go. The registry checks the
+active generation and the native proof before taking a prefix. A
+transition from idle still sends a real socket packet. The writer
+retains its serialization lock through the fallback for any unaccepted
+suffix. Connection counters include every accepted SOCKS header.
+The output records calls, offered, accepted and scalar counts. Only
+accepted plus scalar should equal the full count including proofs.
+Offered can include datagrams eventually written by the scalar path.
+Neither a group nor an eligible dispatcher read implies a wakeup.
+
+On the phone, apply the 159 sender delta after the 157 delta, build
+with `--grouped` and use the 158 HEV archive for an otherwise matched
+comparison. Record `channels-wait-group` in the private `hev.txt`.
+With the 157 HEV archive use `channels-group`. The app and extension
+of the local diagnostic build 159 passed signature verification. The
+extension link map includes the selected HEV archive and `_fv_tx_group`.
+This establishes linkage only. No timing is inferred from building.
+
+| Local diagnostic 159 | SHA-256 |
+| --- | --- |
+| iOS Xray static library | `a94c8d61edd8ea523bbc736ece1b50a390f007d5fbeaf7f9b1e75e27fb7974c1` |
+| HEV device archive | `641f00850f811bd17f63e5abebf1b0f948313d8f2f8951a93a442119099234a3` |
+| Signed extension executable | `d32a0b7f8573d022b32aed17c16275108a32ba0d8fa3c94e51dfcc51e872715e` |
+
+Host checks use only loopback sockets. For each registry, ASan/UBSan
+and TSan cover four concurrent producers, 32,768 datagrams, failed head
+writes and 128 close races. The Go race detector exercises both
+generated bridges four times. It compares SOCKS output against the
+pinned encoder for both IP families, mixed ports, proof, closed and
+full channels, domain and size fallbacks and partial group acceptance.
+The phone report rejects missing group telemetry, stale counters or
+a grouped label on a scalar SDK. Historical measurements retain their
+original values. Run these checks against the freshly generated routing trees.
+
+```sh
+cd tool/fixtures/ios_owned_profile
+python3 -B test_udp_group.py
+python3 -B test_udp_group.py --thread
+python3 -B test_udp_group_go.py "$IOS_ROUTING"
+python3 -B test_udp_group_go.py "$MAC_ROUTING" --mac
+```
+
 ### Rejected uTLS read-ahead experiment
 
 The [isolated receiver](../../tool/fixtures/ios_owned_profile/utls_probe/README.md)

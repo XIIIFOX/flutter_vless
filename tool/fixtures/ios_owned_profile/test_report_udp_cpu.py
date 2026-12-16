@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from report_udp_cpu import queue_delivery, series, summary, validate_flows, write
+from report_udp_cpu import group_delivery, queue_delivery, series, summary, validate_flows, write
 
 
 def samples():
@@ -111,6 +111,30 @@ class FlowTests(unittest.TestCase):
             validate_flows(r)
         with self.assertRaises(ValueError):
             validate_flows(receipt(2))
+
+    def test_grouped_sdk_counts_only_accepted_prefix(self):
+        before = dict(group_enabled=True, group_calls=0, group_packets=0, group_offered=0, group_scalar=0)
+        after = dict(group_enabled=True, group_calls=30, group_packets=100, group_offered=117, group_scalar=28)
+        def check(a=before, b=after, arm="queue", variant="channels-wait-group"):
+            return group_delivery(a, b, arm, variant, 124, 4)
+        self.assertTrue(check())
+        self.assertTrue(check(variant="channels-group"))
+        self.assertTrue(check({}, {}, variant="channels"))
+        for changes in (dict(group_scalar=11), dict(group_packets=117), dict(group_calls=14),
+                        dict(group_calls=59), dict(group_offered=125), dict(group_offered=99),
+                        dict(group_packets=0, group_scalar=128)):
+            with self.subTest(changes=changes):
+                self.assertFalse(check(b=dict(after, **changes)))
+        for changes in (dict(group_calls=1), dict(group_scalar=True), dict(group_enabled=False)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                check(a=dict(before, **changes))
+        with self.assertRaises(ValueError):
+            check(variant="channels-wait")
+        with self.assertRaises(ValueError):
+            check(b={})
+        zero = dict(before, group_enabled=False)
+        self.assertTrue(check(zero, zero, "peer"))
+        self.assertFalse(check(zero, dict(zero, group_scalar=1), "peer"))
 
     def test_native_proof_per_association(self):
         metrics = dict(queue_heads=45764, queue_queued=200000, queue_popped=200000, queue_errors=0,

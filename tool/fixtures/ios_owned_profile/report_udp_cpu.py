@@ -82,6 +82,31 @@ def queue_delivery(metrics, arm, receipt, flows, channels):
             metrics["queue_errors"] == 0)
 
 
+GROUP_COUNTS = ("group_calls", "group_packets", "group_offered", "group_scalar")
+
+
+def group_delivery(before, after, arm, variant, sent, flows):
+    """The grouped SDK starts with a fresh process. Only queue arms use the hook."""
+    grouped = variant in ("channels-group", "channels-wait-group")
+    keys = {"group_enabled", *GROUP_COUNTS}
+    if not grouped:
+        require(not keys.intersection(before) and not keys.intersection(after), "unexpected group counters")
+        return True
+    enabled = arm == "queue"
+    for snapshot in (before, after):
+        require(snapshot.get("group_enabled") is enabled and all(
+            type(snapshot.get(k)) is int and snapshot[k] >= 0 for k in GROUP_COUNTS),
+            "missing or invalid group counters")
+    require(not any(before[k] for k in GROUP_COUNTS), "group counters not reset")
+    calls, packets, offered, scalar = (after[k] for k in GROUP_COUNTS)
+    if not enabled:
+        return not any((calls, packets, offered, scalar))
+    # One ordinary proof per flow before the load, no resends of an accepted prefix.
+    # Offered includes declined suffixes. Only accepted + scalar should balance.
+    return (0 < packets <= offered <= sent and 2*calls <= offered <= 8*calls
+            and scalar >= flows and packets + scalar == sent + flows)
+
+
 def summary(directory):
     require(re.fullmatch(r"s[0-9]+", directory.name), "expected numbered trial")
     r = json.loads((directory / "receipt.json").read_bytes())
@@ -160,9 +185,10 @@ def summary(directory):
         require(not b.get("peer_attempts") and not b.get("peer_writes"), "unexpected peer path")
     variant = directory / "hev.txt"
     result["hev_build"] = variant.read_text().strip() if variant.exists() else "unrecorded"
-    require(result["hev_build"] in ("kit515", "r2", "drain", "queue-adapter", "until-empty", "channels", "channels-wait", "unrecorded"),
+    require(result["hev_build"] in ("kit515", "r2", "drain", "queue-adapter", "until-empty", "channels",
+                                    "channels-wait", "channels-group", "channels-wait-group", "unrecorded"),
             "unknown HEV variant")
-    channels = result["hev_build"] in ("channels", "channels-wait")
+    channels = result["hev_build"] in ("channels", "channels-wait", "channels-group", "channels-wait-group")
     require(channels == ("udpFlows" in r) == ("queue_active" in b), "incomplete channel identity")
     for k in ("queue_heads", "queue_queued", "queue_popped", "queue_errors", "queue_empty",
               "queue_stale", "queue_active", "queue_peak", "queue_disposed"):
@@ -171,7 +197,10 @@ def summary(directory):
                 "invalid queue counter")
     queue_ok = result["queue_ok"] = queue_delivery(b, arm, r, flows, channels)
     result["partial_attribution"] = sum(bool(w["missed_at_edges"]) for w in rows)
-    result["passed"] = (duration >= 49 and queue_ok and not result["partial_attribution"] and
+    group_ok = result["group_ok"] = group_delivery(a, b, arm, result["hev_build"], r["sent"], flows)
+    for k in ("group_enabled", *GROUP_COUNTS):
+        result[k] = b.get(k)
+    result["passed"] = (duration >= 49 and queue_ok and group_ok and not result["partial_attribution"] and
                         not r["sendErrno"] and not r["receiveErrno"] and
                         r["stage"] == "complete" and r["exact"] and r["rateOK"]
                         and not any(r[k] for k in ("lost", "duplicates", "reordered", "unsent", "badPackets"))

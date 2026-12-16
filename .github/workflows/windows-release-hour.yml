@@ -6,12 +6,36 @@ on:
     paths:
       - '.github/workflows/windows-release-hour.yml'
       - 'tool/windows/runtime_release_hour.py'
+      - 'tool/windows/report_release_peaks.py'
+      - 'tool/windows/test_report_release_peaks.py'
+      - 'tool/windows/fixtures/windows-2025-cool-49860400268.csv'
 permissions:
   contents: read
 
 jobs:
-  release-hour:
+  peak-replay:
     if: github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the local HTTP and SOCKS5 controls
+        run: python tool/windows/test_runtime_release_hour.py -v
+      - name: Replay measured idle traffic and synthetic CPU failures
+        run: python tool/windows/test_report_release_peaks.py -v
+
+  release-hour:
+    # A replay-only push tests the reporting code against stored counters.
+    # Manual dispatch always measures all four fresh hours.
+    if: >-
+      github.ref == 'refs/heads/fr/macos-connected-progress-cpu' &&
+      (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[windows-peak-replay]'))
+    needs: peak-replay
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +70,12 @@ jobs:
         run: python tool/windows/test_runtime_release_hour.py
       - name: Deliver and check 41.930 Mbit per second for 3600 seconds, idle and repeat
         run: python -u tool/windows/runtime_release_hour.py --directory build/windows-hour --mode $env:MODE
+      - name: Check CPU cadence, sustained peaks and verified delivery
+        shell: pwsh
+        run: |
+          python tool/windows/report_release_peaks.py build/windows-hour/hour-results.json |
+            Tee-Object -FilePath build/windows-hour/peaks.log
+          if ($LASTEXITCODE) { throw 'Windows hour failed performance acceptance' }
       - name: Release owned VPN filters if the test failed
         if: failure() && matrix.mode == 'vpn'
         shell: pwsh
@@ -62,5 +92,6 @@ jobs:
             build/windows-hour/hour-results.json
             build/windows-hour/published-runtime-results.json
             build/windows-hour/service.log
+            build/windows-hour/peaks.log
           if-no-files-found: warn
           retention-days: 30

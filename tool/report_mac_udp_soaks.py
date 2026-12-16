@@ -34,7 +34,7 @@ TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reorde
 def target(identity):
     profile, _, arm = identity["mode"].partition("/")
     require(re.fullmatch(r"[1-9][0-9]*", identity["run"]) and identity["arch"] in ("x86_64", "arm64")
-            and re.fullmatch(r"credit-(pilot|hour)-(gather-)?ipv[46]", profile), "invalid Mac UDP identity")
+            and re.fullmatch(r"credit-(pilot|hour)-(gather-|extended-)?ipv[46]", profile), "invalid Mac UDP identity")
     if "/" in identity["mode"]:
         require(arm in ABBA and profile == ("credit-pilot-ipv4" if arm.startswith("A")
                                             else "credit-pilot-gather-ipv4"), "wrong ABBA profile")

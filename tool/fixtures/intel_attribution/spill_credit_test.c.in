@@ -79,13 +79,14 @@ static void matched_burst(unsigned prefix, unsigned total)
 
 /* A dead reader gets only one deadline. No automatic ACK, no fresh 200 ms
  * on each subsequent send. The episode can finish only after real reads. */
-static void credit_timeout(void)
+static void credit_timeout(int extended)
 {
     struct link l;
     guard_limit(&l);
     assert(burst_offer(&l, FIRST_RETRY, 1) == 1);
     assert(guard_count(FV_GUARD_EXPIRED) == 1 && !guard_count(FV_GUARD_RESUMED));
-    assert(!guard_count(FV_GUARD_CANCELLED) && guard_count(FV_GUARD_NS) >= 200000000ULL);
+    assert(!guard_count(FV_GUARD_CANCELLED) &&
+           guard_count(FV_GUARD_NS) >= (extended ? 750000000ULL : 200000000ULL));
     assert(burst_offer(&l, FIRST_RETRY + 1, 0) == 1 && guard_count(FV_GUARD_WAITS) == 1);
     assert(snapshot().v[PENDING] == LIMIT + 2 && !snapshot().v[RESUMED]);
     burst_prefix(&l);
@@ -101,6 +102,32 @@ static void credit_timeout(void)
 
 /* Replacement during an injected pause must leave the new RX untouched.
  * The old reader must not record a completed pause for its successor. */
+static void credit_stall(void)
+{
+    struct link l;
+    struct guard_offer o;
+    guard_limit(&l);
+    wait_for_guard(&o, &l, FIRST_RETRY);
+    const struct timespec delay = { .tv_nsec = 350000000L };
+    assert(!nanosleep(&delay, NULL));
+    assert(!guard_count(FV_GUARD_RESUMED) && !guard_count(FV_GUARD_EXPIRED));
+    assert(snapshot().v[PENDING] == LIMIT);
+    burst_prefix(&l);
+    unsigned next = FIRST_NATIVE;
+    while (next < FIRST_RETRY - RELEASE) guard_native(&l, next++);
+    assert(!pthread_join(o.thread, NULL) && o.result == 1);
+    assert(guard_count(FV_GUARD_RESUMED) == 1 && !guard_count(FV_GUARD_EXPIRED));
+    assert(guard_count(FV_GUARD_NS) >= 350000000ULL);
+    assert(snapshot().v[PENDING] == RELEASE + 1);
+    while (next <= FIRST_RETRY) guard_native(&l, next++);
+    struct snapshot end = snapshot();
+    assert(end.v[SENT] == LIMIT + 1 && end.v[SEEN] == end.v[SENT] && !end.v[PENDING]);
+    assert(end.v[RESUMED] == 1 && !fv_udp_stat(FV_FALLBACK));
+    rearm(&l);
+    small_group(&l);
+    retire(&l);
+}
+
 struct paused_pop {
     uint64_t token;
     int result;

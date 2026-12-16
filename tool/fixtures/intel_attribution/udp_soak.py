@@ -158,6 +158,9 @@ def export(folder, profile, result):
     raw = (folder/(stem + '.log')).read_bytes()
     require(hashlib.sha256(raw).hexdigest() == item['sha256'], 'log hash')
     log = raw.decode()
+    markers = [line for line in log.splitlines() if line.startswith('FV_CREDIT_EXTENDED_NS=')]
+    require(markers == (['FV_CREDIT_EXTENDED_NS=750000000'] if '-extended-' in profile else []),
+            'credit budget mismatch')
     samples = records(log, 'FV_SPIKE=')
     windows = records(log, 'FV_UDP_VIDEO_WINDOW=')
     total, = records(log, 'FV_UDP_VIDEO=')

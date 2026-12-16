@@ -45,7 +45,7 @@ if [[ "$duration" == 0 ]]; then
         flags+=(-D FV_SENDER_TRACE)
         python3 -B "$stages/test_sender_trace.py"
         case "${FV_QUEUE_RELIEF:-disabled}" in
-          credit-hour-ipv[46]|credit-pilot-ipv[46]|credit-hour-gather-ipv[46]|credit-pilot-gather-ipv[46]|credit-abba-ipv4)
+          credit-hour-ipv[46]|credit-pilot-ipv[46]|credit-hour-gather-ipv[46]|credit-pilot-gather-ipv[46]|credit-hour-extended-ipv[46]|credit-pilot-extended-ipv[46]|credit-abba-ipv4)
             [[ "${FV_UDP_CHANNELS:-false}" == true && "${FV_SENDER_SLICES:-false}" == true && "${FV_CHANNEL_PROCS:-false}" == false ]]
             flags+=(-D FV_UDP_SOAK)
             python3 -B "$stages/test_udp_soak.py"

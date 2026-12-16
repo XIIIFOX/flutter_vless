@@ -1,6 +1,7 @@
 """Loopback-only test of the generated macOS registry, without SDK or VPN."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -41,9 +42,12 @@ def check(sanitizer):
                      "pressure64-guard-tx", "pressure64-guard-rx", "pressure64-guard-truncate",
                      "pressure64-guard-race", "pressure64-guard-error",
                      "pressure64-credit-583", "credit-583", "pressure64-credit-775", "credit-775",
-                     "pressure64-credit-timeout", "guard-inject", "credit-inject", "credit-inject-close"):
+                     "pressure64-credit-timeout", "guard-inject", "credit-inject", "credit-inject-close",
+                     "pressure64-credit-extended-timeout", "pressure64-credit-extended-drain",
+                     "pressure64-credit-extended-close"):
             print(f"macOS spill {mode} {sanitizer}", flush=True)
-            subprocess.run([exe, mode], cwd=root, check=True, timeout=90)
+            env = dict(os.environ, FV_MAC_CREDIT_EXTENDED="1" if "-extended-" in mode else "0")
+            subprocess.run([exe, mode], cwd=root, check=True, timeout=90, env=env)
 
 
 if __name__ == "__main__":

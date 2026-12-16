@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <stdlib.h>
 /* macOS mode 2 only. The caller serializes the whole write, including
  * native fallback. All per-token changes and snapshots hold fv_lock.
  * No HEV descriptor is read here. Only the existing single HEV reader
@@ -21,7 +23,7 @@ _Static_assert(FV_GUARD_RELEASE < FV_GUARD_LIMIT && FV_GUARD_BUDGET_NS > 0,
 static struct {
     pthread_cond_t available;
     unsigned waiting;
-    int credit, inject;
+    int credit, inject, extended;
     unsigned pauses;
     unsigned long long delay_ns[3];
     unsigned long long stats[FV_GUARD_NSTATS];
@@ -101,6 +103,11 @@ void fv_mac_credit_enable(int credit, int inject)
 {
     pthread_mutex_lock(&fv_lock);
     fv_guard.credit = credit == 1 && fv_guard.stats[FV_GUARD_ENABLED];
+    const char *selected = getenv("FV_MAC_CREDIT_EXTENDED");
+    const int extended = fv_guard.credit && selected && !strcmp(selected, "1");
+    if (extended && !fv_guard.extended)
+        fprintf(stderr, "FV_CREDIT_EXTENDED_NS=750000000\n");
+    fv_guard.extended = extended;
     fv_guard.inject = inject == 1 && fv_spill[FV_SPILL_ENABLED];
     pthread_mutex_unlock(&fv_lock);
 }
@@ -152,7 +159,7 @@ static int fv_guard_pause(struct fv_channel *s)
      * from 128 to <=64. It gives the next blocked write a fresh deadline.
      * Unlike the old episode total, a slow but draining reader cannot run
      * out of credits. Spurious wakeups never reset the current deadline. */
-    const uint64_t budget = fv_guard.credit ? 200000000ULL :
+    const uint64_t budget = fv_guard.credit ? (fv_guard.extended ? 750000000ULL : 200000000ULL) :
                             FV_GUARD_BUDGET_NS - s->spill.guard_spent;
     const uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     uint64_t elapsed = 0;

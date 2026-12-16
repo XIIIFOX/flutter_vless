@@ -132,8 +132,23 @@ class SoakTest(unittest.TestCase):
                     log.write('\n')
                 self.assertFalse(report(folder, profile))
 
+    def test_extended_credit_requires_one_worker_receipt(self):
+        profile = 'credit-pilot-extended-ipv4'
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                os.environ, dict(FV_UDP_CHANNELS='true', FV_SENDER_TRACE='true', FV_SENDER_SLICES='true',
+                                 FV_QUEUE_RELIEF=profile), clear=True), contextlib.redirect_stdout(io.StringIO()):
+            folder = Path(tmp)
+            fixture(folder)
+            path = folder / 'fanout-video-ipv4-guard.log'
+            original = path.read_text()
+            marker = 'FV_CREDIT_EXTENDED_NS=750000000\n'
+            for prefix in ('', marker, marker*2, 'FV_CREDIT_EXTENDED_NS=200000000\n'):
+                path.write_text(prefix + original)
+                self.assertTrue(measure(folder, False, drain=True, recovery=True))
+                self.assertEqual(report(folder, profile), prefix == marker)
+
     def test_limits_and_accounting(self):
-        self.assertEqual(len(SOAK_PROFILES), 8)
+        self.assertEqual(len(SOAK_PROFILES), 12)
         for seconds, _ in set(SOAK_PROFILES.values()):
             rows, end, log = video(seconds)
             self.assertEqual(validate(rows, end, delivery='channel', seconds=seconds), [])

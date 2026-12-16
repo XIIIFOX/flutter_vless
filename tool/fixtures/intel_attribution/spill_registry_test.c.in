@@ -519,7 +519,10 @@ int main(int argc, char **argv)
     assert(guard_count(FV_GUARD_ENABLED) == (unsigned)guard);
     if (credit || inject) fv_mac_credit_enable(credit, inject);
     if (inject) injected_reader(credit, !strcmp(arm, "credit-inject-close"));
-    else if (!strcmp(argv[1], "pressure64-credit-timeout")) credit_timeout();
+    else if (!strcmp(argv[1], "pressure64-credit-timeout")) credit_timeout(0);
+    else if (!strcmp(argv[1], "pressure64-credit-extended-timeout")) credit_timeout(1);
+    else if (!strcmp(argv[1], "pressure64-credit-extended-drain")) credit_stall();
+    else if (!strcmp(argv[1], "pressure64-credit-extended-close")) guard_cancel(RETIRE_RX);
     else if (!strcmp(arm, "credit-583")) matched_burst(pressure ? REDUCED : FV_POOL, 583);
     else if (!strcmp(arm, "credit-775")) matched_burst(pressure ? REDUCED : FV_POOL, 775);
     else if (!strcmp(argv[1], "pressure64-legacy")) pressure_without_spill();

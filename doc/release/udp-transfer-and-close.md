@@ -846,6 +846,34 @@ attempt also produced no throughput or CPU measurements. Subsequent
 jobs retain the error counters, run all independent socket cases and
 measure delivery before the socket checks. Both steps can fail the job.
 
+The [independent Intel pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49776466373)
+passed the 180 s traffic step. It verified all 737,280 datagrams in
+order at 41.94334 Mbit/s, with no duplicate, malformed or unsent data.
+Mean CPU was 21.38%. The peak was 49.24% over 1.007 s near second 133
+and 28.52% over five seconds. The one-second peak contained no GC
+cycle, spill send or guard wait. Peak RSS was 31.79 MiB. Maximum
+receive and send gaps were 220.59 and 220.94 ms. Fifteen of 36
+five-second windows were below target, reaching 39.56 Mbit/s.
+
+| Pilot | Native frames sent / seen | Spill episodes started / recovered | Waits / resumed | Longest wait ms |
+|---|---:|---:|---:|---:|
+| Apple Silicon | 1,936 / 1,936 | 3 / 3 | 13 / 13 | 144.31 |
+| Intel | 1,974 / 1,974 | 5 / 5 | 21 / 21 | 90.24 |
+
+These are the last `FV_SPIKE` Go counters from the two archived
+workload logs. Both had zero pending frames, expiries and cancellations.
+Neither exercised the added time beyond the original 200 ms deadline.
+The pilots cannot establish that the longer deadline prevents the
+hourly failure.
+
+The Intel workflow failed two of 29 independent socket checks.
+`pressure64-guard` observed an expiry before the test reader confirmed
+the start of the 20 ms wait. The 200 ms `credit-775` case missed an
+expected resume. Its assertion did not record the expiry count.
+The extended timeout, stalled drain and close checks all passed.
+Attributing both failures to runner scheduling would require evidence
+from the waiting and receiving threads on the same clock.
+
 ## Recheck the index
 
 Use the committed CSV sources to reproduce the joins without device

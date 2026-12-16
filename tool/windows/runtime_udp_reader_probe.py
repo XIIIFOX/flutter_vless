@@ -7,8 +7,27 @@ import time
 PULSES = ((17, 376), (67, 490), (137, 730))
 
 
+def queue_sink_profile(report):
+    return (report.get("ring_mode") == "queue" and report.get("sender_process") == "spawn"
+            and report.get("udp_duration") == "checkpointabba-ipv6"
+            and report.get("transport") == "udp-ipv6" and "reader_probe" not in report)
+
+
+def valid_queue_sink(report):
+    return (queue_sink_profile(report) and type(report.get("queue_sink_mib")) is int
+            and report["queue_sink_mib"] == 8 and type(report.get("client_receive_capacity")) is int
+            and report["client_receive_capacity"] == 8 * 1024**2)
+
+
 def configure(report):
     size = os.getenv("FV_WINTUN_READER_MIB")
+    sink = os.getenv("FV_WINTUN_QUEUE_SINK_MIB")
+    if sink is not None:
+        if sink != "8" or size is not None or not queue_sink_profile(report):
+            raise ValueError("Queue sink control needs isolated IPv6 queue pressure without reader pauses")
+        # Only the final UDP socket changes. Preserve the driver, FIFO and pulse schedule.
+        report["queue_sink_mib"] = 8
+        return None
     if size is None:
         return None
     if (size not in ("2", "8") or report.get("ring_mode") != "native"

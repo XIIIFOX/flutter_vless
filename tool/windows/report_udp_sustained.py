@@ -351,6 +351,10 @@ def tables(data, run, runner):
                   + ("-ring-" + data["ring_mode"] if "ring_mode" in data else ""))
     if "reader_probe" in data:
         common["worker"] += "-reader" + str(data["reader_probe"]["capacity_mib"])
+    if "queue_sink_mib" in data:
+        import runtime_udp_reader_probe as reader
+        check(reader.valid_queue_sink(data), "queue sink control")
+        common["worker"] += "-sink8"
     windows = []
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], raw)):
         dt = b["seconds"] - a["seconds"]

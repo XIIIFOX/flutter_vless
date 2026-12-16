@@ -32,6 +32,10 @@ def deadline_ms(number, mode):
 
 def capacity_bytes(data):
     size = data.get("client_receive_capacity")
+    if "queue_sink_mib" in data:
+        import runtime_udp_reader_probe as reader
+        check(reader.valid_queue_sink(data), "queue sink control")
+        return size
     probe = data.get("reader_probe", {})
     check(isinstance(probe, dict), "reader marker")
     requested = probe.get("capacity_mib") if "reader_probe" in data else 2

@@ -397,9 +397,11 @@ def measure(report, endpoint, workers, sample, *, core=None):
         # Only the test sink receives extra headroom. Do not tune the workers.
         import runtime_udp_reader_probe as reader
         probe = reader.configure(report)
-        capacity = probe["capacity_mib"] if probe else 2
+        capacity = probe["capacity_mib"] if probe else report.get("queue_sink_mib", 2)
         client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, capacity * 1024 * 1024)
         report["client_receive_capacity"] = client.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
+        if "queue_sink_mib" in report and not reader.valid_queue_sink(report):
+            raise ValueError("Unexpected queue sink capacity or profile")
         if probe:
             pending = reader.pending_reader(client)
             pending()

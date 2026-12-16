@@ -30,9 +30,9 @@ on:
         type: boolean
         default: false
       udp_ring:
-        description: Wintun diagnostic overlay. Drop and queue inject refusals. Native observes real pressure. Reader2/8 pause the receiver with 2/8 MiB.
+        description: Wintun diagnostic overlay. Drop and queue inject refusals. Queue8 changes only the test sink to 8 MiB vs queue. Native observes real pressure. Reader2/8 pause the receiver.
         type: choice
-        options: ['off', drop, queue, native, reader2, reader8]
+        options: ['off', drop, queue, queue8, native, reader2, reader8]
         default: 'off'
       udp_downlink:
         description: Run isolated IPv4 and IPv6 UDP on Wintun (wintun-transports, published, 60s each)
@@ -649,7 +649,7 @@ jobs:
           if [[ -n "$UDP_RING" && "$UDP_RING" != off ]]; then
             test "$UDP_SENDER_PROCESS" = true
             case "$UDP_RING-$UDP_DURATION" in
-              drop-checkpointabba-ipv6|queue-checkpointabba-ipv6|native-checkpointabba-ipv6|native-checkpoint60sweep-ipv6|reader[28]-checkpointabba-ipv6) ;;
+              drop-checkpointabba-ipv6|queue-checkpointabba-ipv6|queue8-checkpointabba-ipv6|native-checkpointabba-ipv6|native-checkpoint60sweep-ipv6|reader[28]-checkpointabba-ipv6) ;;
               *) exit 2 ;;
             esac
           fi
@@ -823,7 +823,12 @@ jobs:
                     python tool/windows/test_runtime_udp_ring.py
                     if ($LASTEXITCODE) { throw 'Wintun queue receipt tests failed' }
                     $env:FV_WINTUN_RING = $env:UDP_RING
-                    if ($env:UDP_RING -match '^reader([28])$') {
+                    if ($env:UDP_RING -eq 'queue8') {
+                      python tool/windows/test_runtime_udp_reader_probe.py
+                      if ($LASTEXITCODE) { throw 'Queue receiver control tests failed' }
+                      $env:FV_WINTUN_RING = 'queue'
+                      $env:FV_WINTUN_QUEUE_SINK_MIB = '8'
+                    } elseif ($env:UDP_RING -match '^reader([28])$') {
                       $capacity = $Matches[1]
                       python tool/windows/test_runtime_udp_reader_probe.py
                       if ($LASTEXITCODE) { throw 'Receiver control tests failed' }
@@ -838,6 +843,11 @@ jobs:
                   if ($env:FV_WINTUN_RING -and ($result.ring_mode -ne $env:FV_WINTUN_RING -or
                       $result.checkpoint.ring.mode -ne $env:FV_WINTUN_RING)) {
                     throw 'Missing Wintun queue evidence'
+                  }
+                  if ($env:UDP_RING -eq 'queue8' -and ($result.ring_mode -ne 'queue' -or
+                      $result.queue_sink_mib -ne 8 -or $result.client_receive_capacity -ne 8MB -or
+                      $null -ne $result.reader_probe)) {
+                    throw 'Missing 8 MiB queue sink control'
                   }
                   if ($env:FV_WINTUN_READER_MIB -and (!$result.udp.checks.reader_observed -or
                       $result.reader_probe.capacity_mib -ne [int]$env:FV_WINTUN_READER_MIB)) {

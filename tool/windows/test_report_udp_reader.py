@@ -121,6 +121,22 @@ class ReaderTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "reader receive capacity"):
                 reader.capacity_bytes(d)
 
+    def test_queue_sink_preserves_pressure_and_loss_checks(self):
+        for lost in (True, False):
+            d = fixture(lost=lost, pressure=True)
+            d.update(client_receive_capacity=8*reader.MIB, queue_sink_mib=8)
+            summary, details = replay(d)
+            self.assertEqual(summary["receive_bytes"], 8*reader.MIB)
+            self.assertIsNone(summary["reader_probe_mib"])
+            self.assertEqual(summary["drained"], 6000)
+            self.assertEqual(summary["missing"], 19 if lost else 0)
+            windows = reader.report.tables(d, "7", "windows-2022")[1]
+            self.assertTrue(windows[0]["worker"].endswith("-ring-queue-sink8"))
+            for markers in (dict(reader_probe={}), dict(queue_sink_mib=8.),
+                            dict(client_receive_capacity=2*reader.MIB), dict(ring_mode="native")):
+                with self.assertRaisesRegex(ValueError, "queue sink control"):
+                    reader.capacity_bytes(dict(d, **markers))
+
     def test_only_real_pressure_arms_have_a_ring_guard(self):
         for pressure in (True, False):
             d = fixture(lost=False, pressure=pressure)

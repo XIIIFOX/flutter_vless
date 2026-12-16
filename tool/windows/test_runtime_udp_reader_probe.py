@@ -28,6 +28,31 @@ def example(mib):
 
 
 class TestProbe(unittest.TestCase):
+    def test_queue_sink_only_never_injects_reader_delays(self):
+        trial = dict(ring_mode="queue", sender_process="spawn", udp_duration="checkpointabba-ipv6",
+                     transport="udp-ipv6")
+        with patch.dict(os.environ, {"FV_WINTUN_QUEUE_SINK_MIB": "8"}, clear=True):
+            d = trial.copy()
+            self.assertIsNone(probe.configure(d))
+            self.assertNotIn("reader_probe", d)
+            self.assertEqual(d["queue_sink_mib"], 8)
+            self.assertFalse(probe.valid_queue_sink(d))
+            d["client_receive_capacity"] = 8*1024**2
+            self.assertTrue(probe.valid_queue_sink(d))
+            self.assertFalse(probe.valid_queue_sink(dict(d, client_receive_capacity=2*1024**2)))
+            for overrides in (dict(ring_mode="native"), dict(ring_mode="drop"),
+                              dict(sender_process=None), dict(transport="udp-ipv4"),
+                              dict(udp_duration="checkpoint60sweep-ipv6"), dict(reader_probe={})):
+                with self.assertRaises(ValueError):
+                    probe.configure(dict(trial, **overrides))
+            os.environ["FV_WINTUN_READER_MIB"] = "8"
+            with self.assertRaises(ValueError):
+                probe.configure(trial.copy())
+            del os.environ["FV_WINTUN_READER_MIB"]
+            os.environ["FV_WINTUN_QUEUE_SINK_MIB"] = "4"
+            with self.assertRaises(ValueError):
+                probe.configure(trial.copy())
+
     def test_isolated_profile_only(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(probe.configure({}))

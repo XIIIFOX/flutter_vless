@@ -36,7 +36,10 @@ def check(sanitizer):
                         "-o", exe], cwd=root, check=True, timeout=90)
         # Each process has a fresh registry, including cumulative error counts.
         for mode in ("legacy", "healthy", "failure", "retirement", "stress",
-                     "pressure64-legacy", "pressure64", "pressure64-stress"):
+                     "pressure64-legacy", "pressure64", "pressure64-stress",
+                     "pressure64-unguarded", "pressure64-guard", "pressure64-guard-timeout",
+                     "pressure64-guard-tx", "pressure64-guard-rx", "pressure64-guard-truncate",
+                     "pressure64-guard-race", "pressure64-guard-error"):
             print(f"macOS spill {mode} {sanitizer}", flush=True)
             subprocess.run([exe, mode], cwd=root, check=True, timeout=90)
 

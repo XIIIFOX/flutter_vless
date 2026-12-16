@@ -9,6 +9,7 @@ from udp_drain_stats import counters
 from udp_path import trace
 from udp_spike import aligned_windows, intervals, records
 from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_COMPARISONS, GROUP_KEYS,
+                       GUARD_KEYS, PRESSURE_COMPARISONS, SPILL_ARMS, guard_receipt,
                        QUEUE_WAIT_KEYS, READ8_KEYS, SPILL_KEYS, batch_counters, batch_receipt, channel_receipt,
                        group_counters, group_receipt, pressure_pair, read8_counters, read8_receipt,
                        scheduler_receipt, relief_receipt, spill_receipt, validate, wait_receipt)
@@ -17,7 +18,8 @@ from udp_video import (BATCH_KEYS, CHANNEL_KEYS, CHANNEL_MODES, GROUP_COMPARISON
 def observe_channel(trial, frames, arm):
     """Keep fallback evidence without granting a pass to mixed transport."""
     try:
-        extra = channel_receipt(frames, arm, trial['total'],pressure=trial.get('group_comparison')=='spill-pressure')
+        extra = channel_receipt(frames, arm, trial['total'],
+                                pressure=trial.get('group_comparison') in PRESSURE_COMPARISONS)
     except ValueError as exc:
         require(not trial['passed'] and str(exc) in trial['issues'] and 'channels' not in trial,
                 'unrecorded channel failure')
@@ -37,7 +39,7 @@ def observe_channel(trial, frames, arm):
 
 def observe_spill(trial, frames, arm, channel):
     """Keep the original outside-queue count and identify confirmed spills separately."""
-    pressure = trial.get('group_comparison')=='spill-pressure'
+    pressure = trial.get('group_comparison') in PRESSURE_COMPARISONS
     try:
         detail = spill_receipt(frames, arm, trial['total'],pressure=pressure)
     except ValueError as exc:
@@ -52,10 +54,26 @@ def observe_spill(trial, frames, arm, channel):
     if pressure:
         detail['pressure64_enabled'] = all(f['go'].get('pressure64_enabled') is True for f in frames)
     remaining = channel['writes_outside_queue'] - detail['spill_sent']
-    if arm=='spill' and trial['passed']:
+    if arm in SPILL_ARMS and trial['passed']:
         require(verified and channel['channel_verified'] and remaining==0, 'unaccounted native writes')
     return dict(detail, spill_verified=verified, writes_unaccounted=remaining,
                 spill_rearmed=verified and channel['channel_verified'] and detail['spill_resumed']>0)
+
+
+def observe_guard(trial, frames, arm):
+    """Keep wait outcomes visible even if the bounded wait was never exercised."""
+    try:
+        detail = guard_receipt(frames,arm)
+    except ValueError as exc:
+        require(trial['passed'] is False and str(exc) in trial['issues'] and 'guard' not in trial,
+                'unrecorded guard failure')
+        detail = {k:frames[-1]['go'][k] for k in ('guard_enabled',)+GUARD_KEYS}
+        verified = False
+    else:
+        require(detail==trial.get('guard') and trial['guard']['guard_enabled'] is detail['guard_enabled']
+                and all(type(trial['guard'][k]) is int for k in GUARD_KEYS), 'guard receipt')
+        verified = True
+    return dict(detail,guard_verified=verified,guard_exercised=detail['guard_waits']>0)
 
 
 def observe_group(trial, frames, arm, *, read8):
@@ -79,7 +97,7 @@ def observe_group(trial, frames, arm, *, read8):
     require(trial['passed'] is False and 'dispatch' not in trial and
             {'inexact delivery','inconsistent UDP dispatch volume','unreconciled UDP grouping'} <= issues,
             'missing grouping failure')
-    actual = batch_counters(frames,spill=arm=='spill')['mb_packets'] - 1
+    actual = batch_counters(frames,spill=arm in SPILL_ARMS)['mb_packets'] - 1
     require(0 <= total['received'] <= actual < total['sent'] and
             total['lost']==total['sent']-total['received'], 'unexplained dispatch deficit')
     group = group_counters(frames,arm)
@@ -114,7 +132,7 @@ def paired_variants(trials):
     variants = {v['mode'].split('-')[1] for v in trials}
     require(variants in ({'control','channels'}, {'drain','wait'}, {'whole','sliced'}, {'channels','borrow'},
                          {'borrow','single'}, {'borrow','relief'}, {'relief','wake32'},
-                         {'borrow','grouped'}, {'grouped','read8'}, {'read8','spill'}),
+                         {'borrow','grouped'}, {'grouped','read8'}, {'read8','spill'}, {'spill','guard'}),
             'unexpected builds')
     if variants & {'relief','grouped','spill'}:
         if variants & {'grouped','spill'}:
@@ -171,16 +189,18 @@ def extract(folder, run):
                     require(not trial['passed'] and 'incomplete relief wait' in trial['issues'], 'missed wait')
                 extra.update(detail)
             if variants & {'grouped','spill'}:
-                extra.update(observe_group(trial,frames,arm,read8='read8' in variants))
+                extra.update(observe_group(trial,frames,arm,read8=bool(variants & {'read8','guard'})))
             if 'spill' in variants:
                 extra.update(observe_spill(trial,frames,arm,extra))
+            if 'guard' in variants:
+                extra.update(observe_guard(trial,frames,arm))
             if 'single' in variants:
                 actual = scheduler_receipt(frames, arm)
                 require(trial['parallelism']==actual, 'scheduler receipt')
                 extra['parallelism'] = actual
             if 'mb_packets' in frames[-1]['go']:
                 try:
-                    dispatcher = batch_receipt(frames,total,spill=arm=='spill')
+                    dispatcher = batch_receipt(frames,total,spill=arm in SPILL_ARMS)
                 except ValueError as exc:
                     require(not trial['passed'] and str(exc) in trial['issues'], 'missing dispatch error')
                     extra.update({k:frames[-1]['go'][k] for k in BATCH_KEYS},dispatch_verified=False)
@@ -213,12 +233,14 @@ def extract(folder, run):
                     sample.update({'go_'+k:end['go'][k] for k in QUEUE_WAIT_KEYS})
                 if variants & {'grouped','spill'}:
                     sample.update({'go_'+k:end['go'][k] for k in ('group_enabled',)+GROUP_KEYS})
-                if 'read8' in variants:
+                if variants & {'read8','guard'}:
                     sample.update({'go_'+k:end['go'][k] for k in ('read8_enabled',)+READ8_KEYS})
                 if 'spill' in variants:
                     sample.update({'go_'+k:end['go'][k] for k in ('spill_enabled',)+SPILL_KEYS})
-                    if trial['group_comparison']=='spill-pressure':
+                    if trial['group_comparison'] in PRESSURE_COMPARISONS:
                         sample['go_pressure64_enabled'] = end['go'].get('pressure64_enabled')
+                if 'guard' in variants:
+                    sample.update({'go_'+k:end['go'][k] for k in ('guard_enabled',)+GUARD_KEYS})
                 if 'mb_packets' in end['go']:
                     sample.update({'go_'+k:end['go'][k] for k in BATCH_KEYS})
             samples.append(sample)

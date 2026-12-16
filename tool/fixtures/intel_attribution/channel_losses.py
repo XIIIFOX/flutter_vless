@@ -122,7 +122,7 @@ def extract(run, folder):
         g = frames[-4]["go"]
         if "mb_packets" in g:
             try:
-                dispatch = batch_receipt(frames, total, spill=mode.endswith("-spill"))
+                dispatch = batch_receipt(frames, total, spill=mode.endswith(("-spill", "-guard")))
             except ValueError as exc:
                 require("dispatch" not in case and str(exc) in case["issues"], "unrecorded dispatch issue")
             else:

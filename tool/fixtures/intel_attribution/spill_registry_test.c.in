@@ -478,6 +478,8 @@ static void stress(unsigned limit)
     assert(fv_queue_overflow() == SPILL_ROUNDS && !fv_udp_stat(FV_FALLBACK));
 }
 
+#include "spill_guard_test.c.in"
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -486,6 +488,8 @@ int main(int argc, char **argv)
         fv_mac_channels_enable(mode);
         fv_mac_spill_enable(1);
         fv_mac_pressure64_enable(1);
+        fv_mac_guard_enable(1);
+        assert(!guard_count(FV_GUARD_ENABLED));
         assert(!fv_mac_pressure64_enabled());
         unsigned long long m[NCOUNTERS];
         fv_spill_snapshot(m);
@@ -505,7 +509,18 @@ int main(int argc, char **argv)
         return 0;
     }
     fv_mac_spill_enable(strcmp(argv[1], "pressure64-legacy") != 0);
+    int guard = strstr(argv[1], "pressure64-guard") == argv[1];
+    fv_mac_guard_enable(guard || !strcmp(argv[1], "pressure64-legacy"));
+    assert(guard_count(FV_GUARD_ENABLED) == (unsigned)guard);
     if (!strcmp(argv[1], "pressure64-legacy")) pressure_without_spill();
+    else if (!strcmp(argv[1], "pressure64-unguarded")) frozen_burst(0);
+    else if (!strcmp(argv[1], "pressure64-guard")) guarded_burst();
+    else if (!strcmp(argv[1], "pressure64-guard-timeout")) frozen_burst(1);
+    else if (!strcmp(argv[1], "pressure64-guard-tx")) guard_cancel(RETIRE_TX);
+    else if (!strcmp(argv[1], "pressure64-guard-rx")) guard_cancel(RETIRE_RX);
+    else if (!strcmp(argv[1], "pressure64-guard-truncate")) guard_cancel(WRONG_TAIL);
+    else if (!strcmp(argv[1], "pressure64-guard-race")) guard_retry_race(0);
+    else if (!strcmp(argv[1], "pressure64-guard-error")) guard_retry_race(1);
     else if (!strcmp(argv[1], "pressure64")) pressure_limits();
     else if (!strcmp(argv[1], "pressure64-stress")) stress(REDUCED);
     else if (!strcmp(argv[1], "healthy")) healthy();

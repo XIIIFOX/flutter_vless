@@ -57,6 +57,17 @@ class TrialIndexTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mac_mode(bad)
 
+    def test_guard_must_be_confirmed_and_pressure_matched(self):
+        r = dict(mode="ipv4-guard", group_comparison="spill-guard", pressure64_enabled="True",
+                 guard_enabled="True")
+        self.assertEqual(mac_mode(r), "ipv4-guard/pressure64")
+        control = dict(r, mode="ipv4-spill", guard_enabled="False")
+        self.assertEqual(mac_mode(control), "ipv4-spill/pressure64")
+        for bad in (dict(r, guard_enabled="False"), dict(control, guard_enabled="True"),
+                    dict(r, pressure64_enabled="False"), dict(r, group_comparison="spill-pressure")):
+            with self.assertRaises(ValueError):
+                mac_mode(bad)
+
     def test_job_alone_is_not_a_mac_trial_id(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)

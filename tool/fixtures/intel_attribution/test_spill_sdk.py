@@ -38,8 +38,15 @@ func TestMacUDPSettings(t *testing.T) {
             t.Fatalf("%s=%v, expected %v", key, snapshot[key], enabled)
         }
     }
-    if snapshot["queue_overflow"] != float64(0) {
-        t.Fatal("overflow recorded before traffic")
+    guarded := os.Getenv("FV_MAC_SPILL_GUARD") == "1" && snapshot["spill_enabled"] == true
+    if snapshot["guard_enabled"] != guarded {
+        t.Fatalf("guard_enabled=%v, expected %v", snapshot["guard_enabled"], guarded)
+    }
+    for _, key := range []string{"queue_overflow", "guard_waits", "guard_resumed", "guard_expired",
+                                 "guard_cancelled", "guard_ns", "guard_max_ns"} {
+        if snapshot[key] != float64(0) {
+            t.Fatalf("invalid startup counter %s=%v", key, snapshot[key])
+        }
     }
 }
 """
@@ -58,13 +65,15 @@ def check(routing):
         exe = folder / "settings.test"
         subprocess.run(["go", "test", "-mod=readonly", "-c", "-o", exe, "."],
                        cwd=folder, env=env, check=True, timeout=300)
-        cases = itertools.product("01234", (None, "0", "1", "yes"), ("0", "1"))
-        for mode, pressure, spill in cases:
+        switches = (None, "0", "1", "yes")
+        cases = itertools.product("01234", switches, ("0", "1"), switches)
+        for mode, pressure, spill, guard in cases:
             trial = dict(env, FV_MAC_CHANNELS=mode, FV_MAC_SPILL=spill)
-            if pressure is None:
-                trial.pop("FV_MAC_PRESSURE64", None)
-            else:
-                trial["FV_MAC_PRESSURE64"] = pressure
+            for name, setting in (("FV_MAC_PRESSURE64", pressure), ("FV_MAC_SPILL_GUARD", guard)):
+                if setting is None:
+                    trial.pop(name, None)
+                else:
+                    trial[name] = setting
             subprocess.run([exe, "-test.run=^TestMacUDPSettings$"], cwd=folder,
                            env=trial, check=True, timeout=10)
 

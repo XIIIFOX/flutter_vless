@@ -80,7 +80,13 @@ def row(platform, trial, mode, r, seconds, *, verified, missing, bad, speed, gap
 def mac_mode(r):
     # Keep deliberately reduced queue limits distinct in the combined
     # table. Otherwise the diagnostics look like the ordinary 256-slot arm.
-    pressure = r.get("group_comparison") == "spill-pressure"
+    guarded = r.get("group_comparison") == "spill-guard"
+    pressure = guarded or r.get("group_comparison") == "spill-pressure"
+    candidate = r["mode"].endswith("-guard")
+    require((guarded and (candidate or r["mode"].endswith("-spill"))
+             and r.get("guard_enabled") == str(candidate))
+            or (not guarded and not candidate and r.get("guard_enabled") != "True"),
+            "Mac native spill guard mismatch")
     require(pressure == (r.get("pressure64_enabled") == "True"), "Mac pressure mismatch")
     return r["mode"] + ("/pressure64" if pressure else "")
 

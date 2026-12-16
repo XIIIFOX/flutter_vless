@@ -1,0 +1,281 @@
+/* A fixed SOCKS5 datagram workload. The outer sockets are always the
+ * connected AF_INET and IPv4-mapped AF_INET6 loopback pair from bind_pair.
+ * A successful datagram send does not establish that HEV could read it. */
+enum { NATIVE_BURST = 519, RECEIVE_BUFFER = 524288, FIRST_NATIVE = REDUCED + 1,
+       LAST_PACKET = REDUCED + NATIVE_BURST };
+_Static_assert(SIZE == 10 + 1280, "SOCKS IPv4 framing changed");
+
+static void burst_payload(unsigned char *bytes, unsigned seq)
+{
+    const unsigned char header[10] = {0, 0, 0, 1, 198, 18, 0, 42, 1, 187};
+    uint32_t id = htonl(seq);
+    memcpy(bytes, header, sizeof(header));
+    memcpy(bytes + 10, &id, sizeof(id));
+    memset(bytes + 14, (seq ^ 0xa5) & 255, SIZE - 14);
+}
+
+static int burst_offer(struct link *l, unsigned seq, int retry)
+{
+    unsigned char bytes[SIZE];
+    burst_payload(bytes, seq);
+    return fv_tx_offer(l->tx, bytes, sizeof(bytes), retry);
+}
+
+static unsigned burst_id(const struct input *in)
+{
+    uint32_t id;
+    memcpy(&id, in->bytes + 10, sizeof(id));
+    unsigned seq = ntohl(id);
+    unsigned char expected[SIZE];
+    burst_payload(expected, seq);
+    assert(!memcmp(expected, in->bytes, SIZE));
+    return seq;
+}
+
+static void burst_start(struct link *l)
+{
+    bind_pair(l, 1);
+    int capacity = RECEIVE_BUFFER;
+    socklen_t len = sizeof(capacity);
+    assert(!setsockopt(l->b, SOL_SOCKET, SO_RCVBUF, &capacity, len));
+    capacity = 0;
+    assert(!getsockopt(l->b, SOL_SOCKET, SO_RCVBUF, &capacity, &len));
+    assert(len == sizeof(capacity) && capacity == RECEIVE_BUFFER);
+    attach(l);
+    /* Confirm a real proof, then read the native head before stopping the
+     * consumer. Native socket occupancy starts at zero for both arms. */
+    assert(submit(l, 0, SIZE) == 1);
+    take(l, 0, SIZE, NATIVE);
+    rearm(l);
+    assert(burst_offer(l, 0, 0) == 1);
+    struct input in;
+    expect_native(l, &in);
+    assert(real_read(l, &in) == SIZE && burst_id(&in) == 0);
+    fv_rx_seen(l->rx, &in.msg, SIZE);
+    for (unsigned n = 1; n <= REDUCED; ++n) assert(burst_offer(l, n, 0) == 1);
+    assert(channel(l)->state == FV_DRAIN && channel(l)->count == REDUCED);
+    assert(fv.in_use == REDUCED && !fv_queue_overflow());
+}
+
+static void burst_prefix(struct link *l)
+{
+    for (unsigned n = 1; n <= REDUCED; ++n) {
+        struct input in;
+        prepare(&in);
+        assert(fv_rx_pop(l->rx, &in.msg) == SIZE && burst_id(&in) == n);
+    }
+}
+
+enum { LIMIT = 128, RELEASE = 64, FIRST_RETRY = FIRST_NATIVE + LIMIT };
+_Static_assert(FV_GUARD_BUDGET_NS == 20000000ULL, "test the original 20 ms budget");
+
+static unsigned long long guard_count(int which)
+{
+    unsigned long long counts[FV_GUARD_NSTATS];
+    fv_guard_snapshot(counts);
+    assert(which >= 0 && which < FV_GUARD_NSTATS);
+    return counts[which];
+}
+
+/* Stop reading until the entire burst has been offered. After an expired
+ * guard the caller resumes the native path. Even successful writes can
+ * still be lost in this negative control, and must never count as a pass. */
+static void frozen_burst(int guard)
+{
+    struct link l;
+    burst_start(&l);
+    uint64_t before = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    for (unsigned n = FIRST_NATIVE; n <= LAST_PACKET; ++n) {
+        int result = burst_offer(&l, n, 0);
+        if (guard && n == FIRST_RETRY) {
+            assert(result == 2 && snapshot().v[PENDING] == LIMIT);
+            result = burst_offer(&l, n, 1);
+        }
+        assert(result == 1);
+    }
+    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - before;
+    assert(guard_count(FV_GUARD_WAITS) == (unsigned)guard);
+    assert(guard_count(FV_GUARD_EXPIRED) == (unsigned)guard);
+    assert(!guard_count(FV_GUARD_CANCELLED) && !guard_count(FV_GUARD_RESUMED));
+    assert(guard_count(FV_GUARD_NS) == guard_count(FV_GUARD_MAX_NS));
+    assert(guard_count(FV_GUARD_NS) <= elapsed);
+    if (guard) assert(guard_count(FV_GUARD_NS) >= FV_GUARD_BUDGET_NS);
+    struct snapshot start = snapshot();
+    assert(start.v[PENDING] == NATIVE_BURST && start.v[SENT] == NATIVE_BURST);
+    assert(start.v[PEAK] == NATIVE_BURST && !start.v[SEEN] && start.v[STARTED] == 1);
+    burst_prefix(&l);
+    unsigned last = REDUCED;
+    unsigned seen = 0;
+    for (;;) {
+        struct input in;
+        expect_native(&l, &in);
+        ssize_t n = recvmsg(l.b, &in.msg, MSG_DONTWAIT);
+        if (n == -1) {
+            assert(errno == EAGAIN);
+            struct pollfd p = {l.b, POLLIN, 0};
+            int ready = poll(&p, 1, 100);
+            if (!ready) break;
+            assert(ready == 1 && (p.revents & POLLIN));
+            continue;
+        }
+        assert(n == SIZE);
+        unsigned id = burst_id(&in);
+        assert(id > last && id <= LAST_PACKET);
+        last = id;
+        seen++;
+        fv_rx_seen(l.rx, &in.msg, SIZE);
+    }
+    struct snapshot end = snapshot();
+    assert(seen && seen < NATIVE_BURST && end.v[SEEN] == seen);
+    assert(end.v[PENDING] == NATIVE_BURST - seen && !end.v[RESUMED]);
+    assert(!fv_udp_stat(FV_FALLBACK) && !group_send(&l, 0, 1));
+    printf("frozen guard=%d rcvbuf=%d size=%d prefix=%d native_sent=%d native_seen=%u "
+           "missing=%u expired=%llu wait_ns=%llu\n", guard, RECEIVE_BUFFER, SIZE, REDUCED,
+           NATIVE_BURST, seen, NATIVE_BURST - seen, guard_count(FV_GUARD_EXPIRED),
+           guard_count(FV_GUARD_NS));
+    retire(&l);
+}
+
+struct guard_offer {
+    struct link *link;
+    unsigned seq;
+    pthread_t thread;
+    int result;
+};
+
+static void *guard_retry(void *arg)
+{
+    struct guard_offer *o = arg;
+    o->result = burst_offer(o->link, o->seq, 1);
+    return NULL;
+}
+
+/* The production offer increments waits while it still owns fv_lock.
+ * Our first successful observation of that increment happens after the
+ * timed wait released the same lock. No sleep-based race in this test. */
+static void wait_for_guard(struct guard_offer *o, struct link *l, unsigned seq)
+{
+    o->link = l;
+    o->seq = seq;
+    unsigned long long old = guard_count(FV_GUARD_WAITS);
+    assert(!pthread_create(&o->thread, NULL, guard_retry, o));
+    while (guard_count(FV_GUARD_WAITS) == old) sched_yield();
+    assert(!guard_count(FV_GUARD_EXPIRED));
+}
+
+static void guard_native(struct link *l, unsigned seq)
+{
+    struct input in;
+    expect_native(l, &in);
+    assert(real_read(l, &in) == SIZE && burst_id(&in) == seq);
+    fv_rx_seen(l->rx, &in.msg, SIZE);
+}
+
+static void guard_limit(struct link *l)
+{
+    burst_start(l);
+    for (unsigned n = FIRST_NATIVE; n < FIRST_RETRY; ++n) assert(burst_offer(l, n, 0) == 1);
+    assert(burst_offer(l, FIRST_RETRY, 0) == 2);
+    assert(snapshot().v[PENDING] == LIMIT && !guard_count(FV_GUARD_WAITS));
+}
+
+/* Keep the same 519 native packets and the same association, even after
+ * the first wait. The consumer frees exactly 64 each time and never catches
+ * up completely until the final send. No ACK is generated by time alone. */
+static void guarded_burst(void)
+{
+    struct link l;
+    burst_start(&l);
+    unsigned next = FIRST_NATIVE, waits = 0;
+    for (unsigned n = FIRST_NATIVE; n <= LAST_PACKET; ++n) {
+        int result = burst_offer(&l, n, 0);
+        if (n - next < LIMIT) {
+            assert(result == 1);
+            continue;
+        }
+        assert(result == 2 && n - next == LIMIT && snapshot().v[PENDING] == LIMIT);
+        struct guard_offer o;
+        wait_for_guard(&o, &l, n);
+        if (!waits) burst_prefix(&l);
+        while (n - next > RELEASE + 1) guard_native(&l, next++);
+        assert(snapshot().v[PENDING] == RELEASE + 1);
+        assert(guard_count(FV_GUARD_RESUMED) == waits);
+        guard_native(&l, next++);
+        assert(!pthread_join(o.thread, NULL) && o.result == 1);
+        assert(guard_count(FV_GUARD_RESUMED) == ++waits);
+        assert(snapshot().v[PENDING] == RELEASE + 1);
+    }
+    for (; next <= LAST_PACKET; ++next) guard_native(&l, next);
+    rearm(&l);
+    struct snapshot end = snapshot();
+    assert(end.v[SENT] == NATIVE_BURST && end.v[SEEN] == NATIVE_BURST && !end.v[PENDING]);
+    assert(end.v[STARTED] == 1 && end.v[RESUMED] == 1 && end.v[PEAK] == LIMIT);
+    assert(waits == 7 && guard_count(FV_GUARD_WAITS) == waits);
+    assert(!guard_count(FV_GUARD_EXPIRED) && !guard_count(FV_GUARD_CANCELLED));
+    assert(guard_count(FV_GUARD_NS) < FV_GUARD_BUDGET_NS && guard_count(FV_GUARD_MAX_NS) > 0);
+    assert(guard_count(FV_GUARD_NS) >= guard_count(FV_GUARD_MAX_NS));
+    assert(!fv_udp_stat(FV_FALLBACK) && fv_queue_overflow() == 1);
+    assert(fv_udp_stat(FV_ENQUEUED) == REDUCED && fv_udp_stat(FV_POPPED) == REDUCED);
+    small_group(&l);
+    printf("guarded rcvbuf=%d size=%d prefix=%d native_sent=%d native_seen=%llu missing=0 "
+           "peak=%llu waits=%u wait_ns=%llu\n", RECEIVE_BUFFER, SIZE, REDUCED, NATIVE_BURST,
+           end.v[SEEN], end.v[PEAK], waits, guard_count(FV_GUARD_NS));
+    retire(&l);
+}
+
+enum cancellation { RETIRE_TX, RETIRE_RX, WRONG_TAIL };
+
+static void guard_cancel(enum cancellation reason)
+{
+    struct link l;
+    guard_limit(&l);
+    struct guard_offer o;
+    wait_for_guard(&o, &l, FIRST_RETRY);
+    if (reason == RETIRE_TX) fv_tx_unregister(l.tx);
+    if (reason == RETIRE_RX) fv_rx_unregister(l.rx);
+    if (reason == WRONG_TAIL) {
+        burst_prefix(&l);
+        struct input in;
+        expect_native(&l, &in);
+        assert(real_read(&l, &in) == SIZE && burst_id(&in) == FIRST_NATIVE);
+        in.msg.msg_flags |= MSG_TRUNC;
+        fv_rx_seen(l.rx, &in.msg, SIZE);
+    }
+    assert(!pthread_join(o.thread, NULL));
+    assert(o.result == (reason == WRONG_TAIL ? 0 : -1));
+    assert(guard_count(FV_GUARD_CANCELLED) == 1 && guard_count(FV_GUARD_WAITS) == 1);
+    assert(!guard_count(FV_GUARD_EXPIRED) && !guard_count(FV_GUARD_RESUMED));
+    assert(snapshot().v[SENT] == LIMIT && !snapshot().v[RESUMED]);
+    /* Neither the failed first offer nor the cancelled retry wrote a byte. */
+    for (unsigned n = FIRST_NATIVE + (reason == WRONG_TAIL); n < FIRST_RETRY; ++n) {
+        struct input in;
+        prepare(&in);
+        assert(real_read(&l, &in) == SIZE && burst_id(&in) == n);
+    }
+    unsigned char byte;
+    assert(recv(l.b, &byte, 1, MSG_DONTWAIT) == -1 && errno == EAGAIN);
+    retire(&l);
+}
+
+static void guard_retry_race(int fail)
+{
+    struct link l;
+    guard_limit(&l);
+    burst_prefix(&l);
+    guard_native(&l, FIRST_NATIVE); /* one slot freed between the two offers */
+    int fd = channel(&l)->owned;
+    if (fail) channel(&l)->owned = -1;
+    int accepted = burst_offer(&l, FIRST_RETRY, 1);
+    channel(&l)->owned = fd;
+    assert(accepted == !fail && !guard_count(FV_GUARD_WAITS));
+    if (fail) {
+        unsigned char bytes[SIZE];
+        burst_payload(bytes, FIRST_RETRY);
+        assert(send(l.a, bytes, SIZE, MSG_DONTWAIT) == SIZE);
+    }
+    for (unsigned n = FIRST_NATIVE + 1; n <= FIRST_RETRY; ++n) guard_native(&l, n);
+    assert(fv_udp_stat(FV_FALLBACK) == (unsigned)fail);
+    assert(snapshot().v[RESUMED] == (unsigned)!fail);
+    if (!fail) rearm(&l);
+    retire(&l);
+}

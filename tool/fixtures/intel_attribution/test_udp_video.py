@@ -5,7 +5,7 @@ import unittest
 from udp_video import (PAYLOAD, PPS, SECONDS, TARGET, GROUP_KEYS, QUEUE_WAIT_KEYS, READ8_KEYS, batch_receipt,
                        buffer_path, channel_environment, channel_receipt, generate, group_receipt,
                        pressure_pair, read8_receipt, scheduler_receipt, relief_receipt, validate, wait_receipt,
-                       SPILL_KEYS, spill_receipt)
+                       GUARD_KEYS, SPILL_KEYS, guard_receipt, spill_receipt)
 from udp_drain_stats import counters
 from udp_path import reconcile, udp_full
 
@@ -29,6 +29,25 @@ def spill_samples(enabled=True, episodes=True):
         frames[1]['go'].update(queue_overflow=1,queue_queued=256,queue_popped=256,peer_writes=275,
                                spill_started=1,spill_sent=3,spill_seen=1,
                                spill_pending=2,spill_resumed=0)
+    return frames
+
+
+def guard_samples(enabled=True, outcome='guard_resumed'):
+    frames = spill_samples()
+    for i,f in enumerate(frames):
+        g = f['go']
+        g.update(pressure64_enabled=True,queue_peak=min(64,g['queue_peak']),
+                 guard_enabled=enabled, **dict.fromkeys(GUARD_KEYS,0))
+        if not i or not outcome:
+            continue
+        # A wait can straddle two samples. Only finished waits have elapsed times.
+        g.update(queue_queued=128 if i==1 else 175,queue_popped=128 if i==1 else 175,
+                 peer_writes=272 if i==1 else 321,spill_sent=128 if i==1 else 130,
+                 spill_seen=0 if i==1 else 130,spill_peak=128,spill_pending=128 if i==1 else 0)
+        if enabled:
+            g['guard_waits'] = 1
+            if i>=2:
+                g.update(guard_ns=21000000,guard_max_ns=21000000,**{outcome:1})
     return frames
 
 
@@ -58,27 +77,33 @@ class VideoTest(unittest.TestCase):
         from report_udp_comparison import paired_variants
         for selected,policy,n in (('grouped','default',4),('grouped-single','single',1),
                                   ('read8','default',4),('read8-single','single',1),
-                                  ('spill-single','single',1),('spill-pressure','single',1)):
+                                  ('spill-single','single',1),('spill-pressure','single',1),
+                                  ('spill-guard','single',1)):
             cases,actual = pressure_pair(selected)
             self.assertEqual(actual,policy)
             a,b = ('grouped','read8') if selected.startswith('read8') else ('borrow','grouped')
             if selected in ('spill-single','spill-pressure'):
                 a,b = 'read8','spill'
+            elif selected=='spill-guard':
+                a,b = 'spill','guard'
             self.assertEqual(cases,[('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)])
             rows = []
             for ip,_,arm in cases:
                 env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_CHANNELS='4',GOMAXPROCS='7',
-                           FV_MAC_SPILL='1',FV_MAC_PRESSURE64='1')
-                channel_environment(env,arm,actual,pressure=selected=='spill-pressure')
+                           FV_MAC_SPILL='1',FV_MAC_PRESSURE64='1',FV_MAC_SPILL_GUARD='1')
+                pressure = selected in ('spill-pressure','spill-guard')
+                channel_environment(env,arm,actual,pressure=pressure)
                 expected = dict(FV_MAC_CHANNELS='2')
-                if selected=='spill-pressure':
+                if pressure:
                     expected['FV_MAC_PRESSURE64'] = '1'
-                if arm in ('grouped','read8','spill'):
+                if arm in ('grouped','read8','spill','guard'):
                     expected['FV_MAC_GROUP'] = '1'
-                if arm in ('read8','spill'):
+                if arm in ('read8','spill','guard'):
                     expected['FV_MAC_READ8'] = '1'
-                if arm=='spill':
+                if arm in ('spill','guard'):
                     expected['FV_MAC_SPILL'] = '1'
+                if arm=='guard':
+                    expected['FV_MAC_SPILL_GUARD'] = '1'
                 if policy=='single':
                     expected['GOMAXPROCS'] = '1'
                 self.assertEqual(env,expected)
@@ -93,8 +118,10 @@ class VideoTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     paired_variants(wrong)
         for arm in (None,'control','single','channels','wake32','relief'):
-            env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_SPILL='1',FV_MAC_PRESSURE64='1')
+            env = dict(FV_MAC_GROUP='1',FV_MAC_READ8='1',FV_MAC_SPILL='1',FV_MAC_PRESSURE64='1',
+                       FV_MAC_SPILL_GUARD='1')
             channel_environment(env,arm,'disabled')
+            self.assertNotIn('FV_MAC_SPILL_GUARD',env)
             self.assertNotIn('FV_MAC_PRESSURE64',env)
             self.assertNotIn('FV_MAC_SPILL',env)
             self.assertNotIn('FV_MAC_READ8',env)
@@ -102,6 +129,8 @@ class VideoTest(unittest.TestCase):
         for arm,policy in (('read8','default'),('grouped','single'),(None,'disabled')):
             with self.assertRaises(ValueError):
                 channel_environment({},arm,policy,pressure=True)
+        with self.assertRaises(ValueError):
+            channel_environment({},'guard','single')
 
     def test_grouped_volume_and_control(self):
         # Setup singleton, two eight-packet fragments and one two-packet fallback.
@@ -332,6 +361,62 @@ class VideoTest(unittest.TestCase):
             del frames[0]['go']['pressure64_enabled']
             with self.assertRaises(ValueError):
                 channel_receipt(frames,arm,total,pressure=True)
+
+    def test_guard_exercise_and_recovery_are_separate(self):
+        from report_udp_comparison import observe_channel, observe_spill, observe_guard
+        total = dict(sent=320)
+        for arm,outcome in (('spill','guard_resumed'),('guard','guard_resumed'),('guard',None),
+                            ('guard','guard_expired'),('guard','guard_cancelled')):
+            enabled = arm=='guard'
+            frames = guard_samples(enabled,outcome)
+            trial = dict(total=total,passed=True,issues=[],group_comparison='spill-guard',
+                         channels=channel_receipt(frames,arm,total,pressure=True),
+                         spill=spill_receipt(frames,arm,total,pressure=True))
+            if enabled and outcome!='guard_resumed':
+                reason = 'incomplete spill guard' if outcome else 'spill guard not exercised'
+                with self.assertRaisesRegex(ValueError,reason):
+                    guard_receipt(frames,arm)
+                with self.assertRaisesRegex(ValueError,'unrecorded guard'):
+                    observe_guard(trial,frames,arm)
+                trial.update(passed=False,issues=[reason])
+            else:
+                trial['guard'] = guard_receipt(frames,arm)
+                wrong = dict(trial,guard=dict(trial['guard'],guard_waits=enabled))
+                with self.assertRaisesRegex(ValueError,'guard receipt'):
+                    observe_guard(wrong,frames,arm)
+            guard = observe_guard(trial,frames,arm)
+            self.assertIs(guard['guard_enabled'],enabled)
+            self.assertIs(guard['guard_verified'],trial['passed'])
+            self.assertIs(guard['guard_exercised'],enabled and bool(outcome))
+            channel = observe_channel(trial,frames,arm)
+            self.assertTrue(channel['channel_verified'])
+            detail = observe_spill(trial,frames,arm,channel)
+            self.assertTrue(detail['spill_rearmed'])
+            self.assertEqual(detail['writes_unaccounted'],0)
+
+    def test_guard_rejects_mixed_controls_and_counter_drift(self):
+        for key,value in (('guard_enabled',1),('guard_waits',2),('guard_ns',21000001),
+                          ('guard_max_ns',21000001),('guard_resumed',True),('guard_cancelled',-1),
+                          ('spill_peak',129),('guard_expired',1),('guard_resumed',0),
+                          ('pressure64_enabled',False),('group_enabled',False),('read8_enabled',False),
+                          ('spill_enabled',False),('gomaxprocs',2)):
+            frames = guard_samples()
+            frames[-1]['go'][key] = value
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                guard_receipt(frames,'guard')
+        for key in GUARD_KEYS:
+            frames = guard_samples()
+            del frames[1]['go'][key]
+            with self.assertRaises(ValueError):
+                guard_receipt(frames,'guard')
+            frames = guard_samples(False)
+            frames[-1]['go'][key] = 1
+            with self.assertRaises(ValueError):
+                guard_receipt(frames,'spill')
+            with self.assertRaisesRegex(ValueError,'unexpected spill guard'):
+                channel_receipt(frames,'spill',dict(sent=320),pressure=True)
+        with self.assertRaises(ValueError):
+            guard_receipt(guard_samples(),'spill')
 
     def test_failed_spill_is_retained_and_never_credited(self):
         from report_udp_comparison import observe_channel, observe_spill
@@ -616,7 +701,7 @@ FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
     def test_paired_report_rechecks_order_and_rate(self):
         from report_udp_comparison import recheck_gate
         for arm,target in (('relief','channel'), ('wake32','channel'), ('grouped','channel'),
-                           ('read8','channel'), ('sliced','native wait')):
+                           ('read8','channel'), ('spill','channel'), ('guard','channel'), ('sliced','native wait')):
             rows,end = receipts()
             trial = dict(total=end,passed=True,issues=[])
             recheck_gate(trial, rows, arm)

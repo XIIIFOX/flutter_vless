@@ -1,0 +1,116 @@
+// Exercise the real Go serialization and close locks with a native sender
+// stalled at the spill watermark. Each variant runs in a fresh test process.
+package socks
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"io"
+	"net"
+	"runtime"
+	"testing"
+	"time"
+)
+
+func TestNativeGuard(t *testing.T) {
+	SetProbePeer(true)
+	SetProbeGroup(true)
+	defer SetProbePeer(false)
+	defer SetProbeGroup(false)
+	defer groupQueue(false)
+	for _, scenario := range []string{"resume", "expiry", "close"} {
+		t.Run(scenario, func(t *testing.T) {
+			h := openGroupHost(t, true, true)
+			if err := h.client.SetReadBuffer(524288); err != nil {
+				t.Fatal(err)
+			}
+			SetProbeSpill(true)
+			defer SetProbeSpill(false)
+			SetProbeGuard(true)
+			defer SetProbeGuard(false)
+			on, waits, resumed, expired, cancelled, _, _ := ProbeGuardMetrics()
+			if !on || groupLimit != 64 {
+				t.Fatal("expected reduced admission and native guard")
+			}
+			h.send(groupSeries(1), [4]uint64{0, 0, 0, 1}, 0)
+			packet := func(seq int) []byte {
+				b := make([]byte, 1290)
+				copy(b, []byte{0, 0, 0, 1, 192, 0, 2, 1, 0x46, 0xa0})
+				binary.BigEndian.PutUint32(b[10:], uint32(seq))
+				return b
+			}
+			write := func(seq int) error {
+				b := packet(seq)
+				n, err := h.server.Write(b)
+				if err == nil && n != len(b) {
+					return io.ErrShortWrite
+				}
+				return err
+			}
+			// A real wakeup, a full prefix, then exactly 128 native sends.
+			const tail = 1 + groupLimit + 128
+			for i := 0; i < tail; i++ {
+				if err := write(i); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, count, _, _, _, _, _ := ProbeGuardMetrics()
+			if count != waits {
+				t.Fatal("guard fired before reaching watermark")
+			}
+			done := make(chan error, 1)
+			go func() { done <- write(tail) }()
+			deadline := time.Now().Add(time.Second)
+			for count == waits && time.Now().Before(deadline) {
+				runtime.Gosched()
+				_, count, _, _, _, _, _ = ProbeGuardMetrics()
+			}
+			if count != waits+1 {
+				t.Fatal("missing guard wait")
+			}
+			if scenario == "close" {
+				// close must not wait behind the retry under ch.mu.
+				h.server.peer.channel.close()
+				if err := <-done; !errors.Is(err, net.ErrClosed) {
+					t.Fatalf("close did not retire blocked write: %v", err)
+				}
+				cancelled++
+			} else {
+				if scenario == "expiry" {
+					if err := <-done; err != nil {
+						t.Fatal(err)
+					}
+					expired++
+				}
+				data := make([]byte, 1536)
+				for i := 0; i <= tail; i++ {
+					n := consume(h.token, data, 0)
+					if n == 0 {
+						var err error
+						n, err = h.client.Read(data)
+						if err != nil {
+							t.Fatal(err)
+						}
+						consume(h.token, data[:n], 1)
+					}
+					if n != 1290 || !bytes.Equal(data[:n], packet(i)) {
+						t.Fatalf("out-of-order packet %d or size %d", i, n)
+					}
+				}
+				if scenario == "resume" {
+					if err := <-done; err != nil {
+						t.Fatal(err)
+					}
+					resumed++
+				}
+				h.empty()
+				h.send(groupSeries(8), [4]uint64{1, 8, 8, 0}, 7)
+			}
+			_, n, a, b, c, elapsed, longest := ProbeGuardMetrics()
+			if n != waits+1 || a != resumed || b != expired || c != cancelled || elapsed < longest || longest == 0 {
+				t.Fatalf("guard counters %d %d %d %d %d %d", n, a, b, c, elapsed, longest)
+			}
+		})
+	}
+}

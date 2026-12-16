@@ -36,7 +36,9 @@ def run(routing, mac=False):
         allowed = {base, current}
         # The first spill-only archive predates the opt-in pressure test.
         legacy = "85ccf02d5928e3da2b1f2d18d826bd071f16683401311174d220aa76e1da3a31"
-        if hashlib.sha256(registry.read_bytes()).hexdigest() == legacy:
+        pressure_only = "ecccffe7b81441135675ec4866621e7da4a0500e797ca85f7e7701354024e9d5"
+        digest = hashlib.sha256(registry.read_bytes()).hexdigest()
+        if digest in (legacy, pressure_only):
             allowed.add(registry.read_text())
         has_spill = registry.read_text() != base
     else:
@@ -73,7 +75,7 @@ def run(routing, mac=False):
         command = ["go", "test", "-race", "-mod=readonly", "-run", "^TestUDPGroup",
                    "-count=4", "-timeout=60s", "-v", "."]
         subprocess.run(command, check=True, cwd=tmp, env=env, timeout=300)
-        if has_spill and registry.read_text() == current:
+        if has_spill and digest != legacy:
             pressure = test.replace("const groupLimit = 256", "const groupLimit = 64")
             pressure = pressure.replace("SetProbeQueue(2)",
                 "SetProbeQueue(2)\nSetProbePressure64(true)\n"
@@ -82,6 +84,13 @@ def run(routing, mac=False):
             (tmp / "udp_group_test.go").write_text(pressure)
             print("Repeating with pressure limit 64", flush=True)
             subprocess.run(command, check=True, cwd=tmp, env=env, timeout=300)
+            if digest != pressure_only:
+                shutil.copyfile(HERE.parent / "intel_attribution/guard_bridge_test.go.in",
+                                tmp / "guard_bridge_test.go")
+                # Isolate the cumulative native counters from the ordinary
+                # group tests and the prior legacy peak assertion.
+                guarded = ["^TestNativeGuard$" if arg == "^TestUDPGroup" else arg for arg in command]
+                subprocess.run(guarded, check=True, cwd=tmp, env=env, timeout=300)
 
 
 if __name__ == "__main__":

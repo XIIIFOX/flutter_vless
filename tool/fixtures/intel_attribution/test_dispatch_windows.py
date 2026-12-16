@@ -2,7 +2,7 @@
 import unittest
 
 from dispatch_windows import associations, counters, groups
-from udp_video import BATCH_KEYS, CHANNEL_KEYS
+from udp_video import BATCH_KEYS, CHANNEL_KEYS, GUARD_KEYS
 
 
 def row(began, end):
@@ -161,6 +161,38 @@ class DispatchTest(unittest.TestCase):
         del data[-1]['go']['spill_seen']
         with self.assertRaises(ValueError):
             list(counters(data,'spill',windows))
+
+    def test_guard_deltas_and_running_max(self):
+        windows = [window(i,i) for i in [1,2,3]]
+        data = [frame(n) for n in range(7)]
+        for i,sample in enumerate(data):
+            sent,seen = min(i,2)*128,min(max(i-1,0),2)*128
+            sample['go'].update(group_enabled=True,group_calls=16*i,group_packets=128*i,
+                                group_offered=128*i,group_scalar=1,read8_enabled=True,read8_calls=16*i+1,
+                                read8_packets=128*i+1,read8_multi=16*i,read8_errors=0,spill_enabled=True,
+                                spill_started=int(i>0),spill_sent=sent,spill_seen=seen,
+                                spill_resumed=int(i>=3),spill_pending=sent-seen,spill_peak=128*int(i>0),
+                                queue_overflow=int(i>0),pressure64_enabled=True,queue_peak=64 if i else 0,
+                                guard_enabled=True,guard_waits=min(i,2),guard_resumed=min(max(i-1,0),2),
+                                guard_cancelled=0,guard_expired=0,guard_ns=100*int(i>=2)+40*int(i>=3),
+                                guard_max_ns=100*int(i>=2))
+        a,b,c = list(counters(data,'guard',windows,pressure=True))
+        self.assertTrue(all(r['guard_enabled'] and r['spill_enabled'] for r in (a,b,c)))
+        self.assertEqual([(r['guard_waits'],r['guard_resumed'],r['guard_ns'],r['guard_max_ns_to_date'])
+                          for r in (a,b,c)],[(1,0,0,0),(1,1,100,100),(0,1,40,100)])
+        self.assertNotIn('guard_max_ns',c)
+        with self.assertRaises(ValueError):
+            list(counters(data,'guard',windows))
+        for sample in data:
+            sample['go']['guard_enabled'] = False
+        with self.assertRaises(ValueError):
+            list(counters(data,'spill',windows,pressure=True))
+        for sample in data:
+            sample['go'].update(dict.fromkeys(GUARD_KEYS,0))
+        self.assertFalse(any(r['guard_enabled'] for r in counters(data,'spill',windows,pressure=True)))
+        del data[-1]['go']['guard_waits']
+        with self.assertRaises(ValueError):
+            list(counters(data,'spill',windows,pressure=True))
 
     def test_no_phantom_sample(self):
         with self.assertRaises(ValueError):

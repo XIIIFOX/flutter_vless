@@ -8,9 +8,24 @@ enum {
 };
 static unsigned long long fv_spill[FV_SPILL_NSTATS];
 static int fv_pressure64;
+enum {
+    FV_GUARD_ENABLED, FV_GUARD_WAITS, FV_GUARD_RESUMED, FV_GUARD_EXPIRED,
+    FV_GUARD_CANCELLED, FV_GUARD_NS, FV_GUARD_MAX_NS, FV_GUARD_NSTATS
+};
+enum { FV_GUARD_LIMIT = 128, FV_GUARD_RELEASE = 64 };
+#ifndef FV_GUARD_BUDGET_NS
+#define FV_GUARD_BUDGET_NS 20000000ULL
+#endif
+_Static_assert(FV_GUARD_RELEASE < FV_GUARD_LIMIT && FV_GUARD_BUDGET_NS > 0,
+               "invalid spill guard");
+static struct {
+    pthread_cond_t available;
+    unsigned waiting;
+    unsigned long long stats[FV_GUARD_NSTATS];
+} fv_guard = { .available = PTHREAD_COND_INITIALIZER };
 _Static_assert(sizeof(fv) + sizeof(fv_lock) + sizeof(fv_pressure) +
                sizeof(fv_mac_mode) + sizeof(fv_mac_overflow) + sizeof(fv_spill) +
-               sizeof(fv_pressure64)
+               sizeof(fv_pressure64) + sizeof(fv_guard)
                < 464 * 1024, "macOS UDP budget with native spill");
 
 /* Test admission pressure only. Keep the 256 physical slots, original
@@ -56,6 +71,79 @@ void fv_spill_snapshot(unsigned long long *dst)
     pthread_mutex_lock(&fv_lock);
     memcpy(dst, fv_spill, sizeof(fv_spill));
     pthread_mutex_unlock(&fv_lock);
+}
+
+/* Process startup only. Each association has its own budget and predicate.
+ * The condition lives outside the slots, which may be reused while a sender
+ * sleeps. Wake all waiters so a notification cannot go to the wrong pair. */
+void fv_mac_guard_enable(int enable)
+{
+    pthread_mutex_lock(&fv_lock);
+    fv_guard.stats[FV_GUARD_ENABLED] = enable == 1 && fv_spill[FV_SPILL_ENABLED] &&
+                                      atomic_load(&fv_mac_mode) == 2;
+    pthread_mutex_unlock(&fv_lock);
+}
+
+void fv_guard_snapshot(unsigned long long *dst)
+{
+    pthread_mutex_lock(&fv_lock);
+    memcpy(dst, fv_guard.stats, sizeof(fv_guard.stats));
+    pthread_mutex_unlock(&fv_lock);
+}
+
+static void fv_guard_notify(void)
+{
+    if (fv_guard.waiting) pthread_cond_broadcast(&fv_guard.available);
+}
+
+/* The first offer returns 2 before sending anything. Only the second offer
+ * can enter here, still serialized by ch.send but no longer holding ch.mu.
+ * The original close path can retire either token and wake this waiter.
+ * Return 1 to reconsider ordinary admission, 0 to use the original fallback
+ * on a disabled association, or -1 if the payload no longer has a receiver. */
+static int fv_guard_pause(struct fv_channel *s)
+{
+    const uint64_t tx = s->tx, rx = s->rx;
+    const uint64_t budget = FV_GUARD_BUDGET_NS - s->spill.guard_spent;
+    const uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t elapsed = 0;
+    int result = 1;
+    unsigned outcome;
+    ++fv_guard.waiting;
+    ++fv_guard.stats[FV_GUARD_WAITS];
+    for (;;) {
+        uint64_t left = budget - elapsed;
+        const struct timespec limit = {
+            .tv_sec = (time_t)(left / 1000000000ULL),
+            .tv_nsec = (long)(left % 1000000000ULL)
+        };
+        int rc = pthread_cond_timedwait_relative_np(&fv_guard.available, &fv_lock, &limit);
+        elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+        if (s->tx != tx || s->rx != rx || s->disabled) {
+            result = s->tx != tx || s->rx != rx ? -1 : 0;
+            outcome = FV_GUARD_CANCELLED;
+            break;
+        }
+        /* A timeout is a failed protection attempt, never an ACK. After
+         * exhaustion let the usual counted socket path handle the rest of
+         * this episode without waiting again. Never debit a drained slot. */
+        if (rc || elapsed >= budget) {
+            if (s->spill.pending) s->spill.guard_spent = FV_GUARD_BUDGET_NS;
+            outcome = rc && rc != ETIMEDOUT ? FV_GUARD_CANCELLED : FV_GUARD_EXPIRED;
+            break;
+        }
+        if (s->spill.pending <= FV_GUARD_RELEASE) {
+            if (s->spill.pending) s->spill.guard_spent += elapsed;
+            outcome = FV_GUARD_RESUMED;
+            break;
+        }
+        /* Unrelated or spurious wake. Sleep only for the unspent time. */
+    }
+    --fv_guard.waiting;
+    ++fv_guard.stats[outcome];
+    fv_guard.stats[FV_GUARD_NS] += elapsed;
+    if (elapsed > fv_guard.stats[FV_GUARD_MAX_NS]) fv_guard.stats[FV_GUARD_MAX_NS] = elapsed;
+    return result;
 }
 
 /* Include the boundary in the digest. A stream with identical bytes but
@@ -110,7 +198,8 @@ static int fv_spill_seen(struct fv_channel *s, const struct msghdr *msg, size_t 
     if (left) return 0;
     ++fv_spill[FV_SPILL_SEEN];
     --fv_spill[FV_SPILL_PENDING];
-    if (--p->pending) return 1;
+    if (--p->pending == FV_GUARD_RELEASE) fv_guard_notify();
+    if (p->pending) return 1;
 
     unsigned char tx[CC_SHA256_DIGEST_LENGTH], rx[CC_SHA256_DIGEST_LENGTH];
     if (!CC_SHA256_Final(tx, &p->tx) || !CC_SHA256_Final(rx, &p->rx) ||

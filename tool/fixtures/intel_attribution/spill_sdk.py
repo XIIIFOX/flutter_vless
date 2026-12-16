@@ -14,6 +14,7 @@ PINS = {
     METRICS: "309e199d9dd64920ee8826035b085fa521c0700ce83b9a32f04ec1d2c94dc7ad",
 }
 FIELDS = ("Enabled", "Started", "Sent", "Seen", "Resumed", "Pending", "Peak")
+GUARD_FIELDS = ("Enabled", "Waits", "Resumed", "Expired", "Cancelled", "NS", "MaxNS")
 
 
 def checked(name, text):
@@ -29,6 +30,7 @@ def registry(text):
     text = replace(text, anchor, """#include <CommonCrypto/CommonDigest.h>
 struct fv_spill_proof {
     uint64_t pending;
+    uint64_t guard_spent;
     CC_SHA256_CTX tx, rx;
 };
 
@@ -51,9 +53,25 @@ struct fv_channel {
     for spaces in (4, 8):
         prefix = "\n" + " " * spaces
         anchor = prefix + "s->disabled = 1;"
-        text = replace(text, anchor, anchor + prefix + "memset(&s->spill, 0, sizeof(s->spill));")
+        text = replace(text, anchor, anchor + prefix + "if (s->spill.pending) fv_guard_notify();" +
+                       prefix + "memset(&s->spill, 0, sizeof(s->spill));")
     anchor = "    if (s->state == FV_DRAIN || s->state == FV_HEAD) {"
-    text = replace(text, anchor, anchor + """
+    # This guard must precede the state switch. HEV may have verified
+    # the whole spill and entered IDLE while this producer was asleep.
+    text = replace(text, anchor, """    if (s->spill.pending >= FV_GUARD_LIMIT &&
+        fv_guard.stats[FV_GUARD_ENABLED] && s->spill.guard_spent < FV_GUARD_BUDGET_NS &&
+        atomic_load(&fv_mac_mode) == 2) {
+        if (!retry) {
+            result = 2;
+            goto end;
+        }
+        int decision = fv_guard_pause(s);
+        if (decision != 1) {
+            result = decision;
+            goto end;
+        }
+    }
+""" + anchor + """
         if (s->spill.pending) {
             /* No enqueue behind a real send even if HEV has freed slots. */
             result = fv_spill_send(s, buf, len);
@@ -99,6 +117,8 @@ def install(root):
     bridge = replace(inputs[BRIDGE], anchor, anchor + """
 extern void fv_mac_pressure64_enable(int);
 extern int fv_mac_pressure64_enabled(void);
+extern void fv_mac_guard_enable(int);
+extern void fv_guard_snapshot(unsigned long long *);
 extern void fv_mac_spill_enable(int);
 extern void fv_spill_snapshot(unsigned long long *);""")
     bridge += """
@@ -109,6 +129,19 @@ func SetProbePressure64(enabled bool) {
 }
 
 func ProbePressure64Enabled() bool { return C.fv_mac_pressure64_enabled() == 1 }
+
+func SetProbeGuard(enabled bool) {
+    var selected C.int
+    if enabled { selected = 1 }
+    C.fv_mac_guard_enable(selected)
+}
+
+func ProbeGuardMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) {
+    var values [7]C.ulonglong
+    C.fv_guard_snapshot(&values[0])
+    return values[0] == 1, uint64(values[1]), uint64(values[2]), uint64(values[3]),
+        uint64(values[4]), uint64(values[5]), uint64(values[6])
+}
 
 func SetProbeSpill(enabled bool) {
     var selected C.int
@@ -126,16 +159,22 @@ func ProbeSpillMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) 
     anchor = "socks.SetProbeQueue(macQueueMode)"
     metrics = replace(inputs[METRICS], anchor, anchor +
                       '\nsocks.SetProbeSpill(macQueueMode == 2 && os.Getenv("FV_MAC_SPILL") == "1")'
+                      '\nsocks.SetProbeGuard(macQueueMode == 2 && os.Getenv("FV_MAC_SPILL_GUARD") == "1")'
                       '\nsocks.SetProbePressure64(macQueueMode == 2 && os.Getenv("FV_MAC_PRESSURE64") == "1")')
     anchor = "type desktopVPNRuntimeMetrics struct {"
     declarations = "".join(
         '\nSpill%s %s `json:"spill_%s"`' % (key, "bool" if key == "Enabled" else "uint64", key.lower())
         for key in FIELDS)
+    declarations += "".join(
+        '\nGuard%s %s `json:"guard_%s"`' % (key, "bool" if key == "Enabled" else "uint64",
+                                        "max_ns" if key == "MaxNS" else key.lower())
+        for key in GUARD_FIELDS)
     metrics = replace(metrics, anchor, anchor + declarations +
                       '\nPressure64Enabled bool `json:"pressure64_enabled"`')
     anchor = "encoded, err := json.Marshal(snapshot)"
     metrics = replace(metrics, anchor,
         ", ".join("snapshot.Spill" + key for key in FIELDS) + " = socks.ProbeSpillMetrics()\n" +
+        ", ".join("snapshot.Guard" + key for key in GUARD_FIELDS) + " = socks.ProbeGuardMetrics()\n" +
         "snapshot.Pressure64Enabled = socks.ProbePressure64Enabled()\n" + anchor)
     changes = {name: subprocess.check_output(["gofmt"], input=text, text=True)
                for name, text in ((BRIDGE, bridge), (METRICS, metrics))}

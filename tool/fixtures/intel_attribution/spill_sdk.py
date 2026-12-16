@@ -69,14 +69,8 @@ struct fv_channel {
     anchor = "    if (s->state == FV_DRAIN || s->state == FV_HEAD) {"
     # This guard must precede the state switch. HEV may have verified
     # the whole spill and entered IDLE while this producer was asleep.
-    text = replace(text, anchor, """    if (fv_fifo.enabled && fv_fifo_full(s) &&
-        (s->state == FV_DRAIN || s->state == FV_HEAD) &&
-        (s->spill.pending || fv.in_use >= FV_POOL || s->count >= fv_mac_admission_limit(s, 2))) {
-        if (!retry) {
-            result = 2;
-            goto end;
-        }
-        int decision = fv_fifo_wait(s);
+    text = replace(text, anchor, """    if (fv_fifo.enabled) {
+        int decision = fv_fifo_admit(s, retry);
         if (decision != 1) {
             result = decision;
             goto end;
@@ -110,6 +104,9 @@ struct fv_channel {
                 if (result) goto end;
             }""")
 
+    text = replace(text, "            if (!--s->pending) s->state = FV_DRAIN;",
+                   """            if (!--s->pending) s->state = FV_DRAIN;
+            if (fv_fifo.enabled && s->pending == FV_PER_PAIR - 1) fv_guard_notify();""")
     # Preserve the original HEAD confirmation, then the original DRAIN
     # prefix. Consume a socket suffix only once both have completed.
     anchor = "    } else if (s->state != FV_NEW || s->tx) {"

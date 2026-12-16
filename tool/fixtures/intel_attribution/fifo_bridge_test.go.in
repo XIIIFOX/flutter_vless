@@ -1,0 +1,163 @@
+// Copied into a disposable Darwin SDK by test_fifo_bridge.py.
+package socks
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net"
+	"runtime"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func fifoPacket(seq int) []byte {
+	b := make([]byte, 1290)
+	copy(b, []byte{0, 0, 0, 1, 192, 0, 2, 1, 0x46, 0xa0})
+	binary.BigEndian.PutUint32(b[10:], uint32(seq))
+	return b
+}
+
+func TestFIFOBridge(t *testing.T) {
+	SetProbePeer(true)
+	SetProbeGroup(true)
+	groupQueue(true)
+	SetProbeSpill(true)
+	SetProbeGuard(true)
+	SetProbeCredit(true, false)
+	defer SetProbePeer(false)
+	defer SetProbeGroup(false)
+	defer groupQueue(false)
+	defer SetProbeSpill(false)
+	defer SetProbeGuard(false)
+	defer SetProbeCredit(false, false)
+
+	for _, scenario := range []string{"resume", "expiry", "close-tx", "close-rx"} {
+		t.Run(scenario, func(t *testing.T) {
+			h := openGroupHost(t, true, true)
+			h.send(groupSeries(1), [4]uint64{0, 0, 0, 1}, 0)
+			active, used, rejected, disposed := ProbeFIFOMetrics()
+			on, waits, resumed, expired, cancelled, elapsed, _ := ProbeGuardMetrics()
+			_, started, sent, seen, drained, pending, _ := ProbeSpillMetrics()
+			_, _, writes := ProbePeerMetrics()
+			if !active || !on || used != 0 || groupLimit != 256 {
+				t.Fatal("expected empty FIFO in guarded mode 2")
+			}
+			write := func(seq int) error {
+				b := fifoPacket(seq)
+				n, err := h.server.Write(b)
+				if err == nil && n != len(b) || err != nil && n != 0 {
+					return fmt.Errorf("wrong byte count for %d: n=%d err=%v", seq, n, err)
+				}
+				return err
+			}
+			// A real socket wakeup, a full prefix, then the whole FIFO.
+			const limit = 1024
+			const tail = 1 + groupLimit + limit
+			for i := 0; i < tail; i++ {
+				if err := write(i); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, used, _, _ = ProbeFIFOMetrics()
+			_, count, _, _, _, _, _ := ProbeGuardMetrics()
+			if count != waits || used != limit {
+				t.Fatalf("premature wait or incorrect FIFO use: waits=%d used=%d", count-waits, used)
+			}
+			done := make(chan error, 1)
+			go func() { done <- write(tail) }()
+			deadline := time.Now().Add(time.Second)
+			for count == waits && time.Now().Before(deadline) {
+				runtime.Gosched()
+				_, count, _, _, _, _, _ = ProbeGuardMetrics()
+			}
+			if count != waits+1 {
+				t.Fatal("missing guard wait")
+			}
+
+			accepted := tail
+			switch scenario {
+			case "resume":
+				accepted++
+				resumed++
+			case "expiry":
+				// Reject both writes without a second 750 ms wait or
+				// crediting either payload to the peer's success count.
+				for _, err := range []error{<-done, write(tail)} {
+					if !errors.Is(err, syscall.ENOBUFS) {
+						t.Fatalf("expected ENOBUFS, got %v", err)
+					}
+				}
+				rejected += 2
+				expired++
+			case "close-tx", "close-rx":
+				if scenario == "close-tx" {
+					h.server.peer.channel.close()
+				} else {
+					closeReceiver(h.token)
+				}
+				if err := <-done; !errors.Is(err, net.ErrClosed) {
+					t.Fatalf("close did not retire blocked write: %v", err)
+				}
+				cancelled++
+			}
+
+			sent += uint64(accepted - 1 - groupLimit)
+			if scenario == "close-rx" {
+				disposed += limit
+				pending += limit // teardown never counts as delivery
+			} else {
+				data := make([]byte, 1536)
+				for i := 0; i < accepted; i++ {
+					n := consume(h.token, data, 0)
+					if i == 0 && n != 0 || i > 0 && n <= 0 {
+						t.Fatalf("unexpected delivery path at %d: %d", i, n)
+					}
+					if i == 0 {
+						var err error
+						n, err = h.client.Read(data)
+						if err != nil {
+							t.Fatal(err)
+						}
+						consume(h.token, data[:n], 1)
+					}
+					if !bytes.Equal(data[:n], fifoPacket(i)) {
+						t.Fatalf("wrong packet at %d, length %d", i, n)
+					}
+					if scenario == "resume" && i == groupLimit+1 {
+						// Exactly one FIFO slot released. Give the writer
+						// the chance to append before the receiver rearms.
+						if err := <-done; err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				h.empty()
+				seen += uint64(accepted - 1 - groupLimit)
+				drained++
+			}
+			_, _, now := ProbePeerMetrics()
+			if now-writes != uint64(accepted) {
+				t.Fatalf("peer successes=%d want %d", now-writes, accepted)
+			}
+			_, used, r, d := ProbeFIFOMetrics()
+			if used != 0 || r != rejected || d != disposed {
+				t.Fatalf("FIFO used=%d rejected=%d disposed=%d", used, r, d)
+			}
+			_, episodes, offers, deliveries, drains, outstanding, _ := ProbeSpillMetrics()
+			if episodes != started+1 || offers != sent || deliveries != seen || drains != drained || outstanding != pending {
+				t.Fatalf("spill counters %d %d %d %d %d", episodes, offers, deliveries, drains, outstanding)
+			}
+			_, n, a, b, c, ns, longest := ProbeGuardMetrics()
+			if n != waits+1 || a != resumed || b != expired || c != cancelled || ns <= elapsed ||
+				ns < longest || scenario == "expiry" && ns-elapsed < 750000000 {
+				t.Fatalf("guard counters %d %d %d %d %d %d", n, a, b, c, ns, longest)
+			}
+			if scenario == "resume" || scenario == "expiry" {
+				h.send(groupSeries(8), [4]uint64{1, 8, 8, 0}, 7)
+			}
+		})
+	}
+}

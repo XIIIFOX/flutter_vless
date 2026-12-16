@@ -35,6 +35,14 @@ static int fv_fifo_full(const struct fv_channel *s)
     return s->spill.pending >= FV_FIFO_LIMIT || fv_fifo.used == FV_FIFO_POOL;
 }
 
+static int fv_fifo_blocked(const struct fv_channel *s)
+{
+    if (s->state == FV_PROOF) return s->pending == FV_PER_PAIR;
+    return (s->state == FV_DRAIN || s->state == FV_HEAD) && fv_fifo_full(s) &&
+           (s->spill.pending || fv.in_use >= FV_POOL ||
+            s->count >= fv_mac_admission_limit(s, 2));
+}
+
 /* Return an explicit unaccepted write on exhaustion. Never turn a
  * timeout into an acknowledgement or disable this association. A reader
  * can retire or rearm the pair while this thread releases the lock. */
@@ -57,15 +65,14 @@ static int fv_fifo_wait(struct fv_channel *s)
             result = -1;
             break;
         }
-        if (!fv_fifo_full(s) || (!s->spill.pending &&
-            (s->state == FV_IDLE || (fv.in_use < FV_POOL &&
-             s->count < fv_mac_admission_limit(s, 2))))) {
+        if (!fv_fifo_blocked(s)) {
             outcome = FV_GUARD_RESUMED;
             break;
         }
         if (rc || elapsed >= budget) {
             outcome = rc && rc != ETIMEDOUT ? FV_GUARD_CANCELLED : FV_GUARD_EXPIRED;
             ++fv_fifo.rejected;
+            s->spill.guard_spent = budget;
             result = -3;
             break;
         }
@@ -75,6 +82,21 @@ static int fv_fifo_wait(struct fv_channel *s)
     fv_guard.stats[FV_GUARD_NS] += elapsed;
     if (elapsed > fv_guard.stats[FV_GUARD_MAX_NS]) fv_guard.stats[FV_GUARD_MAX_NS] = elapsed;
     return result;
+}
+
+static int fv_fifo_admit(struct fv_channel *s, int retry)
+{
+    if (!fv_fifo_blocked(s)) {
+        s->spill.guard_spent = 0;
+        return 1;
+    }
+    /* No repeated 750 ms sleeps on a stopped reader. A successful
+     * admission starts the next independent pressure episode. */
+    if (s->spill.guard_spent) {
+        ++fv_fifo.rejected;
+        return -3;
+    }
+    return retry ? fv_fifo_wait(s) : 2;
 }
 
 static int fv_fifo_push(struct fv_channel *s, const void *buf, size_t len)

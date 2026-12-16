@@ -40,14 +40,68 @@ static void fifo_shared(void)
     assert(!fv_fifo.used && snapshot().v[RESUMED] == 2);
 }
 
+static void fifo_repeated(void)
+{
+    /* A real head must wake the reader every time, including after a
+     * downstream consumer loses a packet it already took from the FIFO.
+     * Model that loss separately from the reader's verified consumption. */
+    struct link l;
+    setup(&l, 1);
+    enum { ROUNDS = 256, WIDTH = 1 + FV_POOL + NATIVE_BURST };
+    unsigned sink = 0;
+    for (unsigned round = 0; round < ROUNDS; ++round) {
+        unsigned start = round * WIDTH;
+        for (unsigned i = 0; i < WIDTH; ++i) assert(burst_offer(&l, start + i, 0) == 1);
+        assert(channel(&l)->state == FV_HEAD && channel(&l)->count == FV_POOL);
+        assert(fv_fifo.used == NATIVE_BURST && !group_send(&l, 0, 1));
+        guard_native(&l, start);
+        ++sink;
+        for (unsigned i = 1; i < WIDTH; ++i) {
+            fifo_take(&l, start + i);
+            if (round || i != FV_POOL + 1) ++sink;
+        }
+        assert(!fv_fifo.used && !snapshot().v[PENDING] && !fv.in_use);
+        rearm(&l);
+        small_group(&l);
+    }
+    assert(sink + 1 == ROUNDS * WIDTH && !fv_udp_stat(FV_FALLBACK));
+    assert(snapshot().v[RESUMED] == ROUNDS && snapshot().v[SEEN] == ROUNDS * NATIVE_BURST);
+    assert(fv_fifo.next == NATIVE_BURST && fv.next == FV_POOL);
+    printf("FIFO rounds=%u downstream_missing=%u resumed=%llu slots=%u\n",
+           ROUNDS, ROUNDS * WIDTH - sink, snapshot().v[RESUMED], fv_fifo.next);
+    retire(&l);
+}
+
 static void fifo_scenario(const char *scenario)
 {
     assert(fv_fifo.enabled);
+    if (!strcmp(scenario, "repeat")) {
+        fifo_repeated();
+        return;
+    }
     if (!strcmp(scenario, "shared")) {
         fifo_shared();
         return;
     }
     struct link l;
+    if (!strcmp(scenario, "proof")) {
+        bind_pair(&l, 1);
+        int capacity = RECEIVE_BUFFER;
+        assert(!setsockopt(l.b, SOL_SOCKET, SO_RCVBUF, &capacity, sizeof(capacity)));
+        attach(&l);
+        for (unsigned n = 0; n < FV_PER_PAIR; ++n) assert(burst_offer(&l, n, 0) == 1);
+        assert(burst_offer(&l, FV_PER_PAIR, 0) == 2);
+        struct guard_offer pending;
+        wait_for_guard(&pending, &l, FV_PER_PAIR);
+        guard_native(&l, 0);
+        assert(!pthread_join(pending.thread, NULL) && pending.result == 1);
+        for (unsigned n = 1; n <= FV_PER_PAIR; ++n) guard_native(&l, n);
+        rearm(&l);
+        small_group(&l);
+        assert(!fv_udp_stat(FV_FALLBACK) && !guard_count(FV_GUARD_EXPIRED));
+        retire(&l);
+        return;
+    }
     burst_start(&l);
     const int frozen = !strcmp(scenario, "loss");
     unsigned total = frozen ? LAST_PACKET : REDUCED + FV_FIFO_LIMIT;
@@ -62,6 +116,8 @@ static void fifo_scenario(const char *scenario)
         if (!strcmp(scenario, "timeout")) {
             assert(burst_offer(&l, total + 1, 1) == -3);
             assert(fv_fifo.rejected == 1 && guard_count(FV_GUARD_EXPIRED) == 1);
+            assert(burst_offer(&l, total + 1, 0) == -3);
+            assert(fv_fifo.rejected == 2 && guard_count(FV_GUARD_WAITS) == 1);
             assert(guard_count(FV_GUARD_NS) >= 750000000 && !channel(&l)->disabled);
             assert(snapshot().v[SENT] == FV_FIFO_LIMIT && !snapshot().v[SEEN]);
         } else {
@@ -94,6 +150,10 @@ static void fifo_scenario(const char *scenario)
     in.msg.msg_iovlen = 1;
     assert(fv_rx_pop(l.rx, &in.msg) == -2 && !snapshot().v[SEEN]);
     fifo_take(&l, FIRST_NATIVE);
+    if (!strcmp(scenario, "timeout")) {
+        assert(burst_offer(&l, ++total, 0) == 1 && !guard_debit(&l));
+        assert(burst_offer(&l, total + 1, 0) == 2);
+    }
     if (!frozen && strcmp(scenario, "timeout")) {
         assert(!strcmp(scenario, "drain"));
         assert(!pthread_join(o.thread, NULL) && o.result == 1);

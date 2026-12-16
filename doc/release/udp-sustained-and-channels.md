@@ -1314,6 +1314,60 @@ Use the C and Go commands above, then
 `python3 -B tool/fixtures/intel_attribution/test_spill_sdk.py "$MAC_ROUTING"`
 to check the startup flags and initial telemetry in fresh processes.
 
+### Matched guard comparison
+
+[Actions 49695860996](https://github.com/XIIIFOX/flutter_vless/actions/runs/49695860996)
+ran `macos_udp_queue_relief=spill-guard`. Both sides used the same
+reduced 64-slot limit, native spill, grouping, ready reads and one Go P.
+For this profile the guard must actually wait, release normally without
+expiry or cancellation, and keep the peak pending count at 128. These
+checks are independent of final delivery, CPU and successful rearming.
+
+| Run, host, IP and mode | Mbit/s | CPU mean / full peak / raw peak % | Full ≥50% of 12 | Peak RSS MiB | Max gap ms | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 49695860996 arm64 ipv6-spill/pressure64 | 41.9413 | 8.49 / 12.05 / 33.46 | 0 | 38.95 | 46.77 | 0 |
+| 49695860996 arm64 ipv6-guard/pressure64 | 41.9401 | 10.30 / 13.04 / 13.04 | 0 | 38.69 | 83.29 | 0 |
+| 49695860996 arm64 ipv4-guard/pressure64 | 41.9379 | 8.70 / 10.56 / 10.56 | 0 | 38.94 | 72.44 | 0 |
+| 49695860996 arm64 ipv4-spill/pressure64 | 41.9368 | 11.73 / 17.51 / 37.64 | 0 | 38.47 | 151.87 | 0 |
+| 49695860996 x86_64 ipv6-spill/pressure64 | 41.9440 | 24.98 / 33.47 / 33.47 | 0 | 30.00 | 54.71 | 0 |
+| 49695860996 x86_64 ipv6-guard/pressure64 | 41.9396 | 23.67 / 30.41 / 30.41 | 0 | 29.05 | 49.06 | 0 |
+| 49695860996 x86_64 ipv4-guard/pressure64 | 40.5604 | 28.93 / 40.77 / 40.77 | 0 | 34.33 | 338.63 | 44 |
+| 49695860996 x86_64 ipv4-spill/pressure64 | 40.5786 | 33.07 / 61.09 / 61.09 | 1 | 30.80 | 77.61 | 4 |
+
+| Guard | Waits / resumed / expired | Longest ms | Peak pending | Native sent / seen | Restarts / episodes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon IPv6 | 7 / 6 / 1 | 26.34 | 178 | 4,472 / 4,472 | 81 / 81 |
+| Apple Silicon IPv4 | 5 / 5 / 0 | 3.51 | 128 | 3,841 / 3,841 | 87 / 87 |
+| Intel IPv6 | 1 / 1 / 0 | 1.17 | 128 | 503 / 503 | 8 / 8 |
+| Intel IPv4 | 14 / 12 / 2 | 37.22 | 435 | 105,525 / 105,481 | 23 / 24 |
+
+Only the Apple Silicon IPv4 and Intel IPv6 candidates passed all short
+checks. Apple Silicon IPv6 verified every datagram after an expired
+wait. Intel IPv4 still lost 44, compared with four in the unguarded
+control. All 126,174 queued packets in the guarded case were popped.
+The native send/receive deficit accounts for the complete loss, and
+the host full-buffer delta also happened to be 44. In the control the
+native peak was 396 and the final deficit was four.
+
+The [sender measurements](evidence/sustained-2026-12-16/macos-sender.csv)
+differ materially between these two Intel IPv4 trials. In the guarded
+trial the longest burst took 674.06 ms at 32.070–32.744 s, with 550.02 ms
+of independent timer lateness overlapping it. The maximum lag behind
+the planned sending schedule reached 1,502 ms. The longest observed
+verification gap was 338.63 ms. These three measurements describe
+different events. The [missing IDs](evidence/sustained-2026-12-16/macos-losses.csv)
+were sent later, at 35.942–35.961 s, during catch-up. In the control
+the longest burst was 64.11 ms and the missing groups occurred around
+35.284 and 39.284 s. The peak CPU difference cannot be isolated as a
+library saving or the larger loss attributed to the guard alone.
+
+This experiment fails the target. It shows a way for a stalled reader
+to cause loss despite successful sends and explains why a short bounded
+wait cannot guarantee delivery. Keep the guard off by default. A future
+comparison needs matched reader delays, the ordinary admission limit,
+counters upstream of the held writer, and tests for sustained backpressure
+without moving loss to Xray or growing memory.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

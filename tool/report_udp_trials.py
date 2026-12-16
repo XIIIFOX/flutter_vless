@@ -96,6 +96,45 @@ def near(value, expected, tolerance=2e-6):
     return abs(float(value) - expected) <= tolerance
 
 
+def mac_coverage(r, samples):
+    """Match the full transfer, including any fractional interval and final drain."""
+    require(samples and bool(r["issues"]) == (r["passed"] == "False"), "Mac outcome")
+    elapsed = cpu_time = 0.
+    peak = 0.
+    hits = 0
+    for i, w in enumerate(samples, 1):
+        dt, cpu = float(w["seconds"]), float(w["cpu_pct"])
+        elapsed += dt
+        cpu_time += dt * cpu
+        peak = max(peak, cpu)
+        hits += cpu >= 50
+        require(int(w["window"]) == i and dt > 0 and near(w["end_s"], elapsed)
+                and cpu >= 0 and 0 < int(w["rss_bytes"]) <= int(r["peak_rss_bytes"])
+                and min(int(w["sent"]), int(w["received"])) >= 0
+                and near(w["mbps"], int(w["received"]) * .01024 / dt), "Mac interval coverage")
+    require(near(r["seconds"], elapsed) and near(r["remaining_cpu_pct"], cpu_time / elapsed)
+            and near(r["peak_cpu_pct"], peak) and int(r["raw_ge50"]) == hits
+            and all(sum(int(w[k]) for w in samples) == int(r[k]) for k in ("sent", "received")),
+            "Mac interval totals")
+    if r.get("group_comparison") == "spill-guard":
+        keys = ("guard_enabled", "guard_waits", "guard_resumed", "guard_expired", "guard_cancelled",
+                "guard_ns", "guard_max_ns", "pressure64_enabled", "spill_sent", "spill_seen",
+                "spill_started", "spill_resumed", "spill_pending", "spill_peak")
+        require(all(r[k] == samples[-1]["go_"+k] for k in keys), "Mac final guard counters")
+        waits, resumed, expired, cancelled = [int(r["guard_"+k]) for k in
+                                              ("waits", "resumed", "expired", "cancelled")]
+        require(waits == resumed + expired + cancelled and
+                r["guard_exercised"] == str(waits > 0) and
+                int(r["spill_sent"]) - int(r["spill_seen"]) == int(r["spill_pending"]),
+                "Mac unreconciled guard counters")
+        if r["passed"] == "True":
+            require(r["guard_verified"] == r["spill_verified"] == r["spill_rearmed"] == "True"
+                    and expired == cancelled == int(r["spill_pending"]) == 0
+                    and (r["guard_enabled"] == "True") == (waits > 0),
+                    "Mac guard outcome")
+    return [w for w in samples if float(w["seconds"]) >= 4]
+
+
 def phone_coverage(r, samples):
     trial = r["trial"]
     seconds = float(r["seconds"])
@@ -321,9 +360,7 @@ def collect(folder, phone):
     require(not waves, "unmatched TCP waves")
 
     for r, samples in paired(folder, "macos-trials", "macos-intervals", ["run", "arch", "mode"]):
-        full = [w for w in samples if float(w["seconds"]) >= 4]
-        require([int(w["window"]) for w in samples] == list(range(1, len(samples)+1)) and
-                sum(int(w["received"]) for w in samples) == int(r["received"]), "Mac interval coverage")
+        full = mac_coverage(r, samples)
         yield row("macOS " + r["arch"], r["run"], mac_mode(r), r, 60, verified=r["received"],
                   missing=r["lost"], bad=r["bad_packets"], speed=r["mbit_s"], gap=r["max_gap_ms"],
                   mean=r["remaining_cpu_pct"], peak=r["peak_cpu_pct"], memory=float(r["peak_rss_bytes"])/2**20,

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from report_udp_trials import (WINDOWS_KEY, android_coverage, mac_mode, paired, phone_coverage, read,
+from report_udp_trials import (WINDOWS_KEY, android_coverage, mac_coverage, mac_mode, paired, phone_coverage, read,
                                row, render, windows_coverage)
 
 
@@ -101,6 +101,23 @@ class SourceCoverageTests(unittest.TestCase):
                         verify()
                 finally:
                     obj[key] = old
+
+    def test_mac_guard_timeout_without_loss_and_loss_after_timeout(self):
+        rows = [pair for pair in paired(self.folder, "macos-trials", "macos-intervals", ["run","arch","mode"])
+                if pair[0]["run"] == "49695860996" and pair[0]["mode"].endswith("-guard")]
+        self.assertEqual(len(rows), 4)
+        for r,w in rows:
+            self.assertEqual(len(mac_coverage(r,w)), 12)
+            self.assert_rejected(lambda: mac_coverage(r,w), [
+                (w[0], "end_s", "0"), (w[1], "cpu_pct", "0"), (r, "peak_cpu_pct", "0"),
+                (w[-1], "go_guard_waits", "0"), (r, "guard_exercised", "False")])
+            if r["arch"] == "x86_64" and r["mode"] == "ipv4-guard":
+                self.assertEqual((r["lost"],r["spill_pending"],r["guard_expired"]), ("44","44","2"))
+            if r["arch"] == "arm64" and r["mode"] == "ipv6-guard":
+                self.assertEqual((r["lost"],r["spill_pending"],r["guard_expired"]), ("0","0","1"))
+            if int(r["guard_expired"]):
+                with self.assertRaisesRegex(ValueError, "guard outcome"):
+                    mac_coverage(dict(r, passed="True", issues=""), w)
 
     def test_phone_channel_missing_workers_leave_process_cpu_visible(self):
         r,w = next((r,w) for r,w in paired(self.phone,"iphone-udp","iphone-windows",["trial"])

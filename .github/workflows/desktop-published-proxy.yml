@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/desktop-published-proxy.yml'
       - 'tool/check_published_desktop_proxy.py'
+      - 'tool/fixtures/proxy-5mib.patch'
 
 permissions:
   contents: read
@@ -21,6 +22,7 @@ jobs:
         runner: [macos-26, macos-26-intel, windows-2022, windows-2025]
     env:
       CONSUMER: b7ae98ffa8b56822d889fdfdb7728025785d29f5
+      FV_PROXY_PACE: '5MiB'
     steps:
       - uses: actions/checkout@v4
         with:

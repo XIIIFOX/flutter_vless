@@ -1,0 +1,95 @@
+--- a/test/support/proxy_routing_soak.dart
++++ b/test/support/proxy_routing_soak.dart
+@@ -189,13 +189,30 @@
+   var previousBytes = 0;
+   var verified = 0;
+   var completed = 0;
+-  while (load.elapsed < duration) {
+-    final transfers =
+-        await Future.wait(clients.map((client) => _bulk(client, uri)));
++  const rate = 5 * 1024 * 1024;
++  final target = duration.inSeconds * rate;
++  _require(target % (clients.length * _Peer.payloadLength) == 0,
++      'Load must have a whole number of paired requests');
++  var lastRead = 0;
++  var longestGap = 0;
++  void record() {
++    final t = load.elapsedMicroseconds;
++    if (t - lastRead > longestGap) longestGap = t - lastRead;
++    lastRead = t;
++  }
++
++  while (verified < target) {
++    final transfers = await Future.wait(
++        clients.map((client) => _bulk(client, uri, record)));
+     verified += transfers.reduce((left, right) => left + right);
+     completed += transfers.length;
++    final scheduledUs = verified * 1000000 ~/ rate;
++    final remaining = scheduledUs - load.elapsedMicroseconds;
++    if (remaining > 0) {
++      await Future<void>.delayed(Duration(microseconds: remaining));
++    }
+     final now = load.elapsed;
+-    if (now - previousTime >= const Duration(seconds: 10) || now >= duration) {
++    if (verified % (10 * rate) == 0 || verified == target) {
+       final metrics = await samples?.call();
+       final cpu = metrics != null && previousMetrics != null
+           ? (metrics.cpuSeconds - previousMetrics.cpuSeconds) /
+@@ -208,16 +225,21 @@
+         'end_s': now.inMicroseconds / 1e6,
+         'verified_bytes': verified - previousBytes,
+         'completed_total': completed,
++        'target_bytes_per_second': rate,
++        'last_read_us': lastRead,
++        'max_gap_us': longestGap,
+         'cpu_one_core': cpu,
+         'memory_bytes': metrics?.memoryBytes,
+       });
+       previousMetrics = metrics;
+       previousTime = now;
+       previousBytes = verified;
++      longestGap = 0;
+     }
+   }
+-  final averageMbps = verified * 8 / load.elapsed.inMicroseconds;
+-  _require(averageMbps >= 12, '$name traffic averaged $averageMbps Mbit/s');
++  final averageMbps = verified * 8 / previousTime.inMicroseconds;
++  _require(verified == target && averageMbps >= 41.93,
++      '$name traffic averaged $averageMbps Mbit/s');
+   return verified;
+ }
+
+@@ -261,7 +283,7 @@
+   throw StateError('Expected route $expected, last route $latest');
+ }
+
+-Future<int> _bulk(HttpClient client, Uri uri) async {
++Future<int> _bulk(HttpClient client, Uri uri, void Function() record) async {
+   final response = await _request(client, uri);
+   final label = response.headers.value('x-route-fixture');
+   _require(response.statusCode == 200 && (label == 'fast' || label == 'slow'),
+@@ -271,6 +293,7 @@
+   await for (final chunk in response.timeout(const Duration(seconds: 4))) {
+     _require(chunk.every((value) => value == byte),
+         'Bulk response failed byte verification');
++    if (chunk.isNotEmpty) record();
+     total += chunk.length;
+   }
+   _require(
+@@ -329,10 +352,15 @@
+       case '/bulk':
+         response.headers.set('x-route-fixture', label);
+         response.contentLength = payloadLength;
++        final clock = Stopwatch()..start();
+         for (var offset = 0; offset < payloadLength; offset += blockSize) {
++          final wait = offset * 1000000 ~/ (2560 * 1024) -
++              clock.elapsedMicroseconds;
++          if (wait > 0) {
++            await Future<void>.delayed(Duration(microseconds: wait));
++          }
+           response.add(payload);
+           await response.flush();
+-          await Future<void>.delayed(const Duration(milliseconds: 60));
+         }
+       default:
+         response.write(label);

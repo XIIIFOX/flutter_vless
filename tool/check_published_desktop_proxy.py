@@ -15,6 +15,20 @@ BUILD = CONSUMER / 'build'
 APPLE_TAG = 'xray-macos-v26.11.9-r2'
 APPLE_ARCHIVE = '697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96'
 WINDOWS_PE = '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8'
+PACED_FIXTURE = '109149aa59d5e6e83fc33ac5a118e36ee6cfa462f1d35e134844b16d4593f70e'
+
+
+def fixture_digest():
+    source = CONSUMER / 'test/support/proxy_routing_soak.dart'
+    return hashlib.sha256(source.read_text(encoding='utf-8').encode()).hexdigest()
+
+
+def pace():
+    if fixture_digest() != 'd67ec649da8f5c965b6ee534d7e6c640659a3715ea8418fc3d02eeb0829acda0':
+        raise ValueError('Unexpected proxy test source')
+    subprocess.run(['git', '-C', CONSUMER, 'apply', ROOT/'tool/fixtures/proxy-5mib.patch'], check=True)
+    if fixture_digest() != PACED_FIXTURE:
+        raise ValueError('Unexpected paced fixture')
 
 
 def sha(path):
@@ -64,6 +78,9 @@ def prepare():
     else:
         raise ValueError('Unsupported runner')
     receipt.update(consumer=os.environ['CONSUMER'], arch=platform.machine(), binary_sha256=sha(client))
+    if os.environ.get('FV_PROXY_PACE') == '5MiB':
+        pace()
+        receipt.update(paced_fixture=fixture_digest())
     (BUILD/'proxy-runtime.json').write_text(json.dumps(receipt,indent=2)+'\n')
     with Path(os.environ['GITHUB_ENV']).open('a',encoding='utf-8') as env:
         print(f'XRAY_PROFILE_TEST_NEW_CORE={client}', file=env)
@@ -74,6 +91,9 @@ def prepare():
 
 def verify():
     receipt = json.loads((BUILD/'proxy-runtime.json').read_text())
+    paced = os.environ.get('FV_PROXY_PACE') == '5MiB'
+    if paced and not receipt.get('paced_fixture') == fixture_digest() == PACED_FIXTURE:
+        raise ValueError('Paced fixture changed during the test')
     if sha(Path(os.environ['XRAY_PROFILE_TEST_NEW_CORE'])) != receipt['binary_sha256']:
         raise ValueError('Measured binary differs from the prepared binary')
     rows = [json.loads(line) for line in (BUILD/'proxy-routing-results/results.jsonl').read_text().splitlines()]
@@ -86,6 +106,14 @@ def verify():
             raise ValueError(f'Incomplete measurements for {strategy}')
         if not passed['verified_bytes'] or sum(r['verified_bytes'] for r in loads) != passed['verified_bytes']:
             raise ValueError(f'Incomplete byte counts for {strategy}')
+        if paced:
+            if len(loads) != 6 or any(
+                    r['target_bytes_per_second'] != 5*2**20 or r['verified_bytes'] != 50*2**20
+                    or r['completed_total'] != i*50 or r['cpu_one_core'] >= .5
+                    or not 0 < r['max_gap_us'] < 1000000
+                    or not 0 <= round(r['end_s']*1e6)-r['last_read_us'] < 1000000
+                    for i, r in enumerate(loads, 1)):
+                raise ValueError(f'Paced workload failed for {strategy}')
         if strategy in ('leastLoad','leastPing'):
             recovery, = (r for r in case if r['phase'] == 'recovery')
             print(strategy, 'failover / recovery ms', recovery['failover_ms'], recovery['recovery_ms'])

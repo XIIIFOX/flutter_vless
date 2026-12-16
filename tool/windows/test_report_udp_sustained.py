@@ -182,6 +182,34 @@ class Tables(unittest.TestCase):
             for name in ("losses", "checkpoints"):
                 self.assertFalse((folder / f"windows-{name}.csv").exists())
 
+    def test_missing_xray_snapshot_keeps_independent_measurements_only(self):
+        for stage in ("before_calibration", "before_load", "after_drain"):
+            d = data(first_cpu=(1., 1.))
+            u = d["udp"]
+            origin = dict(key=report.load.udp.ORIGIN_KEY, datagrams=None, failed_stage=stage, error="ValueError")
+            for name in ("before_calibration", "before_load", "after_drain"):
+                if stage == name:
+                    break
+                origin[name] = u["origin"][name]
+            u["origin"] = origin
+            u["checks"]["origin_counter"] = False
+            d["passed"] = report.load.assess(d, 180)
+            totals, windows, _, waves = report.tables(d, "7", "windows-2022")
+            self.assertFalse(totals[0]["passed"])
+            self.assertEqual(totals[0]["failures"], "exact_delivery origin_counter")
+            self.assertEqual(totals[0]["counter_failed_stage"], stage)
+            self.assertEqual((len(windows), len(waves), totals[0]["verified"]), (36, 3, 737280))
+            self.assertIsNone(totals[0]["missing_before_counter"])
+            self.assertIsNone(totals[0]["missing_after_counter"])
+            for key, value in (("after_counter_missing", 0), ("datagrams", 737280), (stage, 0)):
+                with self.subTest(stage=stage, key=key), self.assertRaises(ValueError):
+                    report.tables({**d, "udp": {**u, "origin": {**origin, key: value}}}, "7", "windows-2022")
+            for key in ("origin_counter", "exact_delivery"):
+                u["checks"][key] = True
+                with self.assertRaises(ValueError):
+                    report.tables(d, "7", "windows-2022")
+                u["checks"][key] = False
+
     def test_hidden_delivery_failures(self):
         for key in ("sender", "speed", "worker_environment", "integrity", "progress", "origin_counter", "id_balance"):
             d = data(first_cpu=(1., 1.))

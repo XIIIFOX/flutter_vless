@@ -236,6 +236,62 @@ The second run failed process coverage. Xray recorded zero ticks in three
 windows and tun2socks in two others. Do not compare the process means as
 a saving. Neither three-minute experiment qualifies an hour.
 
+### Isolating the client timer
+
+[The client control](https://github.com/XIIIFOX/flutter_vless/actions/runs/49680079471)
+at `990683c8` selected policy level 1 only for the test client's VLESS TCP
+outbound and requested `uplinkOnly=2`. The peer retained the default
+policy. The concurrent SOCKS UDP outbound stayed at level 0. Median EOF
+wait changed from 1,000.148 to 2,000.145 ms after validating the reply.
+All 600 connections had distinct tuples. All 600 had an origin receipt.
+The source for the pinned Xray VLESS outbound selects the session policy
+by user level in `proxy/vless/outbound/outbound.go` and sets its activity
+timer to `UplinkOnly` when response processing ends.
+
+The first client control recorded all 737,280 datagrams at the receiver
+but failed before calibration of the Xray byte counter. The [Windows
+configuration builder](../../packages/flutter_vless_windows/windows/xray_config.h)
+supplies all four traffic counters when the policy root is absent. With
+an explicit policy it fills only the missing inbound defaults. Adding
+the level without also preserving the outbound counters changed the
+measurement. The [exporter](../../tool/windows/report_udp_sustained.py)
+retains the independent observations and leaves both inferred loss counts
+blank on a failed counter snapshot. The origin and exact delivery gates
+remain failed. Three Xray and two tun2socks intervals also lacked ticks.
+
+[The repeat with all four counters](https://github.com/XIIIFOX/flutter_vless/actions/runs/49681857406)
+at `4bb4c298` restored the original system statistics in the test profile.
+The separate VLESS level, owned server, six-second client limit and UDP
+route stayed unchanged. Both client controls delivered 600 TCP exchanges,
+all 737,280 UDP payloads at 41.94304 Mbit/s and no duplicates, corruption
+or reordering. Both failed qualification.
+
+| Client 2 s | Connect ms | TLS ms | To headers ms | Read body ms | EOF ms | Total ms | Max EOF ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Missing counter | 15.482 | 6.681 | 322.289 | 0.052 | 2,000.145 | 2,344.781 | 2,041.515 |
+| Restored | 14.825 | 8.783 | 322.605 | 0.091 | 2,000.163 | 2,347.204 | 2,157.214 |
+
+| Client 2 s | Process mean / peak % | ETW mean / peak % | Peak RSS MiB | Max UDP gap ms | Windows with missing worker time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Missing counter | 3.66 / 12.19 | 14.73 / 18.59 | 77.27 | 109.09 | 5 |
+| Restored | 34.39 / 50.94 | 29.12 / 36.51 | 78.50 | 238.37 | 0 |
+
+All reported durations are medians except the maximum columns. The
+ordinary one-second wait follows the **client** timer in this profile.
+This is elapsed time after the last verified byte, and it cannot by
+itself explain the original six-second timeout. Preserve the shipping
+policy and the EOF check. No transfer or retry deadline was relaxed.
+
+In the repeat the only process CPU failure occurred at 70–75 s, between
+TCP waves, with all 20,480 packets verified. The process and scheduled
+figures were 37.19% and 16.70% for Xray and 13.75% and 13.67% for
+tun2socks. The total process peak of 50.94% ranked 14th of 36 windows
+by scheduled CPU (30.37%) and 14th by cycles for each worker. The next
+five seconds consumed more cycles and scheduled time while the process
+reading fell to 45.00%. Across the surrounding 53–87 s Xray reported
+0.468 ms of cumulative GC pause. This supports a process time accounting
+discrepancy. Its exact cause remains unproven. Both measurements stand.
+
 ## Mac UDP forwarding
 
 [First comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49660063744)

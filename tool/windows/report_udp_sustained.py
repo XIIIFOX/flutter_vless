@@ -106,14 +106,30 @@ def verify_delivery(data, seconds):
           all(type(v) is bool for v in u["checks"].values()), "invalid packet counters or gates")
     check(u["measured_s"] >= seconds and math.isfinite(u["measured_s"]) and
           0 <= u["max_verification_gap_ms"] < math.inf, "measurement duration or gap")
-    unit = origin["before_load"] - origin["before_calibration"]
-    delta = origin["after_drain"] - origin["before_load"]
+    check(data["transport"] in ("udp-ipv4", "udp-ipv6") and origin["key"] == load.udp.ORIGIN_KEY,
+          "unexpected Xray counter")
     n = origin["datagrams"]
-    check(data["transport"] in ("udp-ipv4", "udp-ipv6") and
-          unit in (1280, 1302 if data["transport"] == "udp-ipv6" else 1290) and
-          unit == origin["unit_bytes"] and delta == origin["delta_bytes"] == unit * n and
-          origin["before_counter_missing"] == u["sent"] - n >= 0 and
-          origin["after_counter_missing"] == n - u["verified"] >= 0, "Xray calibration")
+    if "failed_stage" in origin:
+        # A failed StatsService snapshot is terminal for this counter. The
+        # independent sender, sink, process clocks and TCP phases remain useful.
+        stages = ("before_calibration", "before_load", "after_drain")
+        failed = origin["failed_stage"]
+        check(failed in stages and n is None and data["passed"] is False
+              and u["checks"].get("exact_delivery") is False
+              and re.fullmatch(r"[a-zA-Z0-9_]{1,60}", origin.get("error", "")),
+              "invalid counter failure")
+        prior = stages[:stages.index(failed)]
+        check(set(origin) == {"key", "datagrams", "error", "failed_stage", *prior}
+              and all(type(origin[k]) is int and origin[k] >= 0 for k in prior), "invalid counter prefix")
+    else:
+        unit = origin["before_load"] - origin["before_calibration"]
+        delta = origin["after_drain"] - origin["before_load"]
+        check(type(n) is int and unit in (1280, 1302 if data["transport"] == "udp-ipv6" else 1290)
+              and unit == origin["unit_bytes"] and delta == origin["delta_bytes"] == unit * n
+              and origin["before_counter_missing"] == u["sent"] - n >= 0
+              and origin["after_counter_missing"] == n - u["verified"] >= 0
+              and u["missing"] == origin["before_counter_missing"] + origin["after_counter_missing"],
+              "Xray calibration")
     expected = dict(
         origin_counter=origin["key"] == load.udp.ORIGIN_KEY and "error" not in origin,
         id_balance=u["missing"] == u["timeline"]["missing_ids"],
@@ -218,8 +234,7 @@ def tables(data, run, runner):
     check(u["sent"] + u["unsent"] == u["planned"] == 4096 * seconds and
           u["verified"] + u["missing"] == u["sent"] and
           u["verified"] * 1280 == data["payload_bytes"], "UDP volume")
-    check(u["timeline"]["missing_ids"] == u["missing"] == u["origin"]["before_counter_missing"] +
-          u["origin"]["after_counter_missing"], "Xray counter balance")
+    check(u["timeline"]["missing_ids"] == u["missing"], "receiver ID balance")
     check(math.isclose(u["received_mbps"], data["payload_bytes"] * 8 / 1e6 / u["measured_s"]), "goodput")
     samples, raw = data["samples"]["udp"], u["windows"]
     check(len(raw) == len(samples) - 1 == seconds // 5, "process coverage")
@@ -265,8 +280,9 @@ def tables(data, run, runner):
     summary.update({k: u[k] for k in ("sent", "verified", "missing", "unsent", "duplicates", "reordered",
                    "bad", "received_mbps", "max_send_gap_ms", "max_verification_gap_ms", "first_in_group_p99_ms",
                    "mean_cpu_pct", "peak_cpu_pct")})
-    summary.update(missing_before_counter=u["origin"]["before_counter_missing"],
-                   missing_after_counter=u["origin"]["after_counter_missing"],
+    summary.update(missing_before_counter=u["origin"].get("before_counter_missing"),
+                   missing_after_counter=u["origin"].get("after_counter_missing"),
+                   counter_failed_stage=u["origin"].get("failed_stage"),
                    after_last_sample=u["verified"]-u["cycles"]["sampled_packets"],
                    raw_ge50=sum(w["cpu_pct"] >= 50 for w in raw),
                    etw_valid=valid, etw_reason=scheduled.get("reason"), etw_events_lost=scheduled.get("lost_events"))

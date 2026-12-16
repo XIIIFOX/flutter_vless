@@ -102,5 +102,76 @@
         "size_in_bytes": 1559
       }
     ]
+  },
+  {
+    "id": 49706739367,
+    "event": "push",
+    "head_sha": "9ed6aae2e35d19d19aa70265a433a619b2d7671c",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T03:03:32Z",
+    "updated_at": "2026-12-16T03:13:32Z",
+    "run_attempt": 1,
+    "conclusion": "success",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49706739367",
+    "artifacts": [
+      {
+        "id": 16958860118,
+        "name": "windows-wintun-vless-raw-reality-vision",
+        "digest": "sha256:851703a1199894c31e86e4096e6311a3d94a82c42bd167055c7919181c635da6",
+        "size_in_bytes": 58918
+      },
+      {
+        "id": 16958835304,
+        "name": "windows-wintun-vless-xhttp-h2-tls",
+        "digest": "sha256:1ac526f5ff7a6fed2c47df89e5f1904921ff70a513510b03063727059c6172ca",
+        "size_in_bytes": 124465
+      },
+      {
+        "id": 16957864117,
+        "name": "windows-wintun-vless-websocket-tls",
+        "digest": "sha256:d3f575b41e2a6fbb1dee17b44f2daee532ae05988995b3c9a225b03538aca396",
+        "size_in_bytes": 58435
+      }
+    ],
+    "runner": "windows-2022"
+  },
+  {
+    "id": 49706562387,
+    "event": "push",
+    "head_sha": "ec0c1c33ec40868f6bb3b2d5c4bcc511aab1596f",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T03:02:18Z",
+    "updated_at": "2026-12-16T03:13:42Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49706562387",
+    "artifacts": [
+      {
+        "id": 16958810860,
+        "name": "released-proxy-macos-26-intel",
+        "digest": "sha256:750fffcfe2c9704eaa774de220557b43b33af1b1e015dcb3543025ca8229db55",
+        "size_in_bytes": 1889
+      },
+      {
+        "id": 16958247082,
+        "name": "released-proxy-macos-26",
+        "digest": "sha256:b3c40dce97aef8150e91c216ee5b5effc76b9991231a386109d83f37bdc96c5c",
+        "size_in_bytes": 1052
+      },
+      {
+        "id": 16958202677,
+        "name": "released-proxy-windows-2025",
+        "digest": "sha256:71641ed59e0de06ba7bc71596e8e6e463e7dcabc23f3afe44b78795db7a7bf8b",
+        "size_in_bytes": 2580
+      },
+      {
+        "id": 16957547482,
+        "name": "released-proxy-windows-2022",
+        "digest": "sha256:7b41d417c856daf3d9a0552f07936051627638dbe8f45e6c2015e1740cc2d8d7",
+        "size_in_bytes": 2586
+      }
+    ]
   }
 ]

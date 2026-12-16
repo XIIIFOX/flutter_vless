@@ -206,6 +206,16 @@ must deliver 300 MiB over at least 60 seconds with a mean rate of
 at least 41.93 Mbit/s. Ten-second CPU samples cannot exclude shorter
 spikes. This check is independent of the hour-long tunnel measurements.
 
+The [first paced run](https://github.com/XIIIFOX/flutter_vless/actions/runs/49706562387)
+failed two checks. Windows 2022 least ping finished 169 µs early.
+On Apple Silicon, the first strategy took 60.023425 s, yielding
+41.926671 Mbit/s. This aborted the remaining three cases on that
+machine. The log still contains all 300 MiB of verified payload
+from the first strategy. The revised fixture checks the monotonic
+clock again after each timer wake. The deadline and minimum speed
+are unchanged. The table retains partial workflows and marks early
+completion and the speed result independently.
+
 The [first](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702234354)
 and [second](https://github.com/XIIIFOX/flutter_vless/actions/runs/49704134471)
 Windows 2022 [TCP controls](evidence/udp-progress-2026-12-16/tcp-controls.csv)
@@ -220,6 +230,24 @@ record total lifetimes. They cannot establish where the delay occurred.
 | WebSocket TLS | 9.69 / 19.06 | 76.36 | 1,344 / 1,344 |
 | XHTTP H2 TLS | 14.86 / 13.79 | 85.99 | 2,329 / 2,344 |
 | Raw REALITY Vision | 16.20 / 17.50 | 78.78 | 2,344 / 2,344 |
+
+The [next Windows 2022 trial](https://github.com/XIIIFOX/flutter_vless/actions/runs/49706739367)
+records [each stage of every exchange](evidence/udp-progress-2026-12-16/tcp-control-phases.csv).
+The following values are medians, in milliseconds. Each row represents
+600 exchanges with one origin receipt each. The wait for EOF begins
+after verification of the full response body. The separate `close_ms`
+field measures local cleanup.
+
+| Transport | Connect | TLS | Headers | Body | EOF | Full lifetime |
+|---|---:|---:|---:|---:|---:|---:|
+| WebSocket TLS | 16.00 | 5.93 | 321.30 | 0.05 | 1,000.27 | 1,344.15 |
+| XHTTP H2 TLS | 16.55 | 3.17 | 321.44 | 0.05 | 2,000.45 | 2,342.20 |
+| Raw REALITY Vision | 0.78 | 9.47 | 322.07 | 0.09 | 2,000.80 | 2,334.65 |
+
+All 1,800 exchanges took less than one second when excluding just the
+wait for EOF. This identifies the slow stage. It does not establish
+which peer or policy is responsible for both seconds on XHTTP or
+REALITY. Do not remove the EOF test or shorten a global policy timer.
 
 ## Hosted macOS
 

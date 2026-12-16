@@ -25,16 +25,27 @@ def require(ok, message):
 
 
 def proxy(rows, runner, run, paced=False, conclusion="success"):
-    require(runner in RUNNERS and {v["strategy"] for v in rows} == set(STRATEGIES), "proxy matrix")
+    present = {v["strategy"] for v in rows}
+    aborted = [s for s in present if not any(w["strategy"]==s and w["phase"]=="pass" for w in rows)]
+    if aborted:
+        order = ("random","roundRobin","leastPing","leastLoad")
+        require(paced and conclusion == "failure" and aborted == [rows[-1]["strategy"]]
+                and present == set(order[:len(present)]) and aborted[0] == order[len(present)-1],
+                "partial proxy matrix")
+    else:
+        require(present == set(STRATEGIES), "proxy matrix")
+    require(runner in RUNNERS, "unknown proxy runner")
     for strategy in STRATEGIES:
+        if strategy not in present:
+            continue
         events = [v for v in rows if v["strategy"] == strategy]
         start, = [v for v in events if v["phase"] == "startup"]
-        end, = [v for v in events if v["phase"] == "pass"]
+        end = next((v for v in events if v["phase"]=="pass"),None)
         stop, = [v for v in events if v["phase"] == "stop"]
         recovery = [v for v in events if v["phase"] == "recovery"]
-        require(len(recovery) == int(strategy in ("leastLoad", "leastPing")), "recovery evidence")
+        require(len(recovery) == int(bool(end) and strategy in ("leastLoad", "leastPing")), "recovery evidence")
         require([v["phase"] for v in events] == ["startup"] + 6*["load"] +
-                len(recovery)*["recovery"] + ["pass", "stop"], "proxy phase order")
+                len(recovery)*["recovery"] + (["pass"] if end else []) + ["stop"], "proxy phase order")
         prev, count, verified = 0, 0, 0
         group = []
         for w in (v for v in events if v["phase"] == "load"):
@@ -58,11 +69,13 @@ def proxy(rows, runner, run, paced=False, conclusion="success"):
                               failover_ms=recovery[0]["failover_ms"] if recovery else None,
                               recovery_ms=recovery[0]["recovery_ms"] if recovery else None))
             prev, count, verified = t, w["completed_total"], verified+n
-        require(verified == end["verified_bytes"]
-                and verified*8e-6/prev >= (41.93 if paced else 12), "proxy volume")
+        rate_ok = verified*8e-6/prev >= (41.93 if paced else 12)
+        require((rate_ok and end and verified == end["verified_bytes"]) or
+                (not rate_ok and not end and strategy in aborted), "proxy volume")
         require(prev >= 60 or conclusion == "failure", "unreported short proxy run")
         for item in group:
-            item.update(workflow=conclusion, duration_ok=prev >= 60, strategy_s=prev,
+            item.update(workflow=conclusion, duration_ok=prev >= 60, rate_ok=rate_ok,
+                        completed=bool(end), matrix_size=len(present), strategy_s=prev,
                         strategy_mbit_s=verified*8e-6/prev)
         yield from group
 

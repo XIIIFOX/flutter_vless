@@ -65,6 +65,17 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(observed[0]["strategy_s"], 59.999831)
         self.assertTrue(all(w["workflow"] == "failure" for w in observed))
 
+    def test_slow_first_strategy_aborts_without_synthesizing_a_pass(self):
+        rows = [r for r in proxy_fixture() if r["strategy"]=="random" and r["phase"]!="pass"]
+        with self.assertRaises(ValueError):
+            list(controls.proxy(rows, "macos-26", "1", True,"failure"))
+        rows[6]["end_s"] = 60.023425
+        partial = list(controls.proxy(rows, "macos-26", "1", True,"failure"))
+        self.assertEqual(len(partial),6)
+        self.assertEqual(partial[0]["matrix_size"],1)
+        self.assertFalse(partial[0]["rate_ok"])
+        self.assertFalse(partial[0]["completed"])
+
     def test_wintun_both_workers_and_duplicate_flow(self):
         sample = tcp_fixture()
         def replay():

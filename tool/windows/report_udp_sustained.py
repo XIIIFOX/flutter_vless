@@ -47,10 +47,11 @@ def worker_kind(data):
               "duration or family mismatch")
         requested = next((name for name in ("portable", "checkpoint") if profile.startswith(name)), "instrumented")
         check(kind == requested, "missing or unexpected worker evidence")
-        if profile == "portablepeer2-ipv6":
-            check(data.get("peer_uplink_only_s")==2 and data["concurrent"].get("tcp_phases") is True,
-                  "missing EOF control evidence")
-            kind = "portable-peer2"
+        if profile in load.EOF_CONTROLS:
+            key = load.EOF_CONTROLS[profile]
+            check(data.get(key) == 2 and data["concurrent"].get("tcp_phases") is True
+                  and checks.get("eof_control") is True, "missing EOF control evidence")
+            kind = "portable-peer2" if key == "peer_uplink_only_s" else "portable-client2"
     return kind
 
 
@@ -203,7 +204,7 @@ def tables(data, run, runner):
     kind = worker_kind(data)
     if kind == "checkpoint":
         verify_checkpoint(data)
-    if kind in ("portable", "portable-peer2"):
+    if kind in ("portable", "portable-peer2", "portable-client2"):
         import runtime_udp_portable
         check(data["portable"]["tests"] == list(runtime_udp_portable.TESTS) and
               data["portable"]["runtime_socket_readback"] is False, "unverified portable worker")
@@ -390,7 +391,7 @@ def phase_rows(data, run, runner):
                 complete.append(flow["duration_ms"])
             lags.append(flow["start_lag_ms"])
             row = dict(run=run,runner=runner,udp=data["transport"],peer_uplink_only_s=data.get("peer_uplink_only_s"),
-                       wave=number,attempt=i,
+                       client_uplink_only_s=data.get("client_uplink_only_s"), wave=number,attempt=i,
                        tuple_index=idx,previous_wave=previous[0] if previous else None,
                        previous_attempt=previous[1] if previous else None)
             for field in ("start_lag_ms","elapsed_ms","duration_ms","origin_receipts","origin_read_ms",

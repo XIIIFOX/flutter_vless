@@ -52,7 +52,7 @@ on:
       udp_duration:
         description: Dedicated parallelism candidate with scheduling and three concurrent TCP waves
         type: choice
-        options: [comparison, pilot-ipv4, pilot-ipv6, hour-ipv4, hour-ipv6, portable-ipv4, portable-ipv6, portable60-ipv4, portable60-ipv6, checkpoint-ipv6, checkpoint60-ipv6, portablepeer2-ipv6]
+        options: [comparison, pilot-ipv4, pilot-ipv6, hour-ipv4, hour-ipv6, portable-ipv4, portable-ipv6, portable60-ipv4, portable60-ipv6, checkpoint-ipv6, checkpoint60-ipv6, portablepeer2-ipv6, portableclient2-ipv6]
         default: comparison
       udp_schedule:
         description: With udp_origin_ab only, measure both Wintun workers independently using scheduler events

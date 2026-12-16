@@ -47,6 +47,18 @@ def isolate_tcp_eof(peer, transport):
     peer['policy'] = {'levels': {'0': {'uplinkOnly': 2}}}
 
 
+def isolate_client_eof(config, transport):
+    """Select a separate level for the test TCP outbound. Leave the UDP relay at level zero."""
+    payloads = [o for o in config['outbounds'] if o.get('tag') == 'payload']
+    if (transport != 'vless-websocket-tls' or 'policy' in config or len(payloads) != 1
+            or payloads[0]['protocol'] != 'vless' or 'address' not in payloads[0]['settings']
+            or 'level' in payloads[0]['settings']):
+        raise ValueError('EOF timing control requires the isolated VLESS client')
+    payloads[0]['settings']['level'] = 1
+    config['policy'] = {'levels': {'1': {'uplinkOnly': 2}}}
+    return config['policy']['levels']['1']['uplinkOnly']
+
+
 @contextmanager
 def start(core, underlay, transport, payload_server, *, tcp_eof_control=False):
     case = next(case for case in protocol.CASES if case.name == transport and case.name in TRANSPORTS)

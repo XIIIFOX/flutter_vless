@@ -119,6 +119,32 @@ class SustainedTests(unittest.TestCase):
         r["peer_uplink_only_s"] = 1
         self.assertFalse(load.assess(r,180))
 
+    def test_client_eof_probe_is_separate_from_the_udp_peer(self):
+        import runtime_transport_fixture as fixture
+        self.assertEqual(load.profile("portableclient2-ipv6"), (180, "udp-ipv6"))
+        with self.assertRaises(ValueError):
+            load.profile("portableclient2-ipv4")
+        tcp = dict(protocol="vless", tag="payload", settings=dict(address="127.0.0.1"))
+        udp_relay = dict(protocol="socks", tag="udp-origin", settings={})
+        config = dict(outbounds=[udp_relay, tcp])
+        with self.assertRaises(ValueError):
+            fixture.isolate_client_eof(config, fixture.VISION)
+        self.assertEqual(fixture.isolate_client_eof(config, load.TCP), 2)
+        self.assertEqual(config["policy"], {"levels": {"1": {"uplinkOnly": 2}}})
+        self.assertEqual(tcp["settings"]["level"], 1)
+        self.assertEqual(udp_relay["settings"], {})
+        with self.assertRaises(ValueError):
+            fixture.isolate_client_eof(config, load.TCP)
+        r = receipt(180)
+        r.update(udp_duration="portableclient2-ipv6", tun_sha256="abc", client_uplink_only_s=2,
+                 portable=dict(runtime_socket_readback=False, arms={"B": {"tun_sha256": "abc"}}))
+        r["concurrent"]["tcp_phases"] = True
+        self.assertTrue(load.assess(r, 180))
+        r["peer_uplink_only_s"] = 2
+        self.assertFalse(load.assess(r, 180))
+        del r["client_uplink_only_s"]
+        self.assertFalse(load.assess(r, 180))
+
     def test_checkpoints_are_additive_and_only_for_ipv6(self):
         for mode, seconds in (("checkpoint",180),("checkpoint60",3600)):
             self.assertEqual(load.profile(mode+"-ipv6"),(seconds,"udp-ipv6"))

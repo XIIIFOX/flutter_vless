@@ -14,7 +14,8 @@ import runtime_udp_downlink as udp
 import runtime_udp_worker_ab as ab
 
 DURATIONS = {"pilot": 180, "hour": 3600, "portable": 180, "portable60": 3600,
-             "checkpoint": 180, "checkpoint60": 3600, "portablepeer2": 180}
+             "checkpoint": 180, "checkpoint60": 3600, "portablepeer2": 180, "portableclient2": 180}
+EOF_CONTROLS = {"portablepeer2-ipv6": "peer_uplink_only_s", "portableclient2-ipv6": "client_uplink_only_s"}
 WAVES = {180: (30, 90, 150), 3600: (1200, 2400, 3300)}
 TCP = "vless-websocket-tls"
 
@@ -22,7 +23,7 @@ TCP = "vless-websocket-tls"
 def profile(mode):
     length, _, family = mode.partition("-")
     if (length not in DURATIONS or family not in ("ipv4", "ipv6")
-            or (length.startswith(("checkpoint","portablepeer2")) and family != "ipv6")):
+            or (length.startswith(("checkpoint", "portablepeer2", "portableclient2")) and family != "ipv6")):
         raise ValueError("Invalid sustained UDP measurement")
     return DURATIONS[length], "udp-" + family
 
@@ -159,10 +160,11 @@ def assess(report, seconds):
         checks["stage_coverage"] = (bool(report.get("checkpoint_inputs")) and "checkpoint_error" not in report
                                     and "portable" not in report and stages.get("valid") is True
                                     and stages.get("verified") is True)
-    if report.get("udp_duration") == "portablepeer2-ipv6" or "peer_uplink_only_s" in report:
-        checks["eof_control"] = (report.get("udp_duration") == "portablepeer2-ipv6" and
-                                 report.get("peer_uplink_only_s") == 2 and seconds == 180 and
-                                 report["concurrent"].get("tcp_phases") is True and bool(report.get("portable")))
+    control = EOF_CONTROLS.get(report.get("udp_duration"))
+    markers = set(EOF_CONTROLS.values()).intersection(report)
+    if control or markers or "eof_control" in checks:
+        checks["eof_control"] = (markers == {control} and report[control] == 2 and seconds == 180
+                                 and report["concurrent"].get("tcp_phases") is True and bool(report.get("portable")))
     if report.get("portable"):
         # The uninstrumented binary performs no diagnostic writes. Its local
         # socket tests verify admission separately from the Wintun experiment.
@@ -193,7 +195,7 @@ def main():
         raise SystemExit("Requires the dedicated origin candidate and scheduler")
     import psutil
     checkpoints = os.environ["UDP_DURATION"].startswith("checkpoint")
-    portable = os.environ["UDP_DURATION"].startswith(("portable-", "portable60-", "portablepeer2-"))
+    portable = os.environ["UDP_DURATION"].startswith(("portable-", "portable60-", "portablepeer2-", "portableclient2-"))
     if portable:
         import runtime_udp_portable
         candidate = runtime_udp_portable.Portable(folder)

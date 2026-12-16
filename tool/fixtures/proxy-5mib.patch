@@ -1,6 +1,6 @@
 --- a/test/support/proxy_routing_soak.dart
 +++ b/test/support/proxy_routing_soak.dart
-@@ -189,13 +189,30 @@
+@@ -189,13 +189,37 @@
    var previousBytes = 0;
    var verified = 0;
    var completed = 0;
@@ -8,6 +8,16 @@
 -    final transfers =
 -        await Future.wait(clients.map((client) => _bulk(client, uri)));
 +  const rate = 5 * 1024 * 1024;
++  Future<void> waitUntil(int targetUs) async {
++    while (true) {
++      final remaining = targetUs - load.elapsedMicroseconds;
++      if (remaining <= 0) return;
++      // Recheck the clock after a timer wakes. Dart timers use milliseconds.
++      await Future<void>.delayed(
++          Duration(milliseconds: (remaining + 999) ~/ 1000));
++    }
++  }
++
 +  final target = duration.inSeconds * rate;
 +  _require(target % (clients.length * _Peer.payloadLength) == 0,
 +      'Load must have a whole number of paired requests');
@@ -25,17 +35,14 @@
      verified += transfers.reduce((left, right) => left + right);
      completed += transfers.length;
 +    final scheduledUs = verified * 1000000 ~/ rate;
-+    final remaining = scheduledUs - load.elapsedMicroseconds;
-+    if (remaining > 0) {
-+      await Future<void>.delayed(Duration(microseconds: remaining));
-+    }
++    await waitUntil(scheduledUs);
      final now = load.elapsed;
 -    if (now - previousTime >= const Duration(seconds: 10) || now >= duration) {
 +    if (verified % (10 * rate) == 0 || verified == target) {
        final metrics = await samples?.call();
        final cpu = metrics != null && previousMetrics != null
            ? (metrics.cpuSeconds - previousMetrics.cpuSeconds) /
-@@ -208,16 +225,21 @@
+@@ -208,16 +232,21 @@
          'end_s': now.inMicroseconds / 1e6,
          'verified_bytes': verified - previousBytes,
          'completed_total': completed,
@@ -59,7 +66,7 @@
    return verified;
  }
 
-@@ -261,7 +283,7 @@
+@@ -261,7 +290,7 @@
    throw StateError('Expected route $expected, last route $latest');
  }
 
@@ -68,7 +75,7 @@
    final response = await _request(client, uri);
    final label = response.headers.value('x-route-fixture');
    _require(response.statusCode == 200 && (label == 'fast' || label == 'slow'),
-@@ -271,6 +293,7 @@
+@@ -271,6 +300,7 @@
    await for (final chunk in response.timeout(const Duration(seconds: 4))) {
      _require(chunk.every((value) => value == byte),
          'Bulk response failed byte verification');
@@ -76,7 +83,7 @@
      total += chunk.length;
    }
    _require(
-@@ -329,10 +352,15 @@
+@@ -329,10 +359,15 @@
        case '/bulk':
          response.headers.set('x-route-fixture', label);
          response.contentLength = payloadLength;

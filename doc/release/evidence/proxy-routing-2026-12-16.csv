@@ -1,0 +1,9 @@
+runner,strategy,ready_ms,first_verified_ms,load_s,verified_bytes,rate_mbps,core_cpu_mean_pct,core_cpu_peak_interval_pct,peak_rss_mib,failover_ms,recovery_ms,stop_ms
+windows-latest,random,516,537,60.091074,132120576,17.589,1.43,2.67,25.93,,,5
+windows-latest,roundRobin,505,508,60.885889,134217728,17.635,0.8,1.34,25.66,,,4
+windows-latest,leastPing,504,507,60.889291,134217728,17.634,1.15,2.72,43.43,253,626,15
+windows-latest,leastLoad,505,508,60.786786,134217728,17.664,0.85,1.34,26.36,2370,6960,5
+macos-26-intel,random,102,146,60.872127,132120576,17.364,2.27,2.49,22.8,,,7
+macos-26-intel,roundRobin,107,117,60.416688,123731968,16.384,2.88,3.3,23.13,,,11
+macos-26-intel,leastPing,136,143,60.585639,125829120,16.615,4.36,5.64,36.45,135,510,25
+macos-26-intel,leastLoad,116,122,60.609756,130023424,17.162,2.94,3.99,22.72,2684,6732,12

@@ -34,3 +34,29 @@ the reader lost packets and the bridge stayed on its socket path.
 That failure remains actionable regardless of runner variability.
 The [cross-platform recovery report](udp-queue-recovery.md) checks
 whether forwarding actually resumed, independently of the CPU result.
+
+## How to judge CPU spikes
+
+At 41.93 Mbit/s, report percentages of one logical CPU. Sum the CPU-time
+deltas for the tunnel workers in the **same elapsed interval**. Include
+the provider or manager separately where available. Always name the scope,
+duration and platform. Report both the original and the new verdict if
+replaying an old measurement.
+
+| Decision | Signal | Action |
+| --- | --- | --- |
+| Within target | Loaded mean below 35%, p99 below 50% at each measured cadence, verified progress | Retain the timing and memory series. |
+| Isolated observation | A brief peak up to 100% coincides with a measured traffic burst and normal recovery. The loaded mean and p99 still qualify. | Keep the event. A peak by itself does not block release. |
+| Investigate | Mean from 35% to below 50%, an unexplained or repeated peak, a peak above 100%, five-second rolling CPU at least 50%, or consecutive high intervals lasting over five seconds | Check the exact worker, throughput, GC, sample width, timer drift and any independent control before accepting. A late scheduled batch needs inspection for a real delivery gap. |
+| Block acceptance | Loaded mean or loaded p99 at least 50%, a return to 300%, incomplete measurement, persistent degradation, a confirmed continuous-load outage of at least one second, failed reconnect, missing or corrupt payload | Reproduce and correct the defect or qualify a fresh complete run. Preserve failed receipts. |
+
+A platform's own load and idle phases must stay separate. A missing
+counter cannot justify attributing a peak to background activity. A
+short run cannot waive an hourly failure. A documented stress test
+that deliberately exhausts a queue must demonstrate recovery and record
+the dropped packets separately from normal loss-free acceptance.
+
+The [Windows regression and measurement notes](windows-cpu-peaks.md)
+describe the 79.31% event and the automated subset of these criteria.
+The [four-platform release review](release-review-2026-12-16.md)
+lists unresolved coverage and packaging issues.

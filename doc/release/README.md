@@ -1,5 +1,10 @@
 # Package releases
 
+See the [16 December release review](release-review-2026-12-16.md)
+for the current blockers and the [performance criteria](performance-acceptance.md)
+for evaluating one-second and five-second peaks. The versions below describe
+this checkout. The release PR has separate consumer pins.
+
 Keep the root and federated changelogs aligned with their package metadata.
 Native runtime versions, Dart package versions and example build numbers are
 separate values.
@@ -14,7 +19,7 @@ separate values.
 | `flutter_vless_android` | `1.1.8` |
 | `flutter_vless_macos` | `1.1.8` |
 | `flutter_vless_windows` | `1.1.8` |
-| `flutter_vless` | `1.1.8` |
+| `flutter_vless` | `1.1.8+2` |
 
 The root requires the implementation packages and platform interface at
 `^1.1.8`. Pub treats the build suffix as part of package version ordering;

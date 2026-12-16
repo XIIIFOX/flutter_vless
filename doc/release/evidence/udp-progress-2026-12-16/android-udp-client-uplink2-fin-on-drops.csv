@@ -1,0 +1,6 @@
+trial,stage,guest_in_errors,guest_rcvbuf_errors,origin_drops,server_drops,client_drops,tun_drops,sink_drops,socket_drop_total
+client-uplink2-fin-on-120,before,0,0,,,,,,
+client-uplink2-fin-on-120,6.01,0,0,0,0,0,0,0,0
+client-uplink2-fin-on-120,66.16,0,0,0,0,0,0,0,0
+client-uplink2-fin-on-120,119.01,0,0,0,0,0,0,0,0
+client-uplink2-fin-on-120,after,0,0,,,,,,

@@ -243,6 +243,32 @@ Repeat both with `--fin-client PATH --fin-arm off` and `--fin-arm on`.
 Pass the same mode and arm to the observer. The server stays on the
 original Xray worker. The second binary replaces only the client.
 
+All six matched tests used 32 client slots and an ordinary full-duplex
+request. Each transferred all 491,520 UDP datagrams at 41.94304 Mbit/s,
+completed 600 checked TCP responses, reused all 60 source ports and
+recorded zero connect timeouts. The post-body time includes the EOF
+read and local cleanup. The timer refers to the client's `uplinkOnly`.
+
+| Client | Timer s | TCP to body median ms | After body median ms | Max total ms | CPU mean / one-second peak % | Peak RSS MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Original | 1 | 4.40 | 1000.655 | 1009.65 | 10.44 / 15.00 | 68.62 |
+| Original | 2 | 4.49 | 2000.667 | 2020.65 | 10.72 / 16.00 | 74.50 |
+| [FIN off](evidence/udp-progress-2026-12-16/android-udp-client-pool32-fin-off-phases.csv) | 1 | 4.50 | 1000.677 | 1014.84 | 10.28 / 17.00 | 71.88 |
+| [FIN on](evidence/udp-progress-2026-12-16/android-udp-client-pool32-fin-on-phases.csv) | 1 | 4.21 | 0.054 | 165.27 | 10.66 / 29.62 | 65.25 |
+| [FIN on](evidence/udp-progress-2026-12-16/android-udp-client-uplink2-fin-on-phases.csv) | 2 | 4.45 | 0.061 | 12.79 | 10.46 / 17.00 | 66.25 |
+| [FIN off](evidence/udp-progress-2026-12-16/android-udp-client-uplink2-fin-off-phases.csv) | 2 | 4.59 | 2000.717 | 2009.99 | 11.49 / 17.00 | 73.50 |
+
+With the same diagnostic client, all 600 exchanges at each timer
+setting exceeded one second with FIN off. None exceeded it with FIN
+on. Both enabled runs confirmed exactly 600 FIN markers. The longest
+165.27 ms exchange used 165.10 ms reaching the end of the body.
+Changing only the timer moves the long wait by one second. These
+results isolate the close path for this fixture. They do not show
+an interruption of the UDP stream. The fixture forbids additional
+requests after the fixed reply and cannot establish delivery of an
+arbitrary upload after WS close. The ordinary Example keeps its
+original transport policy and packaged worker.
+
 ## Windows Wintun
 
 Both IPv6 pilots ran 180 seconds with 600 exact concurrent TCP exchanges
@@ -280,6 +306,79 @@ Require the strict process threshold on both clocks. In a synthetic
 delta of 5.015 s gives just 49.85%. That sample must fail. A worker
 with missing time still fails coverage on either clock. Legacy results
 keep their original reasons after checking both denominators.
+
+### Hour with a shared sender
+
+The original sender shared a process with the consumer. Each real
+Wintun test carried IPv6 UDP at 4,096 datagrams/s and all three
+concurrent TCP waves completed 200/200 requests. Each CPU value below
+covers both the tun2socks and Xray workers. ETW scheduler events cover
+all 720 five-second intervals without lost events in these two trials.
+Process CPU missed worker time in five intervals on Windows 2022.
+
+| Runner | Delivered / missing | Mbit/s | Process mean / peak % | ETW mean / peak % | Peak RSS MiB | Max gap ms | Failed timing windows |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/49700375842) | 14,744,056 / 1,544 | 41.93865 | 20.12 / 34.58 | 20.81 / 29.99 | 73.73 | 381.85 | 6 |
+| [2022](https://github.com/XIIIFOX/flutter_vless/actions/runs/49700381090) | 14,745,600 / 0 | 41.94304 | 9.12 / 25.63 | 16.08 / 27.31 | 67.00 | 142.95 | 1 |
+
+The [2025 loss](evidence/udp-progress-2026-12-16/windows-losses.csv)
+was one consecutive range of IDs 3,242,664 through 3,244,207. The
+sender submitted them from 791.666 to 792.041 seconds. This was
+before the first TCP wave. The last sender pause above the logging
+threshold ended over 109 seconds earlier. The receiver missed
+1,976,320 bytes even though the hourly goodput cleared 41.93 Mbit/s.
+
+The [three checkpoints](evidence/udp-progress-2026-12-16/windows-checkpoints.csv)
+counted every datagram at Xray egress, the SOCKS reader, the user
+stack write and the adapter write return. Each row repeats the same
+1,544 Wintun allocation refusals. Count this once. There were no
+checksum, ordering, write or frame errors. The counters account for
+the entire deficit. They do not record each overflow ID or establish
+why Windows did not make space in the ring sooner.
+
+The [Wintun API](https://git.zx2c4.com/wintun/tree/api/wintun.h)
+reports `ERROR_BUFFER_OVERFLOW` when a send allocation cannot fit.
+The [implementation](https://git.zx2c4.com/wintun/tree/api/session.c)
+checks capacity before advancing the tail. The
+[driver](https://git.zx2c4.com/wintun/tree/driver/wintun.c) advances
+the head in completion order. In the pinned Go adapter at
+`f333402bd9cb`, `NativeTun.Write` skips the frame after this error
+and returns the length of the input slice. This explains the success
+count. It is unsafe to retry a frame after handing it to the driver.
+
+### Replaying refusal at the adapter
+
+The [optional overlay](../../tool/windows/runtime_udp_ring.py)
+preserves the adaptive receiver and the 8 MiB ring. For a three-minute
+`checkpointabba-ipv6` run, select `udp_sender_process=true` with
+`udp_ring=drop` or `queue`. Both runs inject a refusal **before**
+allocation at UDP IDs 61,440, 163,840 and 491,520. Each lasts 376 ms
+and applies to all frames on the isolated test adapter, including
+concurrent TCP. The trigger checks the calibrated fixture and nonce.
+The `native` option enables the queue without injecting a refusal.
+The normal build contains neither injection nor the experimental queue.
+
+The [queue](../../tool/windows/udp_ring_queue.go.in) copies frames only
+when the first allocation fails or while an earlier frame is pending.
+It limits payload storage to 4 MiB and 4,096 frames, with extra storage
+for descriptors and allocator overhead. It discards expired frames
+after 700 ms. It checks shutdown before ending the underlying session.
+Overflows count failed attempts, including retries. The queue separately
+counts drops, rejected admissions, terminal errors, cancelled entries
+and expirations. A successful test requires a drained queue, exact
+end-to-end verification and independent checks of all three pulse times.
+The time in `recovery_*_us` ends at the first new allocation attempt.
+Delivery is measured separately. Queue totals span the adapter, while
+`lost_at_ring` counts only the marked UDP flow. All three injected
+IDs coincide with phase A. The exporter keeps both arms and all peaks
+but omits B minus A estimates for these experiments. Drop and queue
+run on different virtual machines.
+
+In the local Go 1.23.1 race test, two simulated 376 ms refusals each
+recovered all 1,544 frames in order with peak payload storage of
+2,050,432 bytes. Oldest frame ages reached 438.18 and 437.08 ms.
+This tests the queue in isolation. Sustained refusal can exhaust both
+the time and memory limits.
 
 ## Separate desktop controls
 
@@ -319,6 +418,20 @@ clock again after each timer wake. The deadline and minimum speed
 are unchanged. The table retains partial workflows and marks early
 completion and the speed result independently.
 
+The [next check](https://github.com/XIIIFOX/flutter_vless/actions/runs/49707662563)
+passed all four strategy tests on each Windows runner. Intel delivered
+41.842814 Mbit/s on random, which stopped the remaining cases. The
+Apple Silicon job was cancelled before it ran any steps. The
+[third revision](https://github.com/XIIIFOX/flutter_vless/actions/runs/49708992390)
+paces successive requests on a single clock and keeps testing after a
+slow strategy. The four strategies passed on Intel (41.9329–41.9424),
+Apple Silicon (41.9403–41.9415) and Windows 2025 (41.9415–41.9420).
+Windows 2022 verified the first response at 534 ms, then the five-second
+timeout fired before the first CPU interval. This timeout belongs to the
+PowerShell process metrics call in the pinned test. No Windows 2022 rate
+can be derived from this job. [Incomplete records](evidence/udp-progress-2026-12-16/proxy-incomplete.csv)
+distinguish a missing job, a missing sample and an incomplete strategy.
+
 The [first](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702234354)
 and [second](https://github.com/XIIIFOX/flutter_vless/actions/runs/49704134471)
 Windows 2022 [TCP controls](evidence/udp-progress-2026-12-16/tcp-controls.csv)
@@ -351,6 +464,34 @@ All 1,800 exchanges took less than one second when excluding just the
 wait for EOF. This identifies the slow stage. It does not establish
 which peer or policy is responsible for both seconds on XHTTP or
 REALITY. Do not remove the EOF test or shorten a global policy timer.
+
+The [Windows 2025 run](https://github.com/XIIIFOX/flutter_vless/actions/runs/49706760975)
+completed 1,800 exchanges. After XHTTP load, Go heap analysis at
+`natural_end` exceeded 30 seconds. The measurement retains that failure
+and does not assert cleanup. In the [repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49709883191)
+XHTTP and REALITY each completed 600 exchanges and the XHTTP profiles
+completed. WebSocket stopped after its first wave. Of 200 attempts,
+184 completed and 16 exceeded the six-second connect timeout. The
+client did not record a local tuple on those failed attempts. Neither
+the previous port reuse nor a specific layer of Wintun can be inferred
+from them.
+
+The [Windows 2022 peer comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49710298977)
+keeps 40 client slots, the six-second timeout and the same client policy.
+Only the local server's Freedom `uplinkOnly` changes. The table shows
+the median EOF wait of completed exchanges. Ratios use actual attempts.
+
+| Transport | Peer 1 s, replies | EOF ms | Peer 2 s, replies | EOF ms |
+|---|---:|---:|---:|---:|
+| WebSocket TLS | 199/200 | 1000.30 | 600/600 | 1000.22 |
+| XHTTP H2 TLS | 600/600 | 2000.50 | 600/600 | 3000.46 |
+| Raw REALITY Vision | 199/200 | 2000.82 | 600/600 | 3000.72 |
+
+Both incomplete first waves had one TLS handshake timeout. The
+additional second at the server tracked a roughly one-second increase
+in the XHTTP and REALITY EOF medians. WebSocket showed no such shift.
+This identifies a server contribution to closure in the measured
+profiles. It does not explain the earlier connect or handshake failures.
 
 ## Hosted macOS
 

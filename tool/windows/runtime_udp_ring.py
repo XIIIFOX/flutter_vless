@@ -65,6 +65,12 @@ func RingTrigger(ip []byte, next uint32) bool {
         generated[prefix + name] = once(text, "RING_MODE", mode) if "probe" in name else text
 
 
+def complete_pressure(record):
+    """Elapsed time to the next allocation attempt, before the driver reply."""
+    return (record["pulses"] == 3 and record["injected"] >= 3
+            and all(376000 <= n < 1000000 for n in record["recovery_us"]))
+
+
 def validate(record, mode):
     if (mode not in MODES or not isinstance(record, dict)
             or set(record) != {"mode", "injected", "actual", "pulses", "queue", "recovery_us"}
@@ -91,6 +97,6 @@ def validate(record, mode):
         raise ValueError("Inconsistent Wintun queue receipt")
     if mode == "native" and (record["injected"] or record["pulses"] or any(record["recovery_us"])):
         raise ValueError("Synthetic event in an unperturbed trial")
-    pressure = (record["pulses"] == 3 and record["injected"] >= 3 and q["drained"] >= 3
-                and all(376000 <= n < 1000000 for n in record["recovery_us"]))
+    pressure = (complete_pressure(record) and q["drained"] >= 3
+                and q["peak_bytes"] >= 1280 + 48 and q["max_age_us"] > 0)
     return (mode == "native" or pressure) and not (q["dropped"] or q["pending"] or q["max_age_us"] >= 1000000)

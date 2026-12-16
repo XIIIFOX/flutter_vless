@@ -3,3 +3,5 @@ run,runner,profile,sender,passed,failures,phase_windows,failed_windows,pauses,mi
 49699395179,windows-2022,portableclient2abba-ipv6,send-first,False,phase_control phase_observed worker_cpu_coverage,36,1,88,40,89.1649,88,1,0,True,0.390625,0,0
 49702236222,windows-2025,checkpointabba-ipv6,spawn,False,worker_cpu_coverage,36,0,0,0,,0,0,0,True,0.71875,0,0
 49702241693,windows-2022,portableclient2abba-ipv6,spawn,False,worker_cpu_coverage,36,0,0,0,,0,0,0,True,0.375,0,0
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,720,6,601,246,180.2289,594,4,0,True,24.90625,24,17
+49700381090,windows-2022,portable60sweep-ipv6,send-first,False,phase_control phase_observed worker_cpu_coverage,720,1,848,396,127.6841,838,9,0,True,11.5,0,0

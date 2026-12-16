@@ -4,6 +4,8 @@
 Usage: python3 tool/report_mac_udp_soaks.py OUT RUN:ARTIFACT_DIR [RUN:ARTIFACT_DIR ...]
 A run directory with one immediate child per architecture also works. Supply all
 runs for this index together. A failed gate writes the evidence and exits 1.
+For ABBA, keep each pilot's original gate separate from its arm and campaign
+decisions. A broken comparison can contain four individually valid pilots.
 """
 import argparse
 import csv
@@ -22,6 +24,7 @@ from report_udp_trials import near, paired, read, require, row
 
 REPLAY = Path(__file__).resolve().parent / "fixtures/intel_attribution/udp_soak.py"
 ABBA = ("A1", "B1", "B2", "A2")
+ABBA_STATUS = ("abba_passed", "abba_arm_passed")
 SUMMARY, INTERVALS = "macos-soaks", "macos-soak-intervals"
 KEY = ("run", "arch", "mode")
 TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reordered",
@@ -127,10 +130,17 @@ def export(out, specs):
                     require(not (source/"fanout-soak.json").is_file(), "ambiguous Mac UDP source")
                     subprocess.run([sys.executable, "-B", "-E", "-s", REPLAY.with_name("udp_abba.py"),
                                     source.resolve(), "--restore", root/"legs"], check=True, timeout=180)
+                    # Successful restore confirms integrity, including for a
+                    # failed campaign. It deliberately does not assert a pass.
+                    manifest = json.loads((root/"legs"/"fanout-abba.json").read_bytes())
+                    decisions = {a["arm"]: a["passed"] for a in manifest["arms"]}
                 for arm in (ABBA if abba else (None,)):
                     folder = root/"legs"/arm if arm else source
                     with tempfile.TemporaryDirectory(dir=root) as work:
                         total, samples = extract(folder, str(run), Path(work), arm)
+                    if arm:
+                        require(type(decisions[arm]) is bool, "invalid ABBA arm decision")
+                        total.update(abba_passed=manifest["passed"], abba_arm_passed=decisions[arm])
                     totals.append(total)
                     intervals.extend(samples)
     require(totals, "no Mac UDP inputs")
@@ -139,7 +149,10 @@ def export(out, specs):
         # Validate exactly the serialized evidence before publishing either file.
         for table, rows in ((SUMMARY, totals), (INTERVALS, intervals)):
             with (Path(tmp) / (table + ".csv")).open("w", newline="") as stream:
-                writer = csv.DictWriter(stream, list(rows[0]), lineterminator="\n")
+                fields = list(rows[0])
+                if table == SUMMARY and "abba_passed" not in fields and any("abba_passed" in r for r in rows):
+                    fields.extend(ABBA_STATUS)
+                writer = csv.DictWriter(stream, fields, lineterminator="\n")
                 writer.writeheader()
                 writer.writerows(rows)
         indexed = list(trials(Path(tmp)))
@@ -216,6 +229,10 @@ def indexed(record, samples):
         t["flags"] = (t["flags"] + " pilot").strip()
     if not coverage:
         t["flags"] = (t["flags"] + " incomplete").strip()
+    if record.get("abba_passed") == "False":
+        t["flags"] += " abba_failed"
+    if record.get("abba_arm_passed") == "False":
+        t["flags"] += " abba_arm_failed"
     return t, windows, initial
 
 
@@ -228,13 +245,25 @@ def groups(progress_dir):
         return
     require(all(present), "incomplete Mac soak tables")
     seen, sequences = set(), {}
-    for record, samples in paired(folder, SUMMARY, INTERVALS, KEY):
+    # Validate all four decisions before yielding even the first pilot.
+    batches = list(paired(folder, SUMMARY, INTERVALS, KEY))
+    for record, _ in batches:
         require(record["sha256"] not in seen, "duplicate Mac UDP evidence")
         seen.add(record["sha256"])
+        campaign, arm = (record.get(k, "") for k in ABBA_STATUS)
         if "/" in record["mode"]:
-            sequences.setdefault((record["run"], record["arch"]), []).append(record["mode"].split("/")[1])
+            require(arm in ("True", "False") and (arm == "False" or record["passed"] == "True"),
+                    "invalid ABBA arm decision")
+            seq = sequences.setdefault((record["run"], record["arch"]), [])
+            seq.append((record["mode"].split("/")[1], campaign, arm))
+        else:
+            require(campaign == arm == "", "unexpected ABBA decision")
+    for seq in sequences.values():
+        require(tuple(name for name, _, _ in seq) == ABBA, "incomplete ABBA sequence")
+        expected = str(all(arm == "True" for _, _, arm in seq))
+        require(all(campaign == expected for _, campaign, _ in seq), "ABBA campaign decision mismatch")
+    for record, samples in batches:
         yield indexed(record, samples)
-    require(all(tuple(s) == ABBA for s in sequences.values()), "incomplete ABBA sequence")
 
 
 def trials(progress_dir):
@@ -293,7 +322,8 @@ def main():
     args = parser.parse_args()
     rows = export(args.out, args.specs)
     print(len(rows), "Mac UDP pilots/hours indexed")
-    if any(r["source_passed"] != "True" or "incomplete" in r["flags"].split() for r in rows):
+    if any(r["source_passed"] != "True" or {"incomplete", "abba_failed"}.intersection(r["flags"].split())
+           for r in rows):
         raise SystemExit("Failed gates retained in the Mac UDP tables")
 
 

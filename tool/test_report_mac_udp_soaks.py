@@ -75,6 +75,26 @@ def artifact(folder, family="ipv4", *, seconds=180, spike=None):
     return log
 
 
+def campaign(folder, variant):
+    """Run only the synthetic fixtures, including the real ABBA manifest writer."""
+    folder.mkdir()
+    subprocess.run([sys.executable, "-B", "-c", """
+import sys
+from pathlib import Path
+import udp_abba as abba
+from test_udp_abba import synthetic
+folder, variant = Path(sys.argv[1]), sys.argv[2]
+for name in (*abba.SHARED, "channels", "host-control"):
+    (folder/name).write_text("x86_64\\n" if name == "runner.txt" else name)
+def simulate(leg, profile):
+    arm = leg.name.removeprefix("abba-")
+    offset = 300*(1 + abba.PLAN.index((arm, profile)))
+    return synthetic(leg, profile, offset, spike=variant == "spike" and arm == "B1",
+                     buffer=786896 if variant == "buffer" and arm == "A2" else 524288)
+abba.execute(folder, simulate)
+""", folder, variant], cwd=mac.REPLAY.parent, stdout=subprocess.DEVNULL, check=True)
+
+
 class MacSoaks(unittest.TestCase):
     def test_require_matched_abba_modes_and_both_repeats(self):
         for arm in mac.ABBA:
@@ -125,6 +145,56 @@ class MacSoaks(unittest.TestCase):
         self.assertEqual(trial["source_passed"], "False")
         self.assertIn("incomplete", trial["flags"])
         self.assertEqual(len(list(mac.minutes(self.out, trial))), 3)
+
+    def test_legacy_abba_failed_comparison_does_not_change_pilot_gates(self):
+        campaign(self.source, "buffer")
+        manifest = self.source/"fanout-abba.json"
+        data = json.loads(manifest.read_bytes())
+        self.assertIn("receive buffer changed", data["arms"][-1]["errors"])
+        del data["contrasts"]  # bb8d029e
+        manifest.write_text(json.dumps(data))
+        standalone = self.root/"standalone"
+        artifact(standalone)
+        result = subprocess.run([sys.executable, "-B", mac.__file__, self.out,
+                                 f"99:{standalone}", *self.specs], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Failed gates retained", result.stderr)
+        single, *arms = mac.trials(self.out)
+        self.assertEqual(single["flags"], "short pilot")
+        self.assertEqual([r["source_passed"] for r in arms], ["True"]*4)
+        self.assertEqual([r["flags"] for r in arms], ["short pilot abba_failed"]*3 +
+                         ["short pilot abba_failed abba_arm_failed"])
+        self.assertTrue(all(m["flags"] == arms[-1]["flags"] for m in mac.minutes(self.out, arms[-1])))
+        self.assertEqual(json.loads(manifest.read_bytes()), data)
+
+    def test_abba_status_required_and_checked_before_first_arm(self):
+        campaign(self.source, "clean")
+        trials = mac.export(self.out, self.specs)
+        self.assertEqual([r["flags"] for r in trials], ["short pilot"]*4)
+        summary = self.out / (mac.SUMMARY + ".csv")
+        with summary.open(newline="") as stream:
+            data = list(csv.DictReader(stream))
+        for key in mac.ABBA_STATUS:
+            self.assertEqual([r[key] for r in data], ["True"]*4)
+        for change in (dict(abba_passed=""), dict(abba_arm_passed=""), dict(abba_passed="False"),
+                       dict(abba_arm_passed="False"), None):
+            with self.subTest(change=change):
+                with summary.open("w", newline="") as stream:
+                    writer = csv.DictWriter(stream, list(data[0]))
+                    writer.writeheader()
+                    writer.writerows(data[:-1])
+                    if change:
+                        writer.writerow(dict(data[-1], **change))
+                with self.assertRaises(ValueError):
+                    next(mac.trials(self.out))
+
+    def test_abba_cpu_spike_stays_failed_only_in_affected_pilot(self):
+        campaign(self.source, "spike")
+        arms = mac.export(self.out, self.specs)
+        self.assertEqual([r["source_passed"] for r in arms], ["True", "False", "True", "True"])
+        self.assertEqual(arms[1]["flags"], "source cpu short pilot abba_failed abba_arm_failed")
+        self.assertAlmostEqual(arms[1]["cpu_peak_pct"], 55)
+        self.assertTrue(all(r["flags"] == "short pilot abba_failed" for r in (arms[0], *arms[2:])))
 
     def test_crossing_spike_in_both_minutes_without_double_count(self):
         artifact(self.source, spike="crossing")

@@ -460,6 +460,7 @@ def checkpoint_rows(data, run, runner):
 
 
 def ring_rows(data, run, runner):
+    import runtime_udp_ring as ring
     if "ring_mode" not in data:
         return []
     c = verify_checkpoint(data)
@@ -468,6 +469,7 @@ def ring_rows(data, run, runner):
     r = c["ring"]
     return [dict(run=run, runner=runner, mode=r["mode"], seconds=data["load_minutes"]*60,
                  valid=c["valid"], verified=c["verified"], pulses=r["pulses"],
+                 pressure_complete=None if r["mode"] == "native" else ring.complete_pressure(r),
                  injected=r["injected"], actual=r["actual"], lost_at_ring=c["ring_overflow"],
                  **{f"recovery_{i}_us": us for i, us in enumerate(r["recovery_us"], 1)}, **r["queue"])]
 
@@ -563,6 +565,9 @@ def abba_rows(data, windows, *, sweep=False):
     waves = data["concurrent"]["waves"]
     rows, pairs = [], []
     size = phase.BLOCK_SECONDS * phase.RATE
+    # All three designated IDs are on arm A. Keep every observed interval
+    # but never present an injected stall as an A/B estimate of sender cost.
+    injected = data.get("ring_mode") in ("drop", "queue")
     for i, (w, p, raw) in enumerate(zip(windows, u["phase"]["windows"], u["windows"])):
         # A late sample or a catch-up burst can mix two arms. Count actual
         # sender IDs crossing the requested arm, separately from delivery.
@@ -587,6 +592,9 @@ def abba_rows(data, windows, *, sweep=False):
                    cycles=cycles, cycles_per_verified=cycles/w["verified"] if w["verified"] else None)
         for j in range(phase.BLOCK_SECONDS):
             row[f"second_{j+1}_ms"] = p["delta_ms"][j] if j < len(p["delta_ms"]) else None
+        if not sweep:
+            row.update(refusal_experiment=injected, trigger_ids_sent=sum(
+                first <= second*phase.RATE < end for second in (15, 40, 120)) if injected else 0)
         if sweep:
             del row["block"], row["other_arm_sent"]
             row.update(target_ms=phase.NOMINAL_DELTA_MS, tolerance_ms=phase.TOLERANCE_MS)
@@ -595,11 +603,12 @@ def abba_rows(data, windows, *, sweep=False):
             block = rows[-4:]
             pair = {k: row[k] for k in ("run", "runner", "ip", "worker", "trial_passed", "phase_control", "block")}
             pair.update(start_s=block[0]["start_s"], end_s=w["end_s"], tcp=any(r["wave"] for r in block))
+            pair.update(refusal_experiment=injected, trigger_ids_sent=sum(r["trigger_ids_sent"] for r in block))
             a, b = [arm_summary([r for r in block if r["phase"] == arm]) for arm in "AB"]
             for key, x in a.items():
                 y = b[key]
                 pair["a_" + key], pair["b_" + key] = x, y
-                pair["b_minus_a_" + key] = y - x if x is not None and y is not None else None
+                pair["b_minus_a_" + key] = y - x if not injected and x is not None and y is not None else None
             pairs.append(pair)
     return rows, pairs
 

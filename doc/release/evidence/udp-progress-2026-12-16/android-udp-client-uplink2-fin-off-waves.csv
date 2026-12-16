@@ -1,0 +1,4 @@
+trial,wave,offset_s,fresh_ok,repeat_ok,connect_timeouts,other_errors,missed_slots,max_late_ms,max_connect_ms,max_payload_ms,max_total_ms,peak_1s_pct,peak_rss_mib,min_udp_mbps,passed
+client-uplink2-fin-off-120,1,10,180,20,0,0,0,1.18218,1.925459,8.826834,2009.988751,12.998612,63.625,41.933968,False
+client-uplink2-fin-off-120,2,40,180,20,0,0,0,1.044272,1.371125,7.280042,2008.533126,14.998954,69.0,41.925616,False
+client-uplink2-fin-off-120,3,70,180,20,0,0,0,1.391995,2.072958,6.943958,2009.795251,15.995619,73.375,41.933959,False

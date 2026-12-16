@@ -19,6 +19,17 @@ def fixture(mode="queue"):
 
 
 class PressureTest(unittest.TestCase):
+    def test_refusals_do_not_become_a_sender_phase_estimate(self):
+        d = controlled()
+        windows = report.tables(d, "1234", "windows-2025")[1]
+        d["ring_mode"] = "drop"
+        rows, pairs = report.abba_rows(d, windows)
+        self.assertEqual(len(rows), 36)
+        self.assertEqual(sum(r["trigger_ids_sent"] for r in rows), 3)
+        self.assertEqual(sum(r["trigger_ids_sent"] for r in pairs), 3)
+        self.assertTrue(all(r["refusal_experiment"] and r["b_minus_a_process_mean"] is None
+                            and r["a_process_mean"] is not None for r in pairs))
+
     def test_admission(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(ring.requested())
@@ -55,8 +66,9 @@ class PressureTest(unittest.TestCase):
     def test_matched_but_incomplete(self):
         self.assertTrue(ring.validate(fixture(), "queue"))
         self.assertFalse(ring.validate(fixture("drop"), "drop"))
+        self.assertTrue(ring.complete_pressure(fixture("drop")))
         for changes in (dict(pending=1, drained=5999), dict(expired=2, dropped=2, drained=5998),
-                        dict(max_age_us=1111111)):
+                        dict(max_age_us=1111111), dict(peak_bytes=1327), dict(max_age_us=0)):
             r = fixture()
             r["queue"].update(changes)
             self.assertFalse(ring.validate(r, "queue"))

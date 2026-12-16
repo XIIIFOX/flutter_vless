@@ -8,3 +8,27 @@ run,runner,profile,sender,passed,failures,due_ms,resumed_ms,late_ms
 49699389345,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,148995.5352,149010.9438,15.4086
 49699389345,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,151225.5221,151240.7343,15.2122
 49699389345,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,169270.1269,169281.8895,11.7626
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,4539.3154,4549.8934,10.578
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,4882.1963,4893.2064,11.0101
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,5019.0107,5037.6144,18.6037
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,5059.8838,5070.4443,10.5605
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,7648.5318,7661.2128,12.681
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,16181.7866,16191.9319,10.1453
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,300688.41,300764.7773,76.3673
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,302323.9945,302338.1282,14.1337
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,614113.7916,614160.8301,47.0385
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,614225.3459,614242.0179,16.672
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,680234.5278,680246.1587,11.6309
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,680519.7489,680533.2807,13.5318
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,680990.8947,681005.5466,14.6519
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,681456.931,681471.561,14.63
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,681824.1296,681842.0763,17.9467
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,681976.8806,682018.2421,41.3615
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3297297.0064,3297343.1477,46.1413
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3312414.5553,3312427.8363,13.281
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3313998.0573,3314013.4171,15.3598
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3314081.5593,3314093.539,11.9797
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3314297.7306,3314316.2791,18.5485
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3322234.8428,3322247.2643,12.4215
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3330443.5459,3330456.9805,13.4346
+49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3355581.6822,3355609.1858,27.5036

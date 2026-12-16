@@ -243,6 +243,10 @@ private final class VideoOrigin: @unchecked Sendable {
 
 private struct VideoReceive {
     var received = 0, reordered = 0, duplicates = 0, bad = 0, control = 0
+
+    func complete(_ planned: Int) -> Bool {
+        received == planned && reordered == 0 && duplicates == 0 && bad == 0
+    }
 }
 
 private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
@@ -340,8 +344,7 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
             row["sender_seconds"] = (status.end ?? end.uptime) - first.uptime
             row["tail_ms"] = (end.uptime - last) * 1000
             row["sent_by_100ms"] = sender.profile()
-            row["passed"] = !timedOut && !status.failed && sent.sent == planned && received == planned &&
-                current.duplicates == 0 && current.bad == 0
+            row["passed"] = !timedOut && !status.failed && sent.sent == planned && current.complete(planned)
         } else {
             windows += 1
             row["window"] = windows
@@ -425,6 +428,6 @@ private func runVideo(flow: ProbeFlow, source: UDPEndpoint, target: UDPEndpoint,
 #if FV_SENDER_TRACE
     try sender.writeTrace()
 #endif
-    guard !timedOut, !sender.status().failed, sender.status().sent == planned, current.received == planned,
-          current.duplicates == 0, current.bad == 0 else { throw ProbeError("incomplete UDP video") }
+    guard !timedOut, !sender.status().failed, sender.status().sent == planned,
+          current.complete(planned) else { throw ProbeError("incomplete UDP video") }
 }

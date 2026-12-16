@@ -134,8 +134,14 @@ class VideoTest(unittest.TestCase):
         def part(start, end):
             return source[source.index(start):source.index(end)]
         fixture = ('import Foundation\n' + part('private func bytes16(', 'private struct UDPEndpoint')
-                   + part('private let videoSize', 'private func videoBody'))
+                   + part('private let videoSize', 'private func videoBody')
+                   + part('private struct VideoReceive', 'private func runVideo('))
         subprocess.run(['swift', '-'], text=True, check=True, input=fixture + """
+precondition(VideoReceive(received: 8, control: 1).complete(8))
+precondition(!VideoReceive(received: 7).complete(8))
+precondition(!VideoReceive(received: 8, reordered: 1).complete(8))
+precondition(!VideoReceive(received: 8, duplicates: 1).complete(8))
+precondition(!VideoReceive(received: 8, bad: 1).complete(8))
 private var clock = VideoClock()
 let period = 8.0 / 4096
 for i in 0..<4 {
@@ -277,6 +283,42 @@ FV_UDP_XRAY_AFTER=outbound>>>loopback>>>traffic>>>downlink>>>14080"""
         end['lost'] = 0
         with self.assertRaises(ValueError):
             validate(rows,end)
+
+    def test_out_of_order_at_full_rate(self):
+        rows,end = receipts()
+        # A stale probe may have set passed=True after seeing every ID.
+        rows[1]['reordered'] = end['reordered'] = 1
+        self.assertIn('inexact delivery',validate(rows,end))
+        end['reordered'] = 0
+        rows[2]['reordered'] = -1
+        with self.assertRaisesRegex(ValueError,'reordered'):
+            validate(rows,end)
+
+    def test_paired_report_rechecks_order_and_rate(self):
+        from report_udp_comparison import recheck_gate
+        for arm,target in (('relief','channel'), ('wake32','channel'), ('sliced','native wait')):
+            rows,end = receipts()
+            trial = dict(total=end,passed=True,issues=[])
+            recheck_gate(trial, rows, arm)
+            rows[-1]['reordered'] = end['reordered'] = 1
+            with self.subTest(arm=arm), self.assertRaisesRegex(ValueError,'original gate'):
+                recheck_gate(trial, rows, arm)
+            recheck_gate(dict(trial,passed=False,issues=['inexact delivery']),rows,arm)
+            rows[-1]['reordered'] = end['reordered'] = 0
+            # Below the paired 41.93 floor, still within the generic 1% tolerance.
+            for r in (rows[-1],end):
+                r['seconds'] += .05
+                r['mbit_s'] = r['offered_mbit_s'] = 8*r['bytes']/r['seconds']/1e6
+            self.assertEqual(validate(rows,end),[])
+            with self.subTest(arm=arm), self.assertRaisesRegex(ValueError,'original gate'):
+                recheck_gate(trial,rows,arm)
+            recheck_gate(dict(trial,passed=False,issues=[target+' delivery target']),rows,arm)
+            for r in (rows[-1],end):
+                r['seconds'] += 1
+                r['mbit_s'] = r['offered_mbit_s'] = 8*r['bytes']/r['seconds']/1e6
+            recheck_gate(dict(trial,passed=False,issues=['phase rate']),rows,arm)
+            with self.assertRaisesRegex(ValueError,'original gate'):
+                recheck_gate(trial,rows,arm)
 
     def test_overtime_and_drain(self):
         rows,end = receipts()

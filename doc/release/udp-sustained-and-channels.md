@@ -565,6 +565,47 @@ write and the HEV read counter. Neither interval contained a recorded
 GC pause of 1.048576 ms or longer. Run [mac_gap_evidence.py](../../tool/fixtures/intel_attribution/mac_gap_evidence.py)
 with the ARM artifact ZIP, the saved JSON and `--check` to replay the bounds.
 
+### Comparing wakeups after one and 32 free frames
+
+[Wake threshold comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49676865281)
+at `5130f531` used the same maximum wait and storage as mode 3. Mode 4
+signals after the reader frees 32 slots. At timeout the sender can continue
+if even one slot is free. The local ASan/UBSan and TSan checks each
+exercised 16 ordered wakeups. The Go race suite also passed. In Actions
+the order was IPv6 mode 3, IPv6 mode 4, IPv4 mode 4, IPv4 mode 3.
+
+| Host | Family / mode | Mbit/s | Mean % | Peak full windows % | Raw peak % | RSS peak MiB | Max gap ms | Missing | Waits / overflows |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | IPv6 / 3 | 41.9433 | 12.74 | 14.61 | 14.61 | 40.83 | 94.41 | 0 | 0 / 0 |
+| Apple Silicon | IPv6 / 4 | 41.9440 | 12.20 | 13.13 | 13.13 | 40.77 | 76.12 | 0 | 0 / 0 |
+| Apple Silicon | IPv4 / 4 | 41.9432 | 13.16 | 14.47 | 14.47 | 40.72 | 48.59 | 0 | 0 / 0 |
+| Apple Silicon | IPv4 / 3 | 41.9432 | 13.69 | 16.36 | 16.36 | 40.67 | 110.24 | 0 | 1 / 1 |
+| Intel | IPv6 / 3 | 41.9357 | 69.03 | 82.97 | 118.35 | 30.92 | 71.13 | 0 | 1 / 1 |
+| Intel | IPv6 / 4 | 41.9435 | 59.90 | 83.29 | 83.29 | 30.01 | 130.10 | 0 | 0 / 0 |
+| Intel | IPv4 / 4 | 41.9433 | 56.69 | 75.67 | 75.67 | 29.99 | 46.98 | 0 | 0 / 0 |
+| Intel | IPv4 / 3 | 41.9423 | 67.30 | 93.10 | 93.10 | 31.03 | 90.47 | 0 | 1 / 1 |
+
+Every run delivered 245,760 packets in order. **None of the four mode 4
+runs reached a wait**. Their queue peaks were 255, 199, 109 and 166 frames
+in table order. These comparisons cannot demonstrate that changing the
+wakeup threshold helps. Mode 3 fell back in three runs despite resuming
+once. This fails the queue test even when the ordinary socket subsequently
+delivers every packet.
+
+On Intel 44 of 48 full intervals reached at least 50% CPU. The 118.35%
+reading covers a final 6.26 ms. The full-window maximum was 93.10% in
+IPv4 mode 3, with 36.95 ms of Go GC CPU. Even the two Intel arms that
+stayed on the fast path failed in 21 of 24 full intervals. Their peak
+windows recorded 157.07 and 35.73 ms of Go GC CPU. Neither a full queue
+nor GC alone explains the persistent excess. On Apple Silicon the upper
+bound in this set of minute-long samples was 16.36%.
+
+The updated receiver and [reporter](../../tool/fixtures/intel_attribution/report_udp_comparison.py)
+reject reordered packets even if all IDs were verified and the stored
+trial claims success. A regression injects one reversal with unchanged
+volume. Replaying all 68 saved trials across the Mac comparisons found
+no changed outcomes. The controls remain private to the harness.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

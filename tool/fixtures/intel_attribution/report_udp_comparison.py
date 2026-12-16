@@ -32,6 +32,14 @@ def observe_channel(trial, frames, arm):
     return extra
 
 
+def recheck_gate(trial, windows, arm):
+    """Recompute the original paired thresholds even if the probe reported success."""
+    delivery = 'channel' if arm in CHANNEL_MODES else 'native wait'
+    failures = validate(windows, trial['total'], delivery=delivery)
+    require(all(f in trial['issues'] for f in failures) and trial['passed'] is (not trial['issues']),
+            'inconsistent original gate')
+
+
 def extract(folder, run):
     arch = (folder/'runner.txt').read_text().splitlines()[0]
     require(arch in ('arm64','x86_64') and run.isdecimal(), 'runner')
@@ -61,9 +69,7 @@ def extract(folder, run):
         raw = list(intervals(frames, controls, total))
         aligned = list(aligned_windows(raw, windows, controls))
         require(len(raw)>45 and sum(r['work_samples'] for r in raw)>0, 'no independent control')
-        failures = validate(windows, total)
-        require(all(f in trial['issues'] for f in failures) and trial['passed']==(not trial['issues']),
-                'inconsistent original gate')
+        recheck_gate(trial, windows, arm)
         peak = max(w['remaining_cpu_pct'] for w in windows)
         require(peak == trial['peak_cpu_pct'] and counters(log, True, total) == trial['reads'], 'worker mismatch')
         if arm in CHANNEL_MODES:

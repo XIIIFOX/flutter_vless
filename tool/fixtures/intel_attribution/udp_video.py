@@ -57,7 +57,7 @@ def generate(buffers=False):
 ''' + anchor)
 
 
-def validate(rows, end):
+def validate(rows, end, *, delivery=None):
     issues = []
     n = SECONDS*PPS
     require(len(rows) >= SECONDS//5 and [w['window'] for w in rows] == list(range(1,len(rows)+1)),
@@ -82,7 +82,8 @@ def validate(rows, end):
     for k in ('cpu_pct','origin_cpu_pct','client_cpu_pct','remaining_cpu_pct','hev_cpu_pct'):
         require(abs(sum(w['seconds']*w[k] for w in rows)-end['seconds']*end[k]) < 1e-4, k+' sum')
     for key in ('sent','received','bad_packets','duplicates','reordered'):
-        require(end[key] == sum(w[key] for w in rows), 'inconsistent '+key)
+        require(all(type(w[key]) is int and w[key]>=0 for w in rows+[end]) and
+                end[key] == sum(w[key] for w in rows), 'inconsistent '+key)
     for i, w in enumerate(rows+[end],1):
         require(w['seconds'] > 0 and w['received']*PAYLOAD == w['bytes'] and
                 0 < w['rss_bytes'] <= w['peak_rss_bytes'], 'invalid volume, duration or RSS')
@@ -96,12 +97,17 @@ def validate(rows, end):
         if not 0 <= w['max_gap_ms'] < 1000:
             issues.append(f'gap in {i}' if w is not end else 'phase gap')
     if not (end['sent'] == end['received'] == n and end['passed'] is True
-            and end['lost'] == end['bad_packets'] == end['duplicates'] == 0):
+            and end['lost'] == end['bad_packets'] == end['duplicates'] == end['reordered'] == 0):
         issues.append('inexact delivery')
     if end['sender_seconds'] <= 0 or abs(end['sent']*PAYLOAD*8/1e6/end['sender_seconds']-TARGET)>TARGET*.01:
         issues.append('origin send rate')
+    require(delivery in (None,'channel','native wait'), 'unknown delivery target')
+    # Older failed trials may only carry the generic rate failure. The
+    # narrower paired floor still applies when the generic tolerance passes.
     if any(abs(end[k]-TARGET)>TARGET*.01 for k in ('offered_mbit_s','mbit_s')):
         issues.append('phase rate')
+    elif delivery is not None and end['mbit_s'] < 41.93:
+        issues.append(delivery+' delivery target')
     return issues
 
 
@@ -343,7 +349,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                 item['issues'].append('probe or policy failure')
             total, = totals
             item['total'] = total
-            item['issues'].extend(validate(windows,total))
+            delivery = 'channel' if channels else 'native wait' if native_wait else None
+            item['issues'].extend(validate(windows,total,delivery=delivery))
             item['peak_cpu_pct'] = max(r['remaining_cpu_pct'] for r in windows)
             if drain:
                 from udp_drain_stats import counters
@@ -371,12 +378,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                         item['channels'] = channel_receipt(extract('FV_SPIKE'),arm,total,check_mode=True)
                     except (ValueError, KeyError) as exc:
                         item['issues'].append(str(exc))
-                    if total['mbit_s'] < 41.93 or total['reordered']:
-                        item['issues'].append('channel delivery target')
                 if native_wait:
                     item['native_wait'] = wait_receipt(log, binary)
-                    if total['mbit_s'] < 41.93 or total['reordered']:
-                        item['issues'].append('native wait delivery target')
                 lats = [total[f'latency_p{n}_ms'] for n in (50,95,99,100)]
                 require(total['clock_groups']==(32 if recovery else 8) and sorted(lats)==lats and lats[0]>=0 and
                         0 < total['sample_count'] <= total['sent']//8 and

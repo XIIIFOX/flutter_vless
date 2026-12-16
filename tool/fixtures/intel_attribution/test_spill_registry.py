@@ -36,6 +36,7 @@ def check(sanitizer):
         subprocess.run(["xcrun", "clang", *flags, "-x", "c", HERE / "spill_registry_test.c.in",
                         "-o", exe], cwd=root, check=True, timeout=90)
         # Each process has a fresh registry, including cumulative error counts.
+        failures = []
         for mode in ("legacy", "healthy", "failure", "retirement", "stress",
                      "pressure64-legacy", "pressure64", "pressure64-stress",
                      "pressure64-unguarded", "pressure64-guard", "pressure64-guard-timeout",
@@ -48,7 +49,13 @@ def check(sanitizer):
                      "pressure64-credit-extended-close"):
             print(f"macOS spill {mode} {sanitizer}", flush=True)
             env = dict(os.environ, FV_MAC_CREDIT_EXTENDED="1" if "-extended-" in mode else "0")
-            subprocess.run([exe, mode], cwd=root, check=True, timeout=90, env=env)
+            try:
+                subprocess.run([exe, mode], cwd=root, check=True, timeout=90, env=env)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                print(f"{mode} failed: {exc}", file=sys.stderr, flush=True)
+                failures.append(mode)
+        if failures:
+            raise SystemExit("Failed spill checks: " + ", ".join(failures))
 
 
 if __name__ == "__main__":

@@ -238,7 +238,14 @@ static void guarded_burst(void)
         assert(guard_count(FV_GUARD_RESUMED) == waits);
         guard_native(&l, next++);
         assert(!pthread_join(o.thread, NULL) && o.result == 1);
-        assert(guard_count(FV_GUARD_RESUMED) == ++waits);
+        ++waits;
+        if (guard_count(FV_GUARD_RESUMED) != waits)
+            fprintf(stderr, "guard wait=%u resumed=%llu expired=%llu cancelled=%llu "
+                    "total_ns=%llu previous_debit_ns=%llu pending=%llu\n",
+                    waits, guard_count(FV_GUARD_RESUMED), guard_count(FV_GUARD_EXPIRED),
+                    guard_count(FV_GUARD_CANCELLED), guard_count(FV_GUARD_NS),
+                    (unsigned long long)charged, snapshot().v[PENDING]);
+        assert(guard_count(FV_GUARD_RESUMED) == waits);
         uint64_t debit = guard_debit(&l);
         assert(debit > charged && debit == guard_count(FV_GUARD_NS));
         charged = debit;

@@ -53,7 +53,7 @@ def replay(folder, work, profile, family):
     source = json.loads((folder / "fanout-soak.json").read_bytes())
     raw = (work / (stem + ".log")).read_bytes()
     digest = sha256(raw).hexdigest()
-    require(source["log_sha256"] == digest == original["sha256"], "Mac raw log hash mismatch")
+    require(source.get("log_sha256") == digest == original.get("sha256"), "Mac raw log hash mismatch")
     result = subprocess.run([sys.executable, "-B", "-E", "-s", REPLAY, work, profile], cwd=work,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
     require(result.returncode in (0, 1) and (work / "fanout-soak.json").is_file(),
@@ -64,8 +64,13 @@ def replay(folder, work, profile, family):
             and all(checked[k] == source[k] for k in ("profile", "issues", "passed", "total", "log_sha256"))
             and checked["passed"] is (result.returncode == 0) and checked["passed"] is (not checked["issues"]),
             "Mac UDP source disagrees with replay")
+    # A contextual peak can differ from a fractional final window. Neither
+    # that combined value nor a rounded display number can replace a raw peak.
     require("overview" in checked and "overview" in source and
-            near(source["overview"]["active"]["peak_pct"], checked["overview"]["active"]["peak_pct"]),
+            all(source["overview"]["active"][k] == checked["overview"]["active"][k]
+                for k in ("peak_pct", "peak_end_s", "peak_dt", "samples", "peak_rss_bytes")) and
+            all(source["five_second_cpu"][k] == checked["five_second_cpu"][k]
+                for k in ("raw_peak", "raw_peak_seconds", "raw_peak_window")),
             "Mac UDP missing or inconsistent active coverage")
     return checked, [json.loads(v.split(b"=", 1)[1]) for v in raw.splitlines() if v.startswith(b"FV_SPIKE=")]
 
@@ -135,7 +140,7 @@ def series(record, samples, step):
     for i, w in enumerate((v for v in samples if v["step_s"] == str(step)), 1):
         dt, cpu = float(w["seconds"]), float(w["cpu_pct"])
         count, sent, rss = int(w["verified"]), int(w["sent"]), int(w["rss_bytes"])
-        require(int(w["window"]) == i and dt > 0 and near(w["end_s"], end + dt)
+        require(int(w["window"]) == i and dt > 0 and float(w["end_s"]) > end and near(w["end_s"], end + dt)
                 and min(count, sent) >= 0 and 0 < rss <= int(record["peak_rss_bytes"])
                 and math.isfinite(cpu) and math.isfinite(float(w["hev_pct"])), "invalid Mac UDP interval")
         point = dict(start=end, end=float(w["end_s"]), dt=dt, cpu=cpu, sent=sent, count=count, rss=rss)
@@ -157,7 +162,8 @@ def series(record, samples, step):
 
 def indexed(record, samples):
     seconds = target(record)
-    require(int(record["target_s"]) == seconds and bool(record["issues"]) == (record["passed"] == "False")
+    require(int(record["target_s"]) == seconds and float(record["seconds"]) > 0
+            and bool(record["issues"]) == (record["passed"] == "False")
             and all(re.fullmatch("[a-f0-9]{64}", record[k]) for k in ("sha256", "control_sha256"))
             and near(record["mbit_s"], int(record["received"]) * .01024 / float(record["seconds"])),
             "Mac UDP source decision, speed or target")
@@ -238,9 +244,11 @@ def minutes(progress_dir, trial):
         subset = windows[12*i:None if i+1 == count else 12*(i+1)]
         if not subset:
             continue
+
         def peak(rows, observed):
             return max([w["cpu"] for w in rows] +
                        [w["cpu"] for w in observed if w["start"] < end and start < w["end"]])
+
         block = [v for w in subset for v in w["ticks"]]
         elapsed = sum(w["dt"] for w in subset)
         verified = sum(w["count"] for w in subset)

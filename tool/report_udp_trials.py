@@ -443,11 +443,29 @@ def android_coverage(r, samples):
     return full
 
 
-ANDROID_COMBINED = ("combined", "half-close", "client-pool32", "client-uplink2")
+ANDROID_TIMERS = ("client-pool32", "client-uplink2")
+ANDROID_FIN = tuple(timer + "-fin-" + state for timer in ANDROID_TIMERS for state in ("off", "on"))
+ANDROID_COMBINED = ("combined", "half-close", *ANDROID_TIMERS, *ANDROID_FIN)
 # Keep the evidence tied to the measured V3 overlay and published Xray even
 # when a later fixture changes its own current build pins.
 ANDROID_TUN = "3c35c7e40230a1ae6beb63a36258d0f597d8c75b3917434f00d071f7294187bc"
 ANDROID_XRAY = "6a4ef2ad1ae4294a111fb2726a9331193bad5b6216a7bdde92156e35bd01ce48"
+ANDROID_FIN_CLIENT = "585498e3566cc25e6d0d044f84af3c0f7fe71f56fdce6dd68f5e1700f879a1c8"
+
+
+def android_fin(mode, r):
+    base, _, arm = mode.partition("-fin-")
+    if not arm:
+        require(not any(k.startswith("fin_") for k in r), "unexpected FIN receipt")
+        return base
+    require(mode in ANDROID_FIN and r["fin_mode"] == "fin-"+arm
+            and len(ANDROID_FIN_CLIENT) == 64 and r["fin_client_sha256"] == ANDROID_FIN_CLIENT
+            and min(int(r[k]) for k in ("fin_ok","fin_errors")) >= 0,
+            "Android FIN client mismatch")
+    if r["passed"] == "True":
+        require(r["fin_errors"] == "0" and r["fin_ok"] == ("600" if arm == "on" else "0"),
+                "Android unsuccessful FIN marked as passed")
+    return base
 
 
 def android_drops(r, drops):
@@ -480,7 +498,8 @@ def android_tcp(mode, r, samples, full, *, waves, tcp, phases, drops):
     """Match all 600 slots with the phase table and one- and five-second samples."""
     seconds = int(r["seconds"])
     half = mode == "half-close"
-    paired_control = mode in ("client-pool32", "client-uplink2")
+    timer = android_fin(mode, r)
+    paired_control = timer in ANDROID_TIMERS
     require(mode in ANDROID_COMBINED and seconds in (120, 3600)
             and r["scope"] == ("hour" if seconds == 3600 else "screen")
             and r["arm"] == "candidate" and r["tun_sha256"] == ANDROID_TUN
@@ -488,9 +507,9 @@ def android_tcp(mode, r, samples, full, *, waves, tcp, phases, drops):
             and r["paced"] == "True" and int(r["server_request"]) == 262144
             and int(r["planned_pause_ms"]) == float(r["source_pause_ms"]) == 0
             and r.get("tcp_client_half_close") == ("True" if half else None)
-            and r.get("tcp_client_control") == (mode if paired_control else None)
+            and r.get("tcp_client_control") == (timer if paired_control else None)
             and r.get("tcp_slots") == ("32" if paired_control else None)
-            and r.get("tcp_client_uplink_only_s") == ("2" if mode == "client-uplink2" else None),
+            and r.get("tcp_client_uplink_only_s") == ("2" if timer == "client-uplink2" else None),
             "Android mixed workload identity")
     require(len(waves) == 3 and len(tcp) == len(phases) == 600, "Android TCP volume")
     android_drops(r, drops)
@@ -818,7 +837,9 @@ def desktops(folder, *, current):
             probe = probes.pop(r["run"], None)
             require(probe and all(probe[k] == r[k] for k in ("runner","passed","failures"))
                     and int(probe["phase_windows"]) == s//5 and 0 <= int(probe["failed_windows"]) <= s//5
-                    and (probe["sender"] != "spawn" or s == 180), "Windows sender identity")
+                    and probe["profile"] in (("checkpointabba-ipv6", "portableclient2abba-ipv6") if s == 180
+                                              else ("checkpoint60sweep-ipv6", "portable60sweep-ipv6")),
+                    "Windows sender identity")
             label += "/" + probe["sender"]
         yield row(r["runner"], r["run"], label, r, s, verified=r["verified"],
                   missing=r["missing"], bad=r["bad"], speed=r["received_mbps"], gap=r["max_verification_gap_ms"],

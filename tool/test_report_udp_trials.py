@@ -3,7 +3,7 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
-from report_udp_trials import added_phones, phone_controls, phone_soak
+from report_udp_trials import ANDROID_COMBINED, ANDROID_FIN_CLIENT, added_phones, android_fin, phone_controls, phone_soak
 
 from report_udp_trials import (WINDOWS_KEY, android_coverage, android_series, android_tcp, collect, mac_coverage,
                                mac_mode, paired, phone_coverage, read, row, render, windows_coverage)
@@ -280,8 +280,7 @@ class SourceCoverageTests(unittest.TestCase):
         original = list(collect(self.folder,self.phone))
         combined = list(collect(self.folder,self.phone,self.additional))
         merged = {r["trial"]:r for r in combined if r["platform"] == "Android emulator"
-                  and r["mode"] in ("candidate/combined","candidate/half-close",
-                                     "candidate/client-pool32","candidate/client-uplink2")}
+                  and r["mode"] in ("candidate/"+m for m in ANDROID_COMBINED)}
         self.assertEqual(render([r for r in combined if r not in merged.values()]), render(original))
         self.assertEqual(merged["mixed120"]["tcp_waves"], "200/200/200")
         self.assertEqual(set(merged["mixed120"]["flags"].split()), {"source","tcp","short"})
@@ -291,6 +290,17 @@ class SourceCoverageTests(unittest.TestCase):
             (path/"android-udp-combined-tcp.csv").touch()
             with self.assertRaisesRegex(ValueError, "incomplete Android evidence"):
                 list(android_series(self.folder,path))
+
+    def test_fin_probe_cannot_be_substituted_for_the_published_client(self):
+        trial = dict(fin_mode="fin-on",fin_ok="600",fin_errors="0",passed="True",
+                     fin_client_sha256=ANDROID_FIN_CLIENT)
+        name = "client-pool32-fin-on"
+        self.assertEqual(android_fin(name,trial),"client-pool32")
+        for unexpected in ("client-pool32","client-pool32-fin-off","combined-fin-on"):
+            with self.assertRaises(ValueError):
+                android_fin(unexpected, trial)
+        self.assert_rejected(lambda: android_fin(name, trial), [
+            (trial,"fin_ok","599"), (trial,"fin_errors","1"), (trial,"fin_client_sha256","wrong")])
 
     def test_android_rollup_retains_drain_and_checks_both_series(self):
         old = paired(self.folder,"android-udp-trials","android-udp-windows",["trial"])

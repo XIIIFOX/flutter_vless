@@ -1,0 +1,223 @@
+package outbound
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	ws "github.com/gorilla/websocket"
+	"github.com/xtls/xray-core/app/stats"
+	"github.com/xtls/xray-core/common/buf"
+	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/protocol"
+	"github.com/xtls/xray-core/common/session"
+	"github.com/xtls/xray-core/common/task"
+	"github.com/xtls/xray-core/transport/internet/stat"
+	"github.com/xtls/xray-core/transport/internet/websocket"
+)
+
+func finOK(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+type finFixture struct {
+	ctx       context.Context
+	request   protocol.RequestHeader
+	client    *net.TCPConn
+	inbound   *stat.CounterConnection
+	transport net.Conn
+	peer      *ws.Conn
+	log       bytes.Buffer
+}
+
+func newFinFixture(t *testing.T) *finFixture {
+	t.Helper()
+	t.Setenv(fixtureFINEnv, "1")
+	until := time.Now().Add(5 * time.Second)
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	finOK(t, err)
+	defer listener.Close()
+	app, err := net.DialTCP("tcp4", nil, listener.Addr().(*net.TCPAddr))
+	finOK(t, err)
+	t.Cleanup(func() { app.Close() })
+	socks, err := listener.AcceptTCP()
+	finOK(t, err)
+	t.Cleanup(func() { socks.Close() })
+	finOK(t, app.SetDeadline(until))
+	finOK(t, socks.SetDeadline(until))
+
+	accepted := make(chan *ws.Conn, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upgrader := ws.Upgrader{}
+		c, err := upgrader.Upgrade(w, r, nil)
+		if err == nil {
+			accepted <- c
+		}
+	}))
+	t.Cleanup(server.Close)
+	dialer := ws.Dialer{HandshakeTimeout: time.Second * 3}
+	c, _, err := dialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/tuple", nil)
+	finOK(t, err)
+	t.Cleanup(func() { c.Close() })
+	peer := <-accepted
+	t.Cleanup(func() { peer.Close() })
+	for _, conn := range []*ws.Conn{c, peer} {
+		finOK(t, conn.SetReadDeadline(until))
+		finOK(t, conn.SetWriteDeadline(until))
+	}
+	in := &stat.CounterConnection{Connection: socks, ReadCounter: new(stats.Counter), WriteCounter: new(stats.Counter)}
+	return &finFixture{
+		ctx:       session.ContextWithInbound(t.Context(), &session.Inbound{Name: "socks", Conn: in}),
+		request:   protocol.RequestHeader{Command: protocol.RequestCommandTCP, Address: xnet.ParseAddress("198.18.0.10"), Port: 18083},
+		inbound:   in,
+		client:    app,
+		transport: websocket.NewConnection(c, c.RemoteAddr(), nil, 0),
+		peer:      peer,
+	}
+}
+
+func TestFixtureFINFullDuplex(t *testing.T) {
+	f := newFinFixture(t)
+	writer := buf.NewWriter(f.inbound)
+	onResponse := fixtureOnResponse(f.ctx, &f.request, "", f.transport, writer, func() error {
+		return buf.Copy(buf.NewReader(f.transport), writer)
+	}, &f.log)
+	const first, upload, last, late = "first", "upload while receiving", "last payload", "after local FIN"
+	receive := func(want string) error {
+		b := make([]byte, len(want))
+		if _, err := io.ReadFull(f.inbound, b); err != nil {
+			return err
+		}
+		if string(b) != want {
+			return errors.New("wrong upload")
+		}
+		return nil
+	}
+	post := func() error {
+		if err := receive(upload); err != nil {
+			return err
+		}
+		if _, err := f.transport.Write([]byte(upload)); err != nil {
+			return err
+		}
+		// WS Close ends both directions. Verify continued reads on the
+		// local socket only, without sending data after WS Close.
+		return receive(late)
+	}
+	done := make(chan error, 1)
+	go func() { done <- task.Run(f.ctx, post, onResponse) }()
+	finOK(t, f.peer.WriteMessage(ws.BinaryMessage, []byte(first)))
+	part := make([]byte, len(first))
+	_, err := io.ReadFull(f.client, part)
+	finOK(t, err)
+	_, err = io.WriteString(f.client, upload)
+	finOK(t, err)
+	_, received, err := f.peer.ReadMessage()
+	finOK(t, err)
+	finOK(t, f.peer.WriteMessage(ws.BinaryMessage, []byte(last)))
+	finOK(t, f.peer.WriteControl(ws.CloseMessage, ws.FormatCloseMessage(ws.CloseNormalClosure, ""), time.Now().Add(time.Second)))
+	tail, err := io.ReadAll(f.client)
+	finOK(t, err)
+	if string(part) != first || string(received) != upload || string(tail) != last {
+		t.Fatal("data mismatch across WS close")
+	}
+	_, err = io.WriteString(f.client, late)
+	finOK(t, err)
+	finOK(t, f.client.CloseWrite())
+	finOK(t, <-done)
+	finOK(t, onResponse())
+	if f.log.String() != "FV_FIXTURE_FIN=ok\n" || f.inbound.WriteCounter.Value() != int64(len(first+last)) ||
+		f.inbound.ReadCounter.Value() != int64(len(upload+late)) {
+		t.Fatal("incorrect FIN count or changed traffic counters")
+	}
+}
+
+func TestFixtureFINErrors(t *testing.T) {
+	for _, scenario := range []string{"reset", "cancel", "response", "close-write"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newFinFixture(t)
+			ctx, cancel := context.WithCancel(f.ctx)
+			defer cancel()
+			writer := buf.NewWriter(f.inbound)
+			var original error
+			response := func() error {
+				switch scenario {
+				case "reset":
+					finOK(t, f.peer.UnderlyingConn().(*net.TCPConn).SetLinger(0))
+					finOK(t, f.peer.Close())
+					original = buf.Copy(buf.NewReader(f.transport), writer)
+					if original == nil {
+						t.Fatal("reset reported as clean EOF")
+					}
+				case "cancel":
+					cancel()
+				case "response":
+					original = io.ErrUnexpectedEOF
+				case "close-write":
+					finOK(t, f.inbound.Close())
+				}
+				return original
+			}
+			done := fixtureOnResponse(ctx, &f.request, "", f.transport, writer, response, &f.log)
+			if got := done(); got != original || done() != original || f.log.String() != "FV_FIXTURE_FIN=error\n" {
+				t.Fatal("failure changed or FIN marker duplicated")
+			}
+			if scenario != "close-write" {
+				_, err := io.WriteString(f.inbound, "x")
+				finOK(t, err)
+				var b [1]byte
+				_, err = io.ReadFull(f.client, b[:])
+				finOK(t, err)
+			}
+		})
+	}
+}
+
+func TestFixtureFINGates(t *testing.T) {
+	f := newFinFixture(t)
+	writer := buf.NewWriter(f.inbound)
+	eligible := func() bool {
+		return fixtureSocket(f.ctx, &f.request, "", f.transport, writer) != nil
+	}
+	if !eligible() {
+		t.Fatal("local fixture excluded")
+	}
+	t.Setenv(fixtureFINEnv, "0")
+	if eligible() {
+		t.Fatal("activation must be explicit")
+	}
+	t.Setenv(fixtureFINEnv, "1")
+	check := func(ctx context.Context, req protocol.RequestHeader, flow string, conn net.Conn, w buf.Writer) {
+		t.Helper()
+		if fixtureSocket(ctx, &req, flow, conn, w) != nil {
+			t.Fatal("unrelated connection selected")
+		}
+	}
+	check(t.Context(), f.request, "", f.transport, writer)
+	check(session.ContextWithInbound(f.ctx, &session.Inbound{Name: "http", Conn: f.inbound}), f.request, "", f.transport, writer)
+	check(f.ctx, f.request, "xtls-rprx-vision", f.transport, writer)
+	check(f.ctx, f.request, "", f.client, writer)
+	check(f.ctx, f.request, "", f.transport, buf.NewWriter(f.client))
+	check(f.ctx, f.request, "", f.transport, buf.NewBufferedWriter(writer))
+	for _, command := range []protocol.RequestCommand{protocol.RequestCommandUDP, protocol.RequestCommandMux} {
+		req := f.request
+		req.Command = command
+		check(f.ctx, req, "", f.transport, writer)
+	}
+	req := f.request
+	req.Port++
+	check(f.ctx, req, "", f.transport, writer)
+	req = f.request
+	req.Address = xnet.ParseAddress("198.18.0.11")
+	check(f.ctx, req, "", f.transport, writer)
+}

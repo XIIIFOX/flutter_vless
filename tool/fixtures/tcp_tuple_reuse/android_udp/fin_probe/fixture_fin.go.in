@@ -1,0 +1,59 @@
+package outbound
+
+import (
+	"context"
+	"io"
+	"net"
+	"os"
+	"sync"
+
+	"github.com/xtls/xray-core/common/buf"
+	"github.com/xtls/xray-core/common/protocol"
+	"github.com/xtls/xray-core/common/session"
+	"github.com/xtls/xray-core/common/task"
+	"github.com/xtls/xray-core/transport/internet/stat"
+	"github.com/xtls/xray-core/transport/internet/websocket"
+)
+
+const fixtureFINEnv = "FLUTTER_VLESS_FIXTURE_SOCKS_FIN"
+
+// Only the fixture's local SOCKS TCP writer can receive this FIN. Keep the
+// original writer (including byte counters) and reject pipes, mux and TLS.
+func fixtureSocket(ctx context.Context, req *protocol.RequestHeader, flow string, conn net.Conn, writer buf.Writer) *net.TCPConn {
+	if os.Getenv(fixtureFINEnv) != "1" || req.Command != protocol.RequestCommandTCP ||
+		flow != "" || req.Address == nil || !req.Address.Family().IsIPv4() ||
+		req.Address.String() != "198.18.0.10" || req.Port != 18083 {
+		return nil
+	}
+	in := session.InboundFromContext(ctx)
+	if in == nil || in.Name != "socks" || !websocket.FixtureLocalWS(stat.TryUnwrapStatsConn(conn)) {
+		return nil
+	}
+	tcp, raw := stat.TryUnwrapStatsConn(in.Conn).(*net.TCPConn)
+	w, plain := writer.(*buf.BufferToBytesWriter)
+	if !raw || !plain || w.Writer != tcp || !tcp.LocalAddr().(*net.TCPAddr).IP.IsLoopback() ||
+		!tcp.RemoteAddr().(*net.TCPAddr).IP.IsLoopback() {
+		return nil
+	}
+	return tcp
+}
+
+func fixtureOnResponse(ctx context.Context, req *protocol.RequestHeader, flow string, conn net.Conn, writer buf.Writer, response func() error, log io.Writer) func() error {
+	done := task.OnSuccess(response, task.Close(writer))
+	tcp := fixtureSocket(ctx, req, flow, conn, writer)
+	if tcp == nil {
+		return done
+	}
+	// Only signal the local read side once the response and all writes have
+	// succeeded. Never close the socket, cancel the uplink, or replace its
+	// original error. The harness independently rejects any failed signal.
+	return sync.OnceValue(func() error {
+		err := done()
+		if err != nil || ctx.Err() != nil || tcp.CloseWrite() != nil {
+			_, _ = io.WriteString(log, "FV_FIXTURE_FIN=error\n")
+		} else {
+			_, _ = io.WriteString(log, "FV_FIXTURE_FIN=ok\n")
+		}
+		return err
+	})
+}

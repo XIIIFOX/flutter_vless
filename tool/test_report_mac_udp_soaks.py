@@ -149,7 +149,13 @@ class MacSoaks(unittest.TestCase):
             mac.export(self.out, self.specs)
         log.write_bytes(saved)
         source = self.source / "fanout-soak.json"
-        source.write_text(json.dumps(dict(json.loads(source.read_text()), passed=False)))
+        original = json.loads(source.read_text())
+        altered = copy.deepcopy(original)
+        altered["five_second_cpu"]["raw_peak"] = 20
+        source.write_text(json.dumps(altered))
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            mac.export(self.out, self.specs)
+        source.write_text(json.dumps(dict(original, passed=False)))
         with self.assertRaisesRegex(ValueError, "replay"):
             mac.export(self.out, self.specs)
         summary = self.out / (mac.SUMMARY + ".csv")

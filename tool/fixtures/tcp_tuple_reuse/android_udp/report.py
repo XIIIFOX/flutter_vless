@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from build import CANDIDATE_HASH, NATIVE, QUEUE_HASH
+from fin_probe import client as fin
 
 ROLES = ("tun", "client", "server")
 DIAGNOSTIC = ("pause", "guard", "readback", "tuned")
@@ -334,6 +335,7 @@ def audit(name, r, waves=None):
         groups = tcp_waves(r, trial, intervals)
         if waves is not None:
             waves.extend(groups)
+    fin.audit(r, trial)
     return trial, intervals
 
 
@@ -417,6 +419,8 @@ def main():
               "report TCP client shutdown variants separately")
         check(not trials or trials[0].get("tcp_client_control") == result.get("tcp_client_control"),
               "report TCP timer variants separately")
+        check(not trials or trials[0].get("fin_mode") == result.get("fin_mode"),
+              "report FIN controls separately")
         check(not trials or ("tcp_waves_ok" in trials[0]) == ("tcp" in receipt),
               "report combined trials separately")
         if "tcp" in receipt:
@@ -448,6 +452,8 @@ def main():
         prefix = "android-udp-half-close" if "tcp_client_half_close" in trials[0] else "android-udp-combined"
         if "tcp_client_control" in trials[0]:
             prefix = "android-udp-" + trials[0]["tcp_client_control"]
+        if "fin_mode" in trials[0]:
+            prefix += "-" + trials[0]["fin_mode"]
         write(args.out / f"{prefix}-waves.csv", waves)
         write(args.out / f"{prefix}-tcp.csv", attempts)
         write(args.out / f"{prefix}-phases.csv", phases)

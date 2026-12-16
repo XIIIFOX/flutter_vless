@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import zipfile
+from fin_probe import client as fin
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parent / "android"
@@ -154,7 +155,7 @@ def sources(tmp, candidate, tcp, pressure, combined=False, half_close=False, cli
 
 
 def build(arm64, dest, sdk, tmp, queue=None, candidate=None, tcp=False, pressure=False, combined=False,
-          half_close=False, client_uplink2=False, client_pool32=False):
+          half_close=False, client_uplink2=False, client_pool32=False, fin_client=None, fin_arm=None):
     tools = sdk / "build-tools/35.0.0"
     jar = sdk / "platforms/android-35/android.jar"
 
@@ -165,6 +166,10 @@ def build(arm64, dest, sdk, tmp, queue=None, candidate=None, tcp=False, pressure
     manifest = BASE / "AndroidManifest.xml"
     check(manifest.read_bytes(), "a878cd9d997f16963e63918e770a88fbd908f7fc275dff5d568357fb5a5ac4fe")
     java = sources(tmp, candidate, tcp, pressure, combined, half_close, client_uplink2, client_pool32)
+    if fin_arm or fin_client:
+        if not (fin_client and fin_arm and combined and (client_uplink2 or client_pool32)):
+            raise ValueError("FIN needs a paired 32-slot client, explicit arm and diagnostic binary")
+        fin.prepare(tmp / "XrayChain.java", fin_arm)
     classes = tmp / "classes"
     classes.mkdir()
     run("javac", "--release", "11", "-cp", jar, "-d", classes, *java)
@@ -179,6 +184,8 @@ def build(arm64, dest, sdk, tmp, queue=None, candidate=None, tcp=False, pressure
             out.writestr("lib/arm64-v8a/libcandidate.so", check(candidate.read_bytes(), CANDIDATE_HASH))
         if queue:
             out.writestr("lib/arm64-v8a/libqueue.so", check(queue.read_bytes(), QUEUE_HASH))
+        if fin_arm:
+            out.writestr("lib/arm64-v8a/" + fin.LIB, check(fin_client.read_bytes(), fin.SHA))
     run(tools / "zipalign", "-p", "-f", "4", "unsigned.apk", "aligned.apk")
     run("keytool", "-genkeypair", "-noprompt", "-alias", "fixture", "-keyalg", "RSA",
         "-dname", "CN=Emulator Test", "-validity", "2", "-keystore", "test.jks",
@@ -188,6 +195,8 @@ def build(arm64, dest, sdk, tmp, queue=None, candidate=None, tcp=False, pressure
     run(tools / "apksigner", "verify", "udp.apk")
     with zipfile.ZipFile(tmp / "udp.apk") as apk:
         expected = dict(NATIVE)
+        if fin_arm:
+            expected[fin.LIB] = fin.SHA
         if candidate:
             expected["libcandidate.so"] = CANDIDATE_HASH
         if queue:
@@ -206,6 +215,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=Path, required=True, help="Verified Xray-enabled TCP fixture APK")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--fin-client", type=Path)
+    parser.add_argument("--fin-arm", choices=fin.ARMS)
     parser.add_argument("--queue", type=Path, help="Instrumented worker from queue_build.py")
     parser.add_argument("--candidate", type=Path, help="Pinned non-instrumented forwarder")
     parser.add_argument("--tcp", action="store_true", help="Repeat the original TCP six-wave workload")
@@ -227,4 +238,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=args.out.parent) as tmp:
         build(args.workers.resolve(), args.out.resolve(), Path(os.environ["ANDROID_HOME"]).resolve(),
               Path(tmp).resolve(), args.queue, args.candidate, args.tcp, args.pressure or args.combined,
-              args.combined, args.half_close, args.client_uplink2, args.client_pool32)
+              args.combined, args.half_close, args.client_uplink2, args.client_pool32, args.fin_client, args.fin_arm)

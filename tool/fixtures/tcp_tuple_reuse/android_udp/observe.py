@@ -9,6 +9,7 @@ import time
 import zipfile
 
 from build import NATIVE, QUEUE_HASH, CANDIDATE_HASH
+from fin_probe import client as fin
 from report import PRESSURE_MODES, annotate_drops, audit, check, diagnostic
 
 
@@ -19,12 +20,12 @@ app=test.vless.tuple
 uid=$(run-as "$app" id -u) || exit 1
 case "$uid" in ''|*[!0-9]*) exit 2;; esac
 {
-  for type in test.vless.tuple libstock.so libpatched.so libqueue.so libcandidate.so libxray.so; do
+  for type in test.vless.tuple libstock.so libpatched.so libqueue.so libcandidate.so libxray.so libxrayfin.so; do
     for pid in $(pidof "$type"); do
       owner=$(run-as "$app" awk '/^Uid:/ {print $2}' /proc/$pid/status)
       [ "$owner" = "$uid" ] || exit 3
       role=tun
-      if [ "$type" = libxray.so ]; then
+      if [ "$type" = libxray.so ] || [ "$type" = libxrayfin.so ]; then
         role=$(run-as "$app" cat /proc/$pid/cmdline | grep -aoE "(client|server)\.json" | cut -d. -f1)
       elif [ "$type" = test.vless.tuple ]; then
         role=app
@@ -79,6 +80,7 @@ def check_tcp_mode(dex, combined, half_close, client_uplink2=False, client_pool3
 
 
 def run_trial(args):
+    check(not args.fin_arm or args.client_pool32 or args.client_uplink2, "Unpaired FIN probe")
     check(re.fullmatch(r"emulator-[0-9]{4,5}", args.serial) and 1024 <= args.port <= 65535
           and args.port != 5037, "Use an isolated ADB server and explicit emulator serial")
     check(re.fullmatch(r"[a-z0-9-]+", args.label), "Invalid trial label")
@@ -130,6 +132,10 @@ def run_trial(args):
             check_tcp_mode(archive.read("classes.dex"), args.combined, args.half_close,
                            args.client_uplink2, args.client_pool32)
             native = dict(NATIVE)
+            fin.verify_dex(archive.read("classes.dex"), args.fin_arm)
+            check(("lib/arm64-v8a/"+fin.LIB in archive.namelist()) == bool(args.fin_arm), "FIN binary mismatch")
+            if args.fin_arm:
+                native[fin.LIB] = fin.SHA
             if args.arm == "candidate":
                 native["libcandidate.so"] = CANDIDATE_HASH
             elif args.arm not in ("stock", "patched"):
@@ -174,7 +180,7 @@ def run_trial(args):
             print(label, len(seen)-1, "verified bytes", seen[-1]["verified_bytes"], flush=True)
 
     digest = verify()
-    for process in ("libxray.so", "libqueue.so", "libcandidate.so", "libstock.so", "libpatched.so"):
+    for process in ("libxray.so", fin.LIB, "libqueue.so", "libcandidate.so", "libstock.so", "libpatched.so"):
         check(not shell("pidof", process, required=False), "A worker is already running")
     if args.tcp:
         try:
@@ -216,6 +222,9 @@ def run_trial(args):
                 continue
             receipt = json.loads(text)
             receipt["apk_sha256"] = digest
+            check(receipt.get("fin_mode") == ("fin-"+args.fin_arm if args.fin_arm else None), "FIN mode mismatch")
+            if args.fin_arm:
+                receipt["fin_client_sha256"] = fin.SHA
             if args.arm == "candidate":
                 receipt["worker_sha256"] = CANDIDATE_HASH
             path.write_text(json.dumps(receipt) + "\n", encoding="utf-8")
@@ -246,6 +255,7 @@ def run_trial(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
+    parser.add_argument("--fin-arm", choices=fin.ARMS)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--avd", required=True)
     parser.add_argument("--apk", type=Path, required=True)

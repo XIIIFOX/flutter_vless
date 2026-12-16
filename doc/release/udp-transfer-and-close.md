@@ -91,6 +91,42 @@ the long wait in this control. This change only applies to a client that
 knows it has finished sending. Applying it to arbitrary proxy streams
 would risk cutting off legitimate data.
 
+### Isolating the close delay
+
+The [pinned VLESS outbound](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/proxy/vless/outbound/outbound.go#L369-L408)
+sets the remaining upload timer after the response finishes. The default
+[Xray policy](https://xtls.github.io/en/config/policy.html) gives it one
+second. A successful response calls `task.Close(clientWriter)`. In this
+configuration the [SOCKS TCP inbound](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/proxy/socks/server.go#L143-L163)
+provides a byte writer without a Close method. A completed response can
+therefore leave the client waiting for EOF.
+
+The [FIN experiment](../../tool/fixtures/tcp_tuple_reuse/android_udp/fin_probe/apply.py)
+selects only the fixture's plain loopback SOCKS TCP socket and loopback
+VLESS WS peer, with no flow and the exact local test destination. It calls
+[CloseWrite](https://pkg.go.dev/net#TCPConn.CloseWrite) once on successful
+response completion. It leaves the global close, error, UDP and timeout
+paths intact. The same binary runs with this switch off and on. A marker
+confirms each success. An error, missing marker or extra marker fails
+the measurement. The test socket can still read after sending FIN.
+WebSocket cannot forward additional data after sending a Close frame
+under [RFC 6455 section 5.5.1](https://datatracker.ietf.org/doc/html/rfc6455#section-5.5.1).
+The Go race tests check bidirectional WS before close, final response
+bytes, further local TCP input, repeated completion, cancellation and reset.
+
+Build a separate ARM64 routing preview with the pinned Android
+`build_xray.sh`, Go 1.27.3, NDK 28.2.13676358, `XRAY_NATIVE_ROUTING=1`,
+an empty `TARGET_DIR` under build, and the ARMv7, x86 and x86_64 switches
+disabled. Run `fin_probe/rebuild.py` on its routing-preview JSON with
+a fresh output directory and `ANDROID_NDK_HOME` set. Two builds with
+relative local module replacements produced identical `libxrayfin.so`
+SHA-256 `585498e3566cc25e6d0d044f84af3c0f7fe71f56fdce6dd68f5e1700f879a1c8`.
+Use the [Android harness](../../tool/fixtures/tcp_tuple_reuse/android_udp/build.py)
+with `--combined` and either `--client-pool32` or `--client-uplink2`.
+Repeat both with `--fin-client PATH --fin-arm off` and `--fin-arm on`.
+Pass the same mode and arm to the observer. The server stays on the
+original Xray worker. The second binary replaces only the client.
+
 ## Windows Wintun
 
 Both IPv6 pilots ran 180 seconds with 600 exact concurrent TCP exchanges
@@ -110,6 +146,18 @@ No measured wait for socket writability occurred. The
 alone cannot distinguish thread scheduling, Python contention and work
 inside a socket call. The control moves only the sender into its own
 process and checks its closure, clock and completion totals.
+
+| Separate sender | Verified UDP / TCP | Process mean / peak % | ETW mean / peak % | Peak RSS MiB | Max receive gap ms | Incomplete worker windows |
+|---|---:|---:|---:|---:|---:|---:|
+| [2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702236222) | 737,280 / 600 | 6.53 / 16.56 | 11.50 / 15.54 | 78.38 | 74.36 | 1 |
+| [2022](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702241693) | 737,280 / 600 | 4.53 / 12.19 | 11.89 / 16.81 | 77.53 | 50.21 | 4 |
+
+Both isolated pilots passed all 36 timing controls and recorded zero
+sender pauses above the diagnostic threshold. Both still failed process
+worker coverage. Each runner checked 92,160 groups and all completion
+timestamps. The matching worker hashes and held load isolate a change
+to the test tool. Different virtual machines and timing prevent attributing
+the CPU differences to a transport improvement.
 
 ## Hosted macOS
 

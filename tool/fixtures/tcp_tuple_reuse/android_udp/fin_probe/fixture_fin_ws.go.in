@@ -1,0 +1,15 @@
+package websocket
+
+import "net"
+
+// FixtureLocalWS accepts the fixture's plain WS connection only. Inspect the
+// actual socket, since a WS RemoteAddr can come from a forwarded header.
+func FixtureLocalWS(conn net.Conn) bool {
+	ws, ok := conn.(*connection)
+	if !ok || ws == nil || ws.conn == nil {
+		return false
+	}
+	tcp, ok := ws.conn.UnderlyingConn().(*net.TCPConn)
+	return ok && tcp.LocalAddr().(*net.TCPAddr).IP.IsLoopback() &&
+		tcp.RemoteAddr().(*net.TCPAddr).IP.IsLoopback()
+}

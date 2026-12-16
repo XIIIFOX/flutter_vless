@@ -1,0 +1,106 @@
+[
+  {
+    "id": 49702234354,
+    "event": "push",
+    "head_sha": "f73f2cc8da83ce375c126bd00b66d18a6df1fe1e",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T02:31:12Z",
+    "updated_at": "2026-12-16T02:41:26Z",
+    "run_attempt": 1,
+    "conclusion": "success",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49702234354",
+    "artifacts": [
+      {
+        "id": 16955912432,
+        "name": "windows-wintun-vless-xhttp-h2-tls",
+        "digest": "sha256:a633a5445a21b165ff1b1f6ec1f9331261bbe488dcd061bab785b6012aa9e569",
+        "size_in_bytes": 89075
+      },
+      {
+        "id": 16955872500,
+        "name": "windows-wintun-vless-websocket-tls",
+        "digest": "sha256:bb1097199090791f6db731da301e1fcb89616188d13c592956f51ca061e1e82b",
+        "size_in_bytes": 27111
+      },
+      {
+        "id": 16955827547,
+        "name": "windows-wintun-vless-raw-reality-vision",
+        "digest": "sha256:00fdbe840cc851444fd5dac2aebe4351f7b71ec592f4f3f0412bf308302a48a7",
+        "size_in_bytes": 27545
+      }
+    ],
+    "runner": "windows-2022"
+  },
+  {
+    "id": 49704134471,
+    "event": "push",
+    "head_sha": "3e8e53e71a58befd3d90fa2664de271c85bb9677",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T02:44:37Z",
+    "updated_at": "2026-12-16T02:54:50Z",
+    "run_attempt": 1,
+    "conclusion": "success",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49704134471",
+    "artifacts": [
+      {
+        "id": 16957301460,
+        "name": "windows-wintun-vless-xhttp-h2-tls",
+        "digest": "sha256:17f4a734a6393b7ccef5fdbc91d8c1f8e60ec556303ff70ffe3b8aef92009bae",
+        "size_in_bytes": 92661
+      },
+      {
+        "id": 16957042462,
+        "name": "windows-wintun-vless-websocket-tls",
+        "digest": "sha256:7ac37072678773cf47ed620f8ed015a71d5ede63f998835fb0e9c3266a0e4ea4",
+        "size_in_bytes": 27153
+      },
+      {
+        "id": 16956938764,
+        "name": "windows-wintun-vless-raw-reality-vision",
+        "digest": "sha256:f2e9dd5cdd92399d5a0c1eeb9f7de2931c693cb69f74a7eb8286b6726ae6b142",
+        "size_in_bytes": 27114
+      }
+    ],
+    "runner": "windows-2022"
+  },
+  {
+    "id": 49704717859,
+    "event": "workflow_dispatch",
+    "head_sha": "3e8e53e71a58befd3d90fa2664de271c85bb9677",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T02:48:51Z",
+    "updated_at": "2026-12-16T02:58:38Z",
+    "run_attempt": 1,
+    "conclusion": "success",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49704717859",
+    "artifacts": [
+      {
+        "id": 16957715419,
+        "name": "released-proxy-macos-26-intel",
+        "digest": "sha256:057a2edaf4b3f334027525fa5e62224c9a509406b45cdfbd97186e4582a4e71b",
+        "size_in_bytes": 1605
+      },
+      {
+        "id": 16957710736,
+        "name": "released-proxy-windows-2022",
+        "digest": "sha256:8128c534af13c3d24e1d714e901876a96ee798838c4d1c34803c8020e027893b",
+        "size_in_bytes": 2263
+      },
+      {
+        "id": 16957456397,
+        "name": "released-proxy-windows-2025",
+        "digest": "sha256:a82d9741b96718ac9e978ba853d458bca7b4e2eb9dbc251f7583d343ab961616",
+        "size_in_bytes": 2278
+      },
+      {
+        "id": 16955659652,
+        "name": "released-proxy-macos-26",
+        "digest": "sha256:a1714a77f413ad023f5011a8d629de65f9dd8db00f60cf572d1052e5b014ccc5",
+        "size_in_bytes": 1559
+      }
+    ]
+  }
+]

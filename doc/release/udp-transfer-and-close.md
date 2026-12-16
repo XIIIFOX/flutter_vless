@@ -66,6 +66,13 @@ Go journal. The 180 s s41 pilot verified 737,280 packets at 41.94315 Mbit/s.
 CPU averaged 44.08% and peaked at 46.45%, footprint peaked at 13.60 MiB
 and the longest delivery gap was 27.47 ms.
 
+The exporter checks the complete CPU intervals intersecting either
+transfer boundary in both journals. Every periodic watchdog poll must
+align with a serial provider poll. Both read cumulative process time.
+The early and late partial overlaps may include setup or teardown work.
+The component means use full interior intervals. A shorter burst can
+still hide inside a five-second interval.
+
 ## Android emulator
 
 The isolated API 35 ARM64 emulator ran a real VpnService with the V3 port
@@ -158,6 +165,55 @@ worker coverage. Each runner checked 92,160 groups and all completion
 timestamps. The matching worker hashes and held load isolate a change
 to the test tool. Different virtual machines and timing prevent attributing
 the CPU differences to a transport improvement.
+
+Require the strict process threshold on both clocks. In a synthetic
+5.000 s QPC interval containing 2.500 CPU seconds, an ordinary clock
+delta of 5.015 s gives just 49.85%. That sample must fail. A worker
+with missing time still fails coverage on either clock. Legacy results
+keep their original reasons after checking both denominators.
+
+## Separate desktop controls
+
+The [source archive receipts](evidence/udp-progress-2026-12-16/desktop-controls.json)
+and [export script](../../tool/report_desktop_controls.py) preserve
+trials outside the UDP index. The [proxy table](evidence/udp-progress-2026-12-16/proxy-controls.csv)
+uses 1 MiB verified responses from two local clients through the published
+Windows executable or macOS Xray SDK. It covers explicit direct routing,
+random and round robin membership, least load and least ping, including
+failure and recovery. Windows uses a separate Wintun exercise for the
+whole tunnel. The proxy measurements cover only the proxy process.
+
+| Published [original load](https://github.com/XIIIFOX/flutter_vless/actions/runs/49704717859) | Strategy mean rates Mbit/s | Highest interval CPU % | Peak memory MiB |
+|---|---:|---:|---:|
+| Intel | 16.26–16.78 | 5.47 | 23.34 |
+| Apple Silicon | 16.68–17.14 | 1.77 | 32.86 |
+| Windows 2022 | 17.53–17.58 | 5.33 | 25.78 |
+| Windows 2025 | 17.52–17.56 | 3.22 | 26.58 |
+
+This test inserts a 60 ms delay after each 64 KiB block. The
+[paced variant](../../tool/fixtures/proxy-5mib.patch) changes only the
+test fixture in the disposable checkout of consumer `b7ae98ff`.
+Each client sends requests for 2.5 MiB/s. The sender spaces each pair
+of blocks 25 ms apart. A shared clock paces each pair of requests and
+the receiver records gaps between verified data chunks. Each strategy
+must deliver 300 MiB over at least 60 seconds with a mean rate of
+at least 41.93 Mbit/s. Ten-second CPU samples cannot exclude shorter
+spikes. This check is independent of the hour-long tunnel measurements.
+
+The [first](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702234354)
+and [second](https://github.com/XIIIFOX/flutter_vless/actions/runs/49704134471)
+Windows 2022 [TCP controls](evidence/udp-progress-2026-12-16/tcp-controls.csv)
+each sent three waves of 200 requests on each transport. A request
+contains 5,120 bytes and the reply contains 8,192 checked bytes. The
+origin deliberately waits 320 ms. Each of the 3,600 exchanges succeeded
+but took at least one second including stream closure. These runs
+record total lifetimes. They cannot establish where the delay occurred.
+
+| VLESS transport | First / second load peak CPU % | Peak RSS MiB | Median of wave medians ms, first / second |
+|---|---:|---:|---:|
+| WebSocket TLS | 9.69 / 19.06 | 76.36 | 1,344 / 1,344 |
+| XHTTP H2 TLS | 14.86 / 13.79 | 85.99 | 2,329 / 2,344 |
+| Raw REALITY Vision | 16.20 / 17.50 | 78.78 | 2,344 / 2,344 |
 
 ## Hosted macOS
 

@@ -305,6 +305,39 @@ packets after an empty retry or an elapsed time above 1 ms. The timer
 is disabled for the ordinary path. Compare actual delay, speed, latency,
 CPU, assembly of groups and losses before considering further use.
 
+The [gather pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49705140146)
+failed on Intel. The per-second measurements include 16 CPU readings
+at or above 50%. The 7th five-second interval reached 50.53%. That
+failure also caused the aggregate channel receipt check to fail.
+The original channel table itself lists just the CPU violation.
+The endpoint verified all 737,280 datagrams on each runner. Preserve
+the raw failure flags. Keep the extra read disabled by default.
+
+| Pilot | CPU mean / one-second peak % | Mbit/s | Latency p50 / p95 / p99 ms | Retries with packets / total | Longest retry ms |
+|---|---:|---:|---:|---:|---:|
+| Intel control | 26.80 / 50.002144 | 41.9423 | 0.7 / 1.6 / 7.8 | — | — |
+| Intel gather | 37.59 / 62.74 | 41.9431 | 0.9 / 2.3 / 12.3 | 4,898 / 7,861 | 12.29 |
+| Apple Silicon control | 6.80 / 10.82 | 41.9423 | 0.4 / 1.2 / 4.8 | — | — |
+| Apple Silicon gather | 9.15 / 13.57 | 41.9417 | 0.5 / 1.7 / 5.5 | 6,757 / 8,842 | 5.94 |
+
+These are different virtual machines. The Intel control task measuring
+socket operations took 629 µs at the median in the original job, 773 µs
+in the gather job and 1,624 µs in the second of its 62.74% peak. The
+corresponding hash measurements were 1,552, 2,044 and 3,483 µs. A
+comparison between hosts cannot assign this difference to the change.
+
+The [matching script](../../tool/fixtures/intel_attribution/hour_match.py)
+selects pairs from the same minute with similar traffic, GC counts,
+timer delays and control costs. It compares upper and lower quartiles
+of read calls per packet without selecting by CPU. In the
+[control](evidence/udp-progress-2026-12-16/match-49702446483.json),
+13 of 14 matched Intel pairs used more CPU with smaller batches
+(median +8.71 percentage points). Shifting CPU by five seconds in
+the same pairs gave 7 of 14 and +0.82 points. The
+[gather records](evidence/udp-progress-2026-12-16/match-49705140146.json)
+also track single reads converted to groups. Matching is diagnostic.
+It cannot establish causation or reduce the measured peak.
+
 ## Recheck the index
 
 Use the committed CSV sources to reproduce the joins without device

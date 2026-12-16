@@ -55,6 +55,16 @@ class ReportTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     list(controls.proxy(rows, "macos-26-intel", "1", True))
 
+    def test_submillisecond_early_wake_still_fails(self):
+        rows = proxy_fixture()
+        rows[6]["end_s"] = 59.999831
+        with self.assertRaisesRegex(ValueError, "unreported short"):
+            list(controls.proxy(rows, "windows-2022", "1", True))
+        observed = list(controls.proxy(rows, "windows-2022", "1", True, "failure"))
+        self.assertEqual(sum(not w["duration_ok"] for w in observed), 6)
+        self.assertEqual(observed[0]["strategy_s"], 59.999831)
+        self.assertTrue(all(w["workflow"] == "failure" for w in observed))
+
     def test_wintun_both_workers_and_duplicate_flow(self):
         sample = tcp_fixture()
         def replay():

@@ -92,17 +92,23 @@ class SoakTest(unittest.TestCase):
     def test_retry_counters(self):
         from udp_soak import gather_receipt
         start = dict(gather_enabled=True, gather_calls=0, gather_joined=0, gather_extra=0,
-                     gather_ns=0, gather_max=0, read8_calls=1, read8_packets=1)
+                     gather_ns=0, gather_max=0, read8_calls=1, read8_packets=1, read8_multi=0)
         end = dict(start, gather_calls=10, gather_joined=8, gather_extra=17, gather_ns=900000,
-                   gather_max=160000, read8_calls=40, read8_packets=70)
+                   gather_max=160000, read8_calls=40, read8_packets=165, read8_multi=24)
         frames = [dict(go=start),dict(go=end)]
         self.assertEqual(gather_receipt(frames,True)['gather_extra'],17)
         with self.assertRaises(ValueError):
             gather_receipt(frames,False)
         for k,v in (('gather_joined',11), ('gather_extra',7), ('gather_extra',57),
-                    ('gather_max',1), ('gather_ns',499999), ('gather_enabled',False)):
+                    ('gather_max',1), ('gather_ns',499999), ('gather_ns',609999), ('gather_enabled',False),
+                    ('read8_multi',7), ('read8_multi',39), ('read8_packets',97)):
             with self.assertRaises(ValueError):
                 gather_receipt([dict(go=start),dict(go=dict(end, **{k:v}))], True)
+        # One snapshot can observe the retry completing before read8_multi,
+        # extra and elapsed are updated. Only reconcile at the idle boundary.
+        mid = dict(start, gather_calls=1, gather_joined=1, read8_calls=2)
+        last = dict(end, gather_ns=610000)
+        self.assertEqual(gather_receipt([dict(go=g) for g in (start,mid,last)], True)['gather_calls'],10)
         env = dict(FV_MAC_GATHER='1')
         channel_environment(env, 'guard', 'single', credit=True)
         self.assertNotIn('FV_MAC_GATHER',env)

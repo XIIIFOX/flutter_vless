@@ -24,7 +24,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def proxy(rows, runner, run, paced=False):
+def proxy(rows, runner, run, paced=False, conclusion="success"):
     require(runner in RUNNERS and {v["strategy"] for v in rows} == set(STRATEGIES), "proxy matrix")
     for strategy in STRATEGIES:
         events = [v for v in rows if v["strategy"] == strategy]
@@ -58,8 +58,12 @@ def proxy(rows, runner, run, paced=False):
                               failover_ms=recovery[0]["failover_ms"] if recovery else None,
                               recovery_ms=recovery[0]["recovery_ms"] if recovery else None))
             prev, count, verified = t, w["completed_total"], verified+n
-        require(prev >= 60 and verified == end["verified_bytes"]
+        require(verified == end["verified_bytes"]
                 and verified*8e-6/prev >= (41.93 if paced else 12), "proxy volume")
+        require(prev >= 60 or conclusion == "failure", "unreported short proxy run")
+        for item in group:
+            item.update(workflow=conclusion, duration_ok=prev >= 60, strategy_s=prev,
+                        strategy_mbit_s=verified*8e-6/prev)
         yield from group
 
 
@@ -126,7 +130,7 @@ def export(folder, runs, dest):
         require(run.isdecimal() and run not in [str(r["id"]) for r in sources], "duplicate run")
         r = json.loads((folder/(run+".json")).read_bytes())
         require(str(r["id"]) == run and r["head_branch"] == "fr/macos-connected-progress-cpu"
-                and r["status"] == "completed" and r["conclusion"] == "success", "control workflow")
+                and r["status"] == "completed" and r["conclusion"] in ("success","failure"), "control workflow")
         sources.append(r)
         names = {ar["name"] for ar in r["artifacts"]}
         require(len(names) == len(r["artifacts"]) and names in (
@@ -157,11 +161,13 @@ def export(folder, runs, dest):
                                 "macOS runtime")
                     paced = "paced_fixture" in meta
                     if paced:
-                        require(meta["paced_fixture"] ==
+                        require(meta["paced_fixture"] in {
                                 "109149aa59d5e6e83fc33ac5a118e36ee6cfa462f1d35e134844b16d4593f70e",
+                                "db67467ee2043ad2e60a8c071ce4caa9835fb1d6271fe28e6dc3185a49dbc8b9"},
                                 "unexpected paced fixture")
-                    reports["proxy-controls"].extend(proxy(rows, runner, run, paced))
+                    reports["proxy-controls"].extend(proxy(rows, runner, run, paced, r["conclusion"]))
                 else:
+                    require(r["conclusion"] == "success", "failed transport workflow")
                     data = json.loads(get("soak-results.json"))
                     reports["tcp-controls"].extend(churn(data, run, r["head_sha"],
                                                           name[len("windows-wintun-"):], r["runner"]))

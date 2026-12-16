@@ -134,9 +134,17 @@ def gather_receipt(samples, enabled):
     # A tick can straddle the per-counter atomics. Reconcile only at idle.
     calls, joined, extra, elapsed, longest = before
     if enabled:
+        # A joined retry must finish as a multi. A miss remains a singleton.
+        # Read8 calls include a possible final blocked read. Between two
+        # retries gatherPolicy consumes >=4 packets, >=65 after a miss.
+        # Do not require any cooldown after the final retry.
+        misses = calls - joined
+        min_packets = 1 + 4*(calls-1) + 61*max(0, misses-1)
         require(0 < joined <= calls <= g['read8_calls'] and joined <= extra <= joined*7
-                and calls+extra <= g['read8_packets'] and 0 < longest <= elapsed <= calls*longest
-                and elapsed >= calls*50000 and longest < 10**9, 'unverified gather retry')
+                and joined <= g['read8_multi'] <= g['read8_calls'] - misses
+                and max(calls+extra, min_packets) <= g['read8_packets']
+                and 50000 <= longest < 10**9
+                and longest + (calls-1)*50000 <= elapsed <= calls*longest, 'unverified gather retry')
     return dict(zip(keys,before))
 
 

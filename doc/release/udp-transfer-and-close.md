@@ -269,6 +269,21 @@ requests after the fixed reply and cannot establish delivery of an
 arbitrary upload after WS close. The ordinary Example keeps its
 original transport policy and packaged worker.
 
+The [one-hour full-duplex follow-up](evidence/udp-progress-2026-12-16/android-udp-client-pool32-fin-on-trials.csv)
+used 32 client slots and the default client timer. All 14,745,600
+UDP packets arrived in order at 41.94304 Mbit/s. The longest gap
+was 48.44 ms. Seventeen five-second intervals dipped below 41.93
+with a minimum of 41.9133. No full minute dipped below 41.93.
+TUN and Xray averaged 7.02% and 7.08%. The combined mean was 14.10%
+and the one- and five-second peaks were 18.00% and 16.00%. Median
+RSS rose from 59.63 to 63.88 MiB across the first and last ten
+minutes. The ten-minute CPU medians rose from 12.49% to 15.04%.
+The [three TCP waves](evidence/udp-progress-2026-12-16/android-udp-client-pool32-fin-on-waves.csv)
+completed all 600 exchanges, including 60 port reuses and 600
+confirmed FIN markers. Median post-body time was 0.068 ms. Median
+and maximum lifetime were 4.51 and 8.86 ms. No connect timeout,
+corruption, duplication or reordering occurred.
+
 ## Windows Wintun
 
 Both IPv6 pilots ran 180 seconds with 600 exact concurrent TCP exchanges
@@ -380,6 +395,102 @@ recovered all 1,544 frames in order with peak payload storage of
 This tests the queue in isolation. Sustained refusal can exhaust both
 the time and memory limits.
 
+The [one-second ETW checks](evidence/udp-progress-2026-12-16/windows-seconds.csv)
+use the original scheduler counters. In two 180 s shared-sender trials
+both systems received 737,280 datagrams and 600 TCP responses each.
+The [2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/49707729072)
+one-second ETW peak was 30.47% and the
+[2022](https://github.com/XIIIFOX/flutter_vless/actions/runs/49707733831)
+peak was 19.24%. Two and seven process intervals respectively had
+incomplete worker coverage. The hourly Windows jobs record five-second
+intervals. They cannot exclude a shorter excursion.
+
+| Three injected refusals | UDP lost at ring / total | Mbit/s | Process peak % | ETW peak 1 s / 5 s % | Peak RSS MiB | Max gap ms |
+|---|---:|---:|---:|---:|---:|---:|
+| [2022 drop](https://github.com/XIIIFOX/flutter_vless/actions/runs/49711434826) | 4,632 / 4,632 | 41.67953 | 33.64 | 29.21 / 28.55 | 75.10 | 379.47 |
+| [2022 queue](https://github.com/XIIIFOX/flutter_vless/actions/runs/49711430104) | 0 / 0 | 41.94304 | 14.38 | 20.40 / 19.20 | 74.25 | 378.64 |
+| [2025 drop](https://github.com/XIIIFOX/flutter_vless/actions/runs/49711420698) | 4,632 / 6,428 | 41.57736 | 32.81 | 31.11 / 29.77 | 79.20 | 379.17 |
+| [2025 queue](https://github.com/XIIIFOX/flutter_vless/actions/runs/49711425365) | 0 / 1,357 | 41.86584 | 58.44 | 25.90 / 24.28 | 80.31 | 378.94 |
+
+Both drop controls lost exactly 1,544 UDP frames in each pulse.
+Both [queue trials](evidence/udp-progress-2026-12-16/windows-ring.csv)
+delivered all IDs in those three ranges. Windows 2022 drained 5,703
+frames with peak payload storage 2,083,121 bytes and maximum age
+377.02 ms. Windows 2025 drained 5,688 with 2,080,931 bytes and
+376.96 ms. No experiment saw a natural allocation refusal. None
+rejected or expired a queued frame. Windows 2022 had one incomplete
+worker interval with the queue. These remain short tests.
+
+Windows 2025 had additional loss outside the injected periods. The
+drop control missed 1,796 more packets at seconds 115–118. With the
+queue, 1,357 packets from seconds 167.142–167.473 were missing.
+The adapter had accepted them. During wave three two requests
+timed out in TLS handshake, with zero origin receipts. There was no
+new pulse after second 120. A successful Wintun submission is
+insufficient evidence that the final reader received a frame.
+
+In the Windows 2025 queue trial all ten process intervals at or above
+50% were in sender phase A. At the maximum process reading of 58.44%,
+ETW showed 23.05%. The five-second interval with the 1,357 losses
+was phase B with process CPU 25.63% and ETW 24.28%. The CPU readings
+disagree outside this loss interval. Keep the CPU failure. The
+pressure test cannot identify the cause of the clock difference.
+
+### One hour with the independent sender
+
+Every row delivered 14,745,600 UDP packets exactly once and in order
+at 41.94304 Mbit/s. All four runs completed all 600 TCP exchanges,
+with all 720 timing windows confirmed. No injected stalls were used.
+The 2022 baseline uses the portable worker. Both new queue trials use
+the instrumented worker. No natural Wintun refusal was recorded in
+either queue trial. They measure steady operation with the feature
+enabled. They do not prove recovery under natural pressure.
+
+| Runner | Process mean / peak % | ETW mean / peak % | Peak RSS MiB | Max gap ms | Incomplete worker windows | Result |
+|---|---:|---:|---:|---:|---:|---|
+| [2025 baseline](https://github.com/XIIIFOX/flutter_vless/actions/runs/49704135480) | 13.30 / 26.56 | 13.72 / 20.16 | 71.89 | 86.52 | 0 | pass |
+| [2025 queue](https://github.com/XIIIFOX/flutter_vless/actions/runs/49711622549) | 13.77 / 23.44 | 14.07 / 20.10 | 73.38 | 93.05 | 0 | pass |
+| [2022 portable](https://github.com/XIIIFOX/flutter_vless/actions/runs/49704139749) | 6.01 / 15.31 | 13.00 / 18.65 | 66.73 | 121.51 | 101 | incomplete |
+| [2022 queue](https://github.com/XIIIFOX/flutter_vless/actions/runs/49711627235) | 9.38 / 18.13 | 16.41 / 25.17 | 66.52 | 87.16 | 25 | incomplete |
+
+These are whole-hour rates. The five-second minima were 41.55,
+40.75, 40.66 and 41.43 Mbit/s in table order. Keep the short dips
+and both clocks visible in the [intervals](evidence/udp-progress-2026-12-16/windows-intervals.csv).
+
+### Separating test receiver loss from adapter refusal
+
+The [reader analysis](../../tool/windows/report_udp_reader.py) locates
+the first missing send within a recorded gap in verified reads.
+For 18 [missing ranges](evidence/udp-progress-2026-12-16/windows-reader-ranges.csv)
+accounting for 3,014 of 3,153 unexpected losses on Windows 2025,
+the estimated outstanding count was 1,639–1,643 datagrams. The
+receiver's 2 MiB buffer represents 1,638.4 payloads or 400 ms at
+the target rate. The estimate alone cannot identify where they waited.
+
+Four controlled trials stopped only the final receiver for 376, 490
+and 730 ms at seconds 17, 67 and 137. They recorded
+[Winsock FIONREAD](https://learn.microsoft.com/en-us/windows/win32/winsock/winsock-ioctls)
+before and after each wait. The sender was independent. The adaptive
+worker, published Xray and Wintun were unchanged between buffer sizes.
+The [pulse records](evidence/udp-progress-2026-12-16/windows-reader-pulses.csv)
+show 1,975,040 bytes after the first wait in all four cases.
+
+| Runner | Receiver MiB | Bytes after 490 / 730 ms | Loss | Process / ETW 1 s peak % | Mbit/s |
+|---|---:|---:|---:|---:|---:|
+| [2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/49713887173) | 2 | 2,097,152 / 2,097,152 | 1,721 | 17.50 / 18.89 | 41.84513 |
+| [2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/49713891902) | 8 | 2,579,200 / 3,838,720 | 0 | 69.06 / 25.83 | 41.94304 |
+| [2022](https://github.com/XIIIFOX/flutter_vless/actions/runs/49713901513) | 2 | 2,097,152 / 2,097,152 | 1,720 | 10.00 / 18.93 | 41.84519 |
+| [2022](https://github.com/XIIIFOX/flutter_vless/actions/runs/49713896648) | 8 | 2,579,200 / 3,828,480 | 0 | 15.00 / 19.91 | 41.94304 |
+
+Both small receivers reached the exact byte ceiling. The original
+observer incorrectly required a multiple of 1,280 at saturation. Its
+failed flags remain. Version 2 also accepts an exact byte ceiling while
+retaining full packet verification. Enlarging the test receiver removed
+loss under these waits. It does not fix a Wintun refusal. All four
+trials have other failures as well. On Windows 2025 at 8 MiB, one
+first-wave TLS handshake timed out and 17 five-second process readings
+exceeded 50%. The other three trials had incomplete worker coverage.
+
 ## Separate desktop controls
 
 The [source archive receipts](evidence/udp-progress-2026-12-16/desktop-controls.json)
@@ -431,6 +542,11 @@ timeout fired before the first CPU interval. This timeout belongs to the
 PowerShell process metrics call in the pinned test. No Windows 2022 rate
 can be derived from this job. [Incomplete records](evidence/udp-progress-2026-12-16/proxy-incomplete.csv)
 distinguish a missing job, a missing sample and an incomplete strategy.
+
+The [repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49711734128)
+finished all four strategies on all four systems. Both Windows systems
+and Apple Silicon met the speed checks. Intel round robin delivered
+41.860845 Mbit/s. Preserve this failure independently of the UDP trials.
 
 The [first](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702234354)
 and [second](https://github.com/XIIIFOX/flutter_vless/actions/runs/49704134471)
@@ -492,6 +608,14 @@ additional second at the server tracked a roughly one-second increase
 in the XHTTP and REALITY EOF medians. WebSocket showed no such shift.
 This identifies a server contribution to closure in the measured
 profiles. It does not explain the earlier connect or handshake failures.
+
+The [identical Windows 2022 repeat](https://github.com/XIIIFOX/flutter_vless/actions/runs/49711412121)
+completed all 3,600 attempts and verified both directions. The three
+median EOF changes were again about 0 ms, +1,000 ms and +1,000 ms,
+respectively. This confirms the effect on closure. The first run's
+two handshake failures remain in the index.
+The [third series](https://github.com/XIIIFOX/flutter_vless/actions/runs/49713879731)
+also completed all 3,600 attempts.
 
 ## Hosted macOS
 
@@ -609,6 +733,69 @@ the same pairs gave 7 of 14 and +0.82 points. The
 [gather records](evidence/udp-progress-2026-12-16/match-49705140146.json)
 also track single reads converted to groups. Matching is diagnostic.
 It cannot establish causation or reduce the measured peak.
+
+### Alternating tests on each host
+
+The [ABBA comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49708357426)
+ran four three-minute jobs in order on each host. A used the credit
+guard and B additionally enabled gather. The
+[replayed counters](evidence/udp-progress-2026-12-16/abba-49708357426.json)
+retain each leg's observed results and missing comparison receipts.
+
+| Host | A1 mean / peak % | B1 mean / peak % | B2 mean / peak % | A2 mean / peak % |
+|---|---:|---:|---:|---:|
+| Intel | 34.22 / 61.55 | 37.31 / 72.87 | 38.81 / 65.43 | 43.09 / 71.31 |
+| Apple Silicon | 8.76 / 22.91 | 11.50 / 81.65 | 11.54 / 19.18 | 10.98 / 17.62 |
+
+Intel received every packet. There were 107 one-second readings at
+or above 50%. Opposite signs of the two differences in the mean give
+no consistent improvement with gather. On Apple Silicon the high B1
+reading came from the final 2.631 ms with 80 packets. The largest full
+second was 22.23%. A2 lost 110 packets before the first Xray read
+immediately after the third HEV delay of 269.72 ms. The host full-buffer
+counter rose by 110. Both ABBA comparisons failed.
+
+### An hour on the guarded forwarding path
+
+The [credit-hour trial](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702817775)
+failed on both hosts. This diagnostic IPv4 path is separate from the
+installed macOS VPN extension. Deliberate reader delays occurred near
+seconds 8, 24 and 48. The much later events require separate analysis.
+
+| Host | Mean / 1 s / 5 s CPU % | RSS peak MiB | Mbit/s | Longest gap ms | Lost before Xray / before HEV / in HEV |
+|---|---:|---:|---:|---:|---:|
+| Intel | 28.47 / 107.16 / 87.76 | 36.14 | 41.91042 | 1007.36 | 2520 / 593 / 92 |
+| Apple Silicon | 17.35 / 32.15 / 23.45 | 39.25 | 41.91778 | 1195.13 | 136 / 488 / 0 |
+
+The [stall replay](evidence/udp-progress-2026-12-16/stall-49702817775.json)
+reconciles all 3,205 and 624 missing packets. A native UDP send can
+succeed while its reader never receives the frame. Outstanding counts
+then remain positive and the rolling SHA-256 proof cannot reconcile.
+The diagnostic bridge stays on its socket path until teardown. It must
+never acknowledge an unseen frame just to clear this state. On Intel,
+3,071,519 consecutive reads used the socket after the change around
+second 2,852. On Apple Silicon that count was 13,579,576 after the
+change near second 287. Excluding the first minute and five seconds
+on each side of the change, Intel CPU rose from 24.36% to 43.74%
+and Apple Silicon from 9.90% to 18.00%.
+
+The longest Intel gap came at seconds 595–600. An independent timer
+ran 1,014.83 ms late near second 1,610. At the CPU peak near second
+3,016 a GC cycle accounted for 0.50 percentage points and HEV used
+27.83%. Independent socket and hash costs reached 2,812 and 3,750 µs
+against medians of 751 and 1,601 µs. Host contention and the expensive
+fallback both matter. The peak interval lasted 998.4 ms. A separate
+1.556 s sample failed the clock check. Preserve all 184 short and 23
+five-second threshold violations. The ten-minute median Go live heap
+remained about 2.16 MiB on Intel and 1.80–1.83 MiB on Apple Silicon.
+
+The opt-in extended guard gives the reader a single 750 ms deadline
+instead of 200 ms. It keeps the same 128/64 high and low watermarks.
+Only actual reads permit re-entry. A full deadline is a recorded
+failure. This tests prevention of an irreversible spill. It cannot
+recover a datagram already lost and may move pressure upstream.
+Loopback tests cover a 350 ms stall followed by verified drain, a
+full timeout and receiver retirement under memory and thread sanitizers.
 
 ## Recheck the index
 

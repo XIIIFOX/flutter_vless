@@ -378,5 +378,147 @@
         "steps": 0
       }
     ]
+  },
+  {
+    "id": 49711412121,
+    "event": "push",
+    "head_sha": "bb62afeccca9d5d9d7ab85f7e23fb71d898a024f",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T03:36:27Z",
+    "updated_at": "2026-12-16T03:47:45Z",
+    "run_attempt": 1,
+    "conclusion": "success",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49711412121",
+    "artifacts": [
+      {
+        "id": 16960693014,
+        "name": "windows-wintun-vless-websocket-tls-peer2",
+        "digest": "sha256:21e4385f48ea0abdcef01e6b9e643a371ebafa2257a6a60092dc98904d40391d",
+        "size_in_bytes": 59682
+      },
+      {
+        "id": 16960608417,
+        "name": "windows-wintun-vless-xhttp-h2-tls-peer2",
+        "digest": "sha256:5bd7fe8bea061c2f53dd1b895337fc36fc0c7611e9eef673ab2e2c03f703b0af",
+        "size_in_bytes": 115582
+      },
+      {
+        "id": 16959877682,
+        "name": "windows-wintun-vless-raw-reality-vision-peer2",
+        "digest": "sha256:9fb5ae76fd6cc70441309750f8b1cb6a4a7b66b046106a6b409e7f502c753638",
+        "size_in_bytes": 58709
+      },
+      {
+        "id": 16959792797,
+        "name": "windows-wintun-vless-websocket-tls-peer1",
+        "digest": "sha256:d73ead7d4f11d4770a97a3df183776ae37515d86bd85522a32b404866ea76f70",
+        "size_in_bytes": 59072
+      },
+      {
+        "id": 16959108932,
+        "name": "windows-wintun-vless-raw-reality-vision-peer1",
+        "digest": "sha256:dfb95ef8d3ef526e95aec2ad579d7f49bed3726d5c4cfe6c1aae61f86147a105",
+        "size_in_bytes": 59540
+      },
+      {
+        "id": 16958884623,
+        "name": "windows-wintun-vless-xhttp-h2-tls-peer1",
+        "digest": "sha256:a3e61860da41a8d06979d2c5070ba5a6470729296c9daccdcbb7b6c5d3858877",
+        "size_in_bytes": 105044
+      }
+    ],
+    "failed_transports": [],
+    "runner": "windows-2022"
+  },
+  {
+    "id": 49711734128,
+    "event": "workflow_dispatch",
+    "head_sha": "bb62afeccca9d5d9d7ab85f7e23fb71d898a024f",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T03:38:50Z",
+    "updated_at": "2026-12-16T03:55:52Z",
+    "run_attempt": 1,
+    "conclusion": "failure",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49711734128",
+    "artifacts": [
+      {
+        "id": 16960341411,
+        "name": "released-proxy-windows-2022",
+        "digest": "sha256:aa609fe2e3ecc155201cf34b56c74d50e64ed0787007c33713f72d5b5be94908",
+        "size_in_bytes": 2575
+      },
+      {
+        "id": 16960127045,
+        "name": "released-proxy-windows-2025",
+        "digest": "sha256:83bb3448357b80b6dca127fc54c7decdaa48e731ca853437e352918f3dad28b5",
+        "size_in_bytes": 2564
+      },
+      {
+        "id": 16959998752,
+        "name": "released-proxy-macos-26-intel",
+        "digest": "sha256:8171f4663e00589c3522c68b15680d36c1dfe9c803032283ba7e011f165cd45b",
+        "size_in_bytes": 1837
+      },
+      {
+        "id": 16959749436,
+        "name": "released-proxy-macos-26",
+        "digest": "sha256:704bad8fac047e7467cdf1a49fee36d633bacdf644475ab40216dc27ba69fd03",
+        "size_in_bytes": 1835
+      }
+    ]
+  },
+  {
+    "id": 49713879731,
+    "event": "push",
+    "head_sha": "7df2300e62630d60ab2be24b1600dcb5fc1ab1f2",
+    "head_branch": "fr/macos-connected-progress-cpu",
+    "created_at": "2026-12-16T03:54:41Z",
+    "updated_at": "2026-12-16T04:04:54Z",
+    "run_attempt": 1,
+    "conclusion": "success",
+    "status": "completed",
+    "html_url": "https://github.com/XIIIFOX/flutter_vless/actions/runs/49713879731",
+    "artifacts": [
+      {
+        "id": 16961620590,
+        "name": "windows-wintun-vless-websocket-tls-peer1",
+        "digest": "sha256:a0c9141235f10123a4dff3f9705a1aa0de7e7f9add9c28e01caf08fe96f8a417",
+        "size_in_bytes": 58405
+      },
+      {
+        "id": 16961582431,
+        "name": "windows-wintun-vless-raw-reality-vision-peer1",
+        "digest": "sha256:cba10aaa83ab598da1c74a63050e39bbf59fcc4f72a9636c897e703b570c3750",
+        "size_in_bytes": 58810
+      },
+      {
+        "id": 16961501096,
+        "name": "windows-wintun-vless-xhttp-h2-tls-peer1",
+        "digest": "sha256:4f61f0d5aa32a48b6269ae32ee0967b2a8c1080f1f6269281d7f236099570256",
+        "size_in_bytes": 111780
+      },
+      {
+        "id": 16961373435,
+        "name": "windows-wintun-vless-xhttp-h2-tls-peer2",
+        "digest": "sha256:baf7245bdb30de4a8e7a87c983faf7117ab42ef987ed7796588c0195445048a6",
+        "size_in_bytes": 119780
+      },
+      {
+        "id": 16960949710,
+        "name": "windows-wintun-vless-websocket-tls-peer2",
+        "digest": "sha256:4aa9987613ffe50582785cae3604b7e91c23f976c3a7a4df391b392f28b5be49",
+        "size_in_bytes": 58534
+      },
+      {
+        "id": 16960253792,
+        "name": "windows-wintun-vless-raw-reality-vision-peer2",
+        "digest": "sha256:15ca2698cb3c92a84e004216ec27a9bb7d786a4cddf42a4586d740f44dd01f3c",
+        "size_in_bytes": 58763
+      }
+    ],
+    "runner": "windows-2022",
+    "failed_transports": []
   }
 ]

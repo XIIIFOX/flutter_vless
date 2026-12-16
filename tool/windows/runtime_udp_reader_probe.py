@@ -15,7 +15,7 @@ def configure(report):
             or report.get("sender_process") != "spawn"
             or report.get("udp_duration") != "checkpointabba-ipv6"):
         raise ValueError("Receiver probe needs an unperturbed private IPv6 adapter and independent sender")
-    report["reader_probe"] = dict(capacity_mib=int(size), pauses=[])
+    report["reader_probe"] = dict(capacity_mib=int(size), pauses=[], format_version=2)
     return report["reader_probe"]
 
 
@@ -57,6 +57,9 @@ def check_pulse(probe, pending, start, now, rx, live):
 
 def valid(report):
     probe = report.get("reader_probe", {})
+    version = probe.get("format_version", 1)
+    if type(version) is not int or version not in (1, 2):
+        return False
     mib = probe.get("capacity_mib")
     if (type(mib) is not int or mib not in (2, 8)
             or report.get("client_receive_capacity") != mib * 1024**2
@@ -74,7 +77,11 @@ def valid(report):
                 or not previous < p["verified"] <= p["last_read_id"]+1 <= p["sent_before"]+1
                 or not p["sent_before"] < p["sent_after"] <= report["udp"]["sent"]
                 or not p["before_bytes"] < p["after_bytes"]
-                or p["before_bytes"] % 1280 or p["after_bytes"] % 1280):
+                # The older observer required an integral datagram count.
+                # Winsock reports the exact byte ceiling at saturation.
+                # Replay old failures unchanged. Never round up the count.
+                or any(n % 1280 and (version == 1 or n != report["client_receive_capacity"])
+                       for n in (p["before_bytes"], p["after_bytes"]))):
             return False
         previous = p["sent_after"]
     return True
@@ -85,5 +92,7 @@ def rows(report, run, runner):
         return []
     probe = report["reader_probe"]
     return [dict(run=run, runner=runner, capacity_mib=probe["capacity_mib"],
+                 format_version=probe.get("format_version", 1),
+                 at_capacity=row["after_bytes"] == report["client_receive_capacity"],
                  capacity_bytes=report["client_receive_capacity"], valid=valid(report), **row)
             for row in probe["pauses"]]

@@ -58,6 +58,20 @@ class TestProbe(unittest.TestCase):
         d["reader_probe"]["pauses"].pop(1)
         self.assertFalse(probe.valid(d))
 
+    def test_exact_byte_ceiling_and_previous_observer(self):
+        d = example(2)
+        row = d["reader_probe"]["pauses"][1]
+        row["after_bytes"] = 2 * 1024**2
+        self.assertTrue(probe.valid(d))
+        self.assertTrue(probe.rows(d, "7", "windows-2022")[1]["at_capacity"])
+        row["after_bytes"] -= 1
+        self.assertFalse(probe.valid(d))
+        row["after_bytes"] += 1
+        del d["reader_probe"]["format_version"]
+        self.assertFalse(probe.valid(d))
+        d["reader_probe"]["format_version"] = 3
+        self.assertFalse(probe.valid(d))
+
     def test_once_and_recheck_clock(self):
         p = setup(2)["reader_probe"]
         rx = SimpleNamespace(highest=69000, received=69001)

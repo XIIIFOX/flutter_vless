@@ -32,3 +32,45 @@ run,runner,profile,sender,passed,failures,due_ms,resumed_ms,late_ms
 49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3322234.8428,3322247.2643,12.4215
 49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3330443.5459,3330456.9805,13.4346
 49700375842,windows-2025,checkpoint60sweep-ipv6,send-first,False,exact_delivery integrity phase_control phase_observed stage_coverage,3355581.6822,3355609.1858,27.5036
+49704135480,windows-2025,checkpoint60sweep-ipv6,spawn,True,,95582.6066,95627.9132,45.3066
+49704135480,windows-2025,checkpoint60sweep-ipv6,spawn,True,,160726.5695,160745.6304,19.0609
+49704135480,windows-2025,checkpoint60sweep-ipv6,spawn,True,,160766.2826,160777.9141,11.6315
+49704135480,windows-2025,checkpoint60sweep-ipv6,spawn,True,,161115.3874,161126.408,11.0206
+49704135480,windows-2025,checkpoint60sweep-ipv6,spawn,True,,161602.0088,161614.3522,12.3434
+49704135480,windows-2025,checkpoint60sweep-ipv6,spawn,True,,161889.5072,161913.3481,23.8409
+49704135480,windows-2025,checkpoint60sweep-ipv6,spawn,True,,2791849.2364,2791868.8807,19.6443
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,31921.8554,31932.1552,10.2998
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,61744.29,61757.4341,13.1441
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,61941.8367,61984.0611,42.2244
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,61994.0611,62004.5357,10.4746
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,62064.735,62114.2184,49.4834
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,62136.4478,62154.5331,18.0853
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,62164.5331,62217.9092,53.3761
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,62227.9092,62249.8048,21.8956
+49707729072,windows-2025,checkpointabba-ipv6,send-first,False,cpu_coverage phase_control phase_observed worker_cpu_coverage,64424.3223,64438.3202,13.9979
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,114828.2261,114839.3402,11.1141
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,114849.3402,114865.9851,16.6449
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,114875.9851,114885.9972,10.0121
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,114895.9972,114907.9007,11.9035
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,114917.9007,114928.963,11.0623
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,115097.9054,115113.5741,15.6687
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,115136.7115,115150.281,13.5695
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,115334.0357,115349.2496,15.2139
+49711420698,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity stage_coverage target_speed worker_cpu_coverage,117857.0847,117868.1409,11.0562
+49711425365,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu exact_delivery integrity qpc_cpu stage_coverage target_speed,166309.1426,166319.2764,10.1338
+49711425365,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu exact_delivery integrity qpc_cpu stage_coverage target_speed,166813.6756,166832.5485,18.8729
+49711622549,windows-2025,checkpoint60sweep-ipv6,spawn,True,,644143.9893,644157.1657,13.1764
+49711622549,windows-2025,checkpoint60sweep-ipv6,spawn,True,,644177.5395,644196.5339,18.9944
+49711622549,windows-2025,checkpoint60sweep-ipv6,spawn,True,,709839.9659,709852.1606,12.1947
+49711622549,windows-2025,checkpoint60sweep-ipv6,spawn,True,,710591.1943,710603.9975,12.8032
+49711622549,windows-2025,checkpoint60sweep-ipv6,spawn,True,,710971.8455,710982.0875,10.242
+49711622549,windows-2025,checkpoint60sweep-ipv6,spawn,True,,711096.7054,711114.9917,18.2863
+49711622549,windows-2025,checkpoint60sweep-ipv6,spawn,True,,3335245.8713,3335293.405,47.5337
+49713887173,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity reader_observed stage_coverage target_speed worker_cpu_coverage,131594.866,131611.4976,16.6316
+49713887173,windows-2025,checkpointabba-ipv6,spawn,False,cpu_coverage exact_delivery integrity reader_observed stage_coverage target_speed worker_cpu_coverage,131632.5591,131647.5416,14.9825
+49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176010.5991,176023.3418,12.7427
+49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176033.3418,176044.6157,11.2739
+49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176072.1564,176088.3594,16.203
+49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176098.3594,176115.099,16.7396
+49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176319.3264,176336.2626,16.9362
+49713891902,windows-2025,checkpointabba-ipv6,spawn,False,concurrent_tcp cpu qpc_cpu,176538.57,176552.0514,13.4814

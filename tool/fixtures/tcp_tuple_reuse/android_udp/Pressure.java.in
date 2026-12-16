@@ -1,0 +1,117 @@
+package test.vless.tuple;
+
+import android.os.SystemClock;
+import android.system.OsConstants;
+import java.io.IOException;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.util.concurrent.locks.LockSupport;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Sender-only pause. No native instrumentation, external signals or global socket settings. */
+final class Pressure {
+    private static volatile Pressure current;
+    private final String mode;
+    private final boolean paced;
+    private final int request, pauseMs;
+    private final Meter source = new Meter(), sink = new Meter();
+    private long pause;
+    private int before, after;
+    private boolean configured;
+
+    private Pressure(String mode, int pauseMs) {
+        this.mode = mode;
+        this.pauseMs = pauseMs;
+        paced = mode.equals("paced") || mode.equals("both") || mode.equals("steady");
+        boolean enlarged = mode.equals("buffer") || mode.equals("both") || mode.equals("steady");
+        request = enlarged ? 262144 : mode.equals("narrow") ? 8192 : 0;
+    }
+
+    static void start(String arm, String mode, int pauseMs) {
+        if (!"candidate".equals(arm) || current != null || mode == null ||
+                !mode.matches("burst|buffer|paced|both|steady|narrow"))
+            throw new IllegalArgumentException("Invalid pressure arm");
+        if (mode.equals("steady") ? pauseMs != 0 : (pauseMs != 45 && pauseMs != 136))
+            throw new IllegalArgumentException("Invalid pressure delay");
+        current = new Pressure(mode, pauseMs);
+    }
+
+    static Pressure get() {
+        if (current == null) throw new IllegalStateException("Pressure arm missing");
+        return current;
+    }
+
+    // Called only for the test server's single loopback SOCKS outbound.
+    String server(String config) throws Exception {
+        JSONObject root = new JSONObject(config);
+        JSONArray out = root.getJSONArray("outbounds");
+        JSONObject target = out.getJSONObject(0);
+        JSONArray servers = target.getJSONObject("settings").getJSONArray("servers");
+        if (configured || out.length() != 1 || !"socks".equals(target.getString("protocol")) ||
+                target.has("streamSettings") || servers.length() != 1 ||
+                !"127.0.0.1".equals(servers.getJSONObject(0).getString("address")) ||
+                OsConstants.SOL_SOCKET != 1 || OsConstants.SO_RCVBUF != 8)
+            throw new IOException("Unexpected pressure target");
+        if (request != 0) {
+            JSONObject option = new JSONObject().put("system", "android").put("network", "udp")
+                    .put("level", "1").put("opt", "8").put("type", "int")
+                    .put("value", Integer.toString(request));
+            target.put("streamSettings", new JSONObject().put("sockopt",
+                    new JSONObject().put("customSockopt", new JSONArray().put(option))));
+        }
+        // A separate loopback control can show the OS limit, never Xray's actual capacity.
+        try (DatagramSocket control = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"))) {
+            before = control.getReceiveBufferSize();
+            if (request != 0) control.setReceiveBufferSize(request);
+            after = control.getReceiveBufferSize();
+        }
+        configured = true;
+        return root.toString();
+    }
+
+    long due(int id, long planned, long previous) {
+        // Preserve the absolute schedule and 32-group limit. Additional recovery
+        // ceiling is two times the nominal rate for each group of eight.
+        return paced && id > 0 ? Math.max(planned, previous + 976563L) : planned;
+    }
+
+    void hold(int id) {
+        if (id != 8192 || mode.equals("steady")) return;
+        long start = SystemClock.elapsedRealtimeNanos(), remaining;
+        while ((remaining = start + pauseMs * 1000000L - SystemClock.elapsedRealtimeNanos()) > 0)
+            LockSupport.parkNanos(remaining);
+        pause = SystemClock.elapsedRealtimeNanos() - start;
+    }
+
+    void sent(long t) { source.add(t); }
+    void verified(long t) { sink.add(t); }
+
+    JSONObject report() throws Exception {
+        if (!configured) throw new IOException("Missing server setup");
+        return new JSONObject().put("mode", mode).put("server_request", request)
+                .put("standalone_before", before).put("standalone_after", after)
+                .put("server_readback", JSONObject.NULL).put("paced", paced)
+                .put("planned_pause_ms", pauseMs).put("pause_ns", pause)
+                .put("send", source.report()).put("sink", sink.report());
+    }
+
+    // Each side has its own single writer. Count events in (t - window, t].
+    private static final class Meter {
+        private final long[] times = new long[4096];
+        private int total, left10, left100, max10, max100;
+
+        void add(long t) {
+            while (left100 < total && t - times[left100 & 4095] >= 100000000L) ++left100;
+            while (left10 < total && t - times[left10 & 4095] >= 10000000L) ++left10;
+            if (total - left100 >= times.length) throw new IllegalStateException("Pressure history");
+            times[total++ & 4095] = t;
+            max10 = Math.max(max10, total - left10);
+            max100 = Math.max(max100, total - left100);
+        }
+
+        JSONObject report() throws Exception {
+            return new JSONObject().put("total", total).put("max10", max10).put("max100", max100);
+        }
+    }
+}

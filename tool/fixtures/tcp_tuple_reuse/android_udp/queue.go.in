@@ -1,0 +1,111 @@
+// Diagnostic only, one authenticated SOCKS UDP stream in a fresh emulator app.
+package proxy
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"time"
+
+	M "github.com/xjasonlyu/tun2socks/v2/metadata"
+	"golang.org/x/sys/unix"
+)
+
+type fixtureReceiver struct {
+	*net.UDPConn
+	mode                        string
+	reads, count, before, after int
+	first                       time.Time
+	trigger, paused             int64
+}
+
+// The worker has one dedicated reader per association. Nothing is changed on
+// other addresses or ports. Both A and B run this exact same executable.
+func fixtureSocket(pc net.PacketConn, address string, m *M.Metadata) net.PacketConn {
+	host, _, err := net.SplitHostPort(address)
+	udp, ok := pc.(*net.UDPConn)
+	if err != nil || !ok || host != "127.0.0.1" || m == nil ||
+		m.DstIP.Unmap().String() != "198.18.0.10" || m.DstPort != 18083 {
+		return pc
+	}
+	raw, err := os.ReadFile("udp-mode")
+	if err != nil {
+		return pc
+	}
+	switch string(raw) {
+	case "readback", "tuned", "pause", "guard":
+		return &fixtureReceiver{UDPConn: udp, mode: string(raw)}
+	}
+	return pc
+}
+
+func (c *fixtureReceiver) capacity() (value int, err error) {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var optionErr error
+	err = raw.Control(func(fd uintptr) {
+		value, optionErr = unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_RCVBUF)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return value, optionErr
+}
+
+func (c *fixtureReceiver) record() error {
+	body := fmt.Sprintf(`{"mode":"%s","before":%d,"after":%d,"window_us":%d,"pause_us":%d}`,
+		c.mode, c.before, c.after, c.trigger, c.paused)
+	return os.WriteFile("udp-capacity.json", []byte(body), 0600)
+}
+
+func (c *fixtureReceiver) promote() error {
+	var err error
+	c.before, err = c.capacity()
+	if err != nil {
+		return err
+	}
+	if (c.mode == "tuned" || c.mode == "guard") && c.before < 524288 {
+		// Linux doubles the requested buffer for per-packet overhead.
+		if err = c.SetReadBuffer(262144); err != nil {
+			return err
+		}
+	}
+	c.after, err = c.capacity()
+	if err != nil {
+		return err
+	}
+	return c.record()
+}
+
+func (c *fixtureReceiver) ReadFrom(buf []byte) (int, net.Addr, error) {
+	if c.reads == 8193 && (c.mode == "pause" || c.mode == "guard") {
+		// After the challenge and 8192 replies, delay just this reader once.
+		start := time.Now()
+		time.Sleep(40 * time.Millisecond)
+		c.paused = time.Since(start).Microseconds()
+		if err := c.record(); err != nil {
+			return 0, nil, err
+		}
+	}
+	n, addr, err := c.UDPConn.ReadFrom(buf)
+	if err != nil || n <= 0 {
+		return n, addr, err
+	}
+	c.reads++
+	if c.count < 32 {
+		now := time.Now()
+		if c.count == 0 || now.Sub(c.first) > 100*time.Millisecond {
+			c.count, c.first = 0, now
+		}
+		c.count++
+		if c.count == 32 {
+			c.trigger = now.Sub(c.first).Microseconds()
+			if err = c.promote(); err != nil {
+				return 0, nil, err
+			}
+		}
+	}
+	return n, addr, nil
+}

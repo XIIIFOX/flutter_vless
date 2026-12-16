@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from report_udp_trials import mac_mode, paired, row, render
+from report_udp_trials import (WINDOWS_KEY, android_coverage, mac_mode, paired, phone_coverage, read,
+                               row, render, windows_coverage)
 
 
 def trial(seconds=3600, **changes):
@@ -28,6 +29,7 @@ class TrialIndexTests(unittest.TestCase):
             with self.subTest(change=change):
                 self.assertIn(code, trial(**change)["flags"].split())
         self.assertNotIn("speed", trial(speed=41.93)["flags"].split())
+        self.assertIn("cpu", trial(peak=49.999999, windows=[50.])["flags"].split())
 
     def test_aggregate_speed_does_not_hide_low_windows(self):
         result = trial(60, peak=100., windows=[45., 48.])
@@ -68,6 +70,98 @@ class TrialIndexTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     list(paired(folder, "trials", "windows", fields))
                 (folder/(path+".csv")).write_text(table)
+
+
+class SourceCoverageTests(unittest.TestCase):
+    """Mutate in-memory copies of the precise rows that exposed the coverage gaps."""
+
+    evidence = Path(__file__).resolve().parents[1] / "doc/release/evidence"
+    folder = evidence / "sustained-2026-12-16"
+    phone = evidence / "udp-attribution-2026-12-16"
+
+    def assert_rejected(self, verify, changes):
+        verify()
+        for obj, key, value in changes:
+            with self.subTest(key=key, value=value):
+                old = obj[key]
+                try:
+                    obj[key] = value
+                    with self.assertRaises(ValueError):
+                        verify()
+                finally:
+                    obj[key] = old
+
+    def test_phone_channel_missing_workers_leave_process_cpu_visible(self):
+        r,w = next((r,w) for r,w in paired(self.phone,"iphone-udp","iphone-windows",["trial"])
+                   if r["trial"] == "s26")
+        r.update(hev_build="channels-wait",flows="4",partial_attribution="3")
+        w[0].update(go_threads="0",go="",go_sys="",other="")
+        w[1]["left"] = "1"
+        w[2]["hev_sys"] = ""
+        self.assert_rejected(lambda: phone_coverage(r,w), [
+            (r,"partial_attribution","0"), (r,"flows","2"), (w[0],"other","0"),
+            (w[0],"cpu","1"), (w[1],"left","0"), (r,"passed","True")])
+
+    def test_phone_duplicate_clocks_bad_bins_and_missing_attribution(self):
+        trials = {r["trial"]:(r,w) for r,w in paired(self.phone,"iphone-udp","iphone-windows",["trial"])}
+        r,w = trials["s01"]
+        self.assert_rejected(lambda: phone_coverage(r,w), [
+            (r,"active_s","59"),(r,"windows","10"),(r,"verifiedBytes","1280"),
+            (w[1],"received_in_bins","0"),(w[1],"first_bin","0"),(w[1],"user","0"),
+            (w[1],"go_threads","0"),(r,"cpu_peak","49")])
+        w[1] = w[0].copy()
+        with self.assertRaises(ValueError):
+            phone_coverage(r,w)
+        r,w = trials["s27"]
+        self.assert_rejected(lambda: phone_coverage(r,w), [(r,"partial_attribution","0"),(r,"passed","True")])
+
+    def test_android_rollup_retains_drain_and_checks_both_series(self):
+        old = paired(self.folder,"android-udp-trials","android-udp-windows",["trial"])
+        r,w = next((r,w) for r,w in old if r["trial"]=="pilot")
+        self.assertEqual(int(r["after_last_sample"]),5)
+        self.assertEqual(len(android_coverage(r,w)),2)
+        pressure = paired(self.folder,"android-udp-pressure-trials","android-udp-pressure-windows",["trial"])
+        r,w = next((r,w) for r,w in pressure if r["trial"]=="steady-hour")
+        self.assert_rejected(lambda: android_coverage(r,w), [
+            (r,"complete","False"),(r,"by_deadline","False"),(r,"cpu_windows","1"),(r,"cpu_elapsed_s","1"),
+            (r,"after_last_sample","-1"),(w[0],"verified","0"),(w[1],"arm","other"),(w[0],"tun_ticks","0"),
+            (w[2],"elapsed_ns","1"),(w[-1],"verified","1"),(w[-1],"client_ticks","0"),
+            (w[-1],"cpu_pct","0"),(r,"peak_5s_pct","1"),(r,"mean_pct","1"),(r,"drain_ticks","100")])
+        w[0]["verified"],w[5]["verified"] = str(int(w[0]["verified"])-1),str(int(w[5]["verified"])+1)
+        with self.assertRaisesRegex(ValueError,"1s/5s"):
+            android_coverage(r,w)
+
+    def windows_trial(self, run):
+        trials = paired(self.folder,"windows-sustained","windows-intervals",WINDOWS_KEY)
+        r,w = next((r,w) for r,w in trials if r["run"]==run)
+        tcp = [x for x in read(self.folder,"windows-waves") if x["run"]==run]
+        return r,w,tcp
+
+    def test_windows_summary_cannot_mask_failed_trace(self):
+        r,w,tcp = self.windows_trial("49657760979")
+        self.assert_rejected(lambda: windows_coverage(r,w,tcp), [
+            (r,"etw_events_lost","1"),(r,"etw_valid","False"),(r,"etw_peak","45"),(r,"etw_mean","10"),
+            (r,"mean_cpu_pct","1"),(r,"raw_ge50","1"),(r,"failures","scheduler_coverage"),
+            (w[10],"schedule_cpu_pct","87"),(w[10],"process_coverage","False"),
+            (w[10],"schedule_ms","3000"),(w[10],"tun2socks_cycles","0"),(w[10],"xray_zero_ticks","True"),
+            (w[0],"sent","0"),(w[0],"verified","0"),(w[0],"process_cpu_pct","0"),(w[0],"seconds","2"),
+            (tcp[1],"worker","portable"),(tcp[1],"connections","199"),(tcp[1],"upload_bytes","0"),
+            (tcp[1],"wave","1"),(tcp[1],"error","TimeoutError")])
+        w[500] = w[499].copy()
+        with self.assertRaisesRegex(ValueError,"interval clock"):
+            windows_coverage(r,w,tcp)
+
+    def test_windows_existing_failure_and_absent_etw_stay_failed(self):
+        r,w,tcp = self.windows_trial("49663906448")
+        self.assertEqual(tcp[1]["error"],"TimeoutError")
+        self.assertEqual(windows_coverage(r,w,tcp)[1],2)
+        r.update(etw_valid="False",etw_reason="buffers_lost",etw_peak="",etw_mean="",
+                 failures=r["failures"]+" scheduler_coverage scheduler_cpu coverage")
+        for v in w:
+            v.update(schedule_ms="",schedule_cpu_pct="",xray_sched_pct="",tun2socks_sched_pct="")
+        self.assertEqual(windows_coverage(r,w,tcp),(None,2))
+        with self.assertRaises(ValueError):
+            windows_coverage(dict(r,passed="True"),w,tcp)
 
 
 if __name__ == "__main__":

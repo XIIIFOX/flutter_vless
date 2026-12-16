@@ -58,6 +58,33 @@ python3 -B tool/report_udp_trials.py doc/release/evidence/sustained-2026-12-16 \
   doc/release/evidence/udp-attribution-2026-12-16
 ```
 
+### Minute trends after warm-up
+
+The [minute table](evidence/sustained-2026-12-16/udp-minutes.csv)
+keeps each full hour in 60 consecutive blocks of twelve samples. Times
+at the left are nominal. CPU uses each process interval's measured
+duration and scheduler CPU uses the separate ETW clock. Goodput divides
+verified payload by sampled duration, including any final sample delay.
+Each row keeps the original flags, the peak five-second CPU, the Android
+one-second peak where available, worker gaps, median and peak RSS and
+the number of five-second windows overlapping a TCP wave. The regular
+Windows Xray snapshot is requested at second 13 of each minute. Its
+GC and pause fields are cumulative. No Go values are inferred on Android.
+
+For a separate view of late growth, `quiet_us_per_packet` uses CPU time
+per verified packet in each nonempty five-second window without a TCP
+wave, then takes the median for that minute. It uses both workers in
+the Windows scheduler trace or Android process counters. There is no
+substitution for an invalid trace. An empty delivery window remains in
+the table, including its CPU and a zero-payload count. Cost for lossy
+runs is diagnostic. The same work per transmitted packet can cost more
+per verified packet when packets are missing.
+
+```sh
+python3 -B tool/report_udp_hours.py doc/release/evidence/sustained-2026-12-16 \
+  doc/release/evidence/udp-attribution-2026-12-16 --check
+```
+
 ## Current scope and open checks
 
 The cross-platform goal remains open. These are measurements of separate

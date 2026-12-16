@@ -1,4 +1,5 @@
 """Synthetic controls. Never export these rows as device evidence."""
+from copy import deepcopy
 import json
 from pathlib import Path
 import tempfile
@@ -50,7 +51,7 @@ def data(seconds=180, first_cpu=(1.375, 1.375), first_cycles=(100, 100)):
     u["origin"].update(key=report.load.udp.ORIGIN_KEY, before_calibration=1292, before_load=2572,
                        after_drain=2572+1280*packets, unit_bytes=1280, delta_bytes=1280*packets,
                        before_counter_missing=0, after_counter_missing=0)
-    u["timeline"].update(missing_ranges=[], receiver_pauses=[])
+    u["timeline"].update(missing_ranges=[], receiver_pauses=[], pause_threshold_ms=report.load.udp.PAUSE * 1000)
     u["schedule"].update(valid=True, lost_events=0, windows=[
         dict(ms=5000, xray_ms=1000, tun2socks_ms=500, cpu_pct=30.) for _ in range(count)])
     u["checks"].update(scheduler_coverage=True, scheduler_cpu=True, origin_counter=True, id_balance=True)
@@ -128,6 +129,17 @@ class Tables(unittest.TestCase):
             rows, pairs = report.abba_rows(d,samples,sweep=True)
             self.assertEqual((len(rows),pairs),(720,[]))
             self.assertTrue(all(w["confirmed"] and w["phase"] == "B" for w in rows))
+            empty = deepcopy(d)
+            for sample in empty["samples"]["udp"]:
+                sample["sent"] = 0
+            for window in empty["udp"]["windows"]:
+                window["sent"] = 0
+            with self.assertRaisesRegex(ValueError, "sampled sender totals"):
+                report.tables(empty, "1", "windows-2025")
+            u["schedule"]["lost_events"] = 1
+            with self.assertRaisesRegex(ValueError, "scheduler_coverage"):
+                report.tables(d, "1", "windows-2025")
+            u["schedule"]["lost_events"] = 0
             windows[-1]["delta_ms"][:2] = [0., 0.]
             self.assertFalse(report.load.assess(d,3600))
             u["checks"]["phase_observed"] = obs["observed"] = d["passed"] = False
@@ -162,6 +174,11 @@ class Tables(unittest.TestCase):
             d["samples"]["udp"][1]["sent"] -= 7
             d["udp"]["windows"][0]["sent"] -= 7
             d["udp"]["windows"][1]["sent"] += 7
+            # Move the deliveries with the seven late sends. They cannot
+            # already have been verified in the preceding A interval.
+            d["samples"]["udp"][1]["payload_bytes"] -= 7 * report.load.udp.SIZE
+            d["udp"]["windows"][0]["verified"] -= 7
+            d["udp"]["windows"][1]["verified"] += 7
             rows, pairs = report.abba_rows(d, report.tables(d, "1", "windows-2025")[1])
             self.assertEqual((rows[0]["other_arm_sent"], rows[1]["other_arm_sent"]), (0, 7))
             self.assertEqual(pairs[0]["b_other_arm_sent"], 7)
@@ -342,6 +359,63 @@ class Tables(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 report.tables(d, "1", "windows-2025")
             row[key] = old
+
+    def test_sender_samples_cannot_disappear_or_trail_delivery(self):
+        for missing in (1, 200):
+            d = data(first_cpu=(1., 1.))
+            d["samples"]["udp"][-1]["sent"] -= missing
+            d["udp"]["windows"][-1]["sent"] -= missing
+            with self.subTest(tail=missing), self.assertRaisesRegex(ValueError, "sampled sender totals"):
+                report.tables(d, "1", "windows-2025")
+        # A concurrent receive can precede the matching post-send increment
+        # once, but the sole sender must increment before its next sendto.
+        d = data(first_cpu=(1., 1.))
+        for lag in (1, 2):
+            d["samples"]["udp"][1]["sent"] -= 1
+            d["udp"]["windows"][0]["sent"] -= 1
+            d["udp"]["windows"][1]["sent"] += 1
+            if lag == 1:
+                self.assertTrue(report.tables(d, "1", "windows-2025")[0][0]["passed"])
+            else:
+                with self.assertRaisesRegex(ValueError, "receiver ahead"):
+                    report.tables(d, "1", "windows-2025")
+
+    def test_receiver_trace_cannot_hide_a_timeout(self):
+        d = data(first_cpu=(1., 1.))
+        u = d["udp"]
+        pause = dict(first_id_after_gap=12345, gap_ms=1350., resumed_ms=3400.)
+        u["timeline"]["receiver_pauses"] = [pause]
+        with self.assertRaisesRegex(ValueError, "receiver pause"):
+            report.tables(d, "1", "windows-2025")
+        u["max_verification_gap_ms"] = pause["gap_ms"]
+        u["checks"]["progress"] = d["passed"] = False
+        self.assertEqual(report.tables(d, "1", "windows-2025")[0][0]["failures"], "progress")
+
+    def test_invalid_tcp_wave_time(self):
+        d = data(first_cpu=(1., 1.))
+        wave = d["concurrent"]["waves"][0]
+        wave["started_s"] = wave["ended_s"] + 1
+        with self.assertRaisesRegex(ValueError, "TCP wave timing"):
+            report.tables(d, "1", "windows-2025")
+
+    def test_matching_etw_and_qpc_cannot_shorten_the_trial(self):
+        d = data(3600, first_cpu=(1., 1.))
+        u = d["udp"]
+        # All 720 ETW windows have complete slices and correct integer tick
+        # arithmetic, but 720 x 4 s cannot cover the one-hour deadlines.
+        for i, sample in enumerate(d["samples"]["udp"]):
+            sample["qpc_s"] -= i
+            sample["scheduler_counter"] -= 100 * i
+        for window, etw in zip(u["windows"], u["schedule"]["windows"]):
+            window["qpc_seconds"] = 4.
+            for worker in window["workers"].values():
+                worker["qpc_cpu_pct"] = worker["cpu_seconds"] * 100 / 4
+            window["qpc_cpu_pct"] = sum(w["qpc_cpu_pct"] for w in window["workers"].values())
+            etw.update(ms=4000, cpu_pct=37.5)
+        u["cpu_diagnostics"]["qpc_peak_pct"] = max(w["qpc_cpu_pct"] for w in u["windows"])
+        self.assertTrue(report.schedule.validate(u["schedule"], seconds=3600))
+        with self.assertRaisesRegex(ValueError, "early UDP sample boundary"):
+            report.tables(d, "1", "windows-2025")
 
     def test_loss_runs_and_pause_alignment(self):
         r = dict(transport='udp-ipv6',udp=dict(sent=600,missing=507,reordered=0,

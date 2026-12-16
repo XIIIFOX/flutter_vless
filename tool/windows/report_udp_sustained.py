@@ -143,6 +143,40 @@ def verify_delivery(data, seconds):
         check(u["checks"].get(key) is value, f"inconsistent {key} gate")
 
 
+def verify_observations(data):
+    """Reconcile the independent sender, receiver and elapsed-time records."""
+    u = data["udp"]
+    samples = data["samples"]["udp"]
+    check(samples[0]["sent"] == samples[0]["payload_bytes"] == 0 and
+          samples[-1]["sent"] <= u["sent"] and
+          (not data["passed"] or samples[-1]["sent"] == u["sent"]), "sampled sender totals")
+    # The single sender increments sent after sendto returns. The client can
+    # already have verified that one datagram while the sender is preempted.
+    # A second such datagram requires the first increment to have happened.
+    for sample in samples:
+        sent, payload = sample["sent"], sample["payload_bytes"]
+        check(type(sent) is int and type(payload) is int and
+              0 <= payload <= (sent + 1) * load.udp.SIZE, "sampled receiver ahead of sender")
+
+    pauses = u["timeline"]["receiver_pauses"]
+    threshold = load.udp.PAUSE * 1000
+    check(u["timeline"]["pause_threshold_ms"] == threshold and isinstance(pauses, list) and
+          0 <= u["max_send_gap_ms"] < math.inf, "UDP pause capture")
+    last_id, last_time = -1, 0
+    for pause in pauses:
+        number, gap, resumed = (pause[k] for k in ("first_id_after_gap", "gap_ms", "resumed_ms"))
+        check(type(number) is int and 0 <= number < u["sent"] and
+              (u["reordered"] or number > last_id) and
+              threshold <= gap <= u["max_verification_gap_ms"] and
+              gap <= resumed <= u["measured_s"] * 1000 and last_time < resumed,
+              "inconsistent UDP receiver pause")
+        last_id, last_time = number, resumed
+
+    for wave in data["concurrent"]["waves"]:
+        check(0 <= wave["started_s"] <= wave["ended_s"] < math.inf and
+              ("error" in wave or wave["started_s"] < wave["ended_s"]), "TCP wave timing")
+
+
 def verify_cpu(samples, u, valid):
     """Replay the original gates from cumulative samples. Never substitute ETW for a failed process gate."""
     windows, etw = u["windows"], u["schedule"]["windows"]
@@ -162,6 +196,21 @@ def verify_cpu(samples, u, valid):
         reason = schedule.check_trace(u["schedule"], samples, pids, frequency)
         check(reason is None, f"scheduler timing: {reason}")
         ms_per_tick = 1000 / frequency
+        # Both initial markers precede the sender thread. Its first send
+        # and the first verified datagram bound the delay from the actual
+        # trial epoch to either marker. Later samples cannot start before
+        # their absolute deadlines. Use QPC throughout, since the original
+        # process denominator can be the coarser GetTickCount64.
+        if u["verified"] and not u["missing"] and not u["reordered"]:
+            pauses = u["timeline"]["receiver_pauses"]
+            first = (pauses[0]["gap_ms"] if pauses and pauses[0]["first_id_after_gap"] == 0
+                     else u["timeline"]["pause_threshold_ms"])
+            initial_ms = min(first, u["max_send_gap_ms"], u["max_verification_gap_ms"])
+            for i, marker in enumerate(samples[1:], 1):
+                earliest_ms = i * 5000 - initial_ms
+                ticks = marker["scheduler_counter"] - samples[0]["scheduler_counter"]
+                check((marker["qpc_s"] - samples[0]["qpc_s"]) * 1000 >= earliest_ms and
+                      ticks * 1000 >= frequency * earliest_ms, "early UDP sample boundary")
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], windows)):
         dt, qpc = b["seconds"] - a["seconds"], b["qpc_s"] - a["qpc_s"]
         check(dt == w["seconds"] > 0 and b["seconds"] == w["end_s"] and
@@ -255,8 +304,7 @@ def tables(data, run, runner):
     samples, raw = data["samples"]["udp"], u["windows"]
     check(len(raw) == len(samples) - 1 == seconds // 5, "process coverage")
     verify_delivery(data, seconds)
-    check(samples[0]["sent"] == samples[0]["payload_bytes"] == 0 and samples[-1]["sent"] <= u["sent"],
-          "sampled sender totals")
+    verify_observations(data)
     if u["checks"].get("go_coverage"):
         starts = [row["started_s"] for row in concurrent["go"]]
         check(starts == sorted(starts) and all(0 <= start < seconds for start in starts), "Go sample timing")

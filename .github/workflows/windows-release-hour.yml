@@ -1,0 +1,66 @@
+name: Windows published VPN and SOCKS hour
+on:
+  workflow_dispatch:
+  push:
+    branches: [fr/macos-connected-progress-cpu]
+    paths:
+      - '.github/workflows/windows-release-hour.yml'
+      - 'tool/windows/runtime_release_hour.py'
+permissions:
+  contents: read
+
+jobs:
+  release-hour:
+    if: github.ref == 'refs/heads/fr/macos-connected-progress-cpu'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        mode: [vpn, proxy]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      MODE: ${{ matrix.mode }}
+      MACHINE: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install published runtime and matching Example files
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'psutil setup failed' }
+          python tool/windows/install_published_runtime.py --directory build/windows-hour
+          if ($LASTEXITCODE) { throw 'Published runtime verification failed' }
+          Copy-Item example/windows/xray/tun2socks.exe,example/windows/xray/wintun.dll build/windows-hour
+      - name: Compile the native manager with Release optimization
+        shell: cmd
+        env:
+          CL: /O2 /DNDEBUG /MD
+        run: call tool\windows\build_runtime_probe.cmd build\windows-hour
+      - name: Verify the two local transport paths
+        run: python tool/windows/test_runtime_release_hour.py
+      - name: Deliver and check 41.930 Mbit per second for 3600 seconds, idle and repeat
+        run: python -u tool/windows/runtime_release_hour.py --directory build/windows-hour --mode $env:MODE
+      - name: Release owned VPN filters if the test failed
+        if: failure() && matrix.mode == 'vpn'
+        shell: pwsh
+        run: |
+          if (Test-Path build/windows-hour/runtime_probe.exe) {
+            & build/windows-hour/runtime_probe.exe release-protection
+            if ($LASTEXITCODE) { throw 'Failed to release test policy' }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hour-${{ matrix.os }}-${{ matrix.mode }}
+          path: |
+            build/windows-hour/hour-results.json
+            build/windows-hour/published-runtime-results.json
+            build/windows-hour/service.log
+          if-no-files-found: warn
+          retention-days: 30

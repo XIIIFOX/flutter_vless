@@ -18,6 +18,12 @@ The [previous report](udp-sustained-and-channels.md) describes the earlier
   incomplete attribution and short runs.
   [Minute summaries](evidence/udp-progress-2026-12-16/udp-minutes.csv)
   provide context for peaks. Blank fields mean missing or inapplicable data.
+  [Ten-minute blocks](evidence/udp-progress-2026-12-16/udp-trends.csv)
+  show how CPU and memory change during each hour. Each block keeps
+  the median minute mean CPU, the highest measured interval, source
+  flags and missing worker counts. Compare memory within the same
+  platform. iPhone footprint, process RSS, Go live heap and allocated
+  Go memory are separate measures. GC counters are cumulative snapshots.
   [Actions receipts](evidence/udp-progress-2026-12-16/actions.json)
   bind the hosted tests to commits and original archive SHA-256 digests.
   A failing workflow can contain a valid negative control.
@@ -312,5 +318,7 @@ do
   python3 -B "tool/report_udp_${report}.py" "$E/sustained-2026-12-16" \
     "$E/udp-attribution-2026-12-16" --progress-dir "$A" --out "$A" --check
 done
+python3 -B tool/report_udp_trends.py "$A" --check
 python3 -B -m unittest discover -s tool -p 'test_report_udp_*.py'
+python3 -B -m unittest discover -s tool -p 'test_report_desktop_controls.py'
 ```

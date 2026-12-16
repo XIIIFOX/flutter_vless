@@ -362,6 +362,40 @@ class VideoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 channel_receipt(frames,arm,total,pressure=True)
 
+    def test_matched_reader_stalls(self):
+        for comparison in ('spill-credit','spill-credit-single'):
+            pressure = comparison=='spill-credit'
+            cases, policy = pressure_pair(comparison)
+            self.assertEqual(policy,'single')
+            self.assertEqual([x[-1] for x in cases], ['spill','guard','guard','spill'])
+            for arm in ('guard','spill'):
+                on = arm=='guard'
+                env = {'FV_MAC_CREDIT':'1','FV_MAC_READER_STALL':'1'}
+                channel_environment(env,arm,policy,pressure=pressure,credit=True)
+                self.assertEqual(env.get('FV_MAC_CREDIT'), '1' if on else None)
+                self.assertEqual(env.get('FV_MAC_PRESSURE64'), '1' if pressure else None)
+                self.assertEqual(env['FV_MAC_READER_STALL'],'1')
+                frames = guard_samples(on)
+                for i,f in enumerate(frames):
+                    f['go'].update(guard_credit=on,reader_stall=True,pressure64_enabled=pressure,
+                                   reader_ns=([61000000,86000000,116000000] if i>1 else [0]*3))
+                self.assertEqual(guard_receipt(frames,arm,comparison)['guard_credit'],on)
+                for field,value in [('guard_credit',not on),('reader_stall',False),
+                                    ('reader_ns',[61000000,86000000,0]),
+                                    ('reader_ns',[61000000,86000000,116000001]),
+                                    ('reader_ns',[61000000,84000000,116000000]),
+                                    ('reader_ns',[0,0,0]),('reader_ns',[0,0,115000000])]:
+                    original = frames[-1]['go'][field]
+                    frames[-1]['go'][field] = value
+                    with self.assertRaises(ValueError):
+                        guard_receipt(frames,arm,comparison)
+                    frames[-1]['go'][field] = original
+                with self.assertRaises(ValueError):
+                    guard_receipt(frames,arm,'spill-guard')
+                channel_environment(env,'spill','single')
+                self.assertNotIn('FV_MAC_CREDIT',env)
+                self.assertNotIn('FV_MAC_READER_STALL',env)
+
     def test_guard_exercise_and_recovery_are_separate(self):
         from report_udp_comparison import observe_channel, observe_spill, observe_guard
         total = dict(sent=320)

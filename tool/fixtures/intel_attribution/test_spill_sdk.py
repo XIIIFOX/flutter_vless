@@ -42,6 +42,14 @@ func TestMacUDPSettings(t *testing.T) {
     if snapshot["guard_enabled"] != guarded {
         t.Fatalf("guard_enabled=%v, expected %v", snapshot["guard_enabled"], guarded)
     }
+    if snapshot["guard_credit"] != (guarded && os.Getenv("FV_MAC_CREDIT") == "1") ||
+       snapshot["reader_stall"] != (snapshot["spill_enabled"] == true && os.Getenv("FV_MAC_READER_STALL") == "1") {
+        t.Fatalf("unexpected credit or delay policy")
+    }
+    if delays, ok := snapshot["reader_ns"].([]any); !ok || len(delays)!=3 ||
+       delays[0]!=float64(0) || delays[1]!=float64(0) || delays[2]!=float64(0) {
+        t.Fatalf("delay before transfer")
+    }
     for _, key := range []string{"queue_overflow", "guard_waits", "guard_resumed", "guard_expired",
                                  "guard_cancelled", "guard_ns", "guard_max_ns"} {
         if snapshot[key] != float64(0) {
@@ -67,8 +75,11 @@ def check(routing):
                        cwd=folder, env=env, check=True, timeout=300)
         switches = (None, "0", "1", "yes")
         cases = itertools.product("01234", switches, ("0", "1"), switches)
-        for mode, pressure, spill, guard in cases:
-            trial = dict(env, FV_MAC_CHANNELS=mode, FV_MAC_SPILL=spill)
+        for mode, pressure, spill, guard, credit, delay in itertools.chain(
+                (case + ('0','0') for case in cases),
+                itertools.product("12", ("0","1"), ("0","1"), ("0","1"), ("0","1"), ("0","1"))):
+            trial = dict(env, FV_MAC_CHANNELS=mode, FV_MAC_SPILL=spill, FV_MAC_CREDIT=credit,
+                         FV_MAC_READER_STALL=delay)
             for name, setting in (("FV_MAC_PRESSURE64", pressure), ("FV_MAC_SPILL_GUARD", guard)):
                 if setting is None:
                     trial.pop(name, None)

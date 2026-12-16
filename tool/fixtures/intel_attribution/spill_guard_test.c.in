@@ -301,3 +301,5 @@ static void guard_retry_race(int fail)
     if (!fail) rearm(&l);
     retire(&l);
 }
+
+#include "spill_credit_test.c.in"

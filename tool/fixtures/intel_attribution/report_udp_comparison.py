@@ -63,7 +63,7 @@ def observe_spill(trial, frames, arm, channel):
 def observe_guard(trial, frames, arm):
     """Keep wait outcomes visible even if the bounded wait was never exercised."""
     try:
-        detail = guard_receipt(frames,arm)
+        detail = guard_receipt(frames,arm,trial['group_comparison'])
     except ValueError as exc:
         require(trial['passed'] is False and str(exc) in trial['issues'] and 'guard' not in trial,
                 'unrecorded guard failure')

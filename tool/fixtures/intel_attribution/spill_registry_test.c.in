@@ -509,10 +509,20 @@ int main(int argc, char **argv)
         return 0;
     }
     fv_mac_spill_enable(strcmp(argv[1], "pressure64-legacy") != 0);
-    int guard = strstr(argv[1], "pressure64-guard") == argv[1];
+    const char *arm = pressure ? argv[1] + 10 : argv[1];
+    if (pressure && *arm == '-') ++arm;
+    int credit = !strncmp(arm, "credit-", 7);
+    int inject = !strcmp(arm, "guard-inject") || !strcmp(arm, "credit-inject") ||
+                 !strcmp(arm, "credit-inject-close");
+    int guard = credit || inject || strstr(argv[1], "pressure64-guard") == argv[1];
     fv_mac_guard_enable(guard || !strcmp(argv[1], "pressure64-legacy"));
     assert(guard_count(FV_GUARD_ENABLED) == (unsigned)guard);
-    if (!strcmp(argv[1], "pressure64-legacy")) pressure_without_spill();
+    if (credit || inject) fv_mac_credit_enable(credit, inject);
+    if (inject) injected_reader(credit, !strcmp(arm, "credit-inject-close"));
+    else if (!strcmp(argv[1], "pressure64-credit-timeout")) credit_timeout();
+    else if (!strcmp(arm, "credit-583")) matched_burst(pressure ? REDUCED : FV_POOL, 583);
+    else if (!strcmp(arm, "credit-775")) matched_burst(pressure ? REDUCED : FV_POOL, 775);
+    else if (!strcmp(argv[1], "pressure64-legacy")) pressure_without_spill();
     else if (!strcmp(argv[1], "pressure64-unguarded")) frozen_burst(0);
     else if (!strcmp(argv[1], "pressure64-guard")) guarded_burst();
     else if (!strcmp(argv[1], "pressure64-guard-timeout")) frozen_burst(1);

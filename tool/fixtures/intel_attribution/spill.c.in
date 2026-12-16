@@ -21,6 +21,9 @@ _Static_assert(FV_GUARD_RELEASE < FV_GUARD_LIMIT && FV_GUARD_BUDGET_NS > 0,
 static struct {
     pthread_cond_t available;
     unsigned waiting;
+    int credit, inject;
+    unsigned pauses;
+    unsigned long long delay_ns[3];
     unsigned long long stats[FV_GUARD_NSTATS];
 } fv_guard = { .available = PTHREAD_COND_INITIALIZER };
 _Static_assert(sizeof(fv) + sizeof(fv_lock) + sizeof(fv_pressure) +
@@ -91,6 +94,47 @@ void fv_guard_snapshot(unsigned long long *dst)
     pthread_mutex_unlock(&fv_lock);
 }
 
+/* Private single-flow comparison. Both arms stop the same HEV reader at
+ * the same delivered ordinals. Never sleep while holding the registry or
+ * delay producer threads as part of the injected fault. */
+void fv_mac_credit_enable(int credit, int inject)
+{
+    pthread_mutex_lock(&fv_lock);
+    fv_guard.credit = credit == 1 && fv_guard.stats[FV_GUARD_ENABLED];
+    fv_guard.inject = inject == 1 && fv_spill[FV_SPILL_ENABLED];
+    pthread_mutex_unlock(&fv_lock);
+}
+
+void fv_credit_snapshot(unsigned long long *dst)
+{
+    pthread_mutex_lock(&fv_lock);
+    dst[0] = fv_guard.credit;
+    dst[1] = fv_guard.inject;
+    memcpy(dst + 2, fv_guard.delay_ns, sizeof(fv_guard.delay_ns));
+    pthread_mutex_unlock(&fv_lock);
+}
+
+static void fv_pause_reader(struct fv_channel *s, uint64_t token)
+{
+    static const unsigned at[] = {32768, 98304, 196608};
+    static const long requested[] = {60000000, 85000000, 115000000};
+    if (!fv_guard.inject || fv_guard.pauses >= 3 || s->rx != token || !s->confirmed ||
+        s->disabled || fv.stats[FV_ACTIVE] != 1) return;
+    /* Native heads include the setup proof. Exclude an unread head. */
+    const uint64_t done = fv.stats[FV_POPPED] + fv.stats[FV_HEADS] - s->pending +
+                          fv_spill[FV_SPILL_SEEN];
+    if (done != at[fv_guard.pauses] + 1ULL) return;
+    const unsigned i = fv_guard.pauses++;
+    pthread_mutex_unlock(&fv_lock);
+    const struct timespec delay = { .tv_nsec = requested[i] };
+    const uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    int error = nanosleep(&delay, NULL);
+    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    pthread_mutex_lock(&fv_lock);
+    /* The caller checks the token again before touching the slot. */
+    if (!error && s->rx == token) fv_guard.delay_ns[i] = elapsed;
+}
+
 static void fv_guard_notify(void)
 {
     if (fv_guard.waiting) pthread_cond_broadcast(&fv_guard.available);
@@ -104,7 +148,12 @@ static void fv_guard_notify(void)
 static int fv_guard_pause(struct fv_channel *s)
 {
     const uint64_t tx = s->tx, rx = s->rx;
-    const uint64_t budget = FV_GUARD_BUDGET_NS - s->spill.guard_spent;
+    /* A credit is a verified reduction of the outstanding native suffix
+     * from 128 to <=64. It gives the next blocked write a fresh deadline.
+     * Unlike the old episode total, a slow but draining reader cannot run
+     * out of credits. Spurious wakeups never reset the current deadline. */
+    const uint64_t budget = fv_guard.credit ? 200000000ULL :
+                            FV_GUARD_BUDGET_NS - s->spill.guard_spent;
     const uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     uint64_t elapsed = 0;
     int result = 1;
@@ -133,7 +182,7 @@ static int fv_guard_pause(struct fv_channel *s)
             break;
         }
         if (s->spill.pending <= FV_GUARD_RELEASE) {
-            if (s->spill.pending) s->spill.guard_spent += elapsed;
+            if (s->spill.pending && !fv_guard.credit) s->spill.guard_spent += elapsed;
             outcome = FV_GUARD_RESUMED;
             break;
         }

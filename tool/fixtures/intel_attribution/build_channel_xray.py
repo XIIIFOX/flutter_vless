@@ -12,7 +12,8 @@ BUILD_SHA = "d656906936cc11f9cd862b946f36df20c391bb84dcafd867fc6fe32d52f4fbcf"
 METRICS_SHA = "cd2aa9666a435441601287c14e531a62f76da32ebd3186aa8db66a653d0e6fb9"
 CORE = "v1.260327.1-0.20261109052709-676eaf66f8f0"
 BUILD_TAG = "//go:build macos || (darwin && !ios)"
-C_SYMBOLS = {"_fv_rx_register", "_fv_rx_unregister", "_fv_rx_seen", "_fv_rx_pop", "_fv_queue_wait_snapshot",
+C_SYMBOLS = {"_fv_mac_credit_enable", "_fv_credit_snapshot",
+             "_fv_rx_register", "_fv_rx_unregister", "_fv_rx_seen", "_fv_rx_pop", "_fv_queue_wait_snapshot",
              "_fv_tx_register", "_fv_tx_unregister", "_fv_mac_pressure64_enable", "_fv_mac_pressure64_enabled",
              "_fv_mac_guard_enable", "_fv_guard_snapshot", "_fv_mac_spill_enable", "_fv_spill_snapshot", "_fv_tx_group", "_fv_tx_push", "_fv_tx_offer", "_fv_udp_stat", "_fv_mac_channels_enable"}
 WAIT_FIELDS = (
@@ -371,7 +372,8 @@ def verify(out):
             thin = Path(stage) / "libXRay.a"
             subprocess.run(["lipo", archive, "-thin", arch, "-o", thin], check=True)
             payload = thin.read_bytes()
-        markers = (b"FV_MAC_SPILL_GUARD", b"guard_max_ns", b"FV_MAC_PRESSURE64", b"pressure64_enabled", b"FV_MAC_SPILL", b"spill_seen",
+        markers = (b"FV_MAC_CREDIT", b"FV_MAC_READER_STALL", b"guard_credit", b"reader_ns",
+                   b"FV_MAC_SPILL_GUARD", b"guard_max_ns", b"FV_MAC_PRESSURE64", b"pressure64_enabled", b"FV_MAC_SPILL", b"spill_seen",
                    b"FV_MAC_READ8", b"read8_packets", b"FV_MAC_GROUP", b"group_offered", b"FV_MAC_CHANNELS",
                    b"peer_writes", b"queue_stale", b"queue_mode", b"queue_overflow", b"mb_chunks8",
                    b"/sched/latencies:seconds", b"/sched/pauses/total/gc:seconds", b"gc_pause")

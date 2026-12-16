@@ -198,7 +198,8 @@ CHANNEL_KEYS = ('peer_attempts','peer_success','peer_writes','queue_heads','queu
 def check_pressure(samples, arm, pressure):
     """Historical builds omit the flag. Both pressure arms must attest every sample."""
     require(not pressure or arm in READ8_ARMS, 'unexpected pressure arm')
-    require(arm!='guard' or pressure, 'guard without pressure')
+    if arm=='guard' and not pressure:
+        require(all(f['go'].get('guard_credit') is True for f in samples), 'guard without pressure')
     for frame in samples:
         g = frame['go']
         require(g.get('pressure64_enabled',False) is pressure, 'wrong queue pressure')
@@ -257,8 +258,9 @@ GUARD_KEYS = ('guard_waits','guard_resumed','guard_expired','guard_cancelled','g
 SPILL_ARMS = ('spill','guard')
 READ8_ARMS = ('read8',) + SPILL_ARMS
 GROUP_ARMS = ('grouped',) + READ8_ARMS
-PRESSURE_COMPARISONS = ('spill-pressure','spill-guard')
-SPILL_COMPARISONS = ('spill-single',) + PRESSURE_COMPARISONS
+CREDIT_COMPARISONS = ('spill-credit','spill-credit-single')
+PRESSURE_COMPARISONS = ('spill-pressure','spill-guard','spill-credit')
+SPILL_COMPARISONS = ('spill-single','spill-credit-single') + PRESSURE_COMPARISONS
 READ8_COMPARISONS = ('read8','read8-single') + SPILL_COMPARISONS
 GROUP_COMPARISONS = ('grouped','grouped-single') + READ8_COMPARISONS
 
@@ -364,15 +366,29 @@ def spill_receipt(samples, arm, total, *, pressure=False):
     return counters
 
 
-def guard_receipt(samples, arm):
+def guard_receipt(samples, arm, comparison='spill-guard'):
     """Verify the bounded spill wait separately from delivery and HEV rearm."""
     require(arm in SPILL_ARMS, 'unexpected guard arm')
     enabled = arm=='guard'
     current = mode2_counters(samples,'guard_enabled',enabled,GUARD_KEYS)
-    check_pressure(samples,arm,True)
+    require(comparison in ('spill-guard',)+CREDIT_COMPARISONS, 'unknown spill guard')
+    check_pressure(samples,arm,comparison in PRESSURE_COMPARISONS)
+    credit = comparison in CREDIT_COMPARISONS
+    requested = (60000000,85000000,115000000)
+    previous = [0,0,0]
     require(not any(samples[0]['go'][k] for k in GUARD_KEYS), 'guard before measured transfer')
-    for frame in samples:
+    for index,frame in enumerate(samples):
         g = frame['go']
+        require(g.get('guard_credit',False) is (enabled and credit) and
+                g.get('reader_stall',False) is credit, 'wrong reader policy')
+        delays = g.get('reader_ns',None if credit else [0,0,0])
+        require(type(delays) is list and len(delays)==3 and
+                all(type(t) is int and (not old or old==t) and
+                    (t==0 or (credit and index>0 and minimum<=t<1000000000))
+                    for t,old,minimum in zip(delays,previous,requested)) and
+                all(not t or i==0 or delays[i-1] for i,t in enumerate(delays)),
+                'invalid reader pauses')
+        previous = delays
         require(all(g.get(k) is True for k in ('group_enabled','read8_enabled','spill_enabled'))
                 and type(g.get('gomaxprocs')) is int and g['gomaxprocs']==1, 'wrong guard policy')
         # A snapshot can include one outstanding wait on the sole association.
@@ -381,6 +397,9 @@ def guard_receipt(samples, arm):
         require(done<=waits<=done+1 and
                 ((done==elapsed==longest==0) or 0<longest<=elapsed<=done*longest),
                 'inconsistent guard snapshot')
+    if credit:
+        require(all(previous), 'missing reader pause')
+        current.update(guard_credit=enabled,reader_stall=True,reader_ns=previous)
     require(waits==resumed and not expired and not cancelled, 'incomplete spill guard')
     if enabled:
         require(waits>0, 'spill guard not exercised')
@@ -432,7 +451,7 @@ def scheduler_receipt(samples, arm):
 
 def pressure_pair(selected):
     require(selected in ('default','single','wake32')+GROUP_COMPARISONS, 'unknown queue comparison')
-    if selected=='spill-guard':
+    if selected in ('spill-guard',)+CREDIT_COMPARISONS:
         a,b = SPILL_ARMS
     elif selected in SPILL_COMPARISONS:
         a,b = 'read8','spill'
@@ -446,7 +465,7 @@ def pressure_pair(selected):
     return [('ipv6',0,a),('ipv6',0,b),('ipv4',0,b),('ipv4',0,a)], procs
 
 
-def channel_environment(env, arm, policy, *, pressure=False):
+def channel_environment(env, arm, policy, *, pressure=False, credit=False):
     """Never let an inherited experimental switch turn a control into a candidate."""
     env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if arm else '0'
     env.pop('FV_MAC_GROUP',None)
@@ -454,6 +473,13 @@ def channel_environment(env, arm, policy, *, pressure=False):
     env.pop('FV_MAC_SPILL',None)
     env.pop('FV_MAC_SPILL_GUARD',None)
     env.pop('FV_MAC_PRESSURE64',None)
+    env.pop('FV_MAC_CREDIT',None)
+    env.pop('FV_MAC_READER_STALL',None)
+    if credit:
+        require(arm in SPILL_ARMS and policy=='single', 'invalid reader profile')
+        env['FV_MAC_READER_STALL'] = '1'
+        if arm=='guard':
+            env['FV_MAC_CREDIT'] = '1'
     if pressure:
         require(arm in READ8_ARMS and policy=='single', 'invalid pressure profile')
         env['FV_MAC_PRESSURE64'] = '1'
@@ -464,7 +490,7 @@ def channel_environment(env, arm, policy, *, pressure=False):
     if arm in SPILL_ARMS:
         env['FV_MAC_SPILL'] = '1'
     if arm=='guard':
-        require(pressure, 'guard without pressure')
+        require(pressure or credit, 'guard without pressure')
         env['FV_MAC_SPILL_GUARD'] = '1'
     if policy!='disabled':
         env.pop('GOMAXPROCS',None)
@@ -526,7 +552,7 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
             if tracing:
                 env['FV_SENDER_TRACE_FILE'] = str((folder/f'fanout-sender-{name}.csv').resolve())
             channel_environment(env, arm if channels else None, 'default' if scheduling else relief,
-                                pressure=pressure)
+                                pressure=pressure,credit=grouping in CREDIT_COMPARISONS)
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):
@@ -591,9 +617,9 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                                 item['spill'] = spill_receipt(frames,arm,total,pressure=pressure)
                             except (ValueError, KeyError) as exc:
                                 item['issues'].append(str(exc))
-                        if grouping=='spill-guard':
+                        if grouping in ('spill-guard',)+CREDIT_COMPARISONS:
                             try:
-                                item['guard'] = guard_receipt(frames,arm)
+                                item['guard'] = guard_receipt(frames,arm,grouping)
                             except (ValueError, KeyError) as exc:
                                 item['issues'].append(str(exc))
                     if scheduling:

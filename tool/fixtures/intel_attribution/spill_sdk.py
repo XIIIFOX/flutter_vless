@@ -100,7 +100,10 @@ struct fv_channel {
         } else if (!s->count) {
             /* The next producer observes IDLE""")
     anchor = "if (s->tx != token || !s->rx || s->disabled || !s->confirmed ||"
-    return replace(text, anchor, anchor + " s->spill.pending ||")
+    text = replace(text, anchor, anchor + " s->spill.pending ||")
+    start = text.index("int fv_rx_pop(")
+    anchor = "    if (s->rx != token) {"
+    return text[:start] + replace(text[start:], anchor, "    fv_pause_reader(s, token);\n" + anchor)
 
 
 def install(root):
@@ -118,6 +121,8 @@ def install(root):
 extern void fv_mac_pressure64_enable(int);
 extern int fv_mac_pressure64_enabled(void);
 extern void fv_mac_guard_enable(int);
+extern void fv_mac_credit_enable(int, int);
+extern void fv_credit_snapshot(unsigned long long *);
 extern void fv_guard_snapshot(unsigned long long *);
 extern void fv_mac_spill_enable(int);
 extern void fv_spill_snapshot(unsigned long long *);""")
@@ -134,6 +139,19 @@ func SetProbeGuard(enabled bool) {
     var selected C.int
     if enabled { selected = 1 }
     C.fv_mac_guard_enable(selected)
+}
+
+func SetProbeCredit(credit, inject bool) {
+    var c, i C.int
+    if credit { c = 1 }
+    if inject { i = 1 }
+    C.fv_mac_credit_enable(c,i)
+}
+
+func ProbeCreditMetrics() (bool, bool, [3]uint64) {
+    var v [5]C.ulonglong
+    C.fv_credit_snapshot(&v[0])
+    return v[0] == 1, v[1] == 1, [3]uint64{uint64(v[2]),uint64(v[3]),uint64(v[4])}
 }
 
 func ProbeGuardMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) {
@@ -160,6 +178,7 @@ func ProbeSpillMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) 
     metrics = replace(inputs[METRICS], anchor, anchor +
                       '\nsocks.SetProbeSpill(macQueueMode == 2 && os.Getenv("FV_MAC_SPILL") == "1")'
                       '\nsocks.SetProbeGuard(macQueueMode == 2 && os.Getenv("FV_MAC_SPILL_GUARD") == "1")'
+                      '\nsocks.SetProbeCredit(os.Getenv("FV_MAC_CREDIT") == "1", os.Getenv("FV_MAC_READER_STALL") == "1")'
                       '\nsocks.SetProbePressure64(macQueueMode == 2 && os.Getenv("FV_MAC_PRESSURE64") == "1")')
     anchor = "type desktopVPNRuntimeMetrics struct {"
     declarations = "".join(
@@ -170,11 +189,14 @@ func ProbeSpillMetrics() (bool, uint64, uint64, uint64, uint64, uint64, uint64) 
                                         "max_ns" if key == "MaxNS" else key.lower())
         for key in GUARD_FIELDS)
     metrics = replace(metrics, anchor, anchor + declarations +
+                      '\nGuardCredit bool `json:"guard_credit"`\nReaderStall bool `json:"reader_stall"`'
+                      '\nReaderNS [3]uint64 `json:"reader_ns"`' +
                       '\nPressure64Enabled bool `json:"pressure64_enabled"`')
     anchor = "encoded, err := json.Marshal(snapshot)"
     metrics = replace(metrics, anchor,
         ", ".join("snapshot.Spill" + key for key in FIELDS) + " = socks.ProbeSpillMetrics()\n" +
         ", ".join("snapshot.Guard" + key for key in GUARD_FIELDS) + " = socks.ProbeGuardMetrics()\n" +
+        "snapshot.GuardCredit, snapshot.ReaderStall, snapshot.ReaderNS = socks.ProbeCreditMetrics()\n" +
         "snapshot.Pressure64Enabled = socks.ProbePressure64Enabled()\n" + anchor)
     changes = {name: subprocess.check_output(["gofmt"], input=text, text=True)
                for name, text in ((BRIDGE, bridge), (METRICS, metrics))}

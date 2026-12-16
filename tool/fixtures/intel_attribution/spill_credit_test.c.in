@@ -1,0 +1,202 @@
+/* Keep the input IDs and the reader pauses identical for 64 and 256 slots.
+ * The native wakeup (ID 0) is outside the 583 or 775 frames under test.
+ * The smaller queue has to drain three extra blocks before ID 257. From
+ * there every paused read leaves exactly the same 128 unconfirmed packets
+ * in the socket for both arms. Never sleep while holding the registry. */
+static void matched_burst(unsigned prefix, unsigned total)
+{
+    assert(prefix == REDUCED || prefix == FV_POOL);
+    assert(total == REDUCED + NATIVE_BURST || total == FV_POOL + NATIVE_BURST);
+    assert(fv_mac_pressure64_enabled() == (prefix == REDUCED));
+    struct link l;
+    burst_start(&l);
+    for (unsigned n = REDUCED + 1; n <= prefix; ++n)
+        assert(burst_offer(&l, n, 0) == 1);
+    assert(channel(&l)->count == prefix && fv.in_use == prefix && !fv_queue_overflow());
+
+    unsigned next = prefix + 1, pauses = 0, waits = 0;
+    unsigned long long paused_ns = 0;
+    for (unsigned n = next; n <= total; ++n) {
+        int result = burst_offer(&l, n, 0);
+        if (n - next < LIMIT) {
+            assert(result == 1);
+            continue;
+        }
+        assert(n - next == LIMIT && result == 2);
+        struct guard_offer o;
+        wait_for_guard(&o, &l, n);
+        if (!waits) {
+            burst_prefix(&l);
+            for (unsigned i = REDUCED + 1; i <= prefix; ++i) {
+                struct input in;
+                prepare(&in);
+                assert(fv_rx_pop(l.rx, &in.msg) == SIZE && burst_id(&in) == i);
+            }
+        }
+        assert(snapshot().v[PENDING] == LIMIT && !guard_debit(&l));
+        if (next > FV_POOL) {
+            assert(next == FV_POOL + 1 + pauses * (LIMIT - RELEASE));
+            const long ns = (25 + 10 * (pauses % 3)) * 1000000L;
+            const struct timespec delay = { .tv_nsec = ns };
+            const uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+            assert(!nanosleep(&delay, NULL));
+            uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+            assert(elapsed >= (uint64_t)ns);
+            paused_ns += elapsed;
+            ++pauses;
+            assert(snapshot().v[PENDING] == LIMIT && !guard_count(FV_GUARD_EXPIRED));
+        }
+
+        /* Time does not grant credit. Even at 65 packets the suspended
+         * write cannot complete, and 64 remaining must suffice. */
+        while (n - next > RELEASE + 1) guard_native(&l, next++);
+        assert(snapshot().v[PENDING] == RELEASE + 1);
+        assert(guard_count(FV_GUARD_RESUMED) == waits);
+        guard_native(&l, next++);
+        assert(!pthread_join(o.thread, NULL) && o.result == 1);
+        assert(guard_count(FV_GUARD_RESUMED) == ++waits);
+        assert(snapshot().v[PENDING] == RELEASE + 1 && !guard_debit(&l));
+    }
+    assert(pauses == (total == 583 ? 4u : 7u));
+    assert(paused_ns >= (total == 583 ? 130000000ULL : 235000000ULL));
+    assert(guard_count(FV_GUARD_NS) >= paused_ns && guard_count(FV_GUARD_WAITS) == waits);
+    assert(!guard_count(FV_GUARD_EXPIRED) && !guard_count(FV_GUARD_CANCELLED));
+    assert(!snapshot().v[RESUMED] && !group_send(&l, 0, 1));
+    for (; next <= total; ++next) guard_native(&l, next);
+    rearm(&l);
+    struct snapshot end = snapshot();
+    assert(end.v[STARTED] == 1 && end.v[RESUMED] == 1 && !end.v[PENDING]);
+    assert(end.v[SENT] == total - prefix && end.v[SEEN] == end.v[SENT] && end.v[PEAK] == LIMIT);
+    assert(fv_queue_overflow() == 1 && !fv_udp_stat(FV_FALLBACK));
+    assert(fv_udp_stat(FV_ENQUEUED) == prefix && fv_udp_stat(FV_POPPED) == prefix);
+    small_group(&l);
+    printf("credit prefix=%u total=%u native_sent=%llu native_seen=%llu missing=0 "
+           "peak=%llu waits=%u pauses=%u paused_ns=%llu wait_ns=%llu max_wait_ns=%llu\n",
+           prefix, total, end.v[SENT], end.v[SEEN], end.v[PEAK], waits, pauses, paused_ns,
+           guard_count(FV_GUARD_NS), guard_count(FV_GUARD_MAX_NS));
+    retire(&l);
+}
+
+/* A dead reader gets only one deadline. No automatic ACK, no fresh 200 ms
+ * on each subsequent send. The episode can finish only after real reads. */
+static void credit_timeout(void)
+{
+    struct link l;
+    guard_limit(&l);
+    assert(burst_offer(&l, FIRST_RETRY, 1) == 1);
+    assert(guard_count(FV_GUARD_EXPIRED) == 1 && !guard_count(FV_GUARD_RESUMED));
+    assert(!guard_count(FV_GUARD_CANCELLED) && guard_count(FV_GUARD_NS) >= 200000000ULL);
+    assert(burst_offer(&l, FIRST_RETRY + 1, 0) == 1 && guard_count(FV_GUARD_WAITS) == 1);
+    assert(snapshot().v[PENDING] == LIMIT + 2 && !snapshot().v[RESUMED]);
+    burst_prefix(&l);
+    for (unsigned n = FIRST_NATIVE; n <= FIRST_RETRY + 1; ++n)
+        guard_native(&l, n);
+    assert(snapshot().v[RESUMED] == 1 && !snapshot().v[PENDING] && !guard_debit(&l));
+    rearm(&l);
+    small_group(&l);
+    printf("credit timeout wait_ns=%llu expired=1 peak=%llu\n",
+           guard_count(FV_GUARD_NS), snapshot().v[PEAK]);
+    retire(&l);
+}
+
+/* Replacement during an injected pause must leave the new RX untouched.
+ * The old reader must not record a completed pause for its successor. */
+struct paused_pop {
+    uint64_t token;
+    int result;
+};
+
+static void *paused_read(void *arg)
+{
+    struct paused_pop *p = arg;
+    struct input in;
+    prepare(&in);
+    p->result = fv_rx_pop(p->token, &in.msg);
+    return NULL;
+}
+
+static void replace_while_paused(struct link *l)
+{
+    struct paused_pop p = { .token = l->rx };
+    pthread_t reader;
+    assert(!pthread_create(&reader, NULL, paused_read, &p));
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    for (;;) {
+        pthread_mutex_lock(&fv_lock);
+        unsigned pauses = fv_guard.pauses;
+        pthread_mutex_unlock(&fv_lock);
+        if (pauses == 3) break;
+        assert(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start < 2000000000ULL);
+        sched_yield();
+    }
+    retire(l);
+    setup(l, 1);
+    assert(l->rx != p.token && l->rx % FV_PAIRS == p.token % FV_PAIRS);
+    assert(!pthread_join(reader, NULL) && p.result == -2);
+    unsigned long long m[5];
+    fv_credit_snapshot(m);
+    assert(!m[4]);
+    small_group(l);
+    retire(l);
+}
+
+/* Exercise the actual injection hook with real reads, rather than setting
+ * counters. Each boundary ends differently: native HEAD, spill, local pop.
+ * The setup proof does not count towards any of the three positions. */
+static void injected_reader(int credit, int replace)
+{
+    const unsigned at[] = {32768, 98304, 196608};
+    const uint64_t delay_ns[] = {60000000, 85000000, 115000000};
+    struct link l;
+    setup(&l, 1);
+    unsigned done = 0;
+    unsigned long long m[5];
+    fv_credit_snapshot(m);
+    assert(m[0] == (unsigned)credit && m[1] && !m[2] && !m[3] && !m[4]);
+    for (unsigned i = 0; i < 3; ++i) {
+        unsigned tail = i == 0 ? 1 : i == 1 ? FV_POOL + 1 : 0;
+        while (done < at[i] - tail) {
+            ++done;
+            assert(submit(&l, done, SIZE) == 1);
+            take(&l, done, SIZE, ANY);
+        }
+        if (!i) rearm(&l); /* outstanding HEAD must not trigger early */
+        for (unsigned k = 1; k <= tail; ++k)
+            assert(submit(&l, done + k, SIZE) == 1);
+        for (unsigned k = 1; k <= tail; ++k)
+            take(&l, ++done, SIZE, k == tail ? NATIVE : LOCAL);
+        if (i == 1) assert(snapshot().v[SEEN] == 1 && snapshot().v[RESUMED] == 1);
+        assert(done == at[i] && fv_guard.pauses == i);
+
+        /* Neither a stale token on the same slot nor a second association
+         * may consume a fault. After rearming, an unread HEAD for the next
+         * packet must not hide a fault that is already due. */
+        struct input in;
+        prepare(&in);
+        assert(fv_rx_pop(l.rx + FV_PAIRS, &in.msg) == -2);
+        if (!i) {
+            struct link other;
+            bind_pair(&other, 2);
+            attach(&other);
+            rearm(&l);
+            retire(&other);
+        }
+        assert(fv_guard.pauses == i);
+        assert(submit(&l, ++done, SIZE) == 1);
+        if (i == 2 && replace) {
+            replace_while_paused(&l);
+            return;
+        }
+        uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+        take(&l, done, SIZE, !i ? NATIVE : LOCAL);
+        uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+        fv_credit_snapshot(m);
+        assert(fv_guard.pauses == i + 1 && m[2+i] >= delay_ns[i] && m[2+i] <= elapsed);
+    }
+    rearm(&l);
+    small_group(&l);
+    assert(fv_guard.pauses == 3 && !fv_udp_stat(FV_FALLBACK));
+    printf("injected credit=%d delivered=%u delay_ns=%llu,%llu,%llu\n",
+           credit, done, m[2], m[3], m[4]);
+    retire(&l);
+}

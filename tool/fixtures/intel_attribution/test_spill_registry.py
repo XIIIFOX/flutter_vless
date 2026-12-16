@@ -39,7 +39,9 @@ def check(sanitizer):
                      "pressure64-legacy", "pressure64", "pressure64-stress",
                      "pressure64-unguarded", "pressure64-guard", "pressure64-guard-timeout",
                      "pressure64-guard-tx", "pressure64-guard-rx", "pressure64-guard-truncate",
-                     "pressure64-guard-race", "pressure64-guard-error"):
+                     "pressure64-guard-race", "pressure64-guard-error",
+                     "pressure64-credit-583", "credit-583", "pressure64-credit-775", "credit-775",
+                     "pressure64-credit-timeout", "guard-inject", "credit-inject", "credit-inject-close"):
             print(f"macOS spill {mode} {sanitizer}", flush=True)
             subprocess.run([exe, mode], cwd=root, check=True, timeout=90)
 

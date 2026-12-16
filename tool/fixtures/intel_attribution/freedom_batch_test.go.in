@@ -215,6 +215,26 @@ func (r read8Failure) Read(f func(uintptr) bool) error {
 	return syscall.EIO
 }
 
+func TestRead8Bound(t *testing.T) {
+	if !read8Enabled {
+		t.Skip("read8 off")
+	}
+	base := read8Totals()
+	o := read8Setup(t, "udp6")
+	var want [][]byte
+	for i := 0; i < 10; i++ {
+		p := []byte{byte(i), 20}
+		o.send(t, p)
+		want = append(want, p)
+	}
+	o.verify(t, want[:8], nil)
+	o.verify(t, want[8:], nil)
+	if o.count.Value() != 20 || o.count.calls != 10 {
+		t.Fatal("counter mismatch")
+	}
+	base.check(t, read8Stats{2, 10, 2, 0})
+}
+
 func TestRead8PartialAndEmpty(t *testing.T) {
 	if !read8Enabled {
 		t.Skip("read8 off")

@@ -871,6 +871,41 @@ for name in socket pipe; do
 done
 ```
 
+### Restricted receive experiment
+
+The [reader](../../tool/fixtures/intel_attribution/freedom_batch.go.in)
+is compiled into the private Mac SDK. Activation requires
+`FV_MAC_READ8=1`, a complete loopback UDP redirect matching the dial
+destination and socket wrapper, a nonblocking UDP socket bound to that
+loopback address and no final source rules. If the original reader
+uses a source address for attribution or filtering, it remains in use.
+Both arms keep immediate SOCKS response groups. The candidate makes a
+single pipe write for up to eight ready datagrams. It waits in the Go
+poller only before the first datagram and retains any successful prefix
+on error. Each packet still contributes its own length to the original
+Xray counter.
+
+[Integrated loopback controls](evidence/sustained-2026-12-16/darwin-pipe-integrated.csv)
+repeated the same 768-burst pipe test with the patched
+`freedom.NewPacketReader` and an actual `stat.CounterConnection`. Each
+condition ran in a new process. Order alternated between six pairs per
+family. All 147,456 payloads passed, including original byte counters.
+CPU dropped in all twelve pairs. Median CPU changed from 10.736% to
+6.221% on IPv4 and from 11.623% to 6.542% on IPv6. Median pipe writes
+fell from 6,144 to 848.5 and 803 respectively. Including the same initial
+wait and drain, rates were 41.92557–41.92950 Mbit/s. These are partial
+observations of the receiving side only.
+
+Run `python3 -B tool/fixtures/intel_attribution/test_freedom_batch.py "$ROUTING"`
+against the generated Mac SDK with Go 1.27.3 and a populated module
+cache. It runs both modes, the real dialer, both families, counter
+checks, fallback, closure, deadline and prefix tests with the race
+detector on the freedom package. For the hosted comparison use
+`macos_udp_queue_relief=read8-single`. Require nonzero grouped reads,
+zero errors and a match between the read, dispatch and sent counts
+including the setup packet. At most one read may still be waiting for
+the next packet on this single association.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

@@ -25,6 +25,11 @@ def run(routing):
     tool = subprocess.check_output(["go", "env", "GOVERSION", "GOOS"], env=env, text=True)
     if tool.splitlines() != ["go1.27.3", "darwin"]:
         raise ValueError("Use the producer's Go 1.27.3 on macOS")
+    linked = subprocess.check_output(
+        ["go", "list", "-m", "-f", "{{.Replace.Dir}}", "github.com/xtls/xray-core"],
+        env=env, text=True, cwd=root / "mobile")
+    if Path(linked.strip()).resolve() != root / "Core":
+        raise ValueError("Expected mobile to link the same generated Core tree")
     tests = [(package, "freedom_batch_test.go.in", ["-race"]),
              (root / "mobile", "freedom_batch_metrics_test.go.in", [])]
     with tempfile.TemporaryDirectory() as work:

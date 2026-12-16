@@ -4,21 +4,68 @@ package XRay
 
 import (
 	"encoding/json"
+	stdnet "net"
 	"os"
 	"testing"
+	"time"
+
+	"github.com/xtls/xray-core/common/buf"
+	"github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/proxy/freedom"
 )
 
 func TestRead8Metrics(t *testing.T) {
-	var got map[string]any
-	if err := json.Unmarshal([]byte(GetDesktopVPNRuntimeMetrics()), &got); err != nil {
-		t.Fatal(err)
+	enabled := os.Getenv("FV_MAC_READ8") == "1"
+	snapshot := func() map[string]any {
+		var got map[string]any
+		if err := json.Unmarshal([]byte(GetDesktopVPNRuntimeMetrics()), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["read8_enabled"] != enabled {
+			t.Fatal("wrong read8 option")
+		}
+		return got
 	}
-	if got["read8_enabled"] != (os.Getenv("FV_MAC_READ8") == "1") {
-		t.Fatal("wrong read8 option")
+	addr := &stdnet.UDPAddr{IP: stdnet.IPv4(127, 0, 0, 1)}
+	src, e := stdnet.ListenUDP("udp4", addr)
+	if e != nil {
+		t.Fatal(e)
 	}
-	for _, key := range []string{"read8_calls", "read8_packets", "read8_multi", "read8_errors"} {
-		if got[key] != float64(0) {
-			t.Errorf("missing or nonzero %s", key)
+	defer src.Close()
+	dst, e := stdnet.ListenUDP("udp4", addr)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer dst.Close()
+	if e = dst.SetReadDeadline(time.Now().Add(2 * time.Second)); e != nil {
+		t.Fatal(e)
+	}
+	d := net.DestinationFromAddr(src.LocalAddr())
+	wrapper := &net.PacketConnWrapper{PacketConn: dst, Dest: src.LocalAddr()}
+	r := freedom.NewPacketReader(wrapper, &freedom.Handler{}, nil, d, d)
+	before := snapshot()
+	for i := 0; i < 2; i++ {
+		if _, e = src.WriteToUDP([]byte{byte(i)}, dst.LocalAddr().(*stdnet.UDPAddr)); e != nil {
+			t.Fatal(e)
+		}
+	}
+	n := 0
+	for n < 2 {
+		mb, err := r.ReadMultiBuffer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n += len(mb)
+		buf.ReleaseMulti(mb)
+	}
+	after := snapshot()
+	for key, want := range map[string]float64{"read8_calls": 1, "read8_packets": 2, "read8_multi": 1, "read8_errors": 0} {
+		if !enabled {
+			want = 0
+		}
+		start, ok := before[key].(float64)
+		if !ok || after[key] != start+want {
+			t.Errorf("%s before=%v after=%v expected delta %v", key, before[key], after[key], want)
 		}
 	}
 }

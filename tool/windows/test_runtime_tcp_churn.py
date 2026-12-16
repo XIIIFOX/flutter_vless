@@ -5,6 +5,20 @@ import xray_churn_stats
 
 
 class ShortConnections(unittest.TestCase):
+    def test_transport_control_records_stages_and_keeps_failed_attempt(self):
+        report = {"payload_bytes": 0}
+        failure = dict(error="TimeoutError", connections=199,
+                       flows=[dict(error="TimeoutError", failed_step="eof")])
+        with patch.object(churn, "sleep_until"), patch.object(churn, "go_stats", return_value={}), \
+                patch.object(churn, "sample", return_value={}), \
+                patch.object(churn, "burst", return_value=failure) as wave:
+            with self.assertRaisesRegex(AssertionError, "TCP wave 1 failed"):
+                churn.measure(report, {}, None, None, None, None, None)
+        self.assertTrue(wave.call_args.kwargs["phases"])
+        self.assertTrue(report["tcp_phases"])
+        self.assertEqual(report["churn_series"], [failure])
+        self.assertEqual(report["payload_bytes"], 0)
+
     def test_trace_failure_preserves_other_connections_and_final_gate(self):
         from collections import Counter
         from threading import Lock

@@ -242,7 +242,7 @@ def measure(report, workers, core, port, target, tls, origin, heap_port=None):
         row=sample(workers,started,report["payload_bytes"])
         row.update(phase=phase, xray_go=go_stats(core,port))
         report["churn_samples"].append(row)
-    report.update(churn_samples=[],churn_series=[],heap_scope="Xray ReadMemStats via its loopback StatsService; tun2socks is a distinct Go process measured by OS counters. No HEV in Windows.")
+    report.update(churn_samples=[],churn_series=[],tcp_phases=True,heap_scope="Xray ReadMemStats via its loopback StatsService; tun2socks is a distinct Go process measured by OS counters. No HEV in Windows.")
     if heap_port:
         report["xray_heap_profiles"] = {
             "baseline": capture_xray_heap(core.parent, workers["xray"], heap_port, "baseline")}
@@ -250,12 +250,14 @@ def measure(report, workers, core, port, target, tls, origin, heap_port=None):
     with ThreadPoolExecutor(max_workers=1) as scheduler:
         for i in range(1,SERIES+1):
             start=time.monotonic()
-            future=scheduler.submit(burst,i,start,target,tls,origin)
+            future=scheduler.submit(burst,i,start,target,tls,origin,phases=True)
             for offset in (5,10,15,20):
                 sleep_until(start+offset)
                 snapshot(f"series-{i}-load-{offset}")
             result=future.result()
             report["churn_series"].append(result)
+            if "error" in result or result["connections"] != SECONDS * RATE:
+                raise AssertionError(f"TCP wave {i} failed: {result.get('error', 'missing receipt')}")
             report["payload_bytes"]+=result["download_bytes"]
             drained=time.monotonic()
             for offset in (5,30,60):

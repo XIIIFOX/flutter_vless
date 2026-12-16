@@ -30,9 +30,9 @@ on:
         type: boolean
         default: false
       udp_ring:
-        description: Wintun diagnostic overlay (drop and queue inject three 376 ms refusals, native only observes real pressure with queue)
+        description: Wintun diagnostic overlay. Drop and queue inject refusals. Native observes real pressure. Reader2/8 pause the receiver with 2/8 MiB.
         type: choice
-        options: ['off', drop, queue, native]
+        options: ['off', drop, queue, native, reader2, reader8]
         default: 'off'
       udp_downlink:
         description: Run isolated IPv4 and IPv6 UDP on Wintun (wintun-transports, published, 60s each)
@@ -649,7 +649,7 @@ jobs:
           if [[ -n "$UDP_RING" && "$UDP_RING" != off ]]; then
             test "$UDP_SENDER_PROCESS" = true
             case "$UDP_RING-$UDP_DURATION" in
-              drop-checkpointabba-ipv6|queue-checkpointabba-ipv6|native-checkpointabba-ipv6|native-checkpoint60sweep-ipv6) ;;
+              drop-checkpointabba-ipv6|queue-checkpointabba-ipv6|native-checkpointabba-ipv6|native-checkpoint60sweep-ipv6|reader[28]-checkpointabba-ipv6) ;;
               *) exit 2 ;;
             esac
           fi
@@ -823,6 +823,13 @@ jobs:
                     python tool/windows/test_runtime_udp_ring.py
                     if ($LASTEXITCODE) { throw 'Wintun queue receipt tests failed' }
                     $env:FV_WINTUN_RING = $env:UDP_RING
+                    if ($env:UDP_RING -match '^reader([28])$') {
+                      $capacity = $Matches[1]
+                      python tool/windows/test_runtime_udp_reader_probe.py
+                      if ($LASTEXITCODE) { throw 'Receiver control tests failed' }
+                      $env:FV_WINTUN_RING = 'native'
+                      $env:FV_WINTUN_READER_MIB = $capacity
+                    }
                   }
                   python tool/windows/runtime_udp_sustained.py --directory build/windows-transport
                   if ($LASTEXITCODE) { throw 'Sustained UDP verification failed' }
@@ -831,6 +838,10 @@ jobs:
                   if ($env:FV_WINTUN_RING -and ($result.ring_mode -ne $env:FV_WINTUN_RING -or
                       $result.checkpoint.ring.mode -ne $env:FV_WINTUN_RING)) {
                     throw 'Missing Wintun queue evidence'
+                  }
+                  if ($env:FV_WINTUN_READER_MIB -and (!$result.udp.checks.reader_observed -or
+                      $result.reader_probe.capacity_mib -ne [int]$env:FV_WINTUN_READER_MIB)) {
+                    throw 'Missing UDP reader control evidence'
                   }
                   if ($env:UDP_SENDER_PROCESS -eq 'true') {
                     $sender = $result.udp.sender_probe.spawn

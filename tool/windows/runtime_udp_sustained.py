@@ -178,6 +178,9 @@ def assess(report, seconds):
     result = report["udp"]
     checks = result["checks"]
     expected = seconds * udp.RATE
+    if "reader_probe" in report or "reader_observed" in checks:
+        import runtime_udp_reader_probe as reader
+        checks["reader_observed"] = reader.valid(report)
     checks.update(valid_load(report["concurrent"], seconds))
     checks["qpc_cpu"] = below_qpc_limit(result["windows"], seconds)
     if ("sender_process" in report or "spawn" in result.get("sender_probe", {})

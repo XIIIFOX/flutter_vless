@@ -395,8 +395,14 @@ def measure(report, endpoint, workers, sample, *, core=None):
     family = socket.AF_INET6 if ipv6 else socket.AF_INET
     with timer as finish, socket.socket(family, socket.SOCK_DGRAM) as client, ExitStack() as session:
         # Only the test sink receives extra headroom. Do not tune the workers.
-        client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2 * 1024 * 1024)
+        import runtime_udp_reader_probe as reader
+        probe = reader.configure(report)
+        capacity = probe["capacity_mib"] if probe else 2
+        client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, capacity * 1024 * 1024)
         report["client_receive_capacity"] = client.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
+        if probe:
+            pending = reader.pending_reader(client)
+            pending()
         peer = qualify(client, endpoint, source, nonce)
         if "origin_socket" in report:
             import runtime_udp_origin as origin_ab
@@ -430,6 +436,8 @@ def measure(report, endpoint, workers, sample, *, core=None):
                     if len(rows) == 1:
                         rows.append(dict(sample(workers, epoch, rx.received * SIZE), sent=live.sent))
                     break
+                if probe:
+                    reader.check_pulse(probe, pending, start, now, rx, live)
                 try:
                     packet = client.recv(65535)
                 except socket.timeout:

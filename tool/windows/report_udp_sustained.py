@@ -349,6 +349,8 @@ def tables(data, run, runner):
     common = dict(run=run, runner=runner, ip=data["transport"], duration_s=seconds,
                   worker=kind + ("-" + mode.lower() if mode else "")
                   + ("-ring-" + data["ring_mode"] if "ring_mode" in data else ""))
+    if "reader_probe" in data:
+        common["worker"] += "-reader" + str(data["reader_probe"]["capacity_mib"])
     windows = []
     for i, (a, b, w) in enumerate(zip(samples, samples[1:], raw)):
         dt = b["seconds"] - a["seconds"]
@@ -568,6 +570,7 @@ def abba_rows(data, windows, *, sweep=False):
     # All three designated IDs are on arm A. Keep every observed interval
     # but never present an injected stall as an A/B estimate of sender cost.
     injected = data.get("ring_mode") in ("drop", "queue")
+    paused = "reader_probe" in data
     for i, (w, p, raw) in enumerate(zip(windows, u["phase"]["windows"], u["windows"])):
         # A late sample or a catch-up burst can mix two arms. Count actual
         # sender IDs crossing the requested arm, separately from delivery.
@@ -593,7 +596,7 @@ def abba_rows(data, windows, *, sweep=False):
         for j in range(phase.BLOCK_SECONDS):
             row[f"second_{j+1}_ms"] = p["delta_ms"][j] if j < len(p["delta_ms"]) else None
         if not sweep:
-            row.update(refusal_experiment=injected, trigger_ids_sent=sum(
+            row.update(refusal_experiment=injected, reader_experiment=paused, trigger_ids_sent=sum(
                 first <= second*phase.RATE < end for second in (15, 40, 120)) if injected else 0)
         if sweep:
             del row["block"], row["other_arm_sent"]
@@ -603,23 +606,25 @@ def abba_rows(data, windows, *, sweep=False):
             block = rows[-4:]
             pair = {k: row[k] for k in ("run", "runner", "ip", "worker", "trial_passed", "phase_control", "block")}
             pair.update(start_s=block[0]["start_s"], end_s=w["end_s"], tcp=any(r["wave"] for r in block))
-            pair.update(refusal_experiment=injected, trigger_ids_sent=sum(r["trigger_ids_sent"] for r in block))
+            pair.update(refusal_experiment=injected, reader_experiment=paused,
+                        trigger_ids_sent=sum(r["trigger_ids_sent"] for r in block))
             a, b = [arm_summary([r for r in block if r["phase"] == arm]) for arm in "AB"]
             for key, x in a.items():
                 y = b[key]
                 pair["a_" + key], pair["b_" + key] = x, y
-                pair["b_minus_a_" + key] = y - x if not injected and x is not None and y is not None else None
+                pair["b_minus_a_" + key] = y - x if not (injected or paused) and x is not None and y is not None else None
             pairs.append(pair)
     return rows, pairs
 
 
 def main():
+    import runtime_udp_reader_probe as reader
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("inputs", nargs="+", help="run:runner:receipt.json")
     args = parser.parse_args()
     names = ("sustained", "intervals", "go", "waves", "losses", "checkpoints", "tcp-phases", "abba", "abba-pairs",
-             "sweep", "ring")
+             "sweep", "ring", "reader-pulses")
     outputs = [[] for _ in names]
     for spec in args.inputs:
         run, runner, path = spec.split(":", 2)
@@ -630,14 +635,14 @@ def main():
         for group, rows in zip(outputs, (*base,loss_rows(data,run,runner),
                                         checkpoint_rows(data,run,runner),phase_rows(data,run,runner),
                                         *abba_rows(data,base[1]),abba_rows(data,base[1],sweep=True)[0],
-                                        ring_rows(data,run,runner))):
+                                        ring_rows(data,run,runner), reader.rows(data,run,runner))):
             group.extend(rows)
     args.out.mkdir(exist_ok=True, parents=True)
     for kind, rows in zip(names, outputs):
         path = args.out / f"windows-{kind}.csv"
         if rows:
             write(path, rows)
-        elif kind in ("losses", "checkpoints", "tcp-phases", "abba", "abba-pairs", "sweep", "ring"):
+        elif kind in ("losses", "checkpoints", "tcp-phases", "abba", "abba-pairs", "sweep", "ring", "reader-pulses"):
             # A new successful export into the same directory must not inherit
             # another run's optional losses or instrumentation.
             path.unlink(missing_ok=True)

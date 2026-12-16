@@ -21,6 +21,38 @@ def numbers(path):
         return [{k:int(v) for k,v in row.items()} for row in csv.DictReader(f)]
 
 
+def cpu_below_limit(samples, fields, start, end):
+    """Check whole observed intervals, including both edges, without rounding."""
+    for a,b in zip(samples,samples[1:]):
+        if b["uptime_ns"]/1e9 <= start or a["uptime_ns"]/1e9 >= end:
+            continue
+        used_us = sum(b[k]-a[k] for k in fields)
+        if not 0 <= used_us*2000 < b["uptime_ns"]-a["uptime_ns"]:
+            return False
+    return True
+
+
+def provider_agrees(clocks, provider):
+    """Build 161 polls RUSAGE_SELF twice on the same serial watchdog queue."""
+    periodic = [c for c in clocks if c["kind"]==0]
+    # Kind 1 and 2 are IPC anchors without a paired poll. The watchdog may
+    # also run before recording starts or after the final anchor.
+    polls = [p for p in provider if periodic[0]["uptime_ns"] <= p["uptime_ns"] <=
+             periodic[-1]["uptime_ns"] + 10_000_000]
+    if len(polls) != len(periodic):
+        return False
+    for c,p in zip(periodic,polls):
+        skew_ns = p["uptime_ns"] - c["uptime_ns"]
+        extra_us = p["cpu_us"] - c["user_us"] - c["system_us"]
+        # The journal timestamp precedes thread sampling. Its process CPU
+        # read comes immediately before the provider poll. Give every thread
+        # the full observed skew plus 2 us for integer user/system clocks.
+        if not (0 <= skew_ns <= 10_000_000 and p["ready"]==p["hev_running"]==1
+                and c["threads"] > 0 and 0 <= extra_us*1000 <= c["threads"]*(skew_ns+2000)):
+            return False
+    return True
+
+
 def integrity(r, clocks, snapshots):
     seconds = r["sampleSeconds"]
     require(type(seconds) is int and seconds in (180,3600) and r["sampleFilesOK"] is True,
@@ -106,6 +138,11 @@ def analyze(path):
                     and w["down_bytes"]==1312*w["down_packets"] and w["down_packets"]>0
                     and w["up_bytes"]==w["up_packets"]==0 for w in pairs) and all(
                         p["footprint_bytes"]>0 for p in provider)
+    # Keep exported pairs and provider_peak_pct limited to the same full
+    # windows. Independently veto a hot provider edge, even if a setup poll
+    # was not ready yet, and require consistent cumulative process clocks.
+    paired_ok = (paired_ok and provider_agrees(ticks,provider) and
+                 cpu_below_limit(provider, ("cpu_us",), start, end))
     # Role clocks are read first, followed by process CPU and the paired
     # provider poll. The latter bounds start-edge skew for stable threads.
     # Allow two microseconds per thread for user/system integer truncation.
@@ -124,6 +161,7 @@ def analyze(path):
                   min_window_mbps=min(w["received_mbps"] for w in windows),
                   below_41_93=sum(w["received_mbps"]<41.93 for w in windows))
     result["passed"] = (result["passed"] and paired_ok and active_pairs_ok and not incomplete and peak<50
+                        and cpu_below_limit(ticks, ("user_us","system_us"), start, end)
                         and r["maxSendGapMs"]<1000 and r["offeredMbps"]>=41.93
                         and r["sent"]==r["planned"] and abs(r["seconds"]-target)<1)
     runtime = []

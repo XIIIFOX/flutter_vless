@@ -182,7 +182,7 @@ def verify_cpu(samples, u, valid):
     windows, etw = u["windows"], u["schedule"]["windows"]
     cycle_totals = dict.fromkeys(ROLES, 0)
     zeros = {role: [] for role in ROLES}
-    checks = dict(cpu_coverage=True, worker_cpu_coverage=True, cycle_coverage=True,
+    checks = dict(cpu_coverage=True, worker_cpu_coverage=True, cycle_coverage=True, qpc_cpu=True,
                   scheduler_coverage=valid, scheduler_cpu=valid)
     if valid:
         # All ETW windows share one QPC frequency, not necessarily 10 MHz.
@@ -238,6 +238,12 @@ def verify_cpu(samples, u, valid):
         check(w["cpu_covered"] is covered and w["cpu_pct"] == sum(elapsed) * 100 / dt
               and w["qpc_cpu_pct"] == sum(t * 100 / qpc for t in elapsed), "process CPU window")
         checks["cpu_coverage"] &= covered
+        qpc_ok = min(elapsed) >= 0 and 2 * sum(elapsed) < qpc and w["qpc_cpu_pct"] < 50
+        if "qpc_cpu" not in u["checks"]:
+            # Before the new gate both clocks were recorded. A failure at
+            # another time must not conceal a newly detected breach here.
+            check(qpc_ok or w["cpu_pct"] >= 50, "unreported QPC CPU breach")
+        checks["qpc_cpu"] &= qpc_ok
         if valid:
             e = etw[i]
             ms = (b["scheduler_counter"] - a["scheduler_counter"]) * ms_per_tick
@@ -252,6 +258,8 @@ def verify_cpu(samples, u, valid):
     check(u["peak_cpu_pct"] == peak["cpu_pct"] and math.isclose(u["mean_cpu_pct"], mean, rel_tol=1e-12),
           "process CPU summary")
     checks["cpu"] = peak["cpu_pct"] < 50
+    if "qpc_cpu" not in u["checks"]:
+        del checks["qpc_cpu"]
     check(u["cycles"]["total"] == cycle_totals and u["cycles"]["zero_tick_windows"] == zeros, "cycle summary")
     diag = u["cpu_diagnostics"]
     check(diag["peak_end_s"] == peak["end_s"] and diag["peak_workers"] == peak["workers"] and
@@ -317,7 +325,12 @@ def tables(data, run, runner):
     check(data["passed"] is all(u["checks"].values()), "original decision")
     checks = dict(u["checks"])
     replay = dict(data, udp=dict(u, checks=checks))
-    check(load.assess(replay, seconds) == data["passed"] and checks == u["checks"], "recomputed gates")
+    decision = load.assess(replay, seconds)
+    if "qpc_cpu" not in u["checks"]:
+        # verify_cpu has independently checked this clock. Preserve the
+        # original archived gate names and the original pass/fail decision.
+        checks.pop("qpc_cpu")
+    check(decision == data["passed"] and checks == u["checks"], "recomputed gates")
     common = dict(run=run, runner=runner, ip=data["transport"], duration_s=seconds,
                   worker=kind + ("-" + mode.lower() if mode else ""))
     windows = []

@@ -2,6 +2,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import math
 import os
 from pathlib import Path
 import threading
@@ -155,11 +156,30 @@ def valid_load(data, seconds):
     return dict(concurrent_tcp=waves, go_coverage=counters)
 
 
+def below_qpc_limit(windows, seconds):
+    """Apply the same strict process budget to the high-resolution wall clock.
+
+    Worker time still comes from the process counters. An independently
+    scheduled ETW slice never fills in a missing process increment.
+    """
+    if len(windows) != seconds // 5:
+        return False
+    for w in windows:
+        dt, pct = w.get("qpc_seconds"), w.get("qpc_cpu_pct")
+        cpu = [w.get("workers", {}).get(role, {}).get("cpu_seconds") for role in ab.ROLES]
+        if (not all(type(v) in (float, int) and math.isfinite(v) for v in (dt, pct, *cpu))
+                or dt <= 0 or min(cpu) < 0 or pct != sum(t * 100 / dt for t in cpu)
+                or pct >= 50 or 2 * sum(cpu) >= dt):
+            return False
+    return True
+
+
 def assess(report, seconds):
     result = report["udp"]
     checks = result["checks"]
     expected = seconds * udp.RATE
     checks.update(valid_load(report["concurrent"], seconds))
+    checks["qpc_cpu"] = below_qpc_limit(result["windows"], seconds)
     if ("sender_process" in report or "spawn" in result.get("sender_probe", {})
             or "isolated_sender" in checks):
         checks["isolated_sender"] = spawn.valid(report)

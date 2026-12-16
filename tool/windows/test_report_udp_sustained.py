@@ -441,7 +441,7 @@ class Tables(unittest.TestCase):
             self.assertEqual(summary[0]["etw_mean"], 30.)
             self.assertEqual(summary[0]["peak_cpu_pct"], 55.)
             self.assertEqual(summary[0]["raw_ge50"], 1)
-            self.assertEqual(summary[0]["failures"], "cpu")
+            self.assertEqual(summary[0]["failures"], "cpu qpc_cpu")
             self.assertFalse(summary[0]["passed"])
             self.assertEqual(windows[-1]["rss_mib"], 2*(seconds//5 + 5))
             self.assertEqual({w["wave"] for w in windows}, {0, 1, 2, 3})
@@ -498,7 +498,7 @@ class Tables(unittest.TestCase):
     def test_exactly_fifty_fails_each_clock(self):
         d = data(first_cpu=(1.25, 1.25))
         summary, *_ = report.tables(d, "1", "windows-2022")
-        self.assertEqual(summary[0]["failures"], "cpu")
+        self.assertEqual(summary[0]["failures"], "cpu qpc_cpu")
         self.assertEqual(summary[0]["raw_ge50"], 1)
         d = data(first_cpu=(1., 1.))
         self.assertTrue(report.tables(d, "1", "windows-2022")[0][0]["passed"])
@@ -510,6 +510,56 @@ class Tables(unittest.TestCase):
         summary, *_ = report.tables(d, "1", "windows-2022")
         self.assertEqual(summary[0]["failures"], "coverage scheduler_cpu")
         self.assertEqual(summary[0]["etw_ge50"], 1)
+
+    def test_qpc_boundary_cannot_be_hidden_by_coarse_process_time(self):
+        # The same 2.5 seconds of process work appear below 50% if the
+        # coarse first interval is 5.015 s. QPC and ETW cover exactly 5 s.
+        d = data(seconds=3600, first_cpu=(1.25, 1.25))
+        u, samples = d["udp"], d["samples"]["udp"]
+        samples[1]["seconds"] = 5.015
+        for i in (0, 1):
+            w = u["windows"][i]
+            w["seconds"] = samples[i+1]["seconds"] - samples[i]["seconds"]
+            w["end_s"] = samples[i+1]["seconds"]
+            w["cpu_pct"] = sum(t["cpu_seconds"] for t in w["workers"].values()) * 100 / w["seconds"]
+        u["peak_cpu_pct"] = max(w["cpu_pct"] for w in u["windows"])
+        u["mean_cpu_pct"] = sum(w["cpu_pct"]*w["seconds"] for w in u["windows"])/3600
+        u["checks"]["cpu"] = u["peak_cpu_pct"] < 50
+        u["cpu_diagnostics"].update(peak_end_s=5.015, intervals_at_or_above_50=0)
+        self.assertTrue(u["checks"]["cpu"])
+        self.assertEqual(u["cpu_diagnostics"]["qpc_peak_pct"], 50.)
+        d["passed"] = report.load.assess(d, 3600)
+        self.assertFalse(d["passed"])
+        self.assertEqual(report.tables(d, "7", "windows-2022")[0][0]["failures"], "qpc_cpu")
+        d["passed"] = u["checks"]["qpc_cpu"] = True
+        with self.assertRaisesRegex(ValueError, "inconsistent qpc_cpu"):
+            report.tables(d, "7", "windows-2022")
+        del u["checks"]["qpc_cpu"]
+        with self.assertRaisesRegex(ValueError, "unreported QPC CPU"):
+            report.tables(d, "7", "windows-2022")
+        # A separate raw process failure cannot cover the hidden first interval.
+        for sample in samples[2:]:
+            for role in report.ROLES:
+                worker = sample["processes"][role]
+                worker["user_seconds"] += .125
+                worker["cpu_seconds"] += .125
+        w = u["windows"][1]
+        w["cpu_pct"] = 250 / w["seconds"]
+        u["peak_cpu_pct"] = w["cpu_pct"]
+        u["mean_cpu_pct"] = sum(w["cpu_pct"]*w["seconds"] for w in u["windows"])/3600
+        d["passed"] = u["checks"]["cpu"] = False
+        report.load.Sustained(d["transport"], 3600, None).finish(d)
+        with self.assertRaisesRegex(ValueError, "unreported QPC CPU"):
+            report.tables(d, "7", "windows-2022")
+
+    def test_legacy_qpc_replay_preserves_both_original_decisions(self):
+        for first, expected in ((1., True), (1.25, False)):
+            d = data(first_cpu=(first, first))
+            del d["udp"]["checks"]["qpc_cpu"]
+            summary, *_ = report.tables(d, "7", "windows-2025")
+            self.assertIs(summary[0]["passed"], expected)
+            self.assertEqual(summary[0]["failures"], "" if expected else "cpu")
+            self.assertNotIn("qpc_cpu", d["udp"]["checks"])
 
     def test_gates_cannot_be_overridden_even_with_matching_passed(self):
         for gate in ("cpu", "cpu_coverage", "worker_cpu_coverage", "cycle_coverage",

@@ -20,7 +20,10 @@ def receipt(seconds):
         payload_bytes=packets * udp.SIZE, udp=dict(verified=packets, sent=packets, missing=0,
         origin=dict(datagrams=packets), timeline=dict(missing_ids=0), cycles=dict(sampled_packets=packets),
         checks=dict(cpu=True, scheduler_coverage=True, scheduler_cpu=True),
-        limited=False, received_mbps=41.94, windows=[{}]*windows, schedule=dict(windows=[{}]*windows)))
+        limited=False, received_mbps=41.94, schedule=dict(windows=[{}]*windows),
+        windows=[dict(qpc_seconds=5., qpc_cpu_pct=40.,
+                      workers={role: dict(cpu_seconds=1.) for role in ("xray", "tun2socks")})
+                 for _ in range(windows)]))
 
 
 def checkpoint_loss(early, tun, sink, reordered):
@@ -202,6 +205,27 @@ class SustainedTests(unittest.TestCase):
                 report = receipt(seconds)
                 report["udp"]["checks"][key] = False
                 self.assertFalse(load.assess(report, seconds))
+
+    def test_process_qpc_budget_includes_the_last_window(self):
+        for seconds in (180, 3600):
+            r = receipt(seconds)
+            last = r["udp"]["windows"][-1]
+            for dt, expected in ((5.001, True), (5., False), (4.999, False)):
+                last["qpc_seconds"] = dt
+                last["workers"]["xray"]["cpu_seconds"] = 1.5
+                last["qpc_cpu_pct"] = 150/dt + 100/dt
+                self.assertIs(load.assess(r, seconds), expected)
+                self.assertIs(r["udp"]["checks"]["qpc_cpu"], expected)
+                self.assertTrue(r["udp"]["checks"]["cpu"])
+                self.assertTrue(r["udp"]["checks"]["scheduler_cpu"])
+            for bad in (float("nan"), float("inf"), 0., -1., True, None):
+                last["qpc_seconds"] = bad
+                self.assertFalse(load.assess(r, seconds))
+            last["qpc_seconds"] = 5.
+            last["qpc_cpu_pct"] = 49.
+            self.assertFalse(load.assess(r, seconds))
+            del last["qpc_cpu_pct"]
+            self.assertFalse(load.assess(r, seconds))
 
     def test_wave_and_heap_evidence(self):
         for seconds in (180, 3600):

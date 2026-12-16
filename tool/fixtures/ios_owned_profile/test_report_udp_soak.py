@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from report_udp_cpu import summary, write
-from report_udp_soak import COUNTERS, analyze
+from report_udp_soak import COUNTERS, analyze, cpu_below_limit
 from test_report_udp_cpu import trial
 
 
@@ -94,6 +94,63 @@ class Journal(unittest.TestCase):
         data=fake(180)
         data[3][3]["cpu_us"]+=400000
         self.assertFalse(self.get(*data)[0][0]["passed"])
+
+    def test_require_matching_cumulative_provider_cpu(self):
+        # A constant offset leaves all provider rates unchanged. A missing
+        # counter also looks harmless if the only test is a 50% ceiling.
+        for change in (lambda n:0, lambda n:n//2, lambda n:n+200000, lambda n:n-1):
+            data=fake(180)
+            for p in data[3]:
+                p["cpu_us"]=change(p["cpu_us"])
+            result=self.get(*data)[0][0]
+            self.assertLess(result["provider_peak_pct"],50)
+            self.assertFalse(result["paired_ok"])
+            self.assertFalse(result["passed"])
+        data=fake(180)
+        for p in data[3]:
+            p["cpu_us"]+=5
+        self.assertTrue(self.get(*data)[0][0]["passed"])
+
+    def test_provider_edges_are_gated_without_extra_export_rows(self):
+        for edge in ("cold","first","last","after"):
+            data=fake(180)
+            p=data[3]
+            # The first poll can predate readiness. Only the process CPU
+            # delta is comparable across setup or teardown.
+            p.insert(0,dict(p[0],uptime_ns=500_010_000 if edge=="first" else 0,
+                            cpu_us=0,ready=0,hev_running=0))
+            p.append(dict(p[-1],uptime_ns=p[-1]["uptime_ns"]+5_000_000_000,
+                          cpu_us=p[-1]["cpu_us"]+(2500000 if edge=="last" else 2200000)))
+            if edge=="after":
+                p.append(dict(p[-1],uptime_ns=p[-1]["uptime_ns"]+5_000_000_000,
+                              cpu_us=p[-1]["cpu_us"]+3000000))
+            summary,windows,_,pairs,*_=self.get(*data)
+            self.assertEqual(len(pairs),len(windows))
+            self.assertEqual(summary[0]["provider_peak_pct"],44)
+            for key in ("paired_ok","passed"):
+                self.assertEqual(summary[0][key],edge in ("cold","after"),edge)
+
+    def test_periodic_tick_after_last_body_is_still_paired(self):
+        receipt,ticks,go,provider=fake(180)
+        # A periodic tick at 182 s lies between the last body (181 s) and
+        # the final anchor (183 s), so it has no interior pair.
+        t=182
+        ticks.insert(-1,dict(ticks[-1],kind=0,uptime_ns=t*10**9,hev_us=t*80000,
+                             go_us=t*350000,user_us=t*180000,system_us=t*260000,
+                             hev_sys_us=t*50000,go_sys_us=t*201000))
+        ticks[-1]["seq"]=go[-1]["seq"]=len(ticks)
+        receipt["goAfter"].update(seq=len(ticks),cpuRows=len(ticks))
+        provider.append(dict(provider[-1],uptime_ns=t*10**9+10000,cpu_us=t*440000))
+        self.assertTrue(self.get(receipt,ticks,go,provider)[0][0]["passed"])
+        provider.pop()
+        self.assertFalse(self.get(receipt,ticks,go,provider)[0][0]["paired_ok"])
+
+    def test_integer_threshold(self):
+        rows=[dict(uptime_ns=1_000_000_000_000_001,cpu_us=123),
+              dict(uptime_ns=1_000_005_000_000_001,cpu_us=2500123)]
+        self.assertFalse(cpu_below_limit(rows,("cpu_us",),1e6,1e6+5))
+        rows[-1]["cpu_us"]-=1
+        self.assertTrue(cpu_below_limit(rows,("cpu_us",),1e6,1e6+5))
 
     def test_silent_gaps_and_attribution(self):
         data=fake(180)

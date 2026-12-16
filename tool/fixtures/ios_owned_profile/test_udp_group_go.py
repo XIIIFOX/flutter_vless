@@ -18,12 +18,14 @@ from group_sdk import registry_suffix
 HERE = Path(__file__).resolve().parent
 
 
-def run(routing, mac=False):
+def run(routing, mac=False, ios_pressure=False):
     core = Path(routing).resolve(strict=True) / "Core"
     socks = core / "proxy/socks"
     suffix = "darwin" if mac else "ios"
     registry = socks / f"fixture_channels_{suffix}.c"
     has_spill = False
+    if mac and ios_pressure:
+        raise ValueError("The pressure SDK is iOS only")
     if mac:
         sys.path.insert(0, str(HERE.parent / "intel_attribution"))
         import build_channel_xray
@@ -42,7 +44,11 @@ def run(routing, mac=False):
             allowed.add(registry.read_text())
         has_spill = registry.read_text() != base
     else:
-        allowed = {(HERE / "udp_channels.c").read_text() + registry_suffix(False)}
+        base = (HERE / "udp_channels.c").read_text() + registry_suffix(False)
+        if ios_pressure:
+            from ios_pressure_sdk import registry as adapt
+            base = adapt(base)
+        allowed = {base}
     if registry.read_text() not in allowed or (
         socks / "fixture_response_group.go"
     ).read_bytes() != (HERE / "udp_group.go.in").read_bytes():
@@ -72,8 +78,16 @@ def run(routing, mac=False):
         if has_spill:
             shutil.copyfile(HERE.parent / "intel_attribution/spill_bridge_test.go.in",
                             tmp / "spill_bridge_test.go")
-        command = ["go", "test", "-race", "-mod=readonly", "-run", "^TestUDPGroup",
+        selection = "^TestUDPGroup"
+        if ios_pressure:
+            # The original acceptedPrefix asserts permanent fallback. Keep
+            # that test in the baseline build and require recovery here.
+            shutil.copyfile(HERE / "ios_pressure_test.go.in", tmp / "ios_pressure_test.go")
+            selection = "^TestIOSPressure$|^TestUDPGroup$"
+        command = ["go", "test", "-race", "-mod=readonly", "-run", selection,
                    "-count=4", "-timeout=60s", "-v", "."]
+        if ios_pressure:
+            command[2:2] = ["-skip", "^TestUDPGroup$/^acceptedPrefix$"]
         subprocess.run(command, check=True, cwd=tmp, env=env, timeout=300)
         if has_spill and digest != legacy:
             pressure = test.replace("const groupLimit = 256", "const groupLimit = 64")
@@ -97,5 +111,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("routing", type=Path)
     cli.add_argument("--mac", action="store_true", help="Test the generated Darwin mode 2 queue")
+    cli.add_argument("--ios-pressure", action="store_true", help="Test the iOS bounded admission SDK")
     options = cli.parse_args()
-    run(options.routing, options.mac)
+    run(options.routing, options.mac, options.ios_pressure)

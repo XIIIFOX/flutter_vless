@@ -86,6 +86,14 @@ def validate_flows(receipt):
 def queue_delivery(metrics, arm, receipt, flows, channels):
     if arm != "queue":
         return not any(v for k, v in metrics.items() if k.startswith("queue_"))
+    # Older SDKs have none of the pressure fields. If present, require a
+    # complete receipt and account for every wait at the end of the run.
+    if any(k.startswith("queue_pressure_") for k in metrics):
+        counts = [metrics.get("queue_pressure_" + name) for name in
+                  ("waits", "resumed", "expired", "cancelled", "rejected")]
+        if (not channels or not all(type(c) is int and c >= 0 for c in counts)
+                or counts[0] != counts[1] or any(counts[2:])):
+            return False
     # The channel bridge sends each proof via its native TX. The earlier
     # ring admitted only the data that followed a single ordinary proof.
     expected = receipt["sent"] + (flows if channels else 0)

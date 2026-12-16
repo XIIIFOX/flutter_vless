@@ -1,0 +1,78 @@
+/* Private iOS diagnostic SDK. A full ring is temporary, unlike a failed
+ * head proof. Keep the unaccepted suffix with the serialized Go writer.
+ * The existing 128 slots per pair / 256 shared slots do not grow. */
+#include <time.h>
+
+enum { FV_IOS_WAIT_NS = 750000000 };
+enum { PRESSURE_WAITS, PRESSURE_RESUMED, PRESSURE_EXPIRED, PRESSURE_CANCELLED,
+       PRESSURE_REJECTED, PRESSURE_NSTATS };
+static struct {
+    pthread_cond_t available;
+    unsigned waiting;
+    unsigned long long stats[PRESSURE_NSTATS];
+} fv_ios = { .available = PTHREAD_COND_INITIALIZER };
+_Static_assert(sizeof(fv) + sizeof(fv_ios) + sizeof(fv_lock) < 448 * 1024, "iOS UDP budget");
+
+void fv_ios_pressure_stats(unsigned long long *dst)
+{
+    pthread_mutex_lock(&fv_lock);
+    memcpy(dst, fv_ios.stats, sizeof(fv_ios.stats));
+    pthread_mutex_unlock(&fv_lock);
+}
+
+static void fv_ios_notify(void)
+{
+    /* A pop on a different pair can free the final shared slot. */
+    if (fv_ios.waiting) pthread_cond_broadcast(&fv_ios.available);
+}
+
+static int fv_ios_full(const struct fv_channel *s)
+{
+    if (s->state == FV_PROOF) return s->pending == FV_PER_PAIR;
+    return (s->state == FV_DRAIN || s->state == FV_HEAD) &&
+           (s->count >= FV_PER_PAIR || fv.in_use >= FV_POOL);
+}
+
+/* Called under fv_lock. Return 1 to re-evaluate the *current* channel
+ * state and admit exactly once. Never send a native tail behind a full
+ * FIFO. Time alone cannot complete a read or a write. */
+static int fv_ios_admit(struct fv_channel *s, int retry)
+{
+    if (!fv_ios_full(s)) {
+        s->exhausted = 0;
+        return 1;
+    }
+    if (s->exhausted) {
+        ++fv_ios.stats[PRESSURE_REJECTED];
+        return -2;
+    }
+    if (!retry) return 2; /* Go must release the close lock first */
+
+    uint64_t tx = s->tx, rx = s->rx;
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    ++fv_ios.stats[PRESSURE_WAITS];
+    ++fv_ios.waiting;
+    int rc = 0;
+    for (;;) {
+        uint64_t spent = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+        if (spent >= FV_IOS_WAIT_NS) break;
+        struct timespec limit = { .tv_nsec = (long)(FV_IOS_WAIT_NS - spent) };
+        rc = pthread_cond_timedwait_relative_np(&fv_ios.available, &fv_lock, &limit);
+        if (rc || s->tx != tx || s->rx != rx || s->disabled || !fv_ios_full(s)) break;
+    }
+    --fv_ios.waiting;
+    if (s->tx != tx || s->rx != rx || s->disabled) {
+        ++fv_ios.stats[PRESSURE_CANCELLED];
+        return -1;
+    }
+    if (fv_ios_full(s)) {
+        /* Bound a non-reading peer to one wait until capacity returns.
+         * A refused datagram is an explicit error and has no write credit. */
+        s->exhausted = 1;
+        ++fv_ios.stats[PRESSURE_EXPIRED];
+        ++fv_ios.stats[PRESSURE_REJECTED];
+        return -2;
+    }
+    ++fv_ios.stats[PRESSURE_RESUMED];
+    return 1;
+}

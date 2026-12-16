@@ -1,0 +1,227 @@
+// Host copy of the isolated iOS SDK. Use the actual Go sender and registry.
+package socks
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/xtls/xray-core/common/buf"
+	"github.com/xtls/xray-core/common/protocol"
+	"github.com/xtls/xray-core/transport/internet/stat"
+)
+
+func waitPressure(t *testing.T, before uint64) {
+	t.Helper()
+	until := time.Now().Add(time.Second)
+	for {
+		waits, _, _, _, _ := ProbePressureMetrics()
+		if waits == before+1 {
+			return
+		}
+		if time.Now().After(until) {
+			t.Fatal("no pressure wait")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestIOSPressure(t *testing.T) {
+	SetProbePeer(true)
+	SetProbeGroup(true)
+	defer SetProbePeer(false)
+	defer SetProbeGroup(false)
+	defer groupQueue(false)
+	open := func(t *testing.T) *groupHost {
+		h := openGroupHost(t, true, true)
+		h.send(groupSeries(1), [4]uint64{0, 0, 0, 1}, 0)
+		return h
+	}
+	// A full final group has one free slot and seven scalar tail writes.
+	// Start reading only after the actual sender has blocked on the first.
+	t.Run("partialGroup", func(t *testing.T) {
+		h := open(t)
+		_, _, _, fallback, _, _, _, _, _ := ProbeQueueMetrics()
+		waits, resumed, expired, cancelled, rejected := ProbePressureMetrics()
+		ctx := protocol.ContextWithRequestHeader(context.Background(), groupRequest)
+		cb := probeResponseGroup(&stat.CounterConnection{Connection: h.server, WriteCounter: &h.count})
+		var mb buf.MultiBuffer
+		var wire [][]byte
+		for i := 0; i < groupLimit+8; i++ {
+			b := buf.FromBytes(bytes.Repeat([]byte{byte(i)}, 1280))
+			mb = append(mb, b)
+			frame, err := EncodeUDPPacket(groupRequest, b.Bytes())
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire = append(wire, bytes.Clone(frame.Bytes()))
+			frame.Release()
+		}
+		base := h.count.Value()
+		_, _, writes := ProbePeerMetrics()
+		done := make(chan bool, 1)
+		go func() { done <- cb(ctx, mb) }()
+		waitPressure(t, waits)
+		time.Sleep(350 * time.Millisecond)
+		data := make([]byte, 4096)
+		for i, want := range wire {
+			n := consume(h.token, data, 0)
+			if n <= 0 {
+				if n == -2 {
+					t.Fatal("obsolete live pair")
+				}
+				var err error
+				n, err = h.client.Read(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				consume(h.token, data[:n], 1)
+			}
+			if !bytes.Equal(data[:n], want) {
+				t.Fatalf("mismatch at %d", i)
+			}
+		}
+		if !<-done || h.count.Value()-base != int64(len(wire)*1290) {
+			t.Fatal("wrong accepted byte count")
+		}
+		if _, _, after := ProbePeerMetrics(); after-writes != uint64(len(wire)) {
+			t.Fatal("wrong accepted packet count")
+		}
+		h.empty()
+		w, r, e, c, d := ProbePressureMetrics()
+		if w <= waits || w-waits != r-resumed || e != expired || c != cancelled || d != rejected {
+			t.Fatalf("incorrect wait accounting %d/%d/%d/%d/%d", w, r, e, c, d)
+		}
+		if _, _, _, errCount, _, _, _, _, _ := ProbeQueueMetrics(); errCount != fallback {
+			t.Fatal("permanent fallback after temporary queue pressure")
+		}
+		h.send(groupSeries(8), [4]uint64{1, 8, 8, 0}, 7)
+	})
+	t.Run("sharedCapacity", func(t *testing.T) {
+		a, b, c := open(t), open(t), open(t)
+		for _, h := range []*groupHost{a, b, c} {
+			// One native head on every channel, two full local queues.
+			n := groupLimit
+			if h == c {
+				n = 0
+			}
+			for i := 0; i <= n; i++ {
+				if got, err := h.server.Write([]byte{byte(i)}); got != 1 || err != nil {
+					t.Fatalf("fill %d: %v", i, err)
+				}
+			}
+		}
+		waits, resumed, _, _, _ := ProbePressureMetrics()
+		done := make(chan error, 1)
+		go func() {
+			_, err := c.server.Write([]byte{1})
+			done <- err
+		}()
+		waitPressure(t, waits)
+		head := func(h *groupHost) {
+			data := make([]byte, 4096)
+			n, err := h.client.Read(data)
+			if err != nil || n != 1 || data[0] != 0 {
+				t.Fatal("damaged native head")
+			}
+			consume(h.token, data[:n], 1)
+		}
+		head(a)
+		data := make([]byte, 4096)
+		if consume(a.token, data, 0) != 1 || data[0] != 1 {
+			t.Fatal("could not release a shared slot")
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if _, r, _, _, _ := ProbePressureMetrics(); r != resumed+1 {
+			t.Fatal("different association failed to wake blocked writer")
+		}
+		head(b)
+		head(c)
+		for _, h := range []*groupHost{a, b, c} {
+			n, first := groupLimit, 1
+			if h == a {
+				first = 2
+			}
+			if h == c {
+				n = 1
+			}
+			for i := first; i <= n; i++ {
+				if consume(h.token, data, 0) != 1 || data[0] != byte(i) {
+					t.Fatalf("unexpected payload at %d", i)
+				}
+			}
+			h.empty()
+			h.send(groupSeries(8), [4]uint64{1, 8, 8, 0}, 7)
+		}
+	})
+	for _, mode := range []string{"deadline", "txClose", "rxClose"} {
+		t.Run(mode, func(t *testing.T) {
+			h := open(t)
+			for i := 0; i <= groupLimit; i++ {
+				if n, err := h.server.Write([]byte{byte(i)}); n != 1 || err != nil {
+					t.Fatalf("fill %d: %v", i, err)
+				}
+			}
+			_, _, writes := ProbePeerMetrics()
+			waits, resumed, expired, cancelled, rejected := ProbePressureMetrics()
+			done := make(chan error, 1)
+			go func() {
+				n, err := h.server.Write([]byte("must not be credited"))
+				if n != 0 {
+					err = errors.New("unexpected write credit")
+				}
+				done <- err
+			}()
+			waitPressure(t, waits)
+			if mode == "txClose" {
+				h.server.peer.channel.close()
+			} else if mode == "rxClose" {
+				closeReceiver(h.token)
+			}
+			err := <-done
+			if mode == "deadline" {
+				if !errors.Is(err, syscall.ENOBUFS) {
+					t.Fatalf("deadline: %v", err)
+				}
+				if n, err := h.server.Write([]byte("still full")); n != 0 || !errors.Is(err, syscall.ENOBUFS) {
+					t.Fatalf("second refusal: %v", err)
+				}
+				expired++
+				rejected += 2
+			} else {
+				if !errors.Is(err, net.ErrClosed) {
+					t.Fatalf("close: %v", err)
+				}
+				cancelled++
+			}
+			w, r, e, c, d := ProbePressureMetrics()
+			if w != waits+1 || r != resumed || e != expired || c != cancelled || d != rejected {
+				t.Fatalf("incorrect wait accounting %d/%d/%d/%d/%d", w, r, e, c, d)
+			}
+			if _, _, after := ProbePeerMetrics(); after != writes {
+				t.Fatal("refusal credited")
+			}
+			if mode == "deadline" {
+				data := make([]byte, 4096)
+				n, err := h.client.Read(data)
+				if err != nil || n != 1 || data[0] != 0 {
+					t.Fatal("lost native head")
+				}
+				consume(h.token, data[:n], 1)
+				for i := 1; i <= groupLimit; i++ {
+					if consume(h.token, data, 0) != 1 || data[0] != byte(i) {
+						t.Fatalf("damaged prefix at %d", i)
+					}
+				}
+				h.empty()
+				h.send(groupSeries(8), [4]uint64{1, 8, 8, 0}, 7)
+			}
+		})
+	}
+}

@@ -1,0 +1,80 @@
+// Host-only Android worker probe. A non-reading peer must actually lose
+// packets before the second burst can count as a recovery check.
+package proxy
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"net"
+	"os"
+	"testing"
+	"time"
+)
+
+func TestFVQueueRecovery(t *testing.T) {
+	for _, mode := range []string{"socket", "adaptive"} {
+		t.Run(mode, func(t *testing.T) {
+			peer, socket := fvOpen(t), fvOpen(t)
+			if err := socket.SetReadBuffer(fvRequest(64 << 10)); err != nil {
+				t.Fatal(err)
+			}
+			var pc net.PacketConn = socket
+			if mode == "adaptive" {
+				pc = fvLocalQueue(socket, "127.0.0.1:12345", peer.LocalAddr().(*net.UDPAddr), true)
+			}
+			defer pc.Close()
+			payload, buf := bytes.Repeat([]byte{0x3c}, 1280), make([]byte, 1281)
+			send := func(id int) {
+				t.Helper()
+				binary.BigEndian.PutUint32(payload, uint32(id))
+				if n, err := peer.WriteTo(payload, pc.LocalAddr()); err != nil || n != len(payload) {
+					t.Fatalf("send %d, bytes=%d error=%v", id, n, err)
+				}
+			}
+			deadline := func(d time.Duration) {
+				t.Helper()
+				if err := pc.SetReadDeadline(time.Now().Add(d)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const burst = 2048
+			for i := 0; i < burst; i++ {
+				send(i)
+			}
+			// Deliberately drain the socket to an observed read timeout.
+			deadline(100 * time.Millisecond)
+			seen, last := 0, -1
+			for {
+				n, _, err := pc.ReadFrom(buf)
+				if errors.Is(err, os.ErrDeadlineExceeded) {
+					break
+				}
+				id := int(binary.BigEndian.Uint32(buf))
+				if err != nil || n != len(payload) || !bytes.Equal(buf[4:n], payload[4:]) || id <= last || id >= burst {
+					t.Fatalf("unexpected packet %d after %d, n=%d err=%v", id, last, n, err)
+				}
+				last, seen = id, seen+1
+			}
+			if seen == 0 || seen >= burst {
+				t.Fatalf("missing saturation control, saw %d/%d", seen, burst)
+			}
+			deadline(3 * time.Second)
+			for id := burst; id < burst+64; id++ {
+				send(id)
+				n, addr, err := pc.ReadFrom(buf)
+				if err != nil || addr == nil || addr.String() != peer.LocalAddr().String() ||
+					!bytes.Equal(buf[:n], payload) {
+					t.Fatalf("failed recovery at %d, n=%d err=%v", id, n, err)
+				}
+			}
+			if mode == "adaptive" && (!pc.(*fvQueue).done.Load() || fvReserved.Load() <= 0) {
+				t.Fatal("adaptive promotion missing")
+			}
+			if err := pc.Close(); err != nil || fvReserved.Load() != 0 {
+				t.Fatalf("failed close or leaked reservation: %v", err)
+			}
+			t.Logf("%s first=%d/%d missing=%d after=64/64", mode, seen, burst, burst-seen)
+		})
+	}
+}

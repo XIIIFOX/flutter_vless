@@ -279,6 +279,16 @@ class FlowTests(unittest.TestCase):
                        queue_disposed=0, peer_writes=245764)
         self.assertTrue(queue_delivery(metrics, "queue", receipt(), 4, True))
         self.assertFalse(queue_delivery(metrics, "peer", receipt(), 4, True))
+        admission = dict(queue_pressure_waits=3, queue_pressure_resumed=3,
+                         queue_pressure_expired=0, queue_pressure_cancelled=0, queue_pressure_rejected=0)
+        self.assertTrue(queue_delivery({**metrics, **admission}, "queue", receipt(), 4, True))
+        for field in admission:
+            with self.subTest(field=field):
+                bad = dict(metrics, **admission)
+                bad[field] += 1
+                self.assertFalse(queue_delivery(bad, "queue", receipt(), 4, True))
+                del bad[field]
+                self.assertFalse(queue_delivery(bad, "queue", receipt(), 4, True))
         for key, value in (("queue_heads", 45760), ("queue_queued", 199999), ("peer_writes", 245763),
                            ("queue_disposed", 1), ("queue_errors", 1), ("queue_stale", 1),
                            ("queue_peak", 257), ("queue_active", 3), ("queue_empty", 0)):

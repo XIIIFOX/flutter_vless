@@ -3,7 +3,16 @@
 set -euo pipefail
 out="${1:?specify a new output directory}"
 fixture="$(cd "$(dirname "$0")" && pwd -P)"
-[[ $# == 1 || ( $# == 2 && ( "$2" == --with-peer || "$2" == --with-queue || "$2" == --until-empty || "$2" == --channels || "$2" == --grouped ) ) ]] || exit 2
+[[ $# == 1 || $# == 2 ]] || exit 2
+channels=0
+grouped=0
+case ${2:-} in
+    "") [[ $# == 1 ]] || exit 2 ;;
+    --with-peer|--with-queue|--until-empty) ;;
+    --channels) channels=1 ;;
+    --grouped|--grouped-pressure) channels=1; grouped=1 ;;
+    *) exit 2 ;;
+esac
 mkdir -m 700 "$out"
 out="$(cd "$out" && pwd -P)"
 producer="$out/producer"
@@ -83,22 +92,27 @@ if [[ $# == 2 ]]; then
     shasum -a256 "$peer"
 fi
 
-if [[ ${2:-} == --with-queue || ${2:-} == --until-empty || ${2:-} == --channels || ${2:-} == --grouped ]]; then
+if [[ $# == 2 && "$2" != --with-peer ]]; then
     variant="$out/queue"
     if [[ "$2" == --until-empty ]]; then variant="$out/until"; fi
     if [[ "$2" == --channels ]]; then variant="$out/channels"; fi
     if [[ "$2" == --grouped ]]; then variant="$out/grouped"; fi
+    if [[ "$2" == --grouped-pressure ]]; then variant="$out/grouped-pressure"; fi
     mkdir "$variant"
     cp -R "$out/peer/routing" "$variant/"
     cd "$variant/routing/mobile"
     go mod edit -replace "github.com/xtls/xray-core=$variant/routing/Core"
     test "$(go list -m -f '{{.Replace.Dir}}' github.com/xtls/xray-core)" = "$variant/routing/Core"
-    if [[ "$2" == --channels || "$2" == --grouped ]]; then
+    if [[ $channels == 1 ]]; then
         python3 -B "$fixture/channels_sdk.py" "$variant/routing"
         python3 -B "$fixture/test_channels_host.py" "$variant/routing"
-        if [[ "$2" == --grouped ]]; then
+        if [[ $grouped == 1 ]]; then
             python3 -B "$fixture/group_sdk.py" "$variant/routing"
             python3 -B "$fixture/test_udp_group_go.py" "$variant/routing"
+            if [[ "$2" == --grouped-pressure ]]; then
+                python3 -B "$fixture/ios_pressure_sdk.py" "$variant/routing"
+                python3 -B "$fixture/test_udp_group_go.py" "$variant/routing" --ios-pressure
+            fi
         fi
     elif [[ "$2" == --until-empty ]]; then
         python3 -B "$fixture/queue_sdk.py" "$variant/routing" --until-empty
@@ -111,13 +125,17 @@ if [[ ${2:-} == --with-queue || ${2:-} == --until-empty || ${2:-} == --channels 
     library="$variant/XRay.xcframework/ios-arm64/XRay.framework/XRay"
     /usr/bin/strings "$library" | grep 'queue_heads' > "$variant/marker.txt"
     test -s "$variant/marker.txt"
-    if [[ "$2" == --channels || "$2" == --grouped ]]; then
+    if [[ $channels == 1 ]]; then
         /usr/bin/strings "$library" | grep 'queue_stale' > "$variant/channel-marker.txt"
         test -s "$variant/channel-marker.txt"
     fi
-    if [[ "$2" == --grouped ]]; then
+    if [[ $grouped == 1 ]]; then
         /usr/bin/strings "$library" | grep 'group_offered' > "$variant/group-marker.txt"
         test -s "$variant/group-marker.txt"
+    fi
+    if [[ "$2" == --grouped-pressure ]]; then
+        /usr/bin/strings "$library" | grep 'queue_pressure_rejected' > "$variant/pressure-marker.txt"
+        test -s "$variant/pressure-marker.txt"
     fi
     shasum -a256 "$library"
 fi

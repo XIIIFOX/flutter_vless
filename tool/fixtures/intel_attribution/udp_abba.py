@@ -2,8 +2,8 @@
 
 Restore flat Actions artifacts with:
     python3 -B tool/fixtures/intel_attribution/udp_abba.py ARTIFACT --restore EMPTY_DIR
-Each restored A1/B1/B2/A2 directory has the standard pilot names. Check the
-manifest for failed or partial runs before comparing the individual reports.
+Each restored A1/B1/B2/A2 directory has the standard pilot names. The restored
+fanout-abba.json includes contrasts even for early archives without them.
 """
 import argparse
 from hashlib import sha256
@@ -88,8 +88,18 @@ def launch(folder, profile):
                               stderr=subprocess.STDOUT).returncode
 
 
-def execute(out, invoke=launch):
-    require(not any(out.glob("fanout-abba*")), "ABBA requires a fresh output directory")
+def contrasts(arms):
+    """Signed B minus A differences. No pooling, host adjustment or gate override."""
+    data = {a["arm"]: a["receipt"] for a in arms if "receipt" in a}
+    fields = ("cpu_pct", "peak_1s_pct", "peak_5s_pct", "hev_pct", "peak_rss_bytes", "mbit_s",
+              "max_gap_ms", "latency_p99_ms", "socket_us", "hash_us", "read8_calls", "group_scalar")
+    return {f"{b}-{a}": {key: data[b][key]-data[a][key] for key in fields}
+            for a, b in (("A1", "B1"), ("A2", "B2")) if a in data and b in data}
+
+
+def execute(out, invoke):
+    require(not any(out.glob("fanout-abba*")) and not any(out.glob("abba-*")),
+            "ABBA requires a fresh output directory")
     common = {k: digest(out/k) for k in SHARED}
     binaries = {k: digest(out/k) for k in ("channels", "host-control")}
     manifest = dict(mode=MODE, shared=common, binaries=binaries, passed=False, arms=[])
@@ -113,7 +123,9 @@ def execute(out, invoke=launch):
                 entry["errors"].append("overlapping or repeated host clock")
             if buffer is not None and buffer != receipt["rcvbuf"]:
                 entry["errors"].append("receive buffer changed")
-            prior, buffer = stop, receipt["rcvbuf"]
+            prior = max(prior or 0, stop)
+            if buffer is None:
+                buffer = receipt["rcvbuf"]
         except (ValueError, KeyError, TypeError, ArithmeticError, IndexError, OSError, subprocess.SubprocessError) as exc:
             entry["errors"].append(f"{type(exc).__name__}: {exc}")
         # Preserve evidence independently, even on a failed gate or missing
@@ -129,6 +141,7 @@ def execute(out, invoke=launch):
         entry["end_s"] = time.monotonic()-first
         entry["passed"] = (not entry["errors"] and entry["status"] == 0 and entry["receipt"]["gate"])
         manifest["passed"] = len(manifest["arms"]) == len(PLAN) and all(a["passed"] for a in manifest["arms"])
+        manifest["contrasts"] = contrasts(manifest["arms"])
         tmp = out/(MANIFEST+".tmp")
         tmp.write_text(json.dumps(manifest, indent=2, allow_nan=False)+"\n")
         tmp.replace(out/MANIFEST)
@@ -143,6 +156,12 @@ def restore(folder, out):
     require(manifest["mode"] == MODE and tuple((a["arm"], a["profile"]) for a in arms) == PLAN,
             "incomplete ABBA order")
     require(manifest["passed"] is all(a["passed"] is True for a in arms), "ABBA gate disagreement")
+    # bb8d029e produced the same receipts without the derived pair deltas.
+    # Only a missing field is legacy. Never replace a contradictory value.
+    legacy = "contrasts" not in manifest
+    expected_contrasts = contrasts(arms)
+    require(legacy or manifest["contrasts"] == expected_contrasts, "ABBA contrast mismatch")
+    manifest["contrasts"] = expected_contrasts
     require(not out.exists() or not any(out.iterdir()), "restore requires an empty destination")
     files = []
     for arm in arms:
@@ -160,6 +179,21 @@ def restore(folder, out):
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("xb") as target:
             target.write(src.read_bytes())
+    prior, buffer = None, None
+    for arm in arms:
+        if "receipt" not in arm or set(arm["files"]) != set(FILES):
+            continue
+        receipt, start, stop = inspect(out/arm["arm"], arm["profile"])
+        require(receipt == arm["receipt"], "ABBA receipt mismatch")
+        if arm["passed"]:
+            require((prior is None or start > prior) and (buffer is None or buffer == receipt["rcvbuf"]),
+                    "ABBA replay clock or buffer changed")
+        # Replay the original comparison even if a failed arm changed the
+        # baseline. A failed campaign remains a failure after restoration.
+        prior = stop if legacy else max(prior or 0, stop)
+        if legacy or buffer is None:
+            buffer = receipt["rcvbuf"]
+    (out/MANIFEST).write_text(json.dumps(manifest, indent=2, allow_nan=False)+"\n")
     return manifest
 
 
@@ -170,7 +204,7 @@ def run(out):
         SCOPE="macos-udp-fanout-spike", FV_QUEUE_RELIEF=MODE, FV_UDP_CHANNELS="true",
         FV_UDP_NATIVE_WAIT="false", FV_CHANNEL_PROCS="false", FV_SENDER_TRACE="true",
         FV_SENDER_SLICES="true").items()), "requires an isolated ABBA runner")
-    return execute(out)
+    return execute(out, launch)
 
 
 if __name__ == "__main__":

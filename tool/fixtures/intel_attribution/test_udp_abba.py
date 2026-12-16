@@ -80,6 +80,8 @@ class ABBATests(unittest.TestCase):
     def test_campaign_and_flat_artifact_restore(self):
         manifest = self.campaign()
         self.assertTrue(manifest["passed"])
+        self.assertEqual(list(manifest["contrasts"]), ["B1-A1", "B2-A2"])
+        self.assertEqual(manifest["contrasts"]["B1-A1"]["peak_1s_pct"], 0)
         self.assertEqual([a["arm"] for a in manifest["arms"]], ["A1", "B1", "B2", "A2"])
         self.assertEqual([a["receipt"]["gather"]["gather_calls"] for a in manifest["arms"]], [0,180,180,0])
         self.assertTrue(all(a["receipt"]["socket_us"] == 50 for a in manifest["arms"]))
@@ -109,6 +111,7 @@ class ABBATests(unittest.TestCase):
         self.assertAlmostEqual(result["arms"][0]["receipt"]["peak_1s_pct"], 55)
         self.assertAlmostEqual(result["arms"][0]["receipt"]["peak_5s_pct"], 45)
         self.assertTrue(result["arms"][1]["errors"])
+        self.assertEqual(list(result["contrasts"]), ["B2-A2"])
         abba.restore(self.out, self.out/"partial")
         log = self.out/"partial/B1/fanout-video-ipv4-guard.log"
         self.assertEqual(log.read_text(), "unfinished\n")
@@ -119,6 +122,24 @@ class ABBATests(unittest.TestCase):
         self.assertEqual([a["passed"] for a in result["arms"]], [True,False,False,False])
         self.assertIn("overlapping or repeated host clock", result["arms"][2]["errors"])
         self.assertIn("receive buffer changed", result["arms"][3]["errors"])
+
+    def test_restore_bb8d029e_recomputes_missing_contrasts_preserving_failure(self):
+        manifest = self.campaign(B1=dict(spike=True))
+        old = {k: v for k, v in manifest.items() if k != "contrasts"}
+        path = self.out/abba.MANIFEST
+        path.write_text(json.dumps(old))
+        restored = self.out/"legacy"
+        result = abba.restore(self.out, restored)
+        self.assertEqual(json.loads(path.read_text()), old)
+        self.assertEqual(result, manifest)
+        self.assertEqual(json.loads((restored/abba.MANIFEST).read_text()), manifest)
+        self.assertFalse(result["passed"])
+        self.assertAlmostEqual(result["contrasts"]["B1-A1"]["peak_1s_pct"], 10)
+        self.assertEqual(result["contrasts"]["B2-A2"]["peak_1s_pct"], 0)
+        manifest["contrasts"]["B1-A1"]["peak_1s_pct"] = 0
+        path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "contrast mismatch"):
+            abba.restore(self.out, self.out/"tampered")
 
     def test_no_local_probe_or_implicit_mode(self):
         with patch.dict(os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, "isolated"):

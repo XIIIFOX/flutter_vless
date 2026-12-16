@@ -104,6 +104,25 @@ the long wait in this control. This change only applies to a client that
 knows it has finished sending. Applying it to arbitrary proxy streams
 would risk cutting off legitimate data.
 
+The [one-hour control](evidence/udp-progress-2026-12-16/android-udp-half-close-trials.csv)
+used this application half-close. TUN averaged 6.38% and Xray 6.20%.
+Combined CPU averaged 12.58% and peaked at 34.40% in one second and
+17.44% in five seconds. Median RSS moved from 60.25 to 61.31 MiB
+between the first and last ten minutes. Peak RSS was 61.50 MiB.
+All 14,745,600 UDP packets were verified exactly once and in order.
+The [three TCP waves](evidence/udp-progress-2026-12-16/android-udp-half-close-waves.csv)
+completed all 600 exchanges, including all 60 source port reuses.
+Median lifetime was 4.21 ms and maximum lifetime 7.59 ms.
+
+The mean UDP rate was 41.94304 Mbit/s. Five five-second windows fell
+below 41.93, with a minimum 38.481 ending at second 1,375. That window
+had only 18,824 sends and 18,832 verified packets. The next had 22,136
+sends and 22,128 verifications. Across those ten seconds, each count
+was exactly 40,960. The maximum gap was 91.71 ms. No full minute fell
+below target. The variation in the offered load matters when interpreting
+the minimum. This is a real VpnService on an emulator. These measurements
+cannot establish battery use or the performance of a physical handset.
+
 ### Isolating the close delay
 
 The [pinned VLESS outbound](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/proxy/vless/outbound/outbound.go#L369-L408)

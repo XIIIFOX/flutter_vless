@@ -13,7 +13,7 @@ from unittest.mock import patch
 from test_udp_spike import sample
 from test_udp_video import receipts, spill_samples
 from udp_fifo_cpu import fifo_cpu
-from udp_soak import interval_gate, report, sender_receipt
+from udp_soak import fifo_log, interval_gate, report, sender_receipt
 from udp_video import (GUARD_KEYS, PAYLOAD, PPS, QUEUE_WAIT_KEYS, SOAK_PROFILES,
                        channel_environment, generate, measure, validate)
 
@@ -90,6 +90,14 @@ def fixture(folder, seconds=180, family='ipv4'):
 
 
 class SoakTest(unittest.TestCase):
+    def test_fifo_log_keeps_losses_and_omits_unknown_or_invalid_fields(self):
+        counts = fifo_log(dict(sent=5, received=3, lost=2, mbit_s=1.5, note='unknown'),
+                          dict(spill_sent=4, spill_seen=3, spill_pending=1, queue_disposed=False,
+                               fifo_used='wrong', queue_errors=float('nan')), dict(packets=4, dropped=1))
+        self.assertEqual(counts, dict(sent=5, received=3, lost=2, mbit_s=1.5, spill_sent=4,
+                                     spill_seen=3, spill_pending=1, packets=4, dropped=1))
+        self.assertEqual(fifo_log({'sent': 0}, None, None), {'sent': 0})
+
     def test_fifo_cpu_nearest_rank_per_clock_and_raw_tail(self):
         for step, allowed in ((1, 36), (5, 7)):
             rows = [(step, 49.9)]*(3600//step-allowed) + [(step, 51)]*allowed

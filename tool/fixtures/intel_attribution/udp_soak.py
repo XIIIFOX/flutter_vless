@@ -149,6 +149,22 @@ def gather_receipt(samples, enabled):
     return dict(zip(keys,before))
 
 
+def fifo_log(total, go, reads):
+    """Keep numeric boundary counts in CI even when archive upload fails."""
+    groups = (
+        (total, 'sent received unsent lost duplicates reordered bad_packets mbit_s max_gap_ms '
+                'max_send_gap_ms remaining_cpu_pct peak_rss_bytes'),
+        (go, 'read8_packets peer_writes queue_heads queue_queued queue_popped queue_errors '
+             'queue_disposed queue_overflow spill_started spill_resumed spill_sent spill_seen '
+             'spill_pending spill_peak fifo_used fifo_disposed fifo_rejected guard_waits '
+             'guard_resumed guard_expired guard_cancelled'),
+        (reads, 'packets dropped'),
+    )
+    return {key: obj[key] for obj, names in groups for key in names.split()
+            if isinstance(obj, dict) and (type(obj.get(key)) is int or
+                (type(obj.get(key)) is float and math.isfinite(obj[key])))}
+
+
 def export(folder, profile, result):
     seconds, family = SOAK_PROFILES[profile]
     item, = json.loads((folder/'fanout-video.json').read_bytes())
@@ -171,6 +187,9 @@ def export(folder, profile, result):
     require(total == item['total'], 'probe totals differ')
     result['total'] = {k: v for k, v in total.items() if not isinstance(v, list)}
     result['log_sha256'] = item['sha256']
+    if '-fifo-' in profile and samples:
+        counts = fifo_log(total, samples[-1].get('go'), item.get('reads'))
+        print('FV_FIFO_BOUNDARIES=' + json.dumps(counts, sort_keys=True), flush=True)
     controls = records((folder/'fanout-spike-control.log').read_text(), '')
     data = list(intervals(samples, controls, total))
     pauses = enrich(samples, data)
@@ -234,6 +253,8 @@ def report(folder, profile):
         result['issues'].append(str(exc))
     result['passed'] = not result['issues']
     (folder/'fanout-soak.json').write_text(json.dumps(result, indent=2, allow_nan=False)+'\n')
+    if 'fifo_cpu' in result:
+        print('FV_FIFO_CPU=' + json.dumps(result['fifo_cpu'], sort_keys=True), flush=True)
     print(profile, result['issues'] or 'PASS', result.get('overview', {}).get('active'), flush=True)
     return result['passed']
 

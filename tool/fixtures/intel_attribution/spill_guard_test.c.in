@@ -77,6 +77,14 @@ static unsigned long long guard_count(int which)
     return counts[which];
 }
 
+static uint64_t guard_debit(struct link *l)
+{
+    pthread_mutex_lock(&fv_lock);
+    uint64_t charged = channel(l)->spill.guard_spent;
+    pthread_mutex_unlock(&fv_lock);
+    return charged;
+}
+
 /* Stop reading until the entire burst has been offered. After an expired
  * guard the caller resumes the native path. Even successful writes can
  * still be lost in this negative control, and must never count as a pass. */
@@ -100,6 +108,7 @@ static void frozen_burst(int guard)
     assert(guard_count(FV_GUARD_NS) == guard_count(FV_GUARD_MAX_NS));
     assert(guard_count(FV_GUARD_NS) <= elapsed);
     if (guard) assert(guard_count(FV_GUARD_NS) >= FV_GUARD_BUDGET_NS);
+    assert(guard_debit(&l) == (guard ? FV_GUARD_BUDGET_NS : 0));
     struct snapshot start = snapshot();
     assert(start.v[PENDING] == NATIVE_BURST && start.v[SENT] == NATIVE_BURST);
     assert(start.v[PEAK] == NATIVE_BURST && !start.v[SEEN] && start.v[STARTED] == 1);
@@ -128,6 +137,7 @@ static void frozen_burst(int guard)
     struct snapshot end = snapshot();
     assert(seen && seen < NATIVE_BURST && end.v[SEEN] == seen);
     assert(end.v[PENDING] == NATIVE_BURST - seen && !end.v[RESUMED]);
+    assert(guard_debit(&l) == (guard ? FV_GUARD_BUDGET_NS : 0));
     assert(!fv_udp_stat(FV_FALLBACK) && !group_send(&l, 0, 1));
     printf("frozen guard=%d rcvbuf=%d size=%d prefix=%d native_sent=%d native_seen=%u "
            "missing=%u expired=%llu wait_ns=%llu\n", guard, RECEIVE_BUFFER, SIZE, REDUCED,
@@ -158,8 +168,12 @@ static void wait_for_guard(struct guard_offer *o, struct link *l, unsigned seq)
     o->link = l;
     o->seq = seq;
     unsigned long long old = guard_count(FV_GUARD_WAITS);
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     assert(!pthread_create(&o->thread, NULL, guard_retry, o));
-    while (guard_count(FV_GUARD_WAITS) == old) sched_yield();
+    while (guard_count(FV_GUARD_WAITS) == old) {
+        assert(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start < 2000000000ULL);
+        sched_yield();
+    }
     assert(!guard_count(FV_GUARD_EXPIRED));
 }
 
@@ -187,6 +201,7 @@ static void guarded_burst(void)
     struct link l;
     burst_start(&l);
     unsigned next = FIRST_NATIVE, waits = 0;
+    uint64_t charged = 0;
     for (unsigned n = FIRST_NATIVE; n <= LAST_PACKET; ++n) {
         int result = burst_offer(&l, n, 0);
         if (n - next < LIMIT) {
@@ -194,6 +209,7 @@ static void guarded_burst(void)
             continue;
         }
         assert(result == 2 && n - next == LIMIT && snapshot().v[PENDING] == LIMIT);
+        assert(guard_debit(&l) == charged);
         struct guard_offer o;
         wait_for_guard(&o, &l, n);
         if (!waits) burst_prefix(&l);
@@ -203,9 +219,15 @@ static void guarded_burst(void)
         guard_native(&l, next++);
         assert(!pthread_join(o.thread, NULL) && o.result == 1);
         assert(guard_count(FV_GUARD_RESUMED) == ++waits);
+        uint64_t debit = guard_debit(&l);
+        assert(debit > charged && debit == guard_count(FV_GUARD_NS));
+        charged = debit;
         assert(snapshot().v[PENDING] == RELEASE + 1);
     }
-    for (; next <= LAST_PACKET; ++next) guard_native(&l, next);
+    for (; next < LAST_PACKET; ++next) guard_native(&l, next);
+    assert(guard_debit(&l) == charged && snapshot().v[PENDING] == 1);
+    guard_native(&l, LAST_PACKET);
+    assert(!guard_debit(&l));
     rearm(&l);
     struct snapshot end = snapshot();
     assert(end.v[SENT] == NATIVE_BURST && end.v[SEEN] == NATIVE_BURST && !end.v[PENDING]);

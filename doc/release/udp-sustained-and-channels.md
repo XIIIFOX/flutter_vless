@@ -1187,6 +1187,51 @@ These are short tests of a private forwarding bridge with one association
 and a loopback redirect. They do not measure an installed VPN extension
 or the stock library.
 
+### Limiting the native backlog
+
+The [reader stall reproduction](../../tool/fixtures/intel_attribution/spill_guard_test.c.in)
+uses a pair of connected loopback sockets on the arm64 development host.
+It confirms a 524,288-byte receive buffer with `getsockopt`, drains the
+wakeup packet, holds a 64-packet prefix, and attempts 519 native writes
+of 1,290 bytes each. The 519-packet burst is based on the peak outstanding
+count on Intel. The local test deliberately stops the reader, so timings
+and the exact number of dropped packets need not match the hosted run.
+
+The [optional guard](../../tool/fixtures/intel_attribution/spill.c.in)
+activates with `FV_MAC_SPILL_GUARD=1` on top of mode 2 and native spill.
+It refuses to send the next packet immediately when the unconfirmed
+count reaches 128. It releases the Go close lock while retaining writer
+serialization. A condition wait releases the registry mutex until the
+reader reaches 64 pending packets, the registration changes, or the
+remaining budget expires. The writer checks both tokens before continuing.
+There is no timer-based acknowledgement. The existing digest and packet
+count still decide whether the queue can reopen.
+
+The requested waits share 20 ms per episode. Observed time includes
+the return to the registry mutex, which can run late. Expiry allows
+normal counted native sends again and fails the protection check.
+The guard adds 240 bytes of static storage in this test build for a
+total of 471,256 bytes on each architecture. There is no larger packet
+pool. The 128-packet trigger is experimental and depends on the receiver.
+It cannot guarantee delivery during a longer stall.
+
+| Local loopback case | Native writes | Read | Missing | Waits | Wait ms ASan/UBSan / TSan |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reader stopped, guard off | 519 | 391 | 128 | 0 | 0 / 0 |
+| Reader drains 64 at each guard | 519 | 519 | 0 | 7 | 0.826 / 1.181 |
+| Reader stopped past budget | 519 | 391 | 128 | 1 | 25.767 / 22.700 |
+
+Both sanitizer runs used registry SHA-256
+`b0070b39fb250d71b30233bd21f7eedfedbb267fc81ccd71e20960999a1549f6`.
+The original reproduction, the recovery case and the prolonged stall
+are all necessary. The control demonstrates that a successful send
+can still lose data. The middle case requires a reader making progress.
+The last case preserves a real failure. The [Go race test](../../tool/fixtures/intel_attribution/guard_bridge_test.go.in)
+also covers release, budget expiry and close while the writer waits.
+Use the C and Go commands above, then
+`python3 -B tool/fixtures/intel_attribution/test_spill_sdk.py "$MAC_ROUTING"`
+to check the startup flags and initial telemetry in fresh processes.
+
 ## Physical iPhone fixture 157
 
 Apply the [previous five patches](udp-attribution-and-xray.md#reproducing-the-ios-tests)

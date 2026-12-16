@@ -19,3 +19,7 @@ func ProbeRead8Metrics() (bool, uint64, uint64, uint64, uint64) {
 func ProbeRead8Budget() (bool, uint64, uint64, uint64, uint64) {
 	return false, 0, 0, 0, 0
 }
+
+func ProbeGather() (bool, uint64, uint64, uint64, uint64, uint64) {
+	return false, 0, 0, 0, 0, 0
+}

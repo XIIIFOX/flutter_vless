@@ -89,6 +89,24 @@ def fixture(folder, seconds=180, family='ipv4'):
 
 
 class SoakTest(unittest.TestCase):
+    def test_retry_counters(self):
+        from udp_soak import gather_receipt
+        start = dict(gather_enabled=True, gather_calls=0, gather_joined=0, gather_extra=0,
+                     gather_ns=0, gather_max=0, read8_calls=1, read8_packets=1)
+        end = dict(start, gather_calls=10, gather_joined=8, gather_extra=17, gather_ns=900000,
+                   gather_max=160000, read8_calls=40, read8_packets=70)
+        frames = [dict(go=start),dict(go=end)]
+        self.assertEqual(gather_receipt(frames,True)['gather_extra'],17)
+        with self.assertRaises(ValueError):
+            gather_receipt(frames,False)
+        for k,v in (('gather_joined',11), ('gather_extra',7), ('gather_extra',57),
+                    ('gather_max',1), ('gather_ns',499999), ('gather_enabled',False)):
+            with self.assertRaises(ValueError):
+                gather_receipt([dict(go=start),dict(go=dict(end, **{k:v}))], True)
+        env = dict(FV_MAC_GATHER='1')
+        channel_environment(env, 'guard', 'single', credit=True)
+        self.assertNotIn('FV_MAC_GATHER',env)
+
     def test_pilot_raw_replay_and_tamper(self):
         for family in ('ipv4', 'ipv6'):
             profile = 'credit-pilot-' + family
@@ -109,7 +127,7 @@ class SoakTest(unittest.TestCase):
                 self.assertFalse(report(folder, profile))
 
     def test_limits_and_accounting(self):
-        self.assertEqual(len(SOAK_PROFILES), 4)
+        self.assertEqual(len(SOAK_PROFILES), 8)
         for seconds, _ in set(SOAK_PROFILES.values()):
             rows, end, log = video(seconds)
             self.assertEqual(validate(rows, end, delivery='channel', seconds=seconds), [])

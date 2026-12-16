@@ -192,6 +192,57 @@ spill writes were received. Loss therefore preceded the first measured
 Xray read. The host UDP full-buffer counter rose by 20. A host counter
 cannot identify a particular socket.
 
+The [next 64-packet comparison](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702451322)
+read back the receive buffer on the first eligible loopback origin
+socket. Both arms requested 1,048,576 bytes in place of 786,896 and
+confirmed that exact value. A second eligible socket, a failed readback
+or a smaller grant invalidates the comparison. The production defaults
+are unchanged.
+
+| Host | IP | Lost without / with guard | Guard CPU mean / raw peak % | Guard Mbit/s | Guard gap ms |
+|---|---|---:|---:|---:|---:|
+| Intel | v4 | 177 / 0 | 24.02 / 30.53 | 41.943 | 149.28 |
+| Intel | v6 | 988 / 0 | 23.38 / 36.95 | 41.941 | 153.25 |
+| arm64 | v4 | 937 / 0 | 9.63 / 21.61 | 41.938 | 229.22 |
+| arm64 | v6 | 1020 / 0 | 8.49 / 9.31 | 41.944 | 121.68 |
+
+The guarded arm64 IPv4 case received all packets during reader delays of
+209, 209 and 229 ms. Those waits exceeded the 67, 168 and 202 ms in the
+run missing 20 packets. This supports the receive queue hypothesis.
+Scheduling and offered burst shapes differed across runs, so a single
+pair cannot establish that the buffer increase alone fixed the loss.
+
+### One-second sampling and the Intel peak
+
+The [180 s IPv4 pilot](https://github.com/XIIIFOX/flutter_vless/actions/runs/49702446483)
+used 256 queue slots and the ordinary receive buffer. Both jobs received
+737,280 packets. The [full interval log](evidence/udp-progress-2026-12-16/macos-soak-intervals.csv)
+keeps both sample widths. Intel averaged 26.80%, reached 34.24% over
+five seconds and **50.002144%** in the 171st second. The failed interval
+lasted 1.000161 s. The Apple Silicon pilot averaged 6.80%, with peaks
+of 8.88% over five seconds and 10.82% over one second.
+
+The [peak comparison](evidence/udp-progress-2026-12-16/peak-49702446483.json)
+uses the original counters and independent runner samples. In the Intel
+peak there were no GC cycles, GC assists, writer waits, native spills or
+injected pauses. The number of packets per reader call fell to 2.12 from
+5.93 in 110 similar intervals. There were 1,307 single-packet dispatches
+against a median of 47.5 and 1,370 queue heads against 382. HEV CPU rose
+to 9.19%. The remaining 40.81% includes the bridge and Go runtime. The
+independent socket and hash tasks did not slow in this second. They sample
+only part of the host's work. Thread scheduling remains a possible
+contributor to the smaller groups.
+
+An opt-in `credit-pilot-gather-ipv4` test keeps the same Swift sender.
+After 32 packets arrive within 20 ms, a singleton 1,280-byte response
+followed by EAGAIN may trigger one additional nonblocking drain outside
+the first read callback. The reader requests 50 µs of sleep before this
+retry. Actual suspension can be longer. The timer never holds the
+descriptor or the native queue lock. Suppress further retries for 64
+packets after an empty retry or an elapsed time above 1 ms. The timer
+is disabled for the ordinary path. Compare actual delay, speed, latency,
+CPU, assembly of groups and losses before considering further use.
+
 ## Recheck the index
 
 Use the committed CSV sources to reproduce the joins without device

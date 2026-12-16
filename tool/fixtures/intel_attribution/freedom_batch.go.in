@@ -11,6 +11,7 @@ import (
 	"os"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/xtls/xray-core/common/buf"
 	"github.com/xtls/xray-core/common/net"
@@ -31,6 +32,64 @@ type read8Budget struct {
 
 var budget read8Budget
 var enlargeRead8 = os.Getenv("FV_MAC_READ8_BUFFER") == "1"
+var gatherEnabled = os.Getenv("FV_MAC_GATHER") == "1"
+
+type gatherStats struct {
+	calls, joined, extra, elapsed, longest atomic.Uint64
+}
+
+var gathering gatherStats
+
+func ProbeGather() (bool, uint64, uint64, uint64, uint64, uint64) {
+	return gatherEnabled, gathering.calls.Load(), gathering.joined.Load(),
+		gathering.extra.Load(), gathering.elapsed.Load(), gathering.longest.Load()
+}
+
+// Only the diagnostic origin has 1280-byte replies. Never hold a cold
+// association. Allow one retry per four packets, then suppress retries for
+// 64 packets when the retry found no more data or the wait overshot 1 ms.
+type gatherPolicy struct {
+	first, last, hotUntil time.Time
+	recent, skip          int
+}
+
+func (g *gatherPolicy) allow(now time.Time, n int, eligible bool) bool {
+	if g.last.IsZero() || now.Sub(g.last) > 4*time.Millisecond {
+		*g = gatherPolicy{first: now, skip: g.skip}
+	}
+	g.last = now
+	if now.Sub(g.first) > 20*time.Millisecond {
+		g.first, g.recent = now, 0
+	}
+	g.recent += n
+	if g.recent >= 32 {
+		g.hotUntil = now.Add(20 * time.Millisecond)
+		g.first, g.recent = now, 0
+	}
+	if g.skip > 0 {
+		g.skip -= n
+		return false
+	}
+	return n == 1 && eligible && now.Before(g.hotUntil)
+}
+
+func (g *gatherPolicy) record(extra int, elapsed time.Duration) {
+	g.skip = 3 - extra
+	if extra == 0 || elapsed > time.Millisecond {
+		g.skip = 64
+	}
+	gathering.calls.Add(1)
+	if extra > 0 {
+		gathering.joined.Add(1)
+		gathering.extra.Add(uint64(extra))
+	}
+	gathering.elapsed.Add(uint64(elapsed))
+	for prev := gathering.longest.Load(); prev < uint64(elapsed); prev = gathering.longest.Load() {
+		if gathering.longest.CompareAndSwap(prev, uint64(elapsed)) {
+			break
+		}
+	}
+}
 
 func (b *read8Budget) observe(raw syscall.RawConn, enlarge bool) {
 	if b.sockets.Add(1) != 1 {
@@ -102,22 +161,29 @@ func fixtureRead8(c *net.PacketConnWrapper, h *Handler, rule *FinalRule, overrid
 	}
 	budget.observe(raw, enlargeRead8)
 	r := &fixtureBatchReader{raw: raw, counter: counter}
+	if gatherEnabled {
+		r.pause = time.Sleep
+	}
 	r.read = r.drain
 	return r
 }
 
 // One freedom.responseDone goroutine owns each reader, as for PacketReader.
 // Each successful syscall still reads exactly one UDP datagram. Publish up
-// to eight already readable buffers in a single pipe write without a timer.
+// to eight buffers in a single pipe write. The normal path never sleeps.
 type fixtureBatchReader struct {
 	raw     syscall.RawConn
 	counter stats.Counter
 	read    func(uintptr) bool
 	out     buf.MultiBuffer
 	err     error
+	again   bool
+	pause   func(time.Duration)
+	policy  gatherPolicy
 }
 
 func (r *fixtureBatchReader) drain(fd uintptr) bool {
+	r.again = false
 	for len(r.out) < 8 {
 		b := buf.New()
 		b.Resize(0, buf.Size)
@@ -128,6 +194,7 @@ func (r *fixtureBatchReader) drain(fd uintptr) bool {
 			case syscall.EINTR:
 				continue
 			case syscall.EAGAIN:
+				r.again = true
 				// Only wait in the netpoller if the first packet has not arrived.
 				return len(r.out) > 0
 			default:
@@ -153,6 +220,16 @@ func (r *fixtureBatchReader) ReadMultiBuffer() (buf.MultiBuffer, error) {
 	r.out = make(buf.MultiBuffer, 0, 8)
 	r.err = nil
 	err := r.raw.Read(r.read)
+	if r.pause != nil && err == nil && r.err == nil && len(r.out) > 0 {
+		start := time.Now()
+		if r.policy.allow(start, len(r.out), r.again && r.out[0].Len() == 1280) {
+			// Outside RawConn.Read, without a descriptor or queue lock.
+			// A nonempty prefix makes even an immediate EAGAIN return true.
+			r.pause(50 * time.Microsecond)
+			err = r.raw.Read(r.read)
+			r.policy.record(len(r.out)-1, time.Since(start))
+		}
+	}
 	if r.err != nil {
 		err = r.err
 	}

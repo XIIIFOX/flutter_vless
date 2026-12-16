@@ -140,6 +140,97 @@ func (base read8Stats) check(t *testing.T, want read8Stats) {
 	}
 }
 
+func TestRead8GatherPolicy(t *testing.T) {
+	var g gatherPolicy
+	base := time.Now()
+	for i := 0; i < 80; i++ {
+		if g.allow(base.Add(time.Duration(i)*3*time.Millisecond), 1, true) {
+			t.Fatal("sparse packets must not sleep")
+		}
+	}
+	base = base.Add(time.Second)
+	for i := 0; i < 4; i++ {
+		if g.allow(base.Add(time.Duration(i)*time.Millisecond), 8, true) {
+			t.Fatal("complete batch must never sleep")
+		}
+	}
+	now := base.Add(4 * time.Millisecond)
+	if g.allow(now, 1, false) || !g.allow(now, 1, true) {
+		t.Fatal("only retry a hot eligible singleton")
+	}
+	g.record(1, 50*time.Microsecond)
+	if g.allow(now, 1, true) || g.allow(now, 1, true) || !g.allow(now, 1, true) {
+		t.Fatal("retry rate")
+	}
+	g.record(0, 50*time.Microsecond)
+	for i := 0; i < 64; i++ {
+		if g.allow(now, 1, true) {
+			t.Fatal("unproductive retry")
+		}
+	}
+	g.record(1, 2*time.Millisecond)
+	if g.allow(now, 1, true) || g.allow(now.Add(5*time.Millisecond), 1, true) {
+		t.Fatal("oversleep or idle")
+	}
+	now = now.Add(5 * time.Millisecond)
+	for i := 0; i < 4; i++ {
+		g.allow(now, 8, true)
+	}
+	if g.allow(now, 1, true) {
+		t.Fatal("idle must not erase the retry cooldown")
+	}
+}
+
+func TestRead8GatherSocket(t *testing.T) {
+	if !read8Enabled {
+		return
+	}
+	for _, family := range []string{"udp4", "udp6"} {
+		o := read8Setup(t, family)
+		r := o.reader.(*fixtureBatchReader)
+		p := bytes.Repeat([]byte{1}, 1280)
+		q := bytes.Repeat([]byte{2}, 1280)
+		for _, mode := range []string{"partial", "none", "close"} {
+			calls := 0
+			r.pause = func(d time.Duration) {
+				calls++
+				if calls != 1 || d != 50*time.Microsecond {
+					t.Fatal("unexpected retry")
+				}
+				if mode == "partial" {
+					o.send(t, q)
+					// Loopback delivery can lag sendto. Synchronize only the
+					// fixture, without consuming the newly arrived datagram.
+					var peekErr error
+					read8Check(t, r.raw.Read(func(fd uintptr) bool {
+						var b [1]byte
+						_, _, peekErr = syscall.Recvfrom(int(fd), b[:], syscall.MSG_PEEK)
+						return peekErr != syscall.EAGAIN
+					}))
+					read8Check(t, peekErr)
+				}
+				if mode == "close" {
+					read8Check(t, o.wrapper.PacketConn.Close())
+				}
+			}
+			o.send(t, p)
+			now := time.Now()
+			r.policy = gatherPolicy{last: now, first: now, hotUntil: now.Add(time.Second)}
+			switch mode {
+			case "partial":
+				o.verify(t, [][]byte{p, q}, nil)
+			case "none":
+				o.verify(t, [][]byte{p}, nil)
+			case "close":
+				o.verify(t, [][]byte{p}, stdnet.ErrClosed)
+			}
+			if calls != 1 {
+				t.Fatal("retry not exercised")
+			}
+		}
+	}
+}
+
 func TestRead8Loopback(t *testing.T) {
 	enabled, _, _, _, _ := ProbeRead8Metrics()
 	if enabled != (os.Getenv("FV_MAC_READ8") == "1") {
@@ -168,6 +259,10 @@ func TestRead8Loopback(t *testing.T) {
 					o.send(t, p)
 				}
 				if enabled {
+					if n > 1 {
+						// Fill the kernel queue before testing the drain bound.
+						time.Sleep(5 * time.Millisecond)
+					}
 					o.verify(t, want, nil)
 				} else {
 					for _, p := range want {
@@ -253,6 +348,8 @@ func TestRead8Bound(t *testing.T) {
 		o.send(t, p)
 		want = append(want, p)
 	}
+	// This tests a full queue with ten pending datagrams, not send timing.
+	time.Sleep(5 * time.Millisecond)
 	o.verify(t, want[:8], nil)
 	o.verify(t, want[8:], nil)
 	if o.count.Value() != 20 || o.count.calls != 10 {

@@ -29,7 +29,7 @@ TOTALS = ("seconds", "sent", "received", "unsent", "lost", "duplicates", "reorde
 
 def target(identity):
     require(re.fullmatch(r"[1-9][0-9]*", identity["run"]) and identity["arch"] in ("x86_64", "arm64")
-            and re.fullmatch(r"credit-(pilot|hour)-ipv[46]", identity["mode"]), "invalid Mac UDP identity")
+            and re.fullmatch(r"credit-(pilot|hour)-(gather-)?ipv[46]", identity["mode"]), "invalid Mac UDP identity")
     return 180 if "-pilot-" in identity["mode"] else 3600
 
 

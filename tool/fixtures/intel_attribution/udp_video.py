@@ -15,8 +15,9 @@ SECONDS = 60
 PPS = 4096
 PAYLOAD = 1280
 TARGET = PPS*PAYLOAD*8/1e6
-SOAK_PROFILES = {f'credit-{kind}-{family}': (seconds, family)
+SOAK_PROFILES = {f'credit-{kind}-{variant}{family}': (seconds, family)
                  for kind, seconds in [('pilot', 180), ('hour', 3600)]
+                 for variant in ('', 'gather-')
                  for family in ('ipv4', 'ipv6')}
 
 
@@ -493,6 +494,7 @@ def channel_environment(env, arm, policy, *, pressure=False, credit=False):
     env['FV_MAC_CHANNELS'] = str(CHANNEL_MODES[arm]) if arm else '0'
     env.pop('FV_MAC_GROUP',None)
     env.pop('FV_MAC_READ8',None)
+    env.pop('FV_MAC_GATHER',None)
     env.pop('FV_MAC_READ8_BUFFER', None)
     env.pop('FV_MAC_SPILL',None)
     env.pop('FV_MAC_SPILL_GUARD',None)
@@ -588,6 +590,8 @@ def measure(folder, run, buffers=False, drain=False, recovery=False):
                                 pressure=pressure,credit=grouping in CREDIT_COMPARISONS)
             if grouping=='spill-credit-buffer':
                 env['FV_MAC_READ8_BUFFER'] = '1'
+            if soak and '-gather-' in soak:
+                env['FV_MAC_GATHER'] = '1'
             if buffers or drain:
                 env.update(FV_UDP_DIAGNOSE='1',FV_VIDEO_RCVBUF=str(capacity))
             def udp_stats(stage):

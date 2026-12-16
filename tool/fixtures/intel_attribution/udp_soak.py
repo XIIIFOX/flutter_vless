@@ -118,6 +118,28 @@ def overview(data, seconds):
                     for phase in ('before', 'completed', 'after', 'steady')})
 
 
+def gather_receipt(samples, enabled):
+    keys = ('gather_calls','gather_joined','gather_extra','gather_ns','gather_max')
+    if not enabled and not any('gather_enabled' in f['go'] for f in samples):
+        require(not any(k in f['go'] for f in samples for k in keys), 'incomplete gather mode')
+        return None
+    before = [0]*len(keys)
+    for i, sample in enumerate(samples):
+        g = sample['go']
+        values = [g.get(k) for k in keys]
+        require(g.get('gather_enabled') is enabled and
+                all(type(n) is int and last <= n for n,last in zip(values,before)) and
+                ((i and enabled) or not any(values)), 'invalid gather mode or clock')
+        before = values
+    # A tick can straddle the per-counter atomics. Reconcile only at idle.
+    calls, joined, extra, elapsed, longest = before
+    if enabled:
+        require(0 < joined <= calls <= g['read8_calls'] and joined <= extra <= joined*7
+                and calls+extra <= g['read8_packets'] and 0 < longest <= elapsed <= calls*longest
+                and elapsed >= calls*50000 and longest < 10**9, 'unverified gather retry')
+    return dict(zip(keys,before))
+
+
 def export(folder, profile, result):
     seconds, family = SOAK_PROFILES[profile]
     item, = json.loads((folder/'fanout-video.json').read_bytes())
@@ -158,6 +180,9 @@ def export(folder, profile, result):
     if not (path['full_xray_volume'] and path['matched_egress']):
         result['issues'].append('incomplete Xray or HEV path')
     result['sender'] = sender_receipt(log, seconds, windows, total)
+    retry = gather_receipt(samples, '-gather-' in profile)
+    if retry is not None:
+        result['gather'] = retry
     require(item['status'] == 0 and item['group_comparison'] == 'spill-credit-single'
             and item['passed'] and all(k in item for k in (
                 'reads', 'channels', 'group', 'guard', 'read8', 'spill', 'latency', 'dispatch', 'relief')),

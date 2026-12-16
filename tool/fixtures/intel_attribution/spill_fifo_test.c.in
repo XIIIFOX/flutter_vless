@@ -84,18 +84,45 @@ static void fifo_scenario(const char *scenario)
         return;
     }
     struct link l;
-    if (!strcmp(scenario, "proof")) {
+    if (!strncmp(scenario, "proof", 5)) {
         bind_pair(&l, 1);
-        int capacity = RECEIVE_BUFFER;
+        int capacity = 4096;
         assert(!setsockopt(l.b, SOL_SOCKET, SO_RCVBUF, &capacity, sizeof(capacity)));
         attach(&l);
-        for (unsigned n = 0; n < FV_PER_PAIR; ++n) assert(burst_offer(&l, n, 0) == 1);
-        assert(burst_offer(&l, FV_PER_PAIR, 0) == 2);
+        for (unsigned n = 0; n <= FV_FIFO_LIMIT; ++n) assert(burst_offer(&l, n, 0) == 1);
+        assert(channel(&l)->pending == 1 && fv_fifo.used == FV_FIFO_LIMIT);
+        assert(!fv.in_use && !channel(&l)->confirmed);
+        struct input in;
+        prepare(&in);
+        assert(fv_rx_pop(l.rx, &in.msg) == 0);
+        if (!strcmp(scenario, "proof-mismatch")) {
+            assert(real_read(&l, &in) == SIZE);
+            in.bytes[10] ^= 1;
+            fv_rx_seen(l.rx, &in.msg, SIZE);
+            assert(fv_fifo.used == 0 && fv_fifo.disposed == FV_FIFO_LIMIT);
+            assert(!snapshot().v[SEEN] && !channel(&l)->confirmed);
+            assert(fv_rx_pop(l.rx, &in.msg) == 0);
+            retire(&l);
+            return;
+        }
+        if (!strcmp(scenario, "proof-size")) {
+            unsigned char large[FV_BYTES + 1] = {0};
+            assert(fv_tx_offer(l.tx, large, sizeof(large), 0) == 0);
+            assert(!guard_count(FV_GUARD_WAITS) && fv_udp_stat(FV_FALLBACK) == 1);
+            guard_native(&l, 0);
+            for (unsigned n = 1; n <= FV_FIFO_LIMIT; ++n) fifo_take(&l, n);
+            assert(!fv_fifo.used && !fv_fifo.disposed);
+            retire(&l);
+            return;
+        }
+        assert(burst_offer(&l, FV_FIFO_LIMIT + 1, 0) == 2);
         struct guard_offer pending;
-        wait_for_guard(&pending, &l, FV_PER_PAIR);
+        wait_for_guard(&pending, &l, FV_FIFO_LIMIT + 1);
         guard_native(&l, 0);
+        fifo_take(&l, 1);
         assert(!pthread_join(pending.thread, NULL) && pending.result == 1);
-        for (unsigned n = 1; n <= FV_PER_PAIR; ++n) guard_native(&l, n);
+        for (unsigned n = 2; n <= FV_FIFO_LIMIT + 1; ++n) fifo_take(&l, n);
+        assert(!fv_fifo.used && !snapshot().v[PENDING] && !fv_fifo.disposed);
         rearm(&l);
         small_group(&l);
         assert(!fv_udp_stat(FV_FALLBACK) && !guard_count(FV_GUARD_EXPIRED));

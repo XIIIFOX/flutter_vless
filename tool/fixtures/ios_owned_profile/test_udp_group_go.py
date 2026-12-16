@@ -74,6 +74,12 @@ def run(routing, mac=False, ios_pressure=False):
                 if test.count(a) != 1:
                     raise ValueError("Missing Mac queue adaptation: " + a)
                 test = test.replace(a, b)
+        if ios_pressure:
+            # The first native proof now has one withheld scalar follower.
+            before = "h.send(groupSeries(2), [4]uint64{1, 0, 2, 2}, 0)"
+            if test.count(before) != 1:
+                raise ValueError("Missing startup proof check")
+            test = test.replace(before, "h.send(groupSeries(2), [4]uint64{1, 0, 2, 2}, 1)")
         (tmp / "udp_group_test.go").write_text(test)
         if has_spill:
             shutil.copyfile(HERE.parent / "intel_attribution/spill_bridge_test.go.in",

@@ -41,6 +41,62 @@ func TestIOSPressure(t *testing.T) {
 		h.send(groupSeries(1), [4]uint64{0, 0, 0, 1}, 0)
 		return h
 	}
+	t.Run("startupPressure", func(t *testing.T) {
+		h := openGroupHost(t, true, true)
+		if err := h.client.SetReadBuffer(4096); err != nil {
+			t.Fatal(err)
+		}
+		heads, queued, _, _, _, _, _, _, _ := ProbeQueueMetrics()
+		wire := func(id int) []byte {
+			size := [...]int{1536, 8, 1290, 1535}[id%4]
+			return bytes.Repeat([]byte{byte(id)}, size)
+		}
+		for i := 0; i <= groupLimit; i++ {
+			p := wire(i)
+			if n, err := h.server.Write(p); err != nil || n != len(p) {
+				t.Fatalf("startup packet %d: %v", i, err)
+			}
+		}
+		if a, b, _, _, _, _, _, _, _ := ProbeQueueMetrics(); a-heads != 1 || b-queued != groupLimit {
+			t.Fatalf("startup sent %d native heads and queued %d", a-heads, b-queued)
+		}
+		data := make([]byte, 4096)
+		if consume(h.token, data, 0) != 0 {
+			t.Fatal("data exposed before native proof")
+		}
+		n, err := h.client.Read(data)
+		if err != nil || !bytes.Equal(data[:n], wire(0)) {
+			t.Fatal("missing initial proof")
+		}
+		consume(h.token, data[:n], 1)
+		for i := 1; i <= groupLimit; i++ {
+			if n := consume(h.token, data, 0); n <= 0 || !bytes.Equal(data[:n], wire(i)) {
+				t.Fatalf("invalid startup tail at %d", i)
+			}
+		}
+		h.empty()
+		h.send(groupSeries(8), [4]uint64{1, 8, 8, 0}, 7)
+	})
+	t.Run("invalidStartupProof", func(t *testing.T) {
+		h := openGroupHost(t, true, true)
+		_, _, _, fallbacks, _, _, _, _, dropped := ProbeQueueMetrics()
+		for _, data := range [][]byte{[]byte("proof"), []byte("withheld")} {
+			if n, err := h.server.Write(data); err != nil || n != len(data) {
+				t.Fatal(err)
+			}
+		}
+		frame := make([]byte, 4096)
+		n, err := h.client.Read(frame)
+		if err != nil || n != 5 {
+			t.Fatal("missing initial datagram")
+		}
+		frame[0] ^= 1
+		consume(h.token, frame[:n], 1)
+		h.empty()
+		if _, _, _, f, _, _, _, _, d := ProbeQueueMetrics(); f != fallbacks+1 || d != dropped+1 {
+			t.Fatal("failed proof did not discard and report its withheld tail")
+		}
+	})
 	// A full final group has one free slot and seven scalar tail writes.
 	// Start reading only after the actual sender has blocked on the first.
 	t.Run("partialGroup", func(t *testing.T) {

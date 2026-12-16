@@ -70,9 +70,23 @@ struct fv_channel {
     # This guard must precede the state switch. HEV may have verified
     # the whole spill and entered IDLE while this producer was asleep.
     text = replace(text, anchor, """    if (fv_fifo.enabled) {
+        /* Only the first socket datagram has dedicated head storage.
+         * Every subsequent offer may enter an ordinary slot, including
+         * one that sleeps across the transition to DRAIN. */
+        if (s->state != FV_NEW && len > FV_BYTES) {
+            fv_fallback(s);
+            goto end;
+        }
         int decision = fv_fifo_admit(s, retry);
         if (decision != 1) {
             result = decision;
+            goto end;
+        }
+        /* Keep just one native packet outstanding during startup. The
+         * receiver cannot pop the suffix until it verifies that head.
+         * A mismatch retires the suffix through fv_discard. */
+        if (s->state == FV_PROOF) {
+            result = fv_fifo_push(s, buf, len);
             goto end;
         }
     }
@@ -104,9 +118,6 @@ struct fv_channel {
                 if (result) goto end;
             }""")
 
-    text = replace(text, "            if (!--s->pending) s->state = FV_DRAIN;",
-                   """            if (!--s->pending) s->state = FV_DRAIN;
-            if (fv_fifo.enabled && s->pending == FV_PER_PAIR - 1) fv_guard_notify();""")
     # Preserve the original HEAD confirmation, then the original DRAIN
     # prefix. Consume a socket suffix only once both have completed.
     anchor = "    } else if (s->state != FV_NEW || s->tx) {"

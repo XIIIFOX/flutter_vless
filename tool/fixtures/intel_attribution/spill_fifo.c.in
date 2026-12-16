@@ -37,7 +37,7 @@ static int fv_fifo_full(const struct fv_channel *s)
 
 static int fv_fifo_blocked(const struct fv_channel *s)
 {
-    if (s->state == FV_PROOF) return s->pending == FV_PER_PAIR;
+    if (s->state == FV_PROOF) return fv_fifo_full(s);
     return (s->state == FV_DRAIN || s->state == FV_HEAD) && fv_fifo_full(s) &&
            (s->spill.pending || fv.in_use >= FV_POOL ||
             s->count >= fv_mac_admission_limit(s, 2));
@@ -101,7 +101,7 @@ static int fv_fifo_admit(struct fv_channel *s, int retry)
 
 static int fv_fifo_push(struct fv_channel *s, const void *buf, size_t len)
 {
-    if (fv_fifo_full(s)) {
+    if (!len || len > FV_BYTES || fv_fifo_full(s)) {
         ++fv_fifo.rejected;
         return -3;
     }

@@ -26,11 +26,17 @@ static void fv_ios_notify(void)
     if (fv_ios.waiting) pthread_cond_broadcast(&fv_ios.available);
 }
 
+static int fv_ios_queues(const struct fv_channel *s)
+{
+    /* Withhold the startup tail until the first native proof matches.
+     * More native sends here could overflow the socket and permanently
+     * strand the association in PROOF with pending reads that never arrive. */
+    return s->state == FV_PROOF || s->state == FV_HEAD || s->state == FV_DRAIN;
+}
+
 static int fv_ios_full(const struct fv_channel *s)
 {
-    if (s->state == FV_PROOF) return s->pending == FV_PER_PAIR;
-    return (s->state == FV_DRAIN || s->state == FV_HEAD) &&
-           (s->count >= FV_PER_PAIR || fv.in_use >= FV_POOL);
+    return fv_ios_queues(s) && (s->count >= FV_PER_PAIR || fv.in_use >= FV_POOL);
 }
 
 /* Called under fv_lock. Return 1 to re-evaluate the *current* channel

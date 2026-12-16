@@ -44,7 +44,11 @@ def registry(source):
         }""", """    result = fv_ios_admit(s, retry);
     if (result != 1) goto end;
     result = 0;
-    if (s->state == FV_DRAIN || s->state == FV_HEAD) {""")
+    if (fv_ios_queues(s)) {""")
+    source = replace(source, """        /* No enqueue until a complete native reply has been matched. Count
+         * simultaneous startup packets so none can be overtaken by a batch. */""",
+                     """        /* Each batch starts with one native head. A startup mismatch
+         * discards the withheld tail before it can reach the reader. */""")
     return source
 
 

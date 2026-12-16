@@ -48,7 +48,8 @@ def check(sanitizer, fifo_only=False):
                      "pressure64-credit-extended-timeout", "pressure64-credit-extended-drain",
                      "pressure64-credit-extended-close")
         fifo = tuple("pressure64-credit-fifo-" + kind for kind in
-                     ("loss", "timeout", "drain", "close-tx", "close-rx", "shared", "proof")) + ("credit-fifo-repeat",)
+                     ("loss", "timeout", "drain", "close-tx", "close-rx", "shared", "proof",
+                      "proof-mismatch", "proof-size")) + ("credit-fifo-repeat",)
         for mode in fifo if fifo_only else modes + fifo:
             print(f"macOS spill {mode} {sanitizer}", flush=True)
             env = dict(os.environ, FV_MAC_CREDIT_EXTENDED="1" if "-extended-" in mode else "0")

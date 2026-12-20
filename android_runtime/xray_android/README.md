@@ -14,10 +14,9 @@ Maven coordinates:
 dev.tfox.fluttervless:xray-android:26.11.9-protect3
 ```
 
-The plugin resolves this version from a [fixed Maven repository](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.pom).
-The signed bundle passed validation. Central blocked publication because
-of the monthly release size limit. The snapshot contains all 40 files from
-the same signed bundle, including the detached signatures and checksums.
+The producer above is a [signed candidate](../../doc/release/xray-android-v26.11.9-protect3.md).
+The plugin and Example use `26.11.9-protect1` from Maven Central while
+the candidate awaits publication.
 
 The AAR includes `libxray.so` and `libtun2socks.so` for `armeabi-v7a`, `arm64-v8a`,
 `x86` and `x86_64`, plus full `geoip.dat` and `geosite.dat`. Native libraries

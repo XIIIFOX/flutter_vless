@@ -28,7 +28,7 @@ The repository uses Xray-core **26.11.9**, pinned to
 
 | Platform | Runtime notes |
 | --- | --- |
-| Android | [26.11.9-protect3](xray-android-v26.11.9-protect3.md) |
+| Android | [26.11.9-protect1](xray-android-v26.11.9-protect1.md) · [separate protect3 test](xray-android-v26.11.9-protect3.md) |
 | iOS | [26.11.9-r1](xray-ios-v26.11.9-r1.md) |
 | macOS | [26.11.9-r1](xray-macos-v26.11.9-r1.md) |
 | Windows | [26.11.9-r1](xray-windows-v26.11.9-r1.md) |

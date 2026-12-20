@@ -12,7 +12,18 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '26.11.9-protect3'
+VERSION = '26.11.9-protect1'
+
+
+def worker_pins(version, repo=ROOT):
+    # The signed release and the candidate have different workers on every ABI.
+    if version == '26.11.9-protect1':
+        path = repo / 'tool/fixtures/tcp_tuple_reuse/protect1.sha256.json'
+    elif version == '26.11.9-protect3':
+        path = repo / 'packages/flutter_vless_android/android/tun2socks.sha256.json'
+    else:
+        raise ValueError(f'Unreviewed worker version: {version}')
+    return json.loads(path.read_text())
 
 
 def sha(data):
@@ -30,10 +41,10 @@ def maven_file(component, suffix):
     return file, pin.attrib['value']
 
 
-def verify_payload(aar, apk, abi="x86_64", repo=ROOT):
+def verify_payload(aar, apk, abi="x86_64", repo=ROOT, version=VERSION):
     """Match every file against Maven, including the reviewed TCP worker."""
     entries = {}
-    manifest = json.loads((repo / 'packages/flutter_vless_android/android/tun2socks.sha256.json').read_text())
+    manifest = worker_pins(version, repo)
     with zipfile.ZipFile(aar) as source, zipfile.ZipFile(apk) as installed:
         for name in ('libxray.so', 'libtun2socks.so', 'geoip.dat', 'geosite.dat'):
             library = name.endswith('.so')

@@ -10,6 +10,7 @@ on:
       - 'example/macos/**'
       - 'example/pubspec.yaml'
       - 'tool/check_macos_xray_bindings.py'
+      - 'tool/test_runtime_version_pins.py'
       - 'tool/test_macos_*.sh'
       - 'tool/fixtures/hev-udp/ordinary-queue.*'
       - 'tool/fixtures/macos_*probe.swift'
@@ -44,7 +45,7 @@ jobs:
           mkdir -p "$OUTPUT"
           { git rev-parse HEAD; uname -m; sw_vers; xcodebuild -version; } | tee "$OUTPUT/build-id.txt"
           (cd "$PLUGIN/flutter_vless_macos/Vendor" && shasum -a 256 -c HEV-SHA256SUMS)
-          python3 tool/test_runtime_version_pins.py RuntimeVersionPinsTest.test_macos_vendored_hev
+          python3 tool/test_runtime_version_pins.py
           python3 tool/test_check_macos_xray_bindings.py
           python3 - <<'PY'
           from pathlib import Path

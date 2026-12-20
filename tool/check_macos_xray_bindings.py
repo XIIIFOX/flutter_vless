@@ -11,6 +11,7 @@ from pathlib import Path
 
 DESKTOP = ("XRaySetDesktopVPNMemoryLimit", "XRayRefreshDesktopMemoryLimit")
 MTU = "hev_socks5_tunnel_flutter_vless_max_mtu"
+UDP_RECOVERY = "hev_socks5_tunnel_flutter_vless_udp_recovery"
 CAPABILITIES = (
     "XRayCheckPrivate", "XRayCheckRoutingPrivate", "XRayStartRoutingPrivate",
     "XRayRoutingCapability", "XRayDarwinInterfaceBindingCapability",
@@ -60,7 +61,7 @@ def inspect(app):
         args = ["-arch", arch, str(binary)]
         linked = subprocess.check_output(["otool", "-L", *args], text=True)
         nm = subprocess.check_output(["xcrun", "nm", "-m", *args], text=True)
-        symbols = [s for s in nm.splitlines() if "_XRay" in s or MTU in s]
+        symbols = [s for s in nm.splitlines() if "_XRay" in s or MTU in s or UDP_RECOVERY in s]
         found = bindings(symbols, linked, imports, required)
         return dict(binary=str(binary.relative_to(app)), strong_symbols=list(required),
                     sha256=hashlib.sha256(binary.read_bytes()).hexdigest(), bindings=found)
@@ -73,7 +74,7 @@ def inspect(app):
         if embedded.is_file() and embedded.read_bytes() != host_lib.read_bytes():
             raise ValueError("The provider embeds a different flutter_vless_macos image")
         imports = {name: host["binary"] for name in host["bindings"]}
-    tunnel = inspect_binary(executable(provider), (*DESKTOP, MTU), imports)
+    tunnel = inspect_binary(executable(provider), (*DESKTOP, MTU, UDP_RECOVERY), imports)
     return dict(arch=arch, build=build, host=host, provider=tunnel)
 
 

@@ -707,7 +707,8 @@ jobs:
         if: matrix.platform == 'macos'
         run: |
           swift package --package-path packages/flutter_vless_macos/macos/flutter_vless_macos resolve
-          HEV=packages/flutter_vless_macos/macos/flutter_vless_macos/.build/artifacts/flutter_vless_macos/HevSocks5Tunnel/HevSocks5Tunnel.xcframework
+          HEV=packages/flutter_vless_macos/macos/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework
+          (cd "$(dirname "$HEV")" && shasum -a 256 -c HEV-SHA256SUMS)
           bash tool/test_macos_packet_bridge.sh "$HEV/macos-arm64_x86_64" --hardened
       - name: Verify published macOS SDK bytes after runtime tests
         if: inputs.validation == 'macos-published-compatibility'
@@ -830,10 +831,10 @@ jobs:
           python3 -m unittest discover -s tool -p test_apple_runtime_probe_timeout.py
       - name: Test strict local proxy transport and TLS rejection
         run: tool/test_ios_local_proxy_transport.sh
-      - name: Resolve pinned HEV and verify its authentication configuration
+      - name: Resolve the pinned SDK and verify the iOS HEV archive
         run: |
           swift package --package-path ios/flutter_vless resolve
-          tool/test_ios_hev_auth.sh
+          (cd ios/flutter_vless/Vendor && shasum -a 256 -c HEV-SHA256SUMS)
       - name: Test real iOS Xray in simulator and link HEV fixture
         timeout-minutes: 25
         env:
@@ -846,10 +847,14 @@ jobs:
           xcrun simctl boot "$SIMULATOR_UDID"
           xcrun simctl bootstatus "$SIMULATOR_UDID" -b
           REQUIRE_CORE_PREFLIGHT=1 REQUIRE_VPN_ROUTING=1 REQUIRE_DARWIN_INTERFACE_BINDING=1 tool/test_ios_privacy_runtime.sh
-          HEV=ios/flutter_vless/.build/artifacts/tun2sockskit/HevSocks5Tunnel/HevSocks5Tunnel.xcframework
-          # The checksum-pinned simulator HEV slice is a link-only stub.
-          # Its packet runtime must be checked on a physical iOS device.
-          bash tool/test_ios_packet_bridge.sh "$HEV/ios-arm64_x86_64-simulator" --compile-only
+          HEV=ios/flutter_vless/Vendor/HevSocks5Tunnel.xcframework
+          slice="$HEV/ios-arm64_x86_64-simulator"
+          bash tool/test_ios_hev_auth.sh
+          for mode in control lossless recover; do
+            ORDINARY_SIMULATOR_UDID="$SIMULATOR_UDID" bash tool/fixtures/hev-udp/ordinary-queue.sh \
+              "$slice/libhev-socks5-tunnel.a" "$mode" 1500
+          done
+          bash tool/test_ios_packet_bridge.sh "$slice"
           bash tool/test_ios_packet_bridge.sh "$HEV/ios-arm64" --device-compile-only
       - name: Test bounded Apple Xray diagnostics store and typed native options
         run: |
@@ -898,7 +903,8 @@ jobs:
           python3 tool/test_macos_startup_timing.py
           REQUIRE_CORE_PREFLIGHT=1 REQUIRE_VPN_ROUTING=1 REQUIRE_DARWIN_INTERFACE_BINDING=1 bash tool/test_macos_privacy_runtime.sh
           swift package --package-path packages/flutter_vless_macos/macos/flutter_vless_macos resolve
-          HEV=packages/flutter_vless_macos/macos/flutter_vless_macos/.build/artifacts/flutter_vless_macos/HevSocks5Tunnel/HevSocks5Tunnel.xcframework
+          HEV=packages/flutter_vless_macos/macos/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework
+          (cd "$(dirname "$HEV")" && shasum -a 256 -c HEV-SHA256SUMS)
           bash tool/test_macos_packet_bridge.sh "$HEV/macos-arm64_x86_64" --hardened
       - name: Verify published SDK trees and runtime proofs after tests
         if: ${{ always() && inputs.apple_runtime_source == 'published' }}

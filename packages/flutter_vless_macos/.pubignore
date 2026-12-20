@@ -6,3 +6,4 @@ macos/build_xray_macos/
 macos/flutter_vless_macos/.build/
 macos/flutter_vless_macos/.swiftpm/
 macos/flutter_vless_macos/XRay.xcframework/
+!macos/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework/**/*.a

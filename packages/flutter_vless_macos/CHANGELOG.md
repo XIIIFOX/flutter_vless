@@ -1,6 +1,7 @@
 ## 1.1.8+1
 
-* Use Xray `26.11.9-r2` and HEV `2.15.0-r2` by default on Intel and Apple Silicon. The tunnel validates a 4000-byte MTU. The app and extension link directly to the desktop memory policy in the released SDK.
+* Bundle the macOS HEV 2.15.0 worker with the r2 session fixes and UDP recovery on Intel and Apple Silicon. The extension checks both the 4000-byte MTU capability and UDP recovery at startup.
+* Link the app and extension directly to the desktop memory policy in Xray `26.11.9-r2`.
 * Allocate the TCP ring and UDP batch buffers per session on the heap. Disable Nagle on accepted lwIP TCP connections so small writes can proceed before the previous data is acknowledged.
 * Resume packet reads after HEV restarts and coalesce diagnostic writes during sustained traffic.
 

@@ -1,0 +1,85 @@
+diff --git a/src/core/src/hev-socks5-udp.c b/src/core/src/hev-socks5-udp.c
+index 93d4b63..875bf5d 100644
+--- a/src/core/src/hev-socks5-udp.c
++++ b/src/core/src/hev-socks5-udp.c
+@@ -139,6 +139,17 @@ hev_socks5_udp_sendmmsg_udp (HevSocks5UDP *self, HevSocks5UDPMsg *msgv,
+
+     res = hev_task_io_socket_sendmmsg (hev_socks5_udp_get_fd (self), mvec, num,
+                                        MSG_WAITALL, task_io_yielder, self);
++    /* On Darwin the datagram send may run out of kernel buffers even on
++     * a writable socket. The task layer returns the completed prefix for
++     * a partial send. Retry only when no datagram has been committed. */
++    if (res == -1 && errno == ENOBUFS) {
++        hev_task_sleep (1);
++        if (!HEV_SOCKS5 (self)->timeout)
++            return -1;
++        res = hev_task_io_socket_sendmmsg (hev_socks5_udp_get_fd (self), mvec,
++                                           num, MSG_WAITALL, task_io_yielder,
++                                           self);
++    }
+     if (res <= 0)
+         LOG_D ("%p socks5 udp write udp", self);
+
+diff --git a/src/hev-main.h b/src/hev-main.h
+index b909c34..7e07bb3 100644
+--- a/src/hev-main.h
++++ b/src/hev-main.h
+@@ -86,6 +86,9 @@ void hev_socks5_tunnel_stats (size_t *tx_packets, size_t *tx_bytes,
+ /* Available with the patched SOCKS relay and bounded UDP packet buffers. */
+ unsigned int hev_socks5_tunnel_flutter_vless_max_mtu (void);
+
++/* The linked UDP splice recovers from Darwin socket backpressure. */
++unsigned int hev_socks5_tunnel_flutter_vless_udp_recovery (void);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/hev-socks5-session-udp.c b/src/hev-socks5-session-udp.c
+index bf02d87..397de89 100644
+--- a/src/hev-socks5-session-udp.c
++++ b/src/hev-socks5-session-udp.c
+@@ -38,6 +38,12 @@ struct _HevSocks5UDPFrame
+     struct pbuf *data;
+ };
+
++unsigned int
++hev_socks5_tunnel_flutter_vless_udp_recovery (void)
++{
++    return 1;
++}
++
+ static int
+ task_io_yielder (HevTaskYieldType type, void *data)
+ {
+@@ -114,6 +120,10 @@ static int
+ hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
+                               char *buf, unsigned int num)
+ {
++    /* Share the retry budget across a batch, even when every packet
++     * is blocked. No allocation, clock read or sleep on the fast path. */
++    static const unsigned int delays_ms[] = { 1, 2, 4, 8, 16, 32, 32, 32, 32, 32 };
++    unsigned int retry = 0, early_wakes = 0;
+     int i, res;
+
+     for (i = 0; i < num; i++) {
+@@ -165,10 +175,16 @@ hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
+         err = udp_sendfrom (self->pcb, b, &saddr, port);
+         hev_task_mutex_unlock (self->mutex);
+
+-        /* A full bridge is transient. The PBUF_REF payload remains owned
+-         * by this task. Retry once outside the lock after a short yield. */
+-        if (err == ERR_WOULDBLOCK) {
+-            hev_task_sleep (1);
++        /* This task owns the PBUF_REF payload until the batch ends.
++         * Yield without the lwIP mutex. A shutdown may wake us early. */
++        while (err == ERR_WOULDBLOCK &&
++               retry < sizeof (delays_ms) / sizeof (delays_ms[0])) {
++            unsigned int left = delays_ms[retry++];
++            /* HEV returns the unslept interval on early I/O wakes.
++             * Bound extra yields too, even on a continuously busy fd. */
++            while ((left = hev_task_sleep (left)) != 0 &&
++                   HEV_SOCKS5 (self)->timeout && early_wakes < 16)
++                early_wakes++;
+             hev_task_mutex_lock (self->mutex);
+             if (!HEV_SOCKS5 (self)->timeout)
+                 err = ERR_ABRT;

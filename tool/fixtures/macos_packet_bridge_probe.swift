@@ -4,7 +4,7 @@ import HevSocks5Tunnel
 
 // Synthetic TCP packets pass through the production bridge and shipped HEV.
 // Bulk traffic stays on loopback; no VPN, remote server or OS route changes.
-private final class ProbeFlow: TunnelPacketFlow {
+final class ProbeFlow: TunnelPacketFlow {
     private let condition = NSCondition()
     private var callback: (@Sendable ([Data], [NSNumber]) -> Void)?
     private var packets: [Data] = []
@@ -34,6 +34,12 @@ private final class ProbeFlow: TunnelPacketFlow {
         let callback = self.callback; self.callback = nil; condition.unlock()
         callback?(batch, Array(repeating: NSNumber(value: family), count: batch.count))
     }
+    #if MACOS_HEV_EMBEDDED_UDP_PROBE
+    func pendingPackets() -> [Data] {
+        condition.lock(); defer { condition.unlock() }
+        return packets
+    }
+    #endif
     func receive(where matches: (Data) -> Bool) throws -> Data {
         condition.lock(); defer { condition.unlock() }
         let deadline = Date().addingTimeInterval(5)
@@ -44,7 +50,7 @@ private final class ProbeFlow: TunnelPacketFlow {
     }
 }
 
-#if !PACKET_BRIDGE_IOS_APPLICATION
+#if !PACKET_BRIDGE_IOS_APPLICATION && !MACOS_HEV_EMBEDDED_UDP_PROBE
 @main
 #endif
 struct PacketBridgeProbe {

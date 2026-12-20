@@ -13,7 +13,12 @@ from package_apple_core_preview import digest, git_bindings, tree
 ROOT = Path(__file__).resolve().parents[1]
 PATCHES = ROOT / 'third_party/hev-macos-candidate'
 RELEASE = 'hev-macos-v2.15.0-r2'
-R2_PATCHES = {'hev-session-buffers.patch', 'hev-tcp-nodelay.patch'}
+# The separate vendored Apple build also applies three UDP recovery patches.
+# Only the inputs that the original r2 producer actually applies belong here.
+R2_PATCHES = {
+    'hev-tunnel.patch', 'hev-socks5-core.patch', 'hev-mtu4000-capability.patch',
+    'hev-stats-atomic.patch', 'hev-session-buffers.patch', 'hev-tcp-nodelay.patch',
+}
 LIBRARY = 'libhev-socks5-tunnel.a'
 NOTICES = 'THIRD_PARTY_NOTICES.txt'
 ARCHES = ('arm64', 'x86_64')
@@ -43,7 +48,7 @@ def check_patch_receipt(receipt, patches):
 
 
 def package(inputs, destination, head):
-    patches = sorted(PATCHES.glob('*.patch'))
+    patches = [PATCHES / name for name in sorted(R2_PATCHES)]
     sources = [ROOT / p for p in ('.github/workflows/apple-runtime-build.yml', 'tool/package_macos_hev.py',
                                    'tool/build_macos_hev_candidate.sh', 'tool/check_macos_hev_stack.sh',
                                    'tool/test_macos_hev_atomic_stats.py', 'tool/test_macos_packet_bridge.sh',

@@ -2,10 +2,11 @@
 
 * Require Android, macOS and Windows implementation packages `1.1.8+1` or newer so existing app lockfiles pick up the updated runtime integrations.
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
-* Use Example build 151 for the updated libraries and check that the macOS app and tunnel have the same build number.
+* Use Example build 162 for the updated libraries and check that the macOS app and tunnel have the same build number.
 * On macOS, collect the provider diagnostic snapshot automatically at startup and keep full snapshots available on request.
 * Restore inbound forwarding on macOS when the VPN provider replaces its HEV worker while a packet read is pending.
-* Use Xray `26.11.9-r2` and HEV `2.15.0-r2` by default on Intel and Apple Silicon. The macOS packet tunnel uses a 4000-byte MTU. VPN, proxy and delay checks use a Go soft memory limit that adapts between 192 and 384 MiB.
+* Bundle HEV 2.15.0 with UDP recovery on iOS and macOS. A full outbound queue can recover on the original SOCKS association. The extension verifies the recovery capability at startup.
+* Use Xray `26.11.9-r2` on Intel and Apple Silicon. The macOS packet tunnel uses a 4000-byte MTU. VPN, proxy and delay checks use a Go soft memory limit that adapts between 192 and 384 MiB.
 * Move macOS HEV's TCP and UDP forwarding buffers off the session stack after an Intel tunnel-worker crash. Disable Nagle on the worker's accepted TCP connections to avoid holding small writes for an acknowledgement.
 * Use Xray `26.11.9-r2` on iOS and Windows and `26.11.9-protect2` on Android. All four builds close one-shot leastPing probes and cancel pending WebSocket/TLS and routed TCP DNS work during shutdown.
 * Keep the iOS Go soft limit at 30 MiB. Windows setup upgrades the known previous managed executable after verifying its checksum and preserves custom runtimes.

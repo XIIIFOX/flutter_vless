@@ -32,10 +32,10 @@ same published, checksum-pinned archive. With this SDK both the app and the
 extension call the desktop Go memory policy directly. The soft limit adjusts
 between 192 and 384 MiB according to the retained heap. Process RSS can exceed it.
 
-SwiftPM downloads HEV 2.15.0-r2 and verifies its checksum on Intel and Apple Silicon.
-The [HEV release notes](../release/hev-macos-v2.15.0-r2.md) describe the session buffer changes.
-The extension checks the worker's
-4000-byte MTU capability before starting. Leave
+SwiftPM selects the universal HEV 2.15.0 archive bundled with the plugin on
+Intel and Apple Silicon. It combines the [r2 session changes](../release/hev-macos-v2.15.0-r2.md)
+with bounded UDP recovery. The extension checks the worker's recovery
+and 4000-byte MTU capabilities before starting. Leave
 `FLUTTER_VLESS_MACOS_HARDENED_HEV` unset for this default. A value of `0`
 selects the legacy kit and `1` requires a local candidate build.
 

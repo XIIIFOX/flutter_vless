@@ -43,8 +43,6 @@ let hasCompleteCore = xrayExports([
     "XRayBalancerDiagnosticsCapability", "XRayStartBalancerDiagnosticsPrivate", "XRayReadBalancerDiagnostics"
 ])
 
-let hevReleaseTag = "hev-macos-v2.15.0-r2"
-let hevChecksum = "4ea5f5c0e654ad0071ae8db8278f0d1c441dc80d6a1d4b296e1a2fab9e5a9dfb"
 // Override 0 selects the older kit and 1 selects a locally built HEV.
 let hardenedHEV = xrayEnv["FLUTTER_VLESS_MACOS_HARDENED_HEV"]
 guard hardenedHEV == nil || hardenedHEV == "0" || hardenedHEV == "1" else {
@@ -63,19 +61,21 @@ if hardenedHEV == "0" {
 } else {
     hevPackages = []
     hevDependencies = [.target(name: "HevSocks5Tunnel")]
-    hevSwiftSettings = [.define("FLUTTER_VLESS_MACOS_HARDENED_HEV")]
     if hardenedHEV == "1" {
+        hevSwiftSettings = [.define("FLUTTER_VLESS_MACOS_HARDENED_HEV")]
         let candidateInfo = packageDirectory.appendingPathComponent(candidateHEVPath + "/Info.plist")
         guard FileManager.default.fileExists(atPath: candidateInfo.path) else {
             fatalError("FLUTTER_VLESS_MACOS_HARDENED_HEV=1 requires \(candidateHEVPath) built with the MTU capability")
         }
         hevTargets = [.binaryTarget(name: "HevSocks5Tunnel", path: candidateHEVPath)]
     } else {
-        hevTargets = [.binaryTarget(
-            name: "HevSocks5Tunnel",
-            url: "https://github.com/XIIIFOX/flutter_vless/releases/download/\(hevReleaseTag)/HevSocks5Tunnel.xcframework.zip",
-            checksum: hevChecksum
-        )]
+        // The universal archive includes the MTU and session-buffer changes
+        // plus UDP recovery. The published r2 archive lacks the latter.
+        hevSwiftSettings = [
+            .define("FLUTTER_VLESS_MACOS_HARDENED_HEV"),
+            .define("FLUTTER_VLESS_MACOS_HEV_UDP_RECOVERY")
+        ]
+        hevTargets = [.binaryTarget(name: "HevSocks5Tunnel", path: "Vendor/HevSocks5Tunnel.xcframework")]
     }
 }
 

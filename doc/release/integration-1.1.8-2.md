@@ -43,3 +43,31 @@ A deliberate 350 ms block exceeds the retry budget. Record whether the held
 packet arrived and require subsequent delivery on the same pair and the
 neighbouring pair, over IPv4 and IPv6. A failure to resume forwarding always
 fails the check.
+
+### Intel Release
+
+[Hosted Intel run 50617751303](https://github.com/XIIIFOX/flutter_vless/actions/runs/50617751303)
+on `5a094866` passed the unsigned Release app build, both native binding
+checks and the packet tests. The six measured short holds were 100.18–100.29 ms.
+Every held datagram arrived on the first attempt. The two deliberate long
+holds were 350.29–350.33 ms. Each lost the held datagram, then all 32 probes
+across the original associations arrived. With a 4,000-byte MTU, the bridge
+verified 3,972-byte IPv4 and 3,952-byte IPv6 UDP payloads in both directions
+through Xray r2 and HEV. FakeDNS A and AAAA also passed.
+
+[Earlier run 50616900946](https://github.com/XIIIFOX/flutter_vless/actions/runs/50616900946)
+measured 224.06, 188.86 and 132.24 ms for requested 100 ms sleeps. The
+first held datagram was lost and later traffic resumed. The harness now
+uses a one-shot Darwin timer to control the applied pressure and keeps
+a separate log for full-size transfers. The native worker is unchanged.
+
+### iOS simulator TCP window control
+
+A sender in the synthetic packet test kept injecting 32-segment batches
+after the advertised TCP receive window had closed. A 300 ms reader pause
+reproduced the timeout three times. The sender now stays inside the window
+and consumes window updates before resuming. Eight local iOS 26.5 simulator
+runs each verified 8 MiB in both directions twice, first without the pause
+and then with the pause. All eight also held 24 sessions with exact 1 KiB
+requests and 64 KiB responses. Both arms together verified 256 MiB of
+bulk traffic. This change only affects the test sender.

@@ -545,6 +545,65 @@ class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
+@contextmanager
+def exclusive_loopback_tcp(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as owner:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            owner.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        owner.bind(("127.0.0.1", port))
+        yield
+
+
+@contextmanager
+def fixture_tcp_ports(*roles):
+    # Keep every imported listener reserved together through profile creation.
+    # Xray cannot inherit these handles. Release immediately before Popen and
+    # stay below the default Windows dynamic range to avoid outgoing connections.
+    # This pool is disjoint from metrics, private listeners and the UDP relay.
+    candidates = iter(range(24100, 24228))
+    with ExitStack() as owners:
+        ports = {}
+        for role in roles:
+            for port in candidates:
+                try:
+                    owners.enter_context(exclusive_loopback_tcp(port))
+                except OSError as error:
+                    if error.errno != errno.EADDRINUSE and getattr(error, "winerror", None) not in (10013, 10048):
+                        raise
+                    continue
+                ports[role] = port
+                break
+            else:
+                raise RuntimeError("Cannot reserve distinct loopback fixture ports")
+        yield ports
+
+
+def record_start_failure(process, log_path, label, ports, results):
+    # runtime_probe returns 3 after manager.Stop(). A failed rebind is evidence
+    # of contention at observation time only. Never publish raw worker output.
+    if process.poll() != 3:
+        return
+    try:
+        lines = log_path.read_text(errors="replace").splitlines()
+    except OSError:
+        return
+    if "START_RETURN=0" not in lines:
+        return
+    codes = [int(match[1]) for line in lines if (match := re.fullmatch(
+        r"\[vpn\] Authenticated Xray listener unavailable, process code=([0-9]{1,10})", line))]
+    if len(codes) != 1 or codes[0] in (0, 259) or codes[0] > 0xffffffff:  # STILL_ACTIVE
+        return
+    errors = {}
+    for role, port in ports.items():
+        try:
+            with exclusive_loopback_tcp(port):
+                errors[role] = 0
+        except OSError as error:
+            errors[role] = getattr(error, "winerror", None) or error.errno or -1
+    results.append(dict(mode=label, check="Xray startup failed", passed=False, probe_exit=3,
+                        xray_exit=codes[0], tcp_rebind_after_exit=errors))
+
+
 def socks_datagram_pair(address, handler):
     # Windows reservations for TCP and UDP can exclude an entire range that
     # one protocol assigns automatically. Let TCP choose first, then try
@@ -1419,10 +1478,12 @@ def fakedns_gate(probe, directory, address, proxy_port, dns_port, payload_state,
         label = "vpn-fakedns-" + str(cycle)
         profile, stop, state, guard_stop = [directory / (label + suffix) for suffix in (".json", ".stop", ".state.json", ".guard-stop")]
         for stale in (stop, state, guard_stop): stale.unlink(missing_ok=True)
-        source = json.dumps(fakedns_config(address, proxy_port, dns_port)).encode("utf-8")
-        profile.write_bytes(source)
         log_path = directory / (label + ".log")
         with log_path.open("w") as log:
+            with fixture_tcp_ports("inbound") as ports:
+                PORTS["inbound"] = ports["inbound"]
+                source = json.dumps(fakedns_config(address, proxy_port, dns_port)).encode("utf-8")
+                profile.write_bytes(source)
             process = subprocess.Popen([str(probe), "run-vpn", str(profile), "120", str(stop), str(state)], cwd=directory, stdout=log, stderr=log)
             guard, primary = None, None
             try:
@@ -1531,9 +1592,11 @@ def native_routing_gate(probe, directory, address, dns, origin, results):
         profile, stop, state, guard_stop = [directory / (label + suffix) for suffix in (".json", ".stop", ".state.json", ".guard-stop")]
         for stale in (stop, state, guard_stop, Path(str(state) + ".reject-routing")):
             stale.unlink(missing_ok=True)
-        profile.write_text(json.dumps(native_routing_config(address, dns.server_address[1])))
         log_path = directory / (label + ".log")
         with log_path.open("w") as log:
+            with fixture_tcp_ports("inbound") as ports:
+                PORTS["inbound"] = ports["inbound"]
+                profile.write_text(json.dumps(native_routing_config(address, dns.server_address[1])))
             process = subprocess.Popen([str(probe), "run-vpn-routing", str(profile), "240", str(stop), str(state)],
                                        cwd=directory, stdout=log, stderr=log)
             guard = None
@@ -1684,12 +1747,14 @@ def profile_balancer_gate(probe, directory, address, dns, results, diagnostics=F
     with ExitStack() as owned:
         peers = [start_profile_server(owned, profile_peer(address, node, latency))
                  for node, latency in ((7, 0.015), (8, 0.2))]
-        source = json.dumps(profile_balancer_config(address, dns.server_address[1],
-                            [peer.server_address[1] for peer in peers], round_robin=diagnostics)).encode()
-        profile.write_bytes(source)
         log_path = directory / (label + ".log")
         with log_path.open("w") as log:
             mode = "run-vpn-balancer-diagnostics" if diagnostics else "run-vpn"
+            with fixture_tcp_ports("inbound") as ports:
+                PORTS["inbound"] = ports["inbound"]
+                source = json.dumps(profile_balancer_config(address, dns.server_address[1],
+                                    [peer.server_address[1] for peer in peers], round_robin=diagnostics)).encode()
+                profile.write_bytes(source)
             process = subprocess.Popen([str(probe), mode, str(profile), "180", str(stop), str(state)],
                                        cwd=directory, stdout=log, stderr=log)
             guard = None
@@ -1798,9 +1863,6 @@ def profile_balancer_only(probe, directory, diagnostics=False):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         route.connect(("192.0.2.1", 9))
         address = route.getsockname()[0]
-    with socket.socket() as applicant:
-        applicant.bind(("127.0.0.1", 0))
-        PORTS["inbound"] = applicant.getsockname()[1]
     results = []
     try:
         with ExitStack() as owned:
@@ -2253,9 +2315,6 @@ def main():
     external_address = None
     direct_address = "127.0.0.1"
     try:
-        with socket.socket() as candidate:
-            candidate.bind(("127.0.0.1", 0))
-            PORTS["inbound"] = candidate.getsockname()[1]
         if args.vpn:
             external_address = socket.gethostbyname("api.ipify.org")
             baseline = external_http(external_address)
@@ -2311,43 +2370,24 @@ def main():
         for server in servers:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             started_servers.append(server)
-        with socket.socket() as candidate:
-            candidate.bind(("127.0.0.1", 0))
-            PORTS["extra"] = candidate.getsockname()[1]
         cases = [(False, "stop"), (True, "stop")]
         if args.vpn:
             cases.extend([(False, "crash"), (False, "shutdown"), (False, "no-reconnect")])
         for reverse, ending in cases:
             label = ("vpn" if args.vpn else "proxy") + ("-reverse" if reverse else "") + ("-" + ending if ending != "stop" else "")
             profile = directory / (label + ".json")
-            caller_api_port = None
+            roles = ["inbound", "extra" if args.vpn else "secondary"]
             assets = None
             asset_fixture = None
             if reverse and ending == "stop":
-                with socket.socket() as candidate:
-                    candidate.bind(("127.0.0.1", 0))
-                    caller_api_port = candidate.getsockname()[1]
+                roles.append("caller_api")
                 owner, asset_fixture = create_asset_root(directory)
                 asset_roots.append(owner)
                 assets = Path(owner.name)
             uses_ipv6_payload = args.vpn and not reverse and ending == "stop"
-            prepared = config(reverse, external_address, direct_address, caller_api_port, asset_fixture, uses_ipv6_payload)
             # Exercise both the managed VPN SOCKS candidate and the private
             # stats API candidate, before either Core listener exists in the OS.
             metrics_port = (10086 if reverse else 10807) if args.vpn else 10085
-            prepared["Metric\u017f"] = {"tag": "caller-metrics", "Li\u017ften": f"127.0.0.1:+{metrics_port}"}
-            imported_ports = {entry["port"] for entry in prepared["inbounds"]}
-            if caller_api_port is not None:
-                imported_ports.add(caller_api_port)
-            managed_port = next(port for port in range(10807, 65536) if port not in imported_ports | {metrics_port})
-            if not args.vpn:
-                with socket.socket() as candidate:
-                    candidate.bind(("127.0.0.1", 0))
-                    secondary_port = candidate.getsockname()[1]
-                prepared["inbounds"].append({"listen": "127.0.0.1", "port": secondary_port,
-                    "protocol": "socks", "tag": "socks-direct", "settings": {"auth": "noauth"}})
-                prepared["routing"]["rules"].insert(0, {"type": "field", "inboundTag": ["socks-direct"], "outboundTag": "direct"})
-            profile.write_text(json.dumps(prepared))
             stop_file = directory / (label + ".stop")
             stop_file.unlink(missing_ok=True)
             state_file = directory / (label + ".state.json")
@@ -2365,6 +2405,21 @@ def main():
                 if assets is not None:
                     command.append(windows_path(assets))
                 env = dict(os.environ, FLUTTER_VLESS_TEST_HTTPS_TIMING="1") if measure_https else None
+                with fixture_tcp_ports(*roles) as ports:
+                    PORTS["inbound"] = ports["inbound"]
+                    if args.vpn:
+                        PORTS["extra"] = ports["extra"]
+                    caller_api_port = ports.get("caller_api")
+                    prepared = config(reverse, external_address, direct_address, caller_api_port, asset_fixture, uses_ipv6_payload)
+                    prepared["Metric\u017f"] = {"tag": "caller-metrics", "Li\u017ften": f"127.0.0.1:+{metrics_port}"}
+                    imported_ports = set(ports.values()) | {metrics_port}
+                    managed_port = next(port for port in range(10807, 65536) if port not in imported_ports)
+                    if not args.vpn:
+                        secondary_port = ports["secondary"]
+                        prepared["inbounds"].append({"listen": "127.0.0.1", "port": secondary_port,
+                            "protocol": "socks", "tag": "socks-direct", "settings": {"auth": "noauth"}})
+                        prepared["routing"]["rules"].insert(0, {"type": "field", "inboundTag": ["socks-direct"], "outboundTag": "direct"})
+                    profile.write_text(json.dumps(prepared))
                 process = subprocess.Popen(command, cwd=directory, stdout=log, stderr=log, env=env)
                 if args.vpn:
                     guard = subprocess.Popen([str(probe), "guard", str(process.pid), "240", str(guard_stop)],
@@ -2374,6 +2429,7 @@ def main():
                         deadline = time.monotonic() + 65
                         while "START_RETURN=1" not in log_path.read_text(errors="replace"):
                             if process.poll() is not None or time.monotonic() >= deadline:
+                                record_start_failure(process, log_path, label, dict(ports, metrics=metrics_port), results)
                                 raise RuntimeError("VPN network setup did not become ready")
                             time.sleep(0.025 if measure_https else 0.25)
                         if measure_https:

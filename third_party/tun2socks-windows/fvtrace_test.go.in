@@ -1,0 +1,185 @@
+package fvtrace
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"net"
+	"os"
+	"reflect"
+	"testing"
+	"time"
+)
+
+func fixture(id uint32) ([]byte, []byte, *net.UDPAddr) {
+	peer := &net.UDPAddr{IP: net.ParseIP("2001:db8:85::7"), Port: 45678}
+	body := make([]byte, 1280)
+	binary.BigEndian.PutUint32(body, id)
+	copy(body[4:], "private-run-tag!")
+	for i := 20; i < len(body); i++ {
+		body[i] = byte(id + uint32(i*31))
+	}
+	wire := append([]byte{0, 0, 0, 4}, peer.IP...)
+	wire = binary.BigEndian.AppendUint16(wire, uint16(peer.Port))
+	frame := make([]byte, 48)
+	frame[0], frame[6] = 0x60, 17
+	copy(frame[8:], peer.IP)
+	binary.BigEndian.PutUint16(frame[4:], 1288)
+	binary.BigEndian.PutUint16(frame[40:], uint16(peer.Port))
+	binary.BigEndian.PutUint16(frame[44:], 1288)
+	return append(wire, body...), append(frame, body...), peer
+}
+
+func readUntil(t *testing.T, mask uint32) snapshot {
+	t.Helper()
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		raw, err := os.ReadFile("tun-trace.jsonl")
+		if err == nil && bytes.HasSuffix(raw, []byte("\n")) {
+			for _, line := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+				var row snapshot
+				if err := json.Unmarshal(line, &row); err != nil {
+					t.Fatal(err)
+				}
+				if bytes.Contains(line, []byte("private-run-tag!")) || bytes.Contains(line, []byte("2001:db8")) {
+					t.Fatal("wire data in log")
+				}
+				if row.Sentinels["ring_sent"] == mask {
+					return row
+				}
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("trace reader did not see challenge")
+	return snapshot{}
+}
+
+func TestFVTrace(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+
+	send := func(id uint32, result int) {
+		wire, frame, peer := fixture(id)
+		for stage, got := range map[int]uint32{
+			SocksRead: Socks(wire), SocksDecoded: Datagram(peer, wire[22:]),
+			GvisorWrite: Datagram(peer, wire[22:]), GvisorOK: id, IOWrite: IPv6(frame),
+		} {
+			if got != id {
+				t.Fatalf("stage %d got %d for %d", stage, got, id)
+			}
+			Mark(stage, got)
+		}
+		AfterWire(result, BeforeWire(frame), frame)
+	}
+	wire, frame, peer := fixture(0)
+	if Socks(wire) != Ignore || IPv6(frame) != Ignore || Datagram(peer, wire[22:]) != Ignore {
+		t.Fatal("accepted packet before nonce binding")
+	}
+	send(first, RingSent)
+	send(warm, RingSent)
+	pre := readUntil(t, 3)
+	if pre.Counts["ring_sent"] != 0 || pre.overflowEvent.ID != -1 || pre.packet71.MS != -1 {
+		t.Fatal("challenge counted as traffic or incorrect defaults")
+	}
+	for _, id := range []uint32{limit, limit + 1, 0xfffffffb, Ignore} {
+		w, f, a := fixture(id)
+		if Socks(w) != Ignore || Datagram(a, w[22:]) != Ignore || IPv6(f) != Ignore {
+			t.Fatalf("accepted out of range ID %d", id)
+		}
+	}
+	for _, i := range []int{3, 5, 20, 26} {
+		wire[i] ^= 0x01
+		if Socks(wire) != Ignore {
+			t.Fatalf("accepted unrelated SOCKS datagram changed at %d", i)
+		}
+		wire[i] ^= 0x01
+	}
+	for _, i := range []int{4, 6, 8, 41, 44, 52} {
+		frame[i] ^= 0x01
+		if IPv6(frame) != Ignore {
+			t.Fatalf("accepted unrelated IP datagram changed at %d", i)
+		}
+		frame[i] ^= 0x01
+	}
+	peer.Port++
+	if Datagram(peer, wire[22:]) != Ignore || Socks(wire[:22]) != Ignore || IPv6(frame[:42]) != Ignore {
+		t.Fatal("accepted wrong flow or size")
+	}
+	send(0, RingSent)
+	for _, f := range [][]byte{{0: 0x45, 9: 6, 70: 1}, {0: 0x45, 9: 17, 70: 1}, {0: 0x60, 6: 6, 70: 1},
+		{0: 0x60, 6: 17, 70: 1}, {0: 0x60, 6: 58, 70: 1}} {
+		AfterWire(RingSent, BeforeWire(f), f)
+	}
+	for _, id := range []uint32{231664, 231665, 231666, 231680} {
+		send(id, RingOverflow)
+	}
+	send(limit-1, RingSent)
+	send(last, RingSent)
+	row := readUntil(t, 7)
+	for _, key := range []string{"socks_read", "socks_decoded", "gvisor_write", "gvisor_ok", "io_write", "wg_write"} {
+		if row.Sentinels[key] != 7 || row.Counts[key] != 6 || len(row.Ranges[key]) != 0 {
+			t.Fatalf("incorrect stage %s", key)
+		}
+	}
+	if row.Truncated || row.Counts["ring_sent"] != 2 || row.Counts["ring_overflow"] != 4 ||
+		!reflect.DeepEqual(row.Ranges["ring_overflow"], [][2]uint32{{231664, 231667}, {231680, 231681}}) {
+		t.Fatalf("wrong ranges %v", row.Ranges["ring_overflow"])
+	}
+	if row.Sent != 10 || row.Overflow != 4 || row.SentBytes != 5*1332+5*76 ||
+		row.overflowEvent.Sent != 8 || row.overflowEvent.SentBytes != 3*1332+5*76 ||
+		row.overflowEvent.ID != 231664 || row.overflowEvent.PreviousStart != 3*1332+4*76 ||
+		row.overflowEvent.MS < row.packet71.MS || row.packet71.End-row.packet71.Start != 76 {
+		t.Fatalf("incorrect ring positions %+v", row.wireStats)
+	}
+	for _, key := range wireTypes {
+		if row.Sent71[key] != 1 || row.Calls[key] < 1 {
+			t.Fatalf("incorrect wire type %s", key)
+		}
+	}
+	for n := uint32(0); n < maxRanges+1; n++ {
+		Mark(RingError, n*2)
+	}
+	if final := sample(0); !final.Truncated || final.Counts["ring_error"] != maxRanges+1 ||
+		len(final.Ranges["ring_error"]) != maxRanges {
+		t.Fatal("range truncation must be bounded and explicit")
+	}
+}
+
+// A completed later NBL cannot advance the head past an older pending one.
+// This model checks capacity and contiguous overflow boundaries only. It
+// does not assert that a real Windows driver retained any particular packet.
+func TestFVRingModel(t *testing.T) {
+	for _, test := range []struct{ ring, firstID, nextID, capacity int }{
+		{8 << 20, 2089728, 2090408, 6297},
+		{8 << 20, 2094536, 2095472, 6297},
+		{1 << 20, 2089728, 2090408, 787},
+	} {
+		head := test.ring - 32
+		tail := (head + 76) & (test.ring - 1)
+		lost := 0
+		for id := test.firstID - test.capacity; id <= test.nextID; id++ {
+			if id == test.nextID {
+				head = tail
+			}
+			available := (head - tail - 4) & (test.ring - 1)
+			if available < 1332 {
+				if id < test.firstID || id >= test.nextID {
+					t.Fatal("unexpected ring overflow")
+				}
+				lost++
+			} else {
+				tail = (tail + 1332) & (test.ring - 1)
+			}
+		}
+		if lost != test.nextID-test.firstID {
+			t.Fatalf("got %d drops", lost)
+		}
+	}
+}

@@ -247,6 +247,7 @@ jobs:
           python tool/windows/test_release_ipv6_udp.py
           python tool/windows/test_compare_udp_workers.py
           python tool/windows/test_report_udp_events.py
+          python tool/windows/test_tun_trace.py
       - name: Verify the native UDP receiver over IPv6 loopback
         if: runner.os == 'Windows'
         shell: cmd

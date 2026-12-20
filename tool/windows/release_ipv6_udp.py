@@ -28,6 +28,7 @@ from pathlib import Path
 import install_published_runtime as published
 from native_udp_receiver import NativeReceiver
 import runtime_smoke as smoke
+import tun_trace
 
 SIZE, RATE, BURST = 1280, 4096, 8
 TARGET, PORT = smoke.IPV6_PAYLOAD_TARGET, smoke.IPV6_PAYLOAD_PORT
@@ -56,6 +57,8 @@ def digest(path):
 def worker_hashes(tun):
     if tun == "published":
         return PINNED
+    if tun in tun_trace.HASHES:
+        return {**PINNED, "tun2socks.exe": tun_trace.HASHES[tun]}
     require(tun in TEST_WORKERS, "Unknown test worker")
     return {**PINNED, "tun2socks.exe": TEST_WORKERS[tun]}
 
@@ -248,6 +251,21 @@ def send_packet(relay, peer, packet, deadline):
             require(delay > 0 and select.select([], [relay], [], delay)[1], "Origin blocked")
 
 
+def wait_group(due, precise):
+    # Near the hard stop a late timer wakeup can cost an entire group.
+    # Reserve the final 300 us for a bounded clock check on the independent
+    # sender, for eight groups only. Never move a send before its due time.
+    if precise:
+        delay = due - time.perf_counter()
+        if delay > 0.0003:
+            time.sleep(delay - 0.0003)
+        for _ in range(6000):
+            if time.perf_counter() >= due:
+                return
+    while (delay := due - time.perf_counter()) > 0:
+        time.sleep(delay)
+
+
 def send(pipe, relay, peer, nonce, seconds, schedule, native=False):
     """Separate sender process, with bounded catch-up after scheduler jitter."""
     with pipe, relay:
@@ -275,8 +293,7 @@ def send(pipe, relay, peer, nonce, seconds, schedule, native=False):
             elif len(recent) == recent.maxlen:
                 # Original stress schedule, including its 256-packet catch-up.
                 due = max(due, recent[0] + recent.maxlen * BURST / (2 * RATE))
-            while (delay := due - time.perf_counter()) > 0:
-                time.sleep(delay)
+            wait_group(due, native and base >= seconds * RATE - 8 * BURST)
             now = time.perf_counter()
             if now >= deadline or pipe.poll():
                 break
@@ -540,6 +557,8 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report, sched
             ledger = Ledger(seconds * RATE, nonce, 0)
             endpoint = NativeReceiver(client, seconds, ledger, TAIL) if native else None
             start = ledger.last = time.perf_counter() + 0.25
+            if native and os.name == "nt":
+                report["clock_start"] = tun_trace.clock_pair(start)
             parent.send(start)
             args = (client, ledger, workers, cycles, start, seconds, control, peer, report)
             if native:
@@ -558,6 +577,8 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report, sched
             require(sender.exitcode == 0, "Sender exit failed")
             report.update(summarize(rows, seconds))
             if native:
+                if os.name == "nt":
+                    report["clock_end"] = tun_trace.clock_pair(start)
                 report["timing"] = timing(report)
                 report["review"] = review(report)
         finally:
@@ -708,9 +729,17 @@ def run(directory, seconds, sink, report, tun="published"):
                     stderr=log,
                 )
                 smoke.await_state(state, True, timeout=50)
+                ready = time.perf_counter()
                 workers = workers_for(psutil, process.pid, directory, tun)
                 report["live_sha256"] = worker_hashes(tun)
+                if tun in tun_trace.HASHES:
+                    # Decouple tunnel age from packet number. The idle lead
+                    # does not enter the offered load or CPU denominator.
+                    time.sleep(31)
+                report["ready_to_transfer_s"] = time.perf_counter() - ready
                 transfer(report, workers, relay.socket, control, address, state, seconds, sink)
+                if tun in tun_trace.HASHES:
+                    report["trace"] = tun_trace.last_snapshot(directory / "tun-trace.jsonl")
                 stop(process, flag, 18)
                 report["cleanup"] = (
                     process.returncode == 0
@@ -764,6 +793,8 @@ def review(report):
 
 
 def delivery_passes(report):
+    if report.get("tun_build") in tun_trace.HASHES and not tun_trace.exact(report):
+        return False
     if report.get("reader") == "native":
         seconds = report["seconds"]
         if (not timing(report)["complete"] or report["planned"] != seconds * RATE

@@ -23,6 +23,11 @@ The difference at 4,096 packets/s is 250.91 MiB/s of logical copy length.
 It does not measure memory bus traffic, resident memory or tunnel CPU.
 The socket buffers, queue policy and Wintun path stay unchanged.
 
+The same full-buffer call is present in
+[v2.7.0](https://github.com/xjasonlyu/tun2socks/blob/8dda19e8e4613e014f0b12f3e624fdff5e5f23b3/proxy/socks5/socks5.go#L170-L190)
+and the [14 December source](https://github.com/xjasonlyu/tun2socks/blob/0031bdbd3c003a5af33cff1c627de60355189834/proxy/socks5/socks5.go#L170-L190).
+The experiment only changes the pinned v2.6.0 reader.
+
 ## Reproduce
 
 Use Python 3.11+ and put the Go 1.23.1 compiler in PATH. This older
@@ -58,3 +63,28 @@ upstream source. Its build metadata differs from the distributed Example
 worker. Require the selected executable and running child to match the
 corresponding manifest digest during the experiment. Keep the published
 worker hash checks unchanged for release tests.
+
+## Run on a disposable Windows VM
+
+The [Windows workflow](../../.github/workflows/windows-runtime.yml)
+requires `validation=ipv6-udp`, `runtime_source=published`,
+`udp_reader=native` and `udp_schedule=sweep`. Keep
+`recovery_transport=default` for the two experimental modes.
+
+| udp_worker | udp_seconds | What runs on each Server version |
+|---|---:|---|
+| published | 3600 | Shipped tun2socks on two hosts with 2 and 8 MiB test receivers |
+| pair | 180 | Control, candidate, candidate, control on one host with a 2 MiB receiver |
+| candidate | 3600 | Patched tun2socks on two hosts with 2 and 8 MiB test receivers |
+
+Use the paired sessions for same-host comparisons. Each session starts
+a new VPN, checks the running images and must clean up before the next
+session. The long jobs check sustained behavior on different hosts.
+Compare their delivery results directly, but avoid attributing differences
+in absolute CPU to one code change. The release installer, routine Example
+builds and public artifacts continue to use the published worker.
+
+After extracting a measurement artifact, replay the receipt offline with
+`python -B tool/windows/report_udp_events.py path/to/udp-r2-results.json`.
+The [measurement notes](../../doc/release/windows-release-ipv6-udp.md)
+explain the counter boundaries and the limits of the comparison.

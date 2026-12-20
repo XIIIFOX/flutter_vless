@@ -22,6 +22,107 @@ def question(name):
 
 
 class RuntimeFixtureTest(unittest.TestCase):
+    def test_imported_tcp_ports_stay_distinct_until_handoff_even_on_exception(self):
+        names = ("inbound", "extra", "secondary", "caller_api")
+        with self.assertRaisesRegex(RuntimeError, "profile write"):
+            with runtime.fixture_tcp_ports(*names) as roles:
+                self.assertEqual(set(roles), set(names))
+                self.assertEqual(len(set(roles.values())), len(names))
+                self.assertTrue(all(10839 < port < 49152 for port in roles.values()))
+                for port in roles.values():
+                    with self.assertRaises(OSError), runtime.exclusive_loopback_tcp(port):
+                        self.fail("Another socket acquired a reserved profile listener")
+                with runtime.fixture_tcp_ports(*names) as other:
+                    self.assertTrue(set(roles.values()).isdisjoint(other.values()))
+                raise RuntimeError("profile write")
+        # A failed profile write and a normal handoff must release all owners.
+        with runtime.ExitStack() as stack:
+            for port in (*roles.values(), *other.values()):
+                stack.enter_context(runtime.exclusive_loopback_tcp(port))
+
+    def test_fixture_port_retries_only_bind_conflicts_and_releases_partial_set(self):
+        failures = [OSError(runtime.errno.EACCES, "reserved"), OSError(runtime.errno.EADDRINUSE, "busy")]
+        failures[0].winerror = 10013
+        fatal = OSError(runtime.errno.EMFILE, "socket capacity")
+        handles = []
+        for error in (*failures, None, fatal):
+            owner = Mock()
+            owner.__enter__ = Mock(return_value=owner)
+            owner.__exit__ = Mock(return_value=False)
+            owner.bind.side_effect = error
+            handles.append(owner)
+        with patch.object(runtime.socket, "socket", side_effect=handles), \
+             patch.object(runtime.socket, "SO_EXCLUSIVEADDRUSE", 123, create=True):
+            with self.assertRaises(OSError) as raised, runtime.fixture_tcp_ports("inbound", "caller_api"):
+                self.fail("Unexpected socket errors must stop setup")
+        self.assertIs(fatal, raised.exception)
+        for handle in handles:
+            handle.setsockopt.assert_called_once_with(runtime.socket.SOL_SOCKET, 123, 1)
+            handle.__exit__.assert_called_once()
+
+    def test_proxy_hands_off_held_ports_only_after_writing_the_profile(self):
+        bound = []
+        write = Path.write_text
+
+        def watch_write(path, data, *args, **kwargs):
+            if path.name == "proxy.json":
+                profile = json.loads(data)
+                self.assertEqual("127.0.0.1:+10085", profile["Metric\u017f"]["Li\u017ften"])
+                bound.extend(entry["port"] for entry in profile["inbounds"])
+                self.assertEqual(2, len(set(bound)))
+                for port in bound:
+                    with self.assertRaises(OSError), runtime.exclusive_loopback_tcp(port):
+                        self.fail("Profile was written after releasing the port")
+            return write(path, data, *args, **kwargs)
+
+        def launch(command, **kwargs):
+            self.assertEqual("run-proxy", command[1])
+            self.assertEqual(bound, [i["port"] for i in json.loads(Path(command[2]).read_text())["inbounds"]])
+            with runtime.ExitStack() as owners:
+                for port in bound:
+                    owners.enter_context(runtime.exclusive_loopback_tcp(port))
+            raise RuntimeError("inert launch")
+
+        def server(*args):
+            return SimpleNamespace(server_address=("127.0.0.1", 19001), serve_forever=Mock(),
+                                   shutdown=Mock(), server_close=Mock())
+        with tempfile.TemporaryDirectory() as temp, patch.dict(runtime.PORTS), \
+             patch.object(runtime, "PROBE", None), patch.object(runtime, "REAL_DNS", False), \
+             patch.object(runtime.sys, "argv", ["runtime_smoke.py", "--directory", temp]), \
+             patch.object(runtime, "DirectOrigin", server), patch.object(runtime, "Server", server), \
+             patch.object(runtime.threading, "Thread"), patch.object(Path, "write_text", watch_write), \
+             patch.object(runtime.subprocess, "Popen", side_effect=launch) as child:
+            with self.assertRaisesRegex(RuntimeError, "inert launch"):
+                runtime.main()
+            child.assert_called_once()
+            self.assertEqual(2, len(bound))
+
+    def test_startup_diagnostics_require_confirmed_xray_exit_and_hide_log_text(self):
+        event = "[vpn] Authenticated Xray listener unavailable, process code="
+        probe, log = Mock(), Mock()
+        for status, marker in ((None, "4294967295"), (0, "4294967295"), (3, "259"),
+                               (3, "0"), (3, "4294967296"), (3, "unknown")):
+            with self.subTest(status=status, marker=marker), patch.object(runtime, "exclusive_loopback_tcp") as bind:
+                probe.poll.return_value = status
+                log.read_text.return_value = "START_RETURN=0\n" + event + marker
+                results = []
+                runtime.record_start_failure(probe, log, "vpn", {"metrics": 10807}, results)
+                self.assertEqual([], results)
+                bind.assert_not_called()
+        results = []
+        probe.poll.return_value = 3
+        log.read_text.return_value = "sensitive fixture detail\nSTART_RETURN=0\n" + event + "4294967295\n"
+        busy = OSError(runtime.errno.EACCES, "sensitive socket detail")
+        busy.winerror = 10048
+        ports = {"inbound": 24204, "caller_api": 24205, "metrics": 10086}
+        with patch.object(runtime, "exclusive_loopback_tcp") as bind:
+            bind.side_effect = [runtime.ExitStack(), busy, runtime.ExitStack()]
+            runtime.record_start_failure(probe, log, "vpn-reverse", ports, results)
+        self.assertEqual([call.args[0] for call in bind.call_args_list], list(ports.values()))
+        self.assertEqual([dict(mode="vpn-reverse", check="Xray startup failed", passed=False,
+                               probe_exit=3, xray_exit=4294967295,
+                               tcp_rebind_after_exit=dict(inbound=0, caller_api=10048, metrics=0))], results)
+
     def test_socks_datagram_pair_keeps_both_protocols_at_one_endpoint(self):
         tcp, udp = runtime.socks_datagram_pair("127.0.0.1", runtime.IPv6PayloadDatagram)
         with tcp, udp:

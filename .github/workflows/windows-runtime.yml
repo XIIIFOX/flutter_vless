@@ -26,7 +26,7 @@ on:
       udp_worker:
         description: Use the shipped tun2socks or test the bounded SOCKS read separately
         type: choice
-        options: [published, pair, candidate]
+        options: [published, pair, candidate, trace]
         default: published
       recovery_transport:
         description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
@@ -51,7 +51,7 @@ permissions:
 
 concurrency:
   # Timing and worker comparisons use their own hosted VMs.
-  group: windows-runtime-${{ github.ref }}${{ inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_worker == 'trace' && '-worker-trace' || inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -75,6 +75,7 @@ jobs:
           python tool/windows/test_release_ipv6_udp.py
           python tool/windows/test_compare_udp_workers.py
           python tool/windows/test_report_udp_events.py
+          python tool/windows/test_tun_trace.py
           python tool/windows/test_runtime_soak.py
           python tool/windows/test_report_release_peaks.py
           python tool/windows/test_udp_queue.py
@@ -87,7 +88,7 @@ jobs:
         run: throw 'Select published to exercise the exact release'
       - name: Keep the tun2socks experiment separate from release checks
         if: >-
-          (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate') &&
+          (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace') &&
           (inputs.validation != 'ipv6-udp' || inputs.udp_reader != 'native' ||
           inputs.udp_schedule != 'sweep' || inputs.recovery_transport != 'default' ||
           (inputs.udp_worker == 'pair' && inputs.udp_seconds != '180'))
@@ -488,7 +489,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.runner == 'windows-2022' && '["windows-2022"]' || inputs.runner == 'windows-2025' && '["windows-2025"]' || '["windows-2022","windows-2025"]') }}
-        sink: ${{ fromJSON(inputs.validation == 'wintun-recovery' && '["recovery"]' || inputs.udp_worker == 'pair' && '["2"]' || inputs.recovery_transport == 'default' && '["2","8"]' || '["2","8","recovery"]') }}
+        sink: ${{ fromJSON(inputs.validation == 'wintun-recovery' && '["recovery"]' || inputs.udp_worker == 'trace' && '["trace","trace-small"]' || inputs.udp_worker == 'pair' && '["2"]' || inputs.recovery_transport == 'default' && '["2","8"]' || '["2","8","recovery"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.sink == 'recovery' && 15 || 80 }}
     env:
@@ -536,7 +537,7 @@ jobs:
           python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE --reader $env:UDP_READER
           if ($LASTEXITCODE) { throw 'IPv6 UDP release qualification failed' }
       - name: Select the original Go compiler for the tun2socks comparison only
-        if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate'
+        if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace'
         uses: actions/setup-go@v6
         with:
           go-version: '1.23.1'
@@ -549,6 +550,16 @@ jobs:
           if ($LASTEXITCODE) { throw 'Worker comparison build failed' }
           python tool/windows/compare_udp_workers.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --worker $env:UDP_WORKER
           if ($LASTEXITCODE) { throw 'Worker comparison qualification failed' }
+      - name: Locate UDP loss between SOCKS, gVisor and Wintun
+        if: inputs.udp_worker == 'trace'
+        shell: pwsh
+        run: |
+          python third_party/tun2socks-windows/test_trace.py
+          if ($LASTEXITCODE) { throw 'Trace overlay tests failed' }
+          python third_party/tun2socks-windows/trace.py --output build/tun-udp-trace
+          if ($LASTEXITCODE) { throw 'Trace build failed' }
+          python tool/windows/trace_udp_path.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --worker $env:SINK_MIB
+          if ($LASTEXITCODE) { throw 'Instrumented path did not pass' }
       - name: Verify protected recovery after each owned worker stalls
         if: matrix.sink == 'recovery'
         shell: pwsh
@@ -595,4 +606,14 @@ jobs:
             build/tun-udp-pair/manifest.json
             build/tun-udp-pair/trial-*/udp-r2-results.json
             build/tun-udp-pair/trial-*/udp-r2-service.log
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.udp_worker == 'trace'
+        with:
+          name: windows-udp-${{ matrix.sink }}-${{ matrix.os }}-2MiB-${{ github.run_attempt }}
+          path: |
+            build/tun-udp-trace/manifest.json
+            build/tun-udp-trace/trial-*/udp-r2-results.json
+            build/tun-udp-trace/trial-*/udp-r2-service.log
+            build/tun-udp-trace/trial-*/tun-trace.jsonl
           retention-days: 14

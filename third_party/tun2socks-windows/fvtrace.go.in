@@ -1,0 +1,306 @@
+// Test-only instrumentation for release_ipv6_udp.py. The first SOCKS challenge
+// binds the stream to its nonce. No received buffers or packet contents escape.
+package fvtrace
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"net"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	SocksRead = iota
+	SocksDecoded
+	DecodeError
+	NatDrop
+	GvisorWrite
+	GvisorOK
+	GvisorError
+	IOWrite
+	IOError
+	WGWrite
+	RingOverflow
+	RingError
+	RingSent
+	numStages
+)
+
+var labels = [numStages]string{
+	"socks_read", "socks_decoded", "decode_error", "nat_drop",
+	"gvisor_write", "gvisor_ok", "gvisor_error", "io_write", "io_error",
+	"wg_write", "ring_overflow", "ring_error", "ring_sent",
+}
+
+const (
+	limit       = 4096 * 3600
+	first       = 0xffffffff
+	warm        = 0xfffffffd
+	last        = 0xfffffffe
+	Ignore      = 0xfffffffc
+	maxRanges   = 128
+	payloadSize = 1280
+	port        = 45678
+)
+
+var target = [16]byte{0x20, 1, 0x0d, 0xb8, 0, 0x85, 15: 7}
+var nonce atomic.Pointer[[16]byte]
+
+func packet(body []byte, bind bool) uint32 {
+	if len(body) != payloadSize {
+		return Ignore
+	}
+	id := binary.BigEndian.Uint32(body)
+	if id >= limit && id < warm {
+		return Ignore
+	}
+	marker := [16]byte(body[4:20])
+	expected := nonce.Load()
+	if expected == nil && bind && id == first {
+		token := marker
+		if nonce.CompareAndSwap(nil, &token) {
+			go stream()
+		}
+		expected = nonce.Load()
+	}
+	if expected == nil || marker != *expected {
+		return Ignore
+	}
+	return id
+}
+
+// Socks examines the received wire length, before the in-place SOCKS decoder.
+func Socks(wire []byte) uint32 {
+	if len(wire) != 22+payloadSize || wire[3] != 4 ||
+		[16]byte(wire[4:20]) != target || binary.BigEndian.Uint16(wire[20:]) != port {
+		return Ignore
+	}
+	return packet(wire[22:], true)
+}
+
+func Datagram(addr net.Addr, body []byte) uint32 {
+	peer, ok := addr.(*net.UDPAddr)
+	if !ok || peer == nil || peer.Port != port || len(peer.IP) != 16 || [16]byte(peer.IP) != target {
+		return Ignore
+	}
+	return packet(body, false)
+}
+
+// IPv6 matches only the unfragmented UDP datagrams emitted by this fixture.
+func IPv6(frame []byte) uint32 {
+	if len(frame) != 48+payloadSize || frame[0]>>4 != 6 || frame[6] != 17 ||
+		binary.BigEndian.Uint16(frame[4:]) != 8+payloadSize ||
+		[16]byte(frame[8:24]) != target || binary.BigEndian.Uint16(frame[40:]) != port ||
+		binary.BigEndian.Uint16(frame[44:]) != 8+payloadSize {
+		return Ignore
+	}
+	return packet(frame[48:], false)
+}
+
+type counter struct {
+	count     atomic.Uint64
+	sentinels atomic.Uint32
+	// Only failures and snapshots use the mutex. Success never waits for I/O.
+	mu        sync.Mutex
+	ranges    [][2]uint32
+	truncated bool
+}
+
+var stages [numStages]counter
+
+func Mark(stage int, id uint32) {
+	c := &stages[stage]
+	if id >= limit {
+		switch id {
+		case first:
+			c.sentinels.Or(1)
+		case warm:
+			c.sentinels.Or(2)
+		case last:
+			c.sentinels.Or(4)
+		}
+		return
+	}
+	switch stage {
+	case DecodeError, NatDrop, GvisorError, IOError, RingOverflow, RingError:
+		c.mu.Lock()
+		n := len(c.ranges)
+		switch {
+		case c.truncated:
+		case n > 0 && c.ranges[n-1][1] == id:
+			c.ranges[n-1][1]++
+		case n == maxRanges:
+			c.truncated = true
+		default:
+			c.ranges = append(c.ranges, [2]uint32{id, id + 1})
+		}
+		c.count.Add(1)
+		c.mu.Unlock()
+	default:
+		c.count.Add(1)
+	}
+}
+
+type snapshot struct {
+	wireStats
+	Version   int                    `json:"version"`
+	ElapsedMS int64                  `json:"elapsed_ms"`
+	Counts    map[string]uint64      `json:"counts"`
+	Sentinels map[string]uint32      `json:"sentinels"`
+	Ranges    map[string][][2]uint32 `json:"ranges"`
+	Truncated bool                   `json:"truncated"`
+}
+
+func sample(elapsed time.Duration) snapshot {
+	// Capture the final fence before its upstream stages, even if a tick
+	// happens in the middle of the closing challenge.
+	sent := stages[RingSent].sentinels.Load()
+	out := snapshot{wire(), 1, elapsed.Milliseconds(), make(map[string]uint64, numStages),
+		make(map[string]uint32, numStages), make(map[string][][2]uint32, numStages), false}
+	for i, label := range labels {
+		c := &stages[i]
+		c.mu.Lock()
+		out.Counts[label] = c.count.Load()
+		out.Sentinels[label] = c.sentinels.Load()
+		out.Ranges[label] = append([][2]uint32{}, c.ranges...)
+		out.Truncated = out.Truncated || c.truncated
+		c.mu.Unlock()
+	}
+	out.Sentinels[labels[RingSent]] = sent
+	return out
+}
+
+func stream() {
+	// A fresh trial directory is mandatory. Never follow or overwrite a
+	// previous trace. Go's Windows file handle also permits concurrent reads.
+	f, err := os.OpenFile("tun-trace.jsonl", os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	writer := json.NewEncoder(f)
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for range ticker.C {
+		row := sample(time.Since(start))
+		if writer.Encode(row) != nil || (row.Sentinels["ring_sent"] == 7 && row.Sentinels["gvisor_ok"] == 7) {
+			return
+		}
+	}
+}
+
+// These aggregate counters include background traffic. No flow identifiers
+// are retained. The head-of-line hypothesis concerns the entire RX ring.
+var start = time.Now()
+var wireTypes = [...]string{"tcp4", "tcp6", "udp4", "udp6", "other"}
+var calls, sent71 [len(wireTypes)]atomic.Uint64
+var last71 atomic.Pointer[packet71]
+
+type packet71 struct {
+	MS    int64 `json:"last_71_ms"`
+	Start int64 `json:"last_71_start_bytes"`
+	End   int64 `json:"last_71_sent_bytes"`
+}
+
+func previous71() packet71 {
+	if event := last71.Load(); event != nil {
+		return *event
+	}
+	return packet71{-1, -1, -1}
+}
+
+var sent, sentBytes, overflow, failed atomic.Uint64
+
+type overflowEvent struct {
+	PreviousMS    int64 `json:"first_overflow_last_71_ms"`
+	PreviousStart int64 `json:"first_overflow_last_71_start_bytes"`
+	MS            int64 `json:"first_overflow_ms"`
+	Sent          int64 `json:"first_overflow_sent"`
+	SentBytes     int64 `json:"first_overflow_sent_bytes"`
+	ID            int64 `json:"first_overflow_id"`
+}
+
+var firstOverflow atomic.Pointer[overflowEvent]
+
+type wireStats struct {
+	packet71
+	Sent71    map[string]uint64 `json:"wire_71"`
+	Calls     map[string]uint64 `json:"wire_calls"`
+	Sent      uint64            `json:"wire_sent"`
+	SentBytes uint64            `json:"wire_sent_bytes"`
+	Overflow  uint64            `json:"wire_overflow"`
+	Error     uint64            `json:"wire_error"`
+	overflowEvent
+}
+
+func kindOf(frame []byte) int {
+	kind := 4
+	// Extension headers and non-TCP/UDP packets go to "other".
+	switch {
+	case len(frame) >= 20 && frame[0]>>4 == 4:
+		if frame[9] == 6 {
+			kind = 0
+		} else if frame[9] == 17 {
+			kind = 2
+		}
+	case len(frame) >= 40 && frame[0]>>4 == 6:
+		if frame[6] == 6 {
+			kind = 1
+		} else if frame[6] == 17 {
+			kind = 3
+		}
+	}
+	return kind
+}
+
+func BeforeWire(frame []byte) uint32 {
+	calls[kindOf(frame)].Add(1)
+	id := IPv6(frame)
+	Mark(WGWrite, id)
+	return id
+}
+
+func AfterWire(result int, id uint32, frame []byte) {
+	switch result {
+	case RingSent:
+		sent.Add(1)
+		// Wintun 0.14.1 reserves 4 bytes then rounds up to a 4-byte boundary.
+		stride := uint64((len(frame) + 7) &^ 3)
+		end := sentBytes.Add(stride)
+		if len(frame) == 71 {
+			sent71[kindOf(frame)].Add(1)
+			last71.Store(&packet71{time.Since(start).Milliseconds(), int64(end - stride), int64(end)})
+		}
+	case RingOverflow:
+		if firstOverflow.Load() == nil {
+			firstID := int64(id)
+			if id == Ignore {
+				firstID = -1
+			}
+			prev := previous71()
+			firstOverflow.CompareAndSwap(nil, &overflowEvent{prev.MS, prev.Start,
+				time.Since(start).Milliseconds(), int64(sent.Load()), int64(sentBytes.Load()), firstID,
+			})
+		}
+		overflow.Add(1)
+	case RingError:
+		failed.Add(1)
+	}
+	Mark(result, id)
+}
+
+func wire() wireStats {
+	out := wireStats{previous71(), make(map[string]uint64, len(wireTypes)), make(map[string]uint64, len(wireTypes)),
+		sent.Load(), sentBytes.Load(), overflow.Load(), failed.Load(), overflowEvent{-1, -1, -1, -1, -1, -1}}
+	for i, k := range wireTypes {
+		out.Calls[k] = calls[i].Load()
+		out.Sent71[k] = sent71[i].Load()
+	}
+	if event := firstOverflow.Load(); event != nil {
+		out.overflowEvent = *event
+	}
+	return out
+}

@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "dev.tfox.fluttervless"
-version = providers.gradleProperty("xrayRuntimeVersion").orElse("26.10.17-protect1").get()
+version = providers.gradleProperty("xrayRuntimeVersion").orElse("26.10.17-local-tcp3").get()
 
 val runtimeSourceDir = layout.projectDirectory.dir("src/main")
 val requiredRuntimeFiles = listOf(

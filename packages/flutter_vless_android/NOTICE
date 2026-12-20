@@ -11,3 +11,5 @@ Website: https://tfox.dev
 
 Redistributions, forks, and derived packages must preserve the copyright notice
 and MIT license notice where required by the license.
+
+For the Android libtun2socks.so worker, see android/tun2socks-NOTICES.txt.

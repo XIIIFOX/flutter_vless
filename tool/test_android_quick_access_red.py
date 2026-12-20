@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 BASELINE='a137971a04aeb37f81178a89af03b175867fc42c'
-VERSION='26.10.17-protect1'
+VERSION='26.10.17-local-tcp3'
 EXPECTED_FIXTURE_SHA256='cffd512d4ccb74695cb4d451e7b2a21493576c5290c5b8b6ac79393bd77b2ffd'
 TEST_CLASS='com.github.tfox.flutter_vless.xray.service.QuickAccessPreflightRaceTest'
 TEST_METHOD='disabledTileDuringActualFinalPreflightCannotSaveOrReplaceSession'
@@ -156,16 +156,17 @@ def execute(root,out,env,children):
         result['baseline_source_sha256']=dict(BASELINE_SOURCE_SHA256)
         # The baseline fixture alone is transferred; no new production/helper source enters this worktree.
         if (work/FIXTURE).exists():raise ValueError('baseline unexpectedly already has new fixture')
-        for relative in [RUNTIME/'runtime-inputs.sha256.json',Path('tool/with_android_local_runtime.py'),Path('tool/verify_android_runtime_inputs.py')]:
-            if sha(root/relative)!=sha(work/relative):raise ValueError('baseline/runtime verification input drift')
+        # Verify the reviewed fixture from HEAD for both consumers. The
+        # historical producer used different workers under a public label.
+        result['runtime_verifier_sha256']={name:sha(root/name) for name in [
+            'tool/with_android_local_runtime.py','tool/verify_android_runtime_inputs.py']}
         baseline_fixture=work/FIXTURE;baseline_fixture.parent.mkdir(parents=True,exist_ok=True);baseline_fixture.write_bytes(fixture_bytes)
         target=work/RUNTIME/'build/repo'
         if target.exists() or target.is_symlink():raise ValueError('baseline runtime output must be absent')
-        target.parent.mkdir(parents=True,exist_ok=True);target.symlink_to(repo,target_is_directory=True)
         owned(['flutter','pub','get'],work/'example',out/'pub-get.log',120,children)
         xml=work/RESULT_XML
         if xml.exists() or xml.is_symlink():raise ValueError('stale baseline JUnit output')
-        command=[sys.executable,str(work/'tool/with_android_local_runtime.py'),':flutter_vless_android:testDebugUnitTest','--tests',TEST_CLASS+'.'+TEST_METHOD,'--no-daemon','--max-workers=2','--stacktrace']
+        command=[sys.executable,str(root/'tool/with_android_local_runtime.py'),'--quick-access-baseline',':flutter_vless_android:testDebugUnitTest','--tests',TEST_CLASS+'.'+TEST_METHOD,'--no-daemon','--max-workers=2','--stacktrace']
         assert all(PRODUCER_FORBIDDEN not in arg for arg in command)
         code=owned(command,work,out/'baseline-gradle.log',300,children,check=False)
         captured=capture_junit(xml,out/'baseline-assertion.xml')

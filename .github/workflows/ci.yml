@@ -469,6 +469,15 @@ jobs:
         run: python3 tool/with_android_local_runtime.py :flutter_vless_android:testDebugUnitTest --stacktrace
       - uses: actions/setup-go@v6
         with:
+          go-version: '1.26.3'
+          cache: false
+      - name: Reproduce TCP port reuse and validate the Android forwarder
+        run: |
+          python3 tool/verify_android_runtime_inputs.py
+          python3 tool/test_android_runtime_preview.py
+          python3 tool/fixtures/tcp_tuple_reuse/run.py --cache "$RUNNER_TEMP/tuple-modules" --fetch --race --android-delay
+      - uses: actions/setup-go@v6
+        with:
           go-version-file: third_party/xray-mobile/go.mod
           cache-dependency-path: third_party/xray-mobile/go.sum
       - name: Check Android routing metadata with the shared Core validator

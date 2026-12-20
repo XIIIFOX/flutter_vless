@@ -1,0 +1,113 @@
+--- a/pkg/tcpip/transport/tcp/connect.go
++++ b/pkg/tcpip/transport/tcp/connect.go
+@@ -1482,0 +1483,7 @@
++			// A transparent forwarder has no listening socket. Only after
++			// the normal listener lookup failed, offer this newer SYN to
++			// the same forwarder that accepted the old connection.
++			if reuse := e.forwardTimeWaitSyn(s); reuse != nil {
++				s.DecRef()
++				return false, reuse
++			}
+@@ -1489,0 +1497,53 @@
++}
++
++// timeWaitAdvances requires a strictly positive serial distance. The
++// exact half-range is ambiguous in both directions, including at wrap.
++func timeWaitAdvances(previous, next seqnum.Value) bool {
++	return int32(next-previous) > 0
++}
++
++// forwardTimeWaitSyn is called only after handleTimeWaitSegment established
++// that the peer sequence is beyond RcvNxt. Leave stale or ambiguous packets
++// in TIME_WAIT. Do not change the duration or the existing listener path.
++// +checklocks:e.mu
++// +checklocksalias:e.rcv.ep.mu=e.mu
++// +checklocksalias:e.snd.ep.mu=e.mu
++func (e *Endpoint) forwardTimeWaitSyn(s *segment) func() {
++	f := e.forwarder
++	if f == nil || !s.csumValid || s.flags&^(header.TCPFlagEce|header.TCPFlagCwr) != header.TCPFlagSyn || s.payloadSize() != 0 {
++		return nil
++	}
++	if !timeWaitAdvances(e.rcv.RcvNxt, s.sequenceNumber) {
++		return nil
++	}
++	if e.SendTSOk && (!s.parsedOptions.TS || !timeWaitAdvances(seqnum.Value(e.recentTimestamp()), seqnum.Value(s.parsedOptions.TSVal))) {
++		return nil
++	}
++	// The ISN clock advances for this tuple. Refuse a reopen while its
++	// current value could overlap the previous local sequence space.
++	if !timeWaitAdvances(e.snd.SndNxt, generateSecureISN(s.id, f.stack.Clock(), f.listen.protocol.seqnumSecret)) {
++		return nil
++	}
++	// Detach from the closing endpoint and its receive memory accounting.
++	fresh, err := newIncomingSegment(s.id, f.stack.Clock(), s.pkt)
++	if err != nil {
++		return nil
++	}
++	if !f.reserveRequest(fresh.id) {
++		fresh.DecRef()
++		return nil
++	}
++	// No ACK for the new handshake can exist before we send the SYN+ACK.
++	// Discard queued duplicates and prevent late enqueues on this endpoint.
++	// Otherwise drainClosingSegmentQueue would reset the new connection
++	// before the forwarder has registered its replacement.
++	e.segmentQueue.freeze()
++	for queued := e.segmentQueue.dequeue(); queued != nil; queued = e.segmentQueue.dequeue() {
++		queued.DecRef()
++	}
++	// The dispatcher unregisters the old endpoint and unlocks it before
++	// calling us. The closure holds only the forwarder and the fresh SYN.
++	return func() {
++		f.dispatchRequest(fresh)
++		fresh.DecRef()
++	}
+--- a/pkg/tcpip/transport/tcp/endpoint.go
++++ b/pkg/tcpip/transport/tcp/endpoint.go
+@@ -595,0 +596,5 @@
++	// Only endpoints accepted by a transparent Forwarder have no StateListen
++	// endpoint to receive a fresh SYN on a recently closed tuple.
++	// +checklocks:mu
++	forwarder *Forwarder `state:"nosave"`
++
+--- a/pkg/tcpip/transport/tcp/forwarder.go
++++ b/pkg/tcpip/transport/tcp/forwarder.go
+@@ -81,2 +81,9 @@
+-	opts := parseSynSegmentOptions(s)
+-
++	if f.reserveRequest(id) {
++		f.dispatchRequest(s)
++	}
++	return true
++}
++
++// reserveRequest applies the same admission policy to initial and reused
++// tuples. A refused reservation must leave an existing TIME_WAIT intact.
++func (f *Forwarder) reserveRequest(id stack.TransportEndpointID) bool {
+@@ -88 +95 @@
+-		return true
++		return false
+@@ -94,4 +101,3 @@
+-		return true
+-	}
+-
+-	// Launch a new goroutine to handle the request.
++		return false
++	}
++
+@@ -98,0 +105,4 @@
++	return true
++}
++
++func (f *Forwarder) dispatchRequest(s *segment) {
+@@ -103 +113 @@
+-		synOptions: opts,
++		synOptions: parseSynSegmentOptions(s),
+@@ -105,2 +114,0 @@
+-
+-	return true
+@@ -172,0 +181,4 @@
++	// Do not retain the ForwarderRequest, its SYN, or the handler goroutine.
++	ep.mu.Lock()
++	ep.forwarder = f
++	ep.mu.Unlock()

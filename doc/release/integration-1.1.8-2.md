@@ -31,7 +31,7 @@ and devices differ. Compare a new candidate with its own baseline.
 The Windows sizes are **test receiver** socket capacities, on separate
 hosts. They do not describe an adaptive buffer in the plugin.
 
-The [Intel Release build](https://github.com/XIIIFOX/flutter_vless/actions/runs/50620113886)
+The [Intel Release build](https://github.com/XIIIFOX/flutter_vless/actions/runs/50662221979)
 verified the unsigned app and extension, both native libraries and the
 packet bridge. It did not measure an installed macOS VPN for an hour.
 The [final Windows workflow](https://github.com/XIIIFOX/flutter_vless/actions/runs/50625199931)
@@ -56,6 +56,23 @@ candidates. Both descriptors close after each attempt. The occupied TCP
 bind must still fail and a separately allocated listener must still work.
 Injected WinError 10013 and 10048 cases cover persistent failure. Other
 errors propagate immediately. The VPN and proxy socket policies are unchanged.
+
+### Windows routing lifecycle in CI
+
+The [next Windows job](https://github.com/XIIIFOX/flutter_vless/actions/runs/50664273048/job/156333756718)
+stopped at the private routing CLI signal test. The test treated entry
+into the backend's `Start` method as publication of the CLI status.
+If cancellation won that race, the CLI correctly emitted only `stopped`.
+Holding the backend until cancellation reproduced the old assertion
+failure in ten of ten runs with the isolated parent wrapper and native CLI.
+
+The [parent lifecycle test](../../third_party/xray-vpn-routing/overlay/main/native_routing_cli_parent_test.go)
+now waits for the full `started` message before sending EOF or cancellation.
+A separate case holds `Start` open through cancellation and requires
+exactly `stopped`. All three still require one check, one start, one stop
+and a closed input pipe. The isolated suite passed 100 repetitions at
+each of 1, 2 and 6 Go scheduler processors under the race detector.
+Only the test changed. The CLI and tunnel binaries are unaffected.
 
 ## Source branches
 
@@ -146,6 +163,15 @@ check. This is a startup fix. The UDP load uses a local numeric endpoint
 and does not establish a causal link to the CPU change.
 
 ### Intel Release
+
+[Example 165 on Intel](https://github.com/XIIIFOX/flutter_vless/actions/runs/50662221979/job/156327353159)
+used `01847059`. All 356 enabled Swift tests passed. The optional public
+bootstrap check was skipped. The unsigned Release Example linked both
+expected libraries and the bridge passed IPv4, IPv6 and FakeDNS at MTU
+4,000. All six short holds delivered at 100.19–100.66 ms. The two
+deliberate long holds measured 350.48 ms on IPv4 and 350.38 ms on IPv6.
+The held datagram was lost in each case. All 32 follow-ups arrived on
+the same two pairs. The run also checked routing and balancer failover.
 
 [Hosted Intel run 50617751303](https://github.com/XIIIFOX/flutter_vless/actions/runs/50617751303)
 on `5a094866` passed the unsigned Release app build, both native binding

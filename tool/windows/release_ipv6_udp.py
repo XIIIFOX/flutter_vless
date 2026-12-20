@@ -6,6 +6,7 @@ qualified association. No adapter, worker, or socket inside the VPN is tuned.
 
 import argparse
 import ctypes
+from ctypes import wintypes
 import hashlib
 import ipaddress
 import json
@@ -13,6 +14,7 @@ import math
 import multiprocessing
 import os
 import socket
+import statistics
 import struct
 import subprocess
 import threading
@@ -172,10 +174,52 @@ class Ledger:
         }
 
 
-def due_time(start, base, last):
+class ProcessCycles:
+    """Read cumulative process cycles. Do not convert these to CPU time."""
+    def __init__(self):
+        dll = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.open = dll.OpenProcess
+        self.open.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        self.open.restype = wintypes.HANDLE
+        self.query = dll.QueryProcessCycleTime
+        self.query.argtypes = (wintypes.HANDLE, ctypes.POINTER(ctypes.c_ulonglong))
+        self.query.restype = wintypes.BOOL
+        self.close = dll.CloseHandle
+        self.close.argtypes = (wintypes.HANDLE,)
+        self.close.restype = wintypes.BOOL
+
+    def __call__(self, pid):
+        handle = self.open(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            value = ctypes.c_ulonglong()
+            if not self.query(handle, ctypes.byref(value)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            return value.value
+        finally:
+            if not self.close(handle):
+                raise ctypes.WinError(ctypes.get_last_error())
+
+
+def phase_arm(schedule, second):
+    if schedule == "abba":
+        return "ABBA"[(second // 5) % 4]
+    return "B" if schedule == "sweep" else "A"
+
+
+def phase_offset(base):
+    # Across each second 512 groups move from zero to +1/1024 s,
+    # back through zero to -1/1024 s, then back to zero. This avoids
+    # locking one periodic sender to one phase of the Windows CPU timer.
+    return (128 - abs((base // BURST + 128) % 512 - 256)) / 131072
+
+
+def due_time(start, base, last, arm="A"):
     # Do not dump a backlog of 256 datagrams when a hosted VM resumes.
     # The origin can catch up at most 50% faster, one burst at a time.
-    return max(start + base / RATE, last + BURST / (1.5 * RATE))
+    due = start + base / RATE + (phase_offset(base) if arm == "B" else 0)
+    return max(due, last + BURST / (1.5 * RATE))
 
 
 def send(pipe, relay, peer, nonce, seconds, schedule):
@@ -185,12 +229,14 @@ def send(pipe, relay, peer, nonce, seconds, schedule):
         pipe.send("ready")
         start = pipe.recv()
         last, lag = start - 1, 0
+        high, low, shifts = [], [], []
         recent = deque(maxlen=32)
         sent = 0
         for base in range(0, seconds * RATE, BURST):
             due = start + base / RATE
-            if schedule == "paced":
-                due = due_time(start, base, last)
+            arm = phase_arm(schedule, base // RATE)
+            if schedule != "burst":
+                due = due_time(start, base, last, arm)
             elif len(recent) == recent.maxlen:
                 # Original stress schedule, including its 256-packet catch-up.
                 due = max(due, recent[0] + recent.maxlen * BURST / (2 * RATE))
@@ -204,9 +250,18 @@ def send(pipe, relay, peer, nonce, seconds, schedule):
             for i in range(base, base + BURST):
                 packet = HEADER + payload(nonce, i)
                 require(relay.sendto(packet, peer) == len(packet), "Incomplete origin write")
+                if i == base:
+                    offset = phase_offset(base)
+                    if abs(offset) >= 96 / 131072:
+                        elapsed = time.perf_counter() - (start + base / RATE)
+                        (high if offset > 0 else low).append(elapsed)
                 sent += 1
             last = time.perf_counter()
-        pipe.send((sent, lag * 1000, last - start))
+            if sent % RATE == 0:
+                shifts.append(1000 * (statistics.median(high) - statistics.median(low)))
+                high.clear()
+                low.clear()
+        pipe.send((sent, lag * 1000, last - start, shifts))
 
 
 def udp_stats(family):
@@ -228,7 +283,7 @@ def interface_stats():
     }
 
 
-def snapshot(workers, start, verified):
+def snapshot(workers, start, verified, cycles=None):
     result = {"elapsed": time.perf_counter() - start, "verified": verified}
     if os.name == "nt":
         result["udp4"] = udp_stats(socket.AF_INET)
@@ -241,6 +296,7 @@ def snapshot(workers, start, verified):
             result[name] = {"pid": proc.pid, "cpu": t.user + t.system, "rss": memory.rss}
             if os.name == "nt":
                 result[name]["private"] = memory.private
+                result[name]["cycles"] = cycles(proc.pid)
     return result
 
 
@@ -281,12 +337,13 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report, sched
             if os.name == "nt":
                 report["interface_start"] = interface_stats()
                 report["udp_start"] = [udp_stats(socket.AF_INET), udp_stats(socket.AF_INET6)]
+            cycles = ProcessCycles() if os.name == "nt" else None
             client.settimeout(0.025)
             start = time.perf_counter() + 0.25
             ledger = Ledger(seconds * RATE, nonce, start)
             parent.send(start)
             time.sleep(max(0, start - time.perf_counter()))
-            rows = report["samples"] = [snapshot(workers, start, 0)]
+            rows = report["samples"] = [snapshot(workers, start, 0, cycles)]
             while True:
                 now = time.perf_counter()
                 if len(rows) <= seconds and now >= start + len(rows):
@@ -295,7 +352,7 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report, sched
                             list(control.controls.values()) == [peer[0]] and not control.errors,
                             "Lost local SOCKS control",
                         )
-                    rows.append(snapshot(workers, start, ledger.good))
+                    rows.append(snapshot(workers, start, ledger.good, cycles))
                 if now >= start + seconds + 2:
                     break
                 try:
@@ -304,7 +361,7 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report, sched
                     continue
                 ledger.accept(data, time.perf_counter())
             require(parent.poll(5), "Sender did not finish")
-            sent, report["max_sender_lag_ms"], report["last_sent_s"] = parent.recv()
+            sent, report["max_sender_lag_ms"], report["last_sent_s"], report["phase_ms"] = parent.recv()
             report.update(ledger.result(sent, seconds, start))
             if os.name == "nt":
                 report["udp_end"] = [udp_stats(socket.AF_INET), udp_stats(socket.AF_INET6)]
@@ -486,7 +543,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--seconds", type=int, required=True, choices=(180, 3600))
-    parser.add_argument("--schedule", choices=("paced", "burst"), default="paced")
+    parser.add_argument("--schedule", choices=("paced", "burst", "sweep", "abba"), default="paced")
     parser.add_argument("--sink", type=int, required=True, choices=(2, 8))
     args = parser.parse_args()
     directory = args.directory.resolve()
@@ -511,6 +568,6 @@ if __name__ == "__main__":
         result["success"] = passes(result)
     finally:
         (directory / "udp-r2-results.json").write_text(json.dumps(result), encoding="utf-8")
-        print(json.dumps({k: v for k, v in result.items() if k != "samples"}), flush=True)
+        print(json.dumps({k: v for k, v in result.items() if k not in ("samples", "phase_ms")}), flush=True)
     if not result["success"]:
         raise SystemExit(1)

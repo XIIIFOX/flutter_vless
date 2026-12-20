@@ -14,9 +14,9 @@ on:
         options: ['180', '3600']
         default: '180'
       udp_schedule:
-        description: Limit catch-up to one paced burst or repeat the original burst pilot
+        description: Sender timing, with optional phase sweep or five-second ABBA blocks
         type: choice
-        options: [paced, burst]
+        options: [paced, burst, sweep, abba]
         default: paced
       recovery_transport:
         description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport

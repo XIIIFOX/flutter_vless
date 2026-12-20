@@ -46,6 +46,16 @@ class ReleaseUdpTest(unittest.TestCase):
             previous = now
         self.assertEqual(previous, 1 - udp.BURST / udp.RATE)
 
+    def test_sweep_preserves_exact_second_boundaries(self):
+        offsets = [udp.phase_offset(n) for n in range(0, udp.RATE + 1, udp.BURST)]
+        self.assertEqual((min(offsets), max(offsets), sum(offsets)), (-1 / 1024, 1 / 1024, 0))
+        self.assertEqual((offsets[0], offsets[-1]), (0, 0))
+        for a,b in zip(offsets, offsets[1:]):
+            self.assertEqual(abs(b-a), 1 / 131072)
+        self.assertEqual([udp.phase_arm("abba", i) for i in range(0,40,5)], list("ABBAABBA"))
+        self.assertEqual(udp.phase_arm("sweep", 43), "B")
+        self.assertEqual(udp.phase_arm("paced", 43), "A")
+
     def test_exact_delivery_and_gate_controls(self):
         ledger = udp.Ledger(udp.RATE, self.nonce, 0)
         for i in range(udp.RATE):

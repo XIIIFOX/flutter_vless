@@ -11,7 +11,53 @@ import unittest
 
 here = Path(__file__).resolve().parent
 evidence = here.parents[2] / 'doc/release/evidence'
+candidate = evidence / 'ios-164-2026-12-20'
 report = runpy.run_path(str(here / 'check-hour.py'))['report']
+exporter = runpy.run_path(str(here / 'export-hour.py'))
+
+
+class PrivateExport(unittest.TestCase):
+    def test_numeric_fields_only_and_one_verified_flow(self):
+        source = json.loads((evidence / 'ios-162-2026-12-20/receipt.json').read_text())
+        flow = dict(source, index=0, client='removed')
+        source.update(phase='loopback-udp', stage='complete', sendErrno=0, receiveErrno=0,
+                      perFlow=[flow], model='removed', path='removed', token='removed')
+        output = exporter['summary'](source)
+        self.assertEqual(output['received'], 14_745_600)
+        self.assertNotIn('removed', json.dumps(output))
+        with self.assertRaisesRegex(ValueError, 'Non-numeric'):
+            exporter['summary'](dict(source, setupRTTMs='removed'))
+        with self.assertRaisesRegex(ValueError, 'Inconsistent flow'):
+            exporter['summary'](dict(source, perFlow=[dict(flow, received=1)]))
+        with self.assertRaisesRegex(ValueError, 'socket error'):
+            exporter['summary'](dict(source, sendErrno=1))
+
+    def test_counter_deltas_resolve_references_and_reject_a_second_process(self):
+        names = ['process', 'pid', 'recently-died', 'cpu-percent',
+                 *exporter['time_fields'], *exporter['memory'], *exporter['events']]
+        columns = ''.join(f'<col><mnemonic>{n}</mnemonic></col>' for n in names)
+        first = '<p fmt="XrayTunnel (7)" id="1"/><n id="2">7</n>'
+        second = '<p ref="1"/><n ref="2"/>'
+
+        def row(process, time, user, system, events):
+            values = [0, 25, time, user, system, 4096, 8192, 0, 14, *([events] * 5)]
+            return '<row>' + process + ''.join(f'<n>{v}</n>' for v in values) + '</row>'
+
+        xml = '<table>' + columns + row(first, 1, 10, 20, 1) + row(
+            second, 1_000_000_001, 150_000_010, 100_000_020, 11) + '</table>'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'process.xml'
+            path.write_text(xml)
+            output = io.StringIO()
+            exporter['counters'](path, output)
+            self.assertNotIn('XrayTunnel', output.getvalue())
+            sample, = csv.DictReader(io.StringIO(output.getvalue()))
+            self.assertEqual(float(sample['cpu_percent']), 25.0)
+            self.assertEqual(int(sample['context_switch']), 10)
+            self.assertNotIn('pid', sample)
+            path.write_text(xml.replace('<n ref="2"/>', '<n>8</n>'))
+            with self.assertRaisesRegex(ValueError, 'one XrayTunnel'):
+                exporter['counters'](path, io.StringIO())
 
 
 class SignedPhoneHour(unittest.TestCase):
@@ -45,11 +91,37 @@ class SignedPhoneHour(unittest.TestCase):
                     report(self.folder)
                 path.write_bytes(saved)
 
+    def test_one_second_without_packets_across_adjacent_rows(self):
+        path = self.folder / 'delivery.csv'
+        with path.open() as f:
+            rows = list(csv.reader(f))
+        # Five empty bins on each side of the row boundary, followed
+        # by a compensating burst. Both one-second rows stay nonempty.
+        dropped = 0
+        for row, start in ((rows[5], 6), (rows[6], 1)):
+            dropped += sum(map(int, row[start:start + 5]))
+            row[start:start + 5] = ['0'] * 5
+        rows[6][6] = str(int(rows[6][6]) + dropped)
+        with path.open('w', newline='') as f:
+            csv.writer(f).writerows(rows)
+        with self.assertRaisesRegex(ValueError, 'One second without packets'):
+            report(self.folder)
+
+    def test_cannot_mix_an_hour_with_a_different_signed_extension(self):
+        shutil.copy(candidate / 'binaries.json', self.folder)
+        with self.assertRaisesRegex(ValueError, 'Extension differs'):
+            report(self.folder)
+
+    def test_complete_delivery_with_interrupted_usb_trace_is_inconclusive(self):
+        with self.assertRaisesRegex(ValueError, 'Partial trace'):
+            report(candidate / 'comparison-163')
+
     def test_no_hidden_loss_or_partial_cpu_capture(self):
         path = self.folder / 'receipt.json'
         record = json.loads(path.read_text())
         for key, value, failure in (
                 ('lost', 1, 'Unexpected lost'),
+                ('lost', False, 'Unexpected lost'),
                 ('partialTrace', True, 'Partial trace'),
                 ('maxGapMs', 1000, 'Delivery gap'),
                 ('restored', False, 'Expected restored')):

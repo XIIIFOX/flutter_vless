@@ -24,6 +24,7 @@ doc/android-emulator-host-vpn.md
 doc/release/*-validation.md
 doc/release/*-plugin-followups.md
 doc/release/evidence/
+tool/fixtures/ios-udp-channel/device/
 doc/assets/flutter-vless-hero-1.1.6.png
 doc/api/
 doc/video_assets/

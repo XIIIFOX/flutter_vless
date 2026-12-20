@@ -5,6 +5,7 @@ import csv
 import json
 import math
 from pathlib import Path
+import re
 import statistics
 
 SECONDS = 3600
@@ -19,6 +20,12 @@ def require(condition, message):
 
 def delivery(directory):
     receipt = json.loads((directory / 'receipt.json').read_text())
+    digest = receipt['extension_sha256']
+    require(re.fullmatch('[a-f0-9]{64}', digest), 'Invalid extension digest')
+    binaries = directory / 'binaries.json'
+    if binaries.exists():
+        require(digest == json.loads(binaries.read_text())['extension_sha256'],
+                'Extension differs from recorded build')
     for key, expected in {
         'loopbackTransport': 'ws-tls-udp', 'udpFlows': 1, 'payloadSize': 1280,
         'rate': 4096, 'burst': 8, 'planned': PACKETS, 'sent': PACKETS,
@@ -26,7 +33,8 @@ def delivery(directory):
         'lost': 0, 'unsent': 0, 'reordered': 0, 'badPackets': 0,
         'duplicates': 0, 'wrongClient': 0, 'missingRanges': 0,
     }.items():
-        require(receipt[key] == expected, f'Unexpected {key}: {receipt[key]}')
+        require(type(receipt[key]) is type(expected) and receipt[key] == expected,
+                f'Unexpected {key}: {receipt[key]}')
     for key in ('exact', 'rateOK', 'restored', 'disconnected'):
         require(receipt[key] is True, f'Expected {key}')
     require(abs(receipt['seconds'] - SECONDS) < 1, 'Wrong load duration')
@@ -36,7 +44,7 @@ def delivery(directory):
     require(0 < receipt['maxSendGapMs'] < 1000, 'Sender gap')
     require(not receipt.get('partialTrace'), 'Partial trace')
     seconds = packet_bins(directory / 'delivery.csv', receipt.get('drainPackets', 0))
-    if 'sentAfterHour' in receipt:
+    if 'sentAfterHour' in receipt or (directory / 'offered.csv').exists():
         packet_bins(directory / 'offered.csv', receipt['sentAfterHour'])
     return receipt, seconds
 
@@ -44,6 +52,7 @@ def delivery(directory):
 def packet_bins(path, tail):
     require(type(tail) is int and tail >= 0, 'Invalid drain count')
     seconds = []
+    empty = 0
     with path.open() as file:
         reader = csv.reader(file)
         require(next(reader) == ['second'] + [f'packets_{i * 100}ms' for i in range(10)],
@@ -52,6 +61,11 @@ def packet_bins(path, tail):
             values = list(map(int, row))
             require(len(values) == 11 and values[0] == index and min(values[1:]) >= 0,
                     f'Invalid packet bin at {index}')
+            # A second of silence can straddle two rows. A later burst
+            # preserves the count but cannot compensate for this gap.
+            for packets in values[1:]:
+                empty = empty + 1 if packets == 0 else 0
+                require(empty < 10, f'One second without packets in {path.name} at {index}')
             seconds.append(values[1:])
     require(len(seconds) == SECONDS and sum(map(sum, seconds)) + tail == PACKETS,
             'Incomplete packet counters')

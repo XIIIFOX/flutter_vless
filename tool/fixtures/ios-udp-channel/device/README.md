@@ -1,0 +1,87 @@
+# Repeating the signed iPhone UDP test
+
+The [library and simulator checks](../../../../third_party/xray-ios-udp/README.md)
+work with a normal checkout. This page covers the separate hardware test.
+It needs a dedicated test device, permission to occupy its VPN, a disabled
+test profile belonging to Example, and a working local Apple Development
+identity. Keep an ordinary signed Release for restoration. Do not remove
+or repurpose a user's VPN configuration. The test only runs on the phone.
+
+## Reproduce the temporary host
+
+Build the ordinary Release Example first. Run
+`python3 tool/fixtures/ios-udp-channel/check-extension.py <ordinary.app>`
+on the untouched bundle. Save that bundle outside the transient build
+directory. A production extension must never include the test harness.
+
+[prepare-host.py](prepare-host.py) reads the archived
+[161 fixture inputs](https://github.com/XIIIFOX/flutter_vless/tree/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/tool/fixtures)
+from the local Git object database, reconstructs the sender in a temporary
+directory and applies [the host changes](release-driver.patch). A shallow
+clone needs that historical commit for this step. No branch switch is needed.
+Only the app delegate and app-side types enter the result. The script checks
+the exact Swift source digest and refuses to overwrite an existing file.
+
+~~~sh
+fixture=tool/fixtures/ios-udp-channel
+work=$(mktemp -d)
+python3 "$fixture/device/prepare-host.py" "$work/AppDelegate.swift"
+~~~
+
+For the optional TCP controls add `--tcp-controls`. Use a disposable
+copy of Example to build the host with this delegate and the Swift
+conditions `FLUTTER_VLESS_IOS_OWNED_PERF_RUNNER` and
+`FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE`. Embed the entire original signed
+`PlugIns/XrayTunnel.appex` from the saved ordinary Release, then sign the
+outer host again with its original entitlements. Verify both signatures
+and compare every extension file before installing. Keep keys, app bundles,
+input files, original receipts, device logs and Instruments captures private.
+
+## Workload
+
+1. Install over the matching Example without uninstalling. Launch the host
+   with `--flutter-vless-owned-perf=preflight`. Require exactly one owned
+   disabled test profile, no enabled ordinary managers and no active VPN.
+   The test host rechecks ownership at connection and restoration.
+2. Use the archived [TLS input helper](https://github.com/XIIIFOX/flutter_vless/blob/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/tool/fixtures/ios_owned_profile/prepare_owned_tls.py)
+   with the local Xray executable. Supply its single-use certificate input
+   in the app data container as `tmp/fv-ios-owned-loopback-tls-input.json`.
+   Keep the app in the foreground. Start the confirmed test with
+   `--flutter-vless-owned-perf=loopback-udp`,
+   `--flutter-vless-owned-loopback-transport=ws-tls`,
+   `--flutter-vless-owned-perf-exclusive-vpn-confirmed`,
+   `--owned-udp-flows=1` and `--owned-udp-seconds=3600`. Use the default
+   1,280-byte payload, 4,096 packets/s, burst 8, 512 KiB receive socket.
+   The host selects VLESS WebSocket with TLS and UDP for this phase.
+3. Attach Instruments Activity Monitor over USB to the new XrayTunnel
+   process before traffic starts. Keep one uninterrupted recording through
+   disconnect. Measure only this process. Leave the local peer and verifier
+   in the host. Record stacks in separate short trials.
+4. Retrieve the new `tmp/fv-ios-owned-perf-result.json` from the app data
+   container after completion. Verify a fresh result, the disabled test
+   profile, the original configuration reference and provider exit. Restore
+   the saved ordinary app over the host, preserving app data. Verify its
+   bundle location and version on the device.
+
+## Export and replay
+
+Use the Instruments trace for this process and a fresh output directory.
+The [exporter](../export-hour.py) verifies the signed bundles again, reads
+only the named counters and excludes device identifiers and profile data.
+It retains tail samples and rejects a different provider or incomplete hour.
+The [checker](../check-hour.py) recomputes CPU from time deltas, checks
+offered and delivered traffic and flags even a single 50% interval for
+[review](../../../../doc/release/performance-acceptance.md).
+
+~~~sh
+xcrun xctrace export --input "$trace" \
+  --xpath '/trace-toc/run[@number="1"]/data/table[@schema="sysmon-process"]' \
+  --output "$work/process.xml"
+xcrun xctrace export --input "$trace" \
+  --xpath '/trace-toc/run[@number="1"]/data/table[@schema="device-thermal-state-intervals"]' \
+  --output "$work/thermal.xml"
+python3 "$fixture/export-hour.py" "$ordinary" "$driver" "$receipt" \
+  "$work/process.xml" "$work/thermal.xml" "$work/metrics"
+python3 "$fixture/check-hour.py" "$work/metrics"
+python3 "$fixture/test-hour.py"
+~~~

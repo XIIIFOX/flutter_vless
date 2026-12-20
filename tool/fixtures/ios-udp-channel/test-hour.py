@@ -74,6 +74,15 @@ class SignedPhoneHour(unittest.TestCase):
         self.assertIn('mean 76.045%', output.getvalue())
         self.assertIn('3072 intervals >= 50%', output.getvalue())
 
+    def test_signed_164_hour_clears_the_same_delivery_and_cpu_checks(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            report(candidate)
+        self.assertIn('14745600 packets', output.getvalue())
+        self.assertIn('3511 intervals', output.getvalue())
+        self.assertIn('mean 21.743%', output.getvalue())
+        self.assertIn('p99 46.941%, peak 49.530%', output.getvalue())
+        self.assertIn(' 0 intervals >= 50%', output.getvalue())
+
     def test_incomplete_or_corrupt_series(self):
         for file, column, expected in (
                 ('intervals.csv', 'end_s', 'Non-contiguous'),

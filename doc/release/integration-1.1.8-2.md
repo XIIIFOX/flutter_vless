@@ -25,7 +25,7 @@ run requires its specific inputs and harness.
 | `fr/macos-connected-progress-cpu` | [b07c2e31](https://github.com/XIIIFOX/flutter_vless/tree/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/doc/release) | Apple HEV queue pressure and recovery, Windows regression fixtures, Android TCP tuple reuse. The later Android-only commits `cbb82c8a` and `a3a96314` cover mixed and hourly transfers. Experimental in-process mailboxes and instrumented Go builds stay out of distribution. |
 | `fr/android-main-dec20` | `f15cea39` | The producer reached main at `d9453996` via [#33](https://github.com/XIIIFOX/flutter_vless/pull/33). Four new tun2socks workers preserve TIME_WAIT protection and accept valid new connections. |
 | `fr/android-consumer-dec20` | `92b34b62` | [#34](https://github.com/XIIIFOX/flutter_vless/pull/34) integrated the signed test component and private worker settings at `38dd3f38`. Use this checkout for the separate protect3 trial. |
-| `fr/android-central-dec20` | `c9e5f109` | [#35](https://github.com/XIIIFOX/flutter_vless/pull/35) restores the protect1 dependency and Example checksums. The worker manifests for the released and candidate versions are verified separately. |
+| `fr/android-central-dec20` | `c9e5f109` | [#35](https://github.com/XIIIFOX/flutter_vless/pull/35) restored the protect1 dependency and Example checksums on main at `ace2452c`. The worker manifests for the released and candidate versions are verified separately. |
 | `fr/vpn-runtime-r2` | [#32](https://github.com/XIIIFOX/flutter_vless/pull/32) | Native version selection, desktop memory controls, startup capability checks, shipped HEV, Release Example and integration checks. |
 
 ## Apple runtime verification
@@ -82,6 +82,21 @@ The TCP port reuse change requires the separate protect3 worker.
 Do not infer a fix in the default install from the measurements below.
 Central must publish the signed artifact and the consumer must pass the
 [verification checklist](android-runtime-maven-central.md) before promotion.
+
+### Maven Central baseline
+
+The [restored consumer](https://github.com/XIIIFOX/flutter_vless/actions/runs/50628629628)
+was built from a clean checkout of `c9e5f109` with
+`flutter build apk --release` and no repository or version override.
+A dedicated Gradle cache was seeded with the previously downloaded
+Central artifacts. The [binary comparison](evidence/android-protect1-2026-12-20.json)
+verifies both protect1 pins, four AAR ABIs, and the six native libraries
+in the APK for arm64-v8a, armeabi-v7a and x86_64. All six matched the
+old AAR after NDK 28.2.13676358 stripping. None matched protect3.
+Both GeoDAT files matched and 16 KiB alignment passed. The unsigned
+Release APK SHA-256 was
+`9f53968c49879d0237710431d895904b7d89c6e87ad6a0771f0afb8ecb9e71a6`.
+This verifies packaging. The hour below used a different artifact.
 
 ### Signed protect3 candidate
 

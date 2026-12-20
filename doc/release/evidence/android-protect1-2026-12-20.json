@@ -1,0 +1,189 @@
+{
+  "commit": "c9e5f10934cb445bdeca50b36fcf7cf81949c573",
+  "version": "26.11.9-protect1",
+  "aar": "bd3aaa2015e4afe4b7e8b4ac0f03cd71a0d6cce2091ef95fee35fac7a5ec6a1d",
+  "pom": "327efc52105efee1be9fec5169f263f21bf0aafd400e9bfda3e77633df9a92e0",
+  "ndk": "28.2.13676358",
+  "libs": {
+    "arm64-v8a": {
+      "libtun2socks.so": {
+        "protect1": {
+          "original": "5c34e81ee984ea655622f9cf19b54af826f461cd0e27fb4d0b4d18ce9edf309a",
+          "stripped": "8c6470c5a1f94d27b42f58ff7f2285a4eee8aedd577219ca32ce11bb48d06611",
+          "min_align": 16384
+        },
+        "protect3": {
+          "original": "e37187b3424b4d32acae3e1388c60f9583133cd80371f7f3d233e9f8b8db83c4",
+          "stripped": "25c3fe82db56d6865d8693484291aa799a2210e79d44f8b60700ec136dd35fe6",
+          "min_align": 16384
+        }
+      },
+      "libxray.so": {
+        "protect1": {
+          "original": "47923348b960efb8fadcec4ca8e45c86da3d39c86343e03aec48d489ccf81ca9",
+          "stripped": "900f794ade24981615cd562816e18ce47e374d5c4b9f7391a1e345973522df1b",
+          "min_align": 16384
+        },
+        "protect3": {
+          "original": "dd1890a2c8d637cbce3c45176abea6c233b631b9b87d0fde638026dbae0592ad",
+          "stripped": "e93e6d15af5e20e823d00335ff19f49bb422ad2a7344d3677e367608fb096ed7",
+          "min_align": 16384
+        }
+      }
+    },
+    "armeabi-v7a": {
+      "libtun2socks.so": {
+        "protect1": {
+          "original": "feed4b1c33b9ed9f3c81b508f561ae117d63703062ca4e47539f4680b035be6a",
+          "stripped": "90672632d73c6118be980d3041ce703d51bb34ec96e92bc8570d34e40cbf4520",
+          "min_align": 16384
+        },
+        "protect3": {
+          "original": "0a0378aee0f524968cb527ce2d6c0f5c7dd170eb4f19dd1c7a4b950e01d6bd28",
+          "stripped": "7a2af6975ca21f2714187a4245b5f96a7226a91c7be1ac91e112730841276bb4",
+          "min_align": 16384
+        }
+      },
+      "libxray.so": {
+        "protect1": {
+          "original": "2e1ddc732b5c9c220ccba2e15949410b7eb18946eb04eb6944141ac8f65c8c14",
+          "stripped": "97fc38de6de1b1c69b6bd839debbe55fec8e179dbe726425f370acba03a1dea3",
+          "min_align": 16384
+        },
+        "protect3": {
+          "original": "94901c3500822ecf89167a0f580b2b3a9a2889746311e49661b208f429414ae3",
+          "stripped": "05247a99fb6c219040093ecb875ec0eb83d9e8a5482508ea0829975917a3e940",
+          "min_align": 16384
+        }
+      }
+    },
+    "x86": {
+      "libtun2socks.so": {
+        "protect1": {
+          "original": "b72a8d85ae3bc07712555d2647ddcc68e2eb20be051712182d0bb237e2840320",
+          "stripped": "fdaa935e86f4e661bd63df8e780fafd8d72b1acf76f95773dcdbd90d6938466d",
+          "min_align": 16384
+        },
+        "protect3": {
+          "original": "7f2e1e31dd571f93f19702867aefdbdd4cde8891b38b3540a8cb6da6d7e3d84a",
+          "stripped": "bf219f555e4b5bc28a2bd65ea4e732163db2c9c67cf1d07e8672005243f17c33",
+          "min_align": 16384
+        }
+      },
+      "libxray.so": {
+        "protect1": {
+          "original": "49a28d15a48c07845bb2626fbe7ed4b52d7a1a9435f406220a1a508ca3e41e31",
+          "stripped": "227d07e2245a37c1304cdcbaa216001def6c31c8ee9ce21e3ce7423c1b3afc78",
+          "min_align": 16384
+        },
+        "protect3": {
+          "original": "38610da22dd8c7214d7ea379f615a44577e0639e04af4683b67ef560c5c048c0",
+          "stripped": "3edf094d33959dfe051e6974b341a3c542373f18c0012255ec49aeb0856041cf",
+          "min_align": 16384
+        }
+      }
+    },
+    "x86_64": {
+      "libtun2socks.so": {
+        "protect1": {
+          "original": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+          "stripped": "4463d7b5a04ac8165661d047f47ecc4018cf68aa3c48f8e6f17148b628e0b235",
+          "min_align": 16384
+        },
+        "protect3": {
+          "original": "4d0c28681ba71825c5c34c14efb7a03ce745c54b23cb408c7f572ba5570c1235",
+          "stripped": "d3cafeda8e8583c8bd5e6e5e7733ae8cce4947b0c45aaf6458c7b7a952650f0b",
+          "min_align": 16384
+        }
+      },
+      "libxray.so": {
+        "protect1": {
+          "original": "0a1670ee67eed3a7e886c72c564699c46876c27b9b7e40389f24ecccf27e82e8",
+          "stripped": "07d028bf41535095239bb17692a4deeb65e3ada0f97b67a276733dd70d669a8f",
+          "min_align": 16384
+        },
+        "protect3": {
+          "original": "4811a3a04773f5a7fb962032a1bbdf38d475aee478ac033ccd1e668b56ad80a3",
+          "stripped": "4a23bd614bbe47d429a2482174b196a3b6df4f25c4343f15c23ea4bcd9a680d6",
+          "min_align": 16384
+        }
+      }
+    }
+  },
+  "apk": "9f53968c49879d0237710431d895904b7d89c6e87ad6a0771f0afb8ecb9e71a6",
+  "size": 86159139,
+  "entries": {
+    "arm64-v8a": {
+      "libxray.so": {
+        "aar_sha256": "47923348b960efb8fadcec4ca8e45c86da3d39c86343e03aec48d489ccf81ca9",
+        "apk_sha256": "900f794ade24981615cd562816e18ce47e374d5c4b9f7391a1e345973522df1b",
+        "ndk_stripped": true,
+        "min_align": 16384
+      },
+      "libtun2socks.so": {
+        "aar_sha256": "5c34e81ee984ea655622f9cf19b54af826f461cd0e27fb4d0b4d18ce9edf309a",
+        "apk_sha256": "8c6470c5a1f94d27b42f58ff7f2285a4eee8aedd577219ca32ce11bb48d06611",
+        "ndk_stripped": true,
+        "min_align": 16384
+      },
+      "geoip.dat": {
+        "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+        "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+        "ndk_stripped": false
+      },
+      "geosite.dat": {
+        "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+        "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+        "ndk_stripped": false
+      }
+    },
+    "armeabi-v7a": {
+      "libxray.so": {
+        "aar_sha256": "2e1ddc732b5c9c220ccba2e15949410b7eb18946eb04eb6944141ac8f65c8c14",
+        "apk_sha256": "97fc38de6de1b1c69b6bd839debbe55fec8e179dbe726425f370acba03a1dea3",
+        "ndk_stripped": true,
+        "min_align": 16384
+      },
+      "libtun2socks.so": {
+        "aar_sha256": "feed4b1c33b9ed9f3c81b508f561ae117d63703062ca4e47539f4680b035be6a",
+        "apk_sha256": "90672632d73c6118be980d3041ce703d51bb34ec96e92bc8570d34e40cbf4520",
+        "ndk_stripped": true,
+        "min_align": 16384
+      },
+      "geoip.dat": {
+        "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+        "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+        "ndk_stripped": false
+      },
+      "geosite.dat": {
+        "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+        "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+        "ndk_stripped": false
+      }
+    },
+    "x86_64": {
+      "libxray.so": {
+        "aar_sha256": "0a1670ee67eed3a7e886c72c564699c46876c27b9b7e40389f24ecccf27e82e8",
+        "apk_sha256": "07d028bf41535095239bb17692a4deeb65e3ada0f97b67a276733dd70d669a8f",
+        "ndk_stripped": true,
+        "min_align": 16384
+      },
+      "libtun2socks.so": {
+        "aar_sha256": "7026c524eab8e7fbd8930b955dda5de854f83ae38d3803af0eae18f18ce55931",
+        "apk_sha256": "4463d7b5a04ac8165661d047f47ecc4018cf68aa3c48f8e6f17148b628e0b235",
+        "ndk_stripped": true,
+        "min_align": 16384
+      },
+      "geoip.dat": {
+        "aar_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+        "apk_sha256": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+        "ndk_stripped": false
+      },
+      "geosite.dat": {
+        "aar_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+        "apk_sha256": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+        "ndk_stripped": false
+      }
+    }
+  }
+}

@@ -113,3 +113,10 @@ Maximum block gap was 326.75 ms. Across the 59 complete one-second windows
 the two persistent workers used 15.07% mean CPU, peak 30.69%, peak summed
 RSS 116.50 MiB. The [earlier comparison](android-release-tcp-reuse.md)
 and [previous hour](android-release-tcp-hour.md) used different Xray builds.
+
+The [one-hour candidate test](android-protect3-hour.md) delivered all
+18,000 MiB at 41.942372 Mbit/s and 7,200 of 7,200 short TCP exchanges,
+including 720 reused ports. Worker CPU averaged 9.53%, p99 20.79%,
+peak 50.48%. A second sampler covering the last 22 minutes included
+the VPN daemon and its children and peaked at 61.98%. The longest
+block gap was 616.78 ms. All worker start times remained unchanged.

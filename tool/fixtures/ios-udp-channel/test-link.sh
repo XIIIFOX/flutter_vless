@@ -68,3 +68,15 @@ for target in arm64-apple-ios15.0 arm64-apple-ios15.0-simulator x86_64-apple-ios
         echo "PASS $target $variant"
     done
 done
+
+# Exercise the real iOS HEV retry budget and the linked Xray registry in the
+# same process. This fixture supplies the SOCKS server and two accepted peers.
+if [[ -n "${SIMULATOR_UDID:-}" ]]; then
+    for mode in control lossless recover; do
+        echo "Linked iOS UDP $mode"
+        ORDINARY_SIMULATOR_UDID="$SIMULATOR_UDID" \
+        IOS_CHANNEL_XRAY="$candidate/ios-arm64_x86_64-simulator/XRay.framework/XRay" \
+        bash "$dir/../hev-udp/ordinary-queue.sh" \
+            "$hev/ios-arm64_x86_64-simulator/libhev-socks5-tunnel.a" "$mode" 1500
+    done
+fi

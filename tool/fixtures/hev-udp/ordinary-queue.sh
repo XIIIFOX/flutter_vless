@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Loopback on macOS, with no Xray, virtual interface or external endpoint.
+# Loopback without a virtual interface or external endpoint. Set IOS_CHANNEL_XRAY
+# only for an additional simulator pass with the matched Xray archive.
 # For an already booted iOS simulator, set ORDINARY_SIMULATOR_UDID and
 # supply its simulator static archive. $2 selects the expected outcome.
 # $3 selects the configured MTU (1500 for iOS, 4000 for macOS Release).
@@ -22,7 +23,14 @@ if [[ -n "${ORDINARY_SIMULATOR_UDID:-}" ]]; then
     cc=(xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios15.0-simulator")
     run=(xcrun simctl spawn "$ORDINARY_SIMULATOR_UDID" "$tmp/probe")
 fi
-"${cc[@]}" -std=c11 -O2 -Wall -Wextra -Werror "$dir/ordinary-queue.c" "$lib" -o "$tmp/probe"
+libs=("$lib")
+if [[ -n "${IOS_CHANNEL_XRAY:-}" ]]; then
+    [[ -n "${ORDINARY_SIMULATOR_UDID:-}" && "$mtu" == 1500 && -f "$IOS_CHANNEL_XRAY" ]]
+    cc+=(-DFV_CHECK_IOS_CHANNEL)
+    libs+=("$IOS_CHANNEL_XRAY" -framework CoreFoundation -framework Foundation
+          -framework Security -framework SystemConfiguration -lresolv -lz)
+fi
+"${cc[@]}" -std=c11 -O2 -Wall -Wextra -Werror "$dir/ordinary-queue.c" "${libs[@]}" -o "$tmp/probe"
 status=0
 for family in 4 6; do
     # EX_TEMPFAIL (75) flags an invalid hold duration only. The probe still

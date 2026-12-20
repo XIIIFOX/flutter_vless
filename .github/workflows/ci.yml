@@ -376,7 +376,8 @@ jobs:
             local version="$1" digest="$2" directory
             directory="$RUNNER_TEMP/xray-profile-$version"
             mkdir "$directory"
-            curl --fail --location --silent --show-error --max-time 120 \
+            curl --fail --location --silent --show-error --connect-timeout 15 \
+              --max-time 120 --retry 2 --retry-delay 3 --retry-max-time 270 \
               "https://github.com/XTLS/Xray-core/releases/download/v$version/Xray-linux-64.zip" \
               -o "$directory/core.zip"
             printf '%s  %s\n' "$digest" "$directory/core.zip" | sha256sum --check --status
@@ -798,6 +799,7 @@ jobs:
           python3 tool/test_apple_cold_start_policy.py --receipts
           python3 tool/test_build_apple_core_preview.py
           python3 tool/test_apple_classic_core.py
+          python3 tool/fixtures/ios-udp-channel/test-hour.py
           bash tool/test_apple_address_binding.sh
           bash tool/test_apple_routing_spec.sh
           tool/test_ios_tunnel_support.sh

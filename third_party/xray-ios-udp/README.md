@@ -86,3 +86,16 @@ The HEV producer runs the real kqueue scheduler tests before creating
 the iOS archives. The Go test copies the prepared Core, injects socket
 failures only in that copy, and runs the race detector. The C stress
 test runs separately under AddressSanitizer, UBSan and ThreadSanitizer.
+
+For the combined queue test set `SIMULATOR_UDID` to an already booted
+iOS simulator when running `test-link.sh`. The simulator links the same
+two archives as Example. The fixture accepts two local SOCKS connections
+and calls Xray's native sender after each first upload. For IPv4 and IPv6
+it fills HEV's output socket for 100 and 350 ms. After each hold it checks
+that Xray can still submit a two-packet group and HEV returns both
+distinct replies, in order, on both original connections. The 100 ms
+case requires the held datagram too. The 350 ms case checks recovery
+after the normal retry budget expires. The ordinary HEV-only test
+continues to use its original shared UDP relay. Neither fixture enters
+the remote Xray transport. The signed phone hour covers that code with
+a VLESS WebSocket/TLS peer on the phone.

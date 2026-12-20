@@ -1,6 +1,8 @@
 /* Darwin black-box UDP recovery test. Only the public HEV ABI, socketpairs
- * and a loopback SOCKS server. The inner TEST-NET addresses never leave
- * the fixture. The archive is linked as-is, with no syscall overrides. */
+ * and a loopback SOCKS server in the default configuration. The optional
+ * iOS check calls the matched Xray archive's sender after SOCKS setup.
+ * TEST-NET addresses stay inside the fixture. Neither archive has any
+ * syscall overrides. */
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -28,15 +30,29 @@ extern void hev_socks5_tunnel_quit(void);
 
 enum { DATA = 1280, ROUNDS = 8, REMOTE_PORT = 443 };
 typedef unsigned char byte;
-static int pairfd[2], listener, relay;
-static unsigned relay_port;
+static int pairfd[2], listener;
+#ifdef FV_CHECK_IOS_CHANNEL
+extern uint64_t fv_tx_register(int, uint16_t);
+extern void fv_tx_unregister(uint64_t);
+extern int fv_ios_offer(uint64_t, const void *, size_t);
+extern int fv_tx_group(uint64_t, const void *, size_t, size_t,
+    const void *, size_t, const void *, size_t, const void *, size_t, const void *, size_t,
+    const void *, size_t, const void *, size_t, const void *, size_t, const void *, size_t);
+static unsigned pairs;
+#else
+static int shared_relay;
+static unsigned shared_port;
+#endif
 static char config[768];
 static size_t iplen, addrlen;
 static byte src[16], dst[16];
 static int family;
 
 struct flow {
-    int control;
+    int control, relay;
+#ifdef FV_CHECK_IOS_CHANNEL
+    uint64_t tx;
+#endif
     unsigned srcport;
     struct sockaddr_in peer;
 };
@@ -147,7 +163,18 @@ static void exchange(struct flow *f, byte id) {
     byte pkt[1500], buf[1500];
     make_request(pkt, f->srcport, id);
     CHECK(send(pairfd[0], pkt, packet_size(), 0) == (ssize_t)packet_size());
-    if (f->control < 0) f->control = associate(relay_port);
+    if (f->control < 0) {
+#ifdef FV_CHECK_IOS_CHANNEL
+        /* Xray dedicates a connected UDP relay to each accepted endpoint. */
+        unsigned port;
+        f->relay = bind_local(SOCK_DGRAM, &port);
+        f->control = associate(port);
+#else
+        f->relay = shared_relay;
+        f->control = associate(shared_port);
+#endif
+    }
+    int relay = f->relay;
     CHECK(readable(relay, 2000));
     struct sockaddr_in peer;
     socklen_t len = sizeof(peer);
@@ -160,7 +187,27 @@ static void exchange(struct flow *f, byte id) {
     CHECK(!memcmp(buf + 4, dst, addrlen) && get16(buf + 4 + addrlen) == REMOTE_PORT);
     CHECK(!memcmp(buf + 6 + addrlen, pkt + packet_size() - DATA, DATA));
     memset(buf + 6 + addrlen, id ^ 0xff, DATA);
+#ifdef FV_CHECK_IOS_CHANNEL
+    if (!f->tx) {
+        f->tx = fv_tx_register(relay, ntohs(peer.sin_port));
+        CHECK(f->tx);
+    }
+    if (id == 10 || id == 50) {
+        /* Prove grouping still works after pressure on the original pair
+         * and the unrelated neighbour. The second payload must come out
+         * of the linked FIFO. A socket-only implementation fails here. */
+        byte extra[DATA];
+        memset(extra, (id + 100) ^ 0xff, DATA);
+        CHECK(fv_tx_group(f->tx, buf, 6 + addrlen, 2, buf + 6 + addrlen, DATA,
+                          extra, DATA, NULL, 0, NULL, 0, NULL, 0, NULL, 0,
+                          NULL, 0, NULL, 0) == 2);
+        ++pairs;
+    } else {
+        CHECK(fv_ios_offer(f->tx, buf, (size_t)n) == 1);
+    }
+#else
     CHECK(sendto(relay, buf, (size_t)n, 0, (struct sockaddr *)&peer, len) == n);
+#endif
 }
 
 static int next_frame(byte pkt[1500], int wait_ms) {
@@ -242,7 +289,9 @@ int main(int argc, char **argv) {
     CHECK(inet_pton(family, family == AF_INET ? "203.0.113.42" : "2001:db8::42", dst) == 1);
     unsigned port;
     listener = bind_local(SOCK_STREAM, &port);
-    relay = bind_local(SOCK_DGRAM, &relay_port);
+#ifndef FV_CHECK_IOS_CHANNEL
+    shared_relay = bind_local(SOCK_DGRAM, &shared_port);
+#endif
     CHECK(!listen(listener, 2));
     CHECK(!socketpair(AF_UNIX, SOCK_DGRAM, 0, pairfd));
     for (int i = 0; i < 2; ++i) {
@@ -280,8 +329,14 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < ROUNDS; ++i) {
         exchange(&a, (byte)(10 + i));
         ok += receive_reply(&a, (byte)(10 + i), 200);
+#ifdef FV_CHECK_IOS_CHANNEL
+        if (!i) CHECK(receive_reply(&a, 110, 2000));
+#endif
         exchange(&b, (byte)(50 + i));
         CHECK(receive_reply(&b, (byte)(50 + i), 2000));
+#ifdef FV_CHECK_IOS_CHANNEL
+        if (!i) CHECK(receive_reply(&b, 150, 2000));
+#endif
     }
     CHECK(!readable(listener, 0) && !readable(a.control, 0) && !readable(b.control, 0));
     byte extra[1500];
@@ -291,7 +346,15 @@ int main(int argc, char **argv) {
     CHECK(!pthread_join(thread, &result) && !result);
     close(a.control); close(b.control);
     close(pairfd[0]); close(pairfd[1]);
-    close(listener); close(relay);
+    close(listener);
+#ifdef FV_CHECK_IOS_CHANNEL
+    CHECK(pairs == 2);
+    printf("linked_fifo_replies=%u ", pairs);
+    fv_tx_unregister(a.tx); fv_tx_unregister(b.tx);
+    close(a.relay); close(b.relay);
+#else
+    close(shared_relay);
+#endif
     printf("post_uplink=%u target_replies=%u neighbor_replies=%u same_pair=1\n", ROUNDS, ok, ROUNDS);
     if (expect_stall) return ok || delivered;
     if (ok != ROUNDS) return 1;

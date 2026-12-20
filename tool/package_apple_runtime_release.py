@@ -12,10 +12,12 @@ import zipfile
 from package_apple_core_preview import (EXPORTS, TRANSPORT_DEADLINE_INPUTS, XDRIVE_PATCH, GEODATA_PATCH, XHTTP_LISTENER_PATCH,
                                        digest, git_bindings, require_managed_lifetimes,
                                        require_xhttp_listener_cleanup, safe_name, tree)
-from prepare_apple_classic_core import BALANCER_DIAGNOSTICS_INPUTS
+from prepare_apple_classic_core import BALANCER_DIAGNOSTICS_INPUTS, IOS_UDP_INPUTS
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE_COMMIT = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
+IOS_UDP_ENTRY = 'XRayEnablePacketTunnelUDPV1'
+IOS_UDP_BRIDGE = ('flv_udp_receiver_v1',)
 BALANCER_DIAGNOSTICS_EXPORTS = ('XRayBalancerDiagnosticsCapability', 'XRayStartBalancerDiagnosticsPrivate',
                                'XRayReadBalancerDiagnostics')
 
@@ -38,6 +40,13 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
                         or report['balancer_diagnostics_capability_expected'] != 1):
         raise ValueError('Invalid iOS balancer diagnostics capability')
     exports = (*EXPORTS, *BALANCER_DIAGNOSTICS_EXPORTS) if diagnostics else EXPORTS
+    ios_udp = 'ios_udp_capability_expected' in report
+    if ios_udp:
+        if platform != 'ios' or not diagnostics or type(report['ios_udp_capability_expected']) is not int \
+                or report['ios_udp_capability_expected'] != 1:
+            raise ValueError('Invalid iOS UDP producer receipt')
+        exports = (*exports, IOS_UDP_ENTRY)
+    symbols_required = (*exports, *IOS_UDP_BRIDGE) if ios_udp else exports
     pin = json.loads((repository/'third_party/xray-vpn-routing/pin-manifest.json').read_text())
     if pin.get('core_commit') != CORE_COMMIT:
         raise ValueError('Canonical release Core commit differs')
@@ -84,6 +93,8 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
         expected_inputs.update(p.relative_to(repository).as_posix() for p in (native_overlay/folder).glob(pattern))
     if diagnostics:
         expected_inputs.update(BALANCER_DIAGNOSTICS_INPUTS)
+    if ios_udp:
+        expected_inputs.update(IOS_UDP_INPUTS)
     if set(sources) != expected_inputs:
         raise ValueError('Canonical producer source set differs')
     require_managed_lifetimes(report, sources)
@@ -126,6 +137,8 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
             raise ValueError('Canonical ABI header incomplete')
         if not diagnostics and any(re.search(r'\b'+name+r'\s*\(', header_text) for name in BALANCER_DIAGNOSTICS_EXPORTS):
             raise ValueError('Diagnostic ABI requires the r2 producer receipt')
+        if not ios_udp and re.search(r'\b' + IOS_UDP_ENTRY + r'\s*\(', header_text):
+            raise ValueError('iOS UDP ABI requires its own producer receipt')
         actual = output(['xcrun', 'lipo', '-archs', str(binary)], repository).split()
         if set(actual) != expected or len(actual) != len(expected):
             raise ValueError('Actual binary architectures differ')
@@ -133,7 +146,10 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
         for arch in sorted(expected):
             lines = output(['xcrun', 'nm', '-arch', arch, '-m', '-gU', str(binary)], repository).splitlines()
             strong = {}
-            for name in exports:
+            if not ios_udp and any(re.search(r'\b_' + name + r'$', line)
+                                   for name in (*IOS_UDP_BRIDGE, IOS_UDP_ENTRY) for line in lines):
+                raise ValueError('Unexpected iOS packet tunnel symbol')
+            for name in symbols_required:
                 matches = [line for line in lines if re.search(r'(?:^|\s)_'+re.escape(name)+r'$', line)]
                 if len(matches) != 1 or not re.search(r'\bexternal\b', matches[0]) \
                         or not any(kind in matches[0] for kind in ('(__TEXT,__text)', '(LTO,CODE)')) \
@@ -164,7 +180,7 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
         raise ValueError('Framework changed during packaging')
     git_bindings(repository, head, sources)
     manifest = {'success': True, 'platform': platform, 'head': head, 'release_version': '26.11.9',
-                'runtime_revision': 'r2' if diagnostics else 'r1',
+                'runtime_revision': 'r3-candidate' if ios_udp else 'r2' if diagnostics else 'r1',
                 'core_commit': pin['core_commit'], 'core_version': pin['module_version'], 'core_sum': pin['module_sum'],
                 'archive': archive.name, 'archive_sha256': digest(archive), 'framework_sha256': files,
                 'architectures': architectures, 'strong_exports': symbols, 'source_sha256': sources,
@@ -177,6 +193,8 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
                 'runtime_executed_by_packager': False, 'published': False}
     if diagnostics:
         manifest['balancer_diagnostics_capability_expected'] = 1
+    if ios_udp:
+        manifest['ios_udp_capability_expected'] = 1
     (destination/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     (destination/'SHA256SUMS').write_text(manifest['archive_sha256']+'  '+archive.name+'\n')
     return manifest

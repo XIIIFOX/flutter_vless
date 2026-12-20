@@ -50,6 +50,12 @@ Core instance, including the sink still held by the dispatcher.
 FOUNDATION_EXPORT void XRayDisableBalancerDiagnostics(void);
 
 /**
+ * EnablePacketTunnelUDPV1 is called only by the iOS packet tunnel before
+starting Xray. App-side proxy and preflight processes retain Go defaults.
+ */
+FOUNDATION_EXPORT void XRayEnablePacketTunnelUDPV1(void);
+
+/**
  * These symbols exist only after both exact-source ownership patches apply.
  */
 FOUNDATION_EXPORT int64_t XRayGeodataLifetimeCapability(void);

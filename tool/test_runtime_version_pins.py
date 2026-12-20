@@ -140,6 +140,10 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         revision = self.apple_manifest_fields()['runtime_revision']
         self.assertIsInstance(revision, ast.IfExp)
         self.assertIsInstance(revision.test, ast.Name)
+        self.assertEqual(revision.test.id, 'ios_udp')
+        self.assertEqual(ast.literal_eval(revision.body), 'r3-candidate')
+        revision = revision.orelse
+        self.assertIsInstance(revision, ast.IfExp)
         self.assertEqual(revision.test.id, 'diagnostics')
         self.assertIn("XRAY_BALANCER_DIAGNOSTICS: '1'", self.read('.github/workflows/apple-runtime-build.yml'))
         self.assertEqual(ast.literal_eval(revision.body), self.apple_revision)

@@ -9,8 +9,8 @@ XRAY_CORE_REF="${XRAY_CORE_REF:-$(python3 -c 'import json,sys; print(json.load(o
 IOS_VERSION="${IOS_VERSION:-15.0}"
 BUILD_DIR="${BUILD_DIR:-$SCRIPT_DIR/build_xray_ios}"
 OUTPUT_XCFRAMEWORK="${OUTPUT_XCFRAMEWORK:-$SCRIPT_DIR/XRay.xcframework}"
-PREPARATION_FLAGS=(--vpn-routing)
-BIND_TAGS=flutter_vless_vpn_routing,flutter_vless_darwin_interface_binding,flutter_vless_managed_service_lifetimes
+PREPARATION_FLAGS=(--vpn-routing --ios-udp)
+BIND_TAGS=flutter_vless_vpn_routing,flutter_vless_darwin_interface_binding,flutter_vless_managed_service_lifetimes,flutter_vless_ios_udp
 case "${XRAY_BALANCER_DIAGNOSTICS:-0}" in
     0) ;;
     1) PREPARATION_FLAGS+=(--balancer-diagnostics)
@@ -134,7 +134,7 @@ fi
 rm -rf "$OUTPUT_XCFRAMEWORK"
 gomobile bind \
     -tags="$BIND_TAGS" \
-    -a \
+    -a -trimpath \
     -ldflags="-s -w -extldflags -lresolv" \
     -target=ios \
     -iosversion="$IOS_VERSION" \

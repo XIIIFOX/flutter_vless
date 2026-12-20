@@ -1476,6 +1476,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         // This limits the Go runtime only. HEV session caps and bounded Swift/C
         // diagnostics below protect the rest of the extension memory budget.
         XRaySetMemoryLimit()
+        #if FLVLESS_IOS_UDP
+        XRayEnablePacketTunnelUDPV1()
+        #endif
 
         // Create an error pointer
         var error: NSError?

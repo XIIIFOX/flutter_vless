@@ -8,10 +8,18 @@ The iOS plugin uses `XRay.xcframework`, generated with `gomobile bind` from
 - [Archive](https://github.com/XIIIFOX/flutter_vless/releases/download/xray-ios-v26.11.9-r2/XRay.xcframework.zip)
 - SHA-256: `21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f`
 
-SwiftPM and CocoaPods use this pinned artifact. Update both manifests and the
-repository's `ios/XRay.xcframework` together: local framework selection prefers
-an existing directory. A rebuild can change the archive checksum and needs a new
-runtime revision with matching consumer pins.
+The download pins above still select the published SDK. This checkout
+contains an **unpublished iOS candidate** for Example 164. Both CocoaPods
+and SwiftPM prefer the local SDK. Its packet tunnel uses the
+[bounded UDP reply path](../third_party/xray-ios-udp/README.md) with the
+bundled HEV library. If no local SDK is present, SwiftPM and CocoaPods
+use the checksum-pinned r2 download and retain the standard UDP path.
+
+The packager identifies this build as r3-candidate. Keep the r2 archive
+immutable. A future release needs a new reviewed tag, new checksum pins
+in both manifests and an updated SwiftPM capability check for that remote
+checksum. Verify a clean Example built without either local SDK directory
+before publishing the plugin.
 
 Retain `XRayStartPrivate`, `XRaySetAssetLocation` and the routing/interface/managed
 service capability exports. App and extension entry points use private startup

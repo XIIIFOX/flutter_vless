@@ -29,6 +29,8 @@ import json, sys
 with open(sys.argv[1]) as source:
     runtime = json.load(source)
 tag = f"xray-{runtime['platform']}-v{runtime['release_version']}-{runtime['runtime_revision']}"
+if runtime.get('ios_udp_capability_expected'):
+    raise SystemExit("Local UDP candidate only. Do not publish it under the immutable r2 tag.")
 if tag != sys.argv[2]:
     raise SystemExit("Requested release requires XRAY_BALANCER_DIAGNOSTICS=1 at build time")
 PY

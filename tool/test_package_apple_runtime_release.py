@@ -147,6 +147,58 @@ class CanonicalPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'strong ABI missing'):
             self.run_package('ios',self.framework('ios'))
 
+    def ios_udp_framework(self):
+        framework = self.diagnostic_framework()
+        for name in builder.IOS_UDP_INPUTS:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('UDP input ' + name)
+            self.report['source_sha256'][name] = builder.digest(path)
+        self.report['ios_udp_capability_expected'] = 1
+        self.exports = (*self.exports, builder.IOS_UDP_ENTRY, *builder.IOS_UDP_BRIDGE)
+        for header in framework.rglob('XRay.objc.h'):
+            header.write_text(header.read_text() + '\nvoid ' + builder.IOS_UDP_ENTRY + '(void);')
+        return framework
+
+    def test_udp_candidate_never_reuses_published_revision(self):
+        result = self.run_package('ios', self.ios_udp_framework())
+        self.assertEqual(result['runtime_revision'], 'r3-candidate')
+        self.assertIs(result['published'], False)
+        self.assertEqual(result['ios_udp_capability_expected'], 1)
+        self.assertEqual(len(result['strong_exports']), 3)
+        for exports in result['strong_exports'].values():
+            self.assertEqual(set(exports), set(self.exports))
+
+    def test_udp_requires_both_abis_and_producer_inputs(self):
+        framework = self.ios_udp_framework()
+        for symbol in (builder.IOS_UDP_ENTRY, *builder.IOS_UDP_BRIDGE):
+            self.bad_symbol = symbol
+            with self.assertRaisesRegex(ValueError, 'strong ABI missing'):
+                self.run_package('ios', framework)
+        self.bad_symbol = None
+        for name in builder.IOS_UDP_INPUTS:
+            original = self.report['source_sha256'].pop(name)
+            with self.assertRaisesRegex(ValueError, 'source set differs'):
+                self.run_package('ios', framework)
+            self.report['source_sha256'][name] = original
+
+    def test_udp_cannot_be_packaged_as_r2_or_for_macos(self):
+        framework = self.ios_udp_framework()
+        with self.assertRaisesRegex(ValueError, 'Invalid iOS UDP'):
+            self.run_package('macos', framework)
+        self.report['ios_udp_capability_expected'] = True
+        with self.assertRaisesRegex(ValueError, 'Invalid iOS UDP'):
+            self.run_package('ios', framework)
+        del self.report['ios_udp_capability_expected']
+        for name in builder.IOS_UDP_INPUTS:
+            del self.report['source_sha256'][name]
+        with self.assertRaisesRegex(ValueError, 'requires its own producer receipt'):
+            self.run_package('ios', framework)
+        for header in framework.rglob('XRay.objc.h'):
+            header.write_text(header.read_text().split('void ' + builder.IOS_UDP_ENTRY)[0])
+        with self.assertRaisesRegex(ValueError, 'Unexpected iOS packet tunnel symbol'):
+            self.run_package('ios', framework)
+
     def test_diagnostic_ios_archive_is_r2_with_strong_exports(self):
         result = self.run_package('ios', self.diagnostic_framework())
         self.assertEqual(result['runtime_revision'], 'r2')

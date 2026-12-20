@@ -832,8 +832,10 @@ jobs:
         if: ${{ inputs.apple_runtime_source != 'published' }}
         run: |
           tool/build_apple_core_preview.sh ios build/apple-core-preview/ios --vpn-routing
-          rm -rf ios/XRay.xcframework
-          cp -R build/apple-core-preview/ios/XRay.xcframework ios/XRay.xcframework
+          # Exercise the preview separately. Example must link the exact
+          # SDK in the checkout, including the packet tunnel entry point.
+          bash tool/fixtures/ios-udp-channel/test-sanitizers.sh
+          python3 tool/test_package_apple_runtime_release.py
       - name: Test iOS profile transactions and operation ordering
         run: |
           tool/test_ios_manager_policy.sh
@@ -857,6 +859,10 @@ jobs:
           trap 'xcrun simctl shutdown "$SIMULATOR_UDID"; xcrun simctl delete "$SIMULATOR_UDID"' EXIT
           xcrun simctl boot "$SIMULATOR_UDID"
           xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+          if [[ -d build/apple-core-preview/ios/XRay.xcframework ]]; then
+            bash tool/fixtures/ios-udp-channel/test-link.sh "$PWD/ios/XRay.xcframework"
+            export XRAY_RUNTIME_FRAMEWORK="$PWD/build/apple-core-preview/ios/XRay.xcframework"
+          fi
           REQUIRE_CORE_PREFLIGHT=1 REQUIRE_VPN_ROUTING=1 REQUIRE_DARWIN_INTERFACE_BINDING=1 tool/test_ios_privacy_runtime.sh
           HEV=ios/flutter_vless/Vendor/HevSocks5Tunnel.xcframework
           slice="$HEV/ios-arm64_x86_64-simulator"
@@ -878,6 +884,13 @@ jobs:
       - name: Build example iOS app without codesigning
         working-directory: example
         run: flutter build ios --debug --no-codesign
+      - name: Check HEV and Xray in the linked Example extension
+        env:
+          RUNTIME_SOURCE: ${{ inputs.apple_runtime_source }}
+        run: |
+          mode=()
+          if [[ "$RUNTIME_SOURCE" == published ]]; then mode+=(--published); fi
+          python3 tool/fixtures/ios-udp-channel/check-extension.py example/build/ios/iphoneos/Runner.app "${mode[@]}"
       - name: Build standalone iOS SwiftPM plugin product
         run: |
           FLUTTER_SDK="$(dirname "$(dirname "$(command -v flutter)")")"

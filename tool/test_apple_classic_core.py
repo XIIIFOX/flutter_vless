@@ -33,6 +33,22 @@ class AppleClassicProducerTests(unittest.TestCase):
     def test_legacy_ios_requires_classic_after_pin(self):
         self.require_hook('ios/build_xray_ios.sh')
 
+    def test_udp_path_is_only_enabled_by_ios_extension(self):
+        ios = (ROOT / 'ios/build_xray_ios.sh').read_text()
+        mac = (ROOT / 'packages/flutter_vless_macos/macos/build_xray_macos.sh').read_text()
+        for flag in ('--ios-udp', 'flutter_vless_ios_udp'):
+            self.assertIn(flag, ios)
+            self.assertNotIn(flag, mac)
+        self.assertIn('test-core.sh "$BUILD_DIR/Core-classic"',
+                      (ROOT / '.github/workflows/apple-runtime-build.yml').read_text())
+        provider = (ROOT / 'ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift').read_text()
+        self.assertIn('#if FLVLESS_IOS_UDP\n        XRayEnablePacketTunnelUDPV1()\n        #endif', provider)
+        manifest = (ROOT / 'ios/flutter_vless/Package.swift').read_text()
+        self.assertIn('localXrayPath != nil && xrayExports(["XRayEnablePacketTunnelUDPV1"])', manifest)
+        self.assertIn('swiftSettings: hasTunnelUDP ? [.define("FLVLESS_IOS_UDP")] : []', manifest)
+        self.assertIn('//go:build ios && flutter_vless_ios_udp',
+                      (ROOT / 'third_party/xray-mobile/packet_tunnel_ios.go').read_text())
+
     def test_diagnostic_ios_producer_opts_into_source_and_binding_together(self):
         source = (ROOT / 'ios/build_xray_ios.sh').read_text()
         self.assertIn('PREPARATION_FLAGS+=(--balancer-diagnostics)', source)

@@ -30,7 +30,7 @@ The repository uses Xray-core **26.11.9**, pinned to
 | Platform | Runtime notes |
 | --- | --- |
 | Android | [26.11.9-protect1](xray-android-v26.11.9-protect1.md) · [separate protect3 test](xray-android-v26.11.9-protect3.md) |
-| iOS | [26.11.9-r2](xray-ios-v26.11.9-r2.md) with bundled HEV 2.15.0 and UDP recovery |
+| iOS | [26.11.9-r2](xray-ios-v26.11.9-r2.md) download, [unpublished UDP candidate](../../third_party/xray-ios-udp/README.md) in the checkout, HEV 2.15.0 with recovery |
 | macOS | [26.11.9-r2](xray-macos-v26.11.9-r2.md) with bundled HEV 2.15.0 and UDP recovery |
 | Windows | [26.11.9-r2](xray-windows-v26.11.9-r2.md) |
 

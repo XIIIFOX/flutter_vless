@@ -37,6 +37,9 @@ func xrayExports(_ names: [String]) -> Bool {
         return names.allSatisfy { header.contains($0 + "(") }
     }
 }
+// Only the matching local SDK has the packet-tunnel entry point. The
+// checksum-pinned r2 archive remains compatible with ordinary SOCKS UDP.
+let hasTunnelUDP = localXrayPath != nil && xrayExports(["XRayEnablePacketTunnelUDPV1"])
 let hasCompleteCore = xrayExports([
     "XRayCheckPrivate", "XRayRoutingCapability", "XRayCheckRoutingPrivate", "XRayStartRoutingPrivate",
     "XRayDarwinInterfaceBindingCapability", "XRayGeodataLifetimeCapability", "XRayXdriveLifetimeCapability",
@@ -98,6 +101,7 @@ let package = Package(
                 "HevSocks5Tunnel",
                 "Tun2SocksKit"
             ],
+            swiftSettings: hasTunnelUDP ? [.define("FLVLESS_IOS_UDP")] : [],
             linkerSettings: [
                 .linkedLibrary("resolv")
             ]

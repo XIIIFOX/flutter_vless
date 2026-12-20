@@ -54,10 +54,22 @@ build_slice() {
         "$src/third-part/yaml/bin/libyaml.a" "$src/third-part/hev-task-system/bin/libhev-task-system.a"
     [[ "$(xcrun lipo -archs "$tmp/$lib")" == "${target%%-*}" ]]
     xcrun nm -gjU "$tmp/$lib" | grep -Fx '_hev_socks5_tunnel_flutter_vless_udp_recovery' >/dev/null
+    xcrun nm -mgU "$tmp/$lib" >"$tmp/definitions"
+    if [[ "$sdk" == macosx ]]; then
+        ! grep -F '_flv_udp_receiver_v1' "$tmp/definitions" >/dev/null || return 1
+    else
+        grep -F 'weak external _flv_udp_receiver_v1' "$tmp/definitions" >/dev/null
+    fi
     echo "Verified $target"
 }
 for arch in arm64 x86_64; do
     build_slice macosx "$arch-apple-macos13.0"
+done
+# Apply only to the iOS slices. The macOS sources and SDK stay unchanged.
+cp "$root/third_party/xray-ios-udp/flv_udp_receiver.h" "$src/src/core/include/"
+git -C "$src" apply "$patches/hev-ios-udp-channel.patch"
+bash "$root/tool/fixtures/ios-udp-channel/test-hev.sh" "$src"
+for arch in arm64 x86_64; do
     build_slice iphonesimulator "$arch-apple-ios15.0-simulator"
 done
 build_slice iphoneos arm64-apple-ios15.0

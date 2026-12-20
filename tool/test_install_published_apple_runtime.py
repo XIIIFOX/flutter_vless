@@ -14,6 +14,45 @@ import install_published_apple_runtime as subject
 
 
 class PublishedApple(unittest.TestCase):
+    def test_only_the_pinned_ios_candidate_can_precede_a_published_replay(self):
+        destination = self.root/subject.PATHS['ios']['framework']
+        destination.mkdir(parents=True)
+        binary = destination/'XRay'
+        binary.write_bytes(b'checked-in candidate')
+        expected = hashlib.sha256(json.dumps(
+            {'XRay': subject.digest(binary)}, sort_keys=True, separators=(',', ':')
+        ).encode()).hexdigest()
+        with patch.object(subject, 'IOS_CANDIDATE_TREE_SHA256', expected):
+            with self.assertRaises(ValueError):
+                subject.verify_checkout(self.root, 'ios', self.document)
+            subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
+            with self.assertRaises(ValueError):
+                subject.verify_installed(self.root, 'ios', self.document)
+            binary.write_bytes(b'unexpected local edit')
+            with self.assertRaisesRegex(ValueError, 'candidate'):
+                subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
+            binary.write_bytes(b'checked-in candidate')
+            preferred = (self.root/subject.PATHS['ios']['package']).parent/'XRay.xcframework'
+            preferred.mkdir()
+            (preferred/'stale').write_bytes(b'foreign')
+            with self.assertRaisesRegex(ValueError, 'cached'):
+                subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
+
+    def test_candidate_replay_never_accepts_a_different_macos_sdk(self):
+        destination = self.root/subject.PATHS['macos']['framework']
+        destination.mkdir(parents=True)
+        (destination/'XRay').write_bytes(b'other SDK')
+        with self.assertRaisesRegex(ValueError, 'published bytes'):
+            subject.verify_checkout(self.root, 'macos', self.document, replace_ios_candidate=True)
+
+    def test_replay_flag_cannot_be_used_for_post_test_verification(self):
+        with patch.object(subject.sys, 'platform', 'darwin'), \
+                patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}):
+            for args in (['--platform', 'macos'], ['--verify-installed']):
+                with patch.object(subject.sys, 'argv', ['installer', '--replace-ios-candidate', *args]), \
+                        self.assertRaises(SystemExit):
+                    subject.main()
+
     def test_verify_installed_main_calls_only_the_selected_platform(self):
         with patch.object(subject.sys, 'argv', ['installer', '--verify-installed', '--platform', 'macos']), \
                 patch.object(subject.sys, 'platform', 'darwin'), \
@@ -167,6 +206,8 @@ class Workflow(unittest.TestCase):
             self.assertIn("REQUIRE_MANAGED_SERVICE_LIFETIMES: ${{ inputs.apple_runtime_source == 'published' && '1' || '0' }}", step)
         self.assertIn('REQUIRE_MANAGED_SERVICE_LIFETIMES:', ios)
         self.assertIn('tool/install_published_apple_runtime.py --verify-installed', ios)
+        self.assertIn('tool/install_published_apple_runtime.py --replace-ios-candidate', ios)
+        self.assertEqual(ios.count('--replace-ios-candidate'), 1)
         self.assertIn('build/published_apple_runtime/**/*.json', ios)
         worker = (workflows/'macos-validation-worker.yml').read_text()
         for job in [ios, worker]:

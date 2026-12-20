@@ -89,6 +89,15 @@ the checkout and runs the separate preview in its own directory.
 The canonical iOS producer checks the packet tunnel entry point and
 the receiver interface in all three architectures before packaging.
 
+The [first published replay](https://github.com/XIIIFOX/flutter_vless/actions/runs/50663769587/job/156332191137)
+stopped before installation. Its initial check required a byte-identical
+copy of r2 even in a checkout intentionally carrying the iOS candidate.
+The [installer](../../tool/install_published_apple_runtime.py) now has an
+explicit CI mode to verify all 15 files against the pinned candidate tree
+before replacing it. The macOS checkout, downloaded archives, producer
+sources and installed SDKs on both platforms still require r2. Final
+verification rejects a candidate on either platform.
+
 The pinned [HEV build](../../tool/build_apple_queue_hev.sh) prepares the device,
 simulator and universal macOS libraries with local patches. Verify each
 `HEV-SHA256SUMS` from its Vendor directory. The iOS simulator checks the

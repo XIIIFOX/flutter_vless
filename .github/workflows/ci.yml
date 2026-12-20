@@ -789,7 +789,7 @@ jobs:
           persist-credentials: false
       - name: Install the checksum-pinned published Apple SDKs
         if: ${{ inputs.apple_runtime_source == 'published' }}
-        run: python3 tool/install_published_apple_runtime.py
+        run: python3 tool/install_published_apple_runtime.py --replace-ios-candidate
       - name: Test PacketTunnel Swift helper
         run: |
           python3 tool/test_acceptance_safari_action.py

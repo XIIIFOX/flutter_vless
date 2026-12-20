@@ -21,6 +21,9 @@ PRODUCER_CHECKOUT = Path('build/apple-published-producer')
 CORE_COMMIT = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
 CORE_VERSION = '26.11.9'
 REVISION = 'r2'
+# SHA-256 of the sorted relative-name to file-digest map for the complete
+# iOS XCFramework from 66f3042f. Only the explicit pre-install check uses it.
+IOS_CANDIDATE_TREE_SHA256 = 'b0d130b862f89ddb7baacf78559228076d3078640164300aa03ba8c99201598f'
 XHTTP_LISTENER_PATCH = 'third_party/xray-native-dns/xhttp_listener_lifetime_patch.py'
 XHTTP_LISTENER_SOURCE_SHA256 = 'cca83bacf332240835197de5532cc022e3870063e62880e1302a7defa263cf1e'
 LIFETIME_SOURCE_SCOPES = {
@@ -102,6 +105,18 @@ def verify_installed(root, platform, document):
     verify_preferred(root, platform, document)
 
 
+def verify_checkout(root, platform, document, *, replace_ios_candidate=False):
+    if not replace_ios_candidate or platform != 'ios':
+        return verify_installed(root, platform, document)
+    files = tree(root/PATHS[platform]['framework'])
+    serialized = json.dumps(files, sort_keys=True, separators=(',', ':')).encode()
+    if hashlib.sha256(serialized).hexdigest() != IOS_CANDIDATE_TREE_SHA256:
+        raise ValueError('Unexpected iOS candidate before published SDK replay')
+    # A separate package-local cache could shadow the public framework.
+    verify_preferred(root, platform, document)
+    print('Verified iOS candidate before r2 replay', IOS_CANDIDATE_TREE_SHA256)
+
+
 def verify_producer(root, bindings):
     """Check released SDK inputs against the checkout used to build them."""
     producer = root/PRODUCER_CHECKOUT
@@ -168,6 +183,8 @@ def finish(root, platform):
 def argument_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verify-installed', action='store_true')
+    parser.add_argument('--replace-ios-candidate', action='store_true',
+                        help='Verify the pinned iOS candidate before replacing it with the published SDK')
     parser.add_argument('--platform', choices=['all', 'ios', 'macos'], default='all',
                         help='Select one SDK for a platform-only CI job; default checks both.')
     return parser
@@ -186,6 +203,8 @@ def main():
     args = parser.parse_args()
     if sys.platform != 'darwin' or os.environ.get('GITHUB_ACTIONS') != 'true':
         parser.error('Public SDK installation and runtime qualification run only on macOS CI')
+    if args.replace_ios_candidate and (args.verify_installed or args.platform == 'macos'):
+        parser.error('Candidate selection is only valid before installing the iOS SDK')
     for platform in selected_platforms(args.platform):
         output = ROOT/'build/published_apple_runtime'/platform
         if args.verify_installed:
@@ -203,7 +222,7 @@ def main():
             # Example can link the checked-in SDK before a download. Catch stale
             # bundles before the installer replaces them with the published bytes.
             document = verify_archive(platform, output/'XRay.xcframework.zip', output/'manifest.json')
-            verify_installed(ROOT, platform, document)
+            verify_checkout(ROOT, platform, document, replace_ios_candidate=args.replace_ios_candidate)
             result = install(ROOT, platform, output/'XRay.xcframework.zip', output/'manifest.json')
         print(json.dumps(result, indent=2))
 

@@ -52,6 +52,8 @@ jobs:
         run: |
           python tool/windows/test_runtime_fixtures.py
           python tool/windows/test_release_ipv6_udp.py
+          python tool/windows/test_report_release_peaks.py
+          python tool/windows/test_udp_queue.py
           python tool/windows/test_package_managed_runtime.py
           python tool/windows/test_install_published_runtime.py
           python third_party/xray-native-dns/test_xhttp_listener_lifetime_patch.py

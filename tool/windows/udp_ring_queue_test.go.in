@@ -1,0 +1,407 @@
+package tun
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func ringConsistent(s ringStats) bool {
+	return s.DirectErrors <= s.Errors &&
+		s.Dropped == s.Rejected+s.Cancelled+s.Expired+s.Errors &&
+		s.Queued == s.Drained+s.Pending+s.Cancelled+s.Expired+s.Errors-s.DirectErrors &&
+		s.Pending <= s.PeakPackets && s.PeakPackets <= ringPacketLimit && s.PeakBytes <= ringByteLimit
+}
+
+func ringWait(t *testing.T, q *ringQueue, ready func(ringStats) bool) ringStats {
+	t.Helper()
+	until := time.Now().Add(4 * time.Second)
+	for {
+		s := q.snapshot()
+		if !ringConsistent(s) || time.Now().After(until) {
+			t.Fatalf("inconsistent or stuck queue: %+v", s)
+		}
+		if ready(s) {
+			return s
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func ringEmpty(s ringStats) bool { return s.Pending == 0 }
+
+func ringSignal(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(4 * time.Second):
+		t.Fatal("blocked on an in-flight packet")
+	}
+}
+
+func TestRingDirect(t *testing.T) {
+	var q ringQueue
+	defer q.close()
+	frame := []byte{1, 2, 3}
+	direct := func(p []byte) error {
+		if &p[0] != &frame[0] {
+			panic("copy on direct send")
+		}
+		return nil
+	}
+	if n := testing.AllocsPerRun(1000, func() {
+		if err := q.write(frame, direct); err != nil {
+			panic(err)
+		}
+	}); n != 0 {
+		t.Fatalf("direct allocations: %v", n)
+	}
+	if q.spill != nil || q.snapshot() != (ringStats{}) {
+		t.Fatal("spill on fast path")
+	}
+	hard := errors.New("terminal")
+	if err := q.write(frame, func([]byte) error { return hard }); err != hard {
+		t.Fatalf("lost direct error: %v", err)
+	}
+	if s := q.snapshot(); s != (ringStats{Errors: 1, DirectErrors: 1, Dropped: 1}) || !ringConsistent(s) {
+		t.Fatalf("direct accounting: %+v", s)
+	}
+	raw, err := json.Marshal(q.snapshot())
+	var stats map[string]uint64
+	if err != nil || json.Unmarshal(raw, &stats) != nil {
+		t.Fatalf("stats JSON: %s", raw)
+	}
+	for _, key := range []string{"overflows", "queued", "drained", "dropped", "errors", "direct_errors",
+		"rejected", "cancelled", "expired", "pending", "peak_packets", "peak_bytes", "max_age_us"} {
+		if _, ok := stats[key]; !ok {
+			t.Fatalf("missing JSON field %q", key)
+		}
+	}
+}
+
+func TestRingFIFOAndOwnership(t *testing.T) {
+	var q ringQueue
+	defer q.close()
+	entered, release := make(chan struct{}), make(chan struct{})
+	resume := sync.OnceFunc(func() { close(release) })
+	defer resume()
+	hard := errors.New("hard")
+	var observed []byte
+	var first atomic.Bool
+	var wrong atomic.Bool
+	for i := byte(0); i < 6; i++ {
+		id := i
+		p := []byte{id, 9}
+		err := q.write(p, func(frame []byte) error {
+			if !first.Swap(true) {
+				return fmt.Errorf("underlying: %w", errRingFull)
+			}
+			if id == 0 {
+				close(entered)
+				<-release
+			}
+			if !bytes.Equal(frame, []byte{id, 9}) {
+				wrong.Store(true)
+			}
+			observed = append(observed, frame[0])
+			if id == 2 {
+				return hard
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p[0], p[1] = 77, 88
+		if id == 0 {
+			ringSignal(t, entered)
+		}
+	}
+	if s := q.snapshot(); !ringConsistent(s) || s.Pending != 6 || s.PeakBytes != 12 {
+		t.Fatalf("unreserved head or bypass: %+v", s)
+	}
+	resume()
+	s := ringWait(t, &q, ringEmpty)
+	if wrong.Load() || !bytes.Equal(observed, []byte{0, 1, 2, 3, 4, 5}) ||
+		s.Queued != 6 || s.Drained != 5 || s.Overflows != 1 || s.Dropped != 1 ||
+		s.Errors != 1 || s.DirectErrors != 0 || s.MaxAgeUS == 0 {
+		t.Fatalf("FIFO: %v %+v", observed, s)
+	}
+	// A later uncontended write must be direct again.
+	if q.write([]byte{9}, func([]byte) error { return hard }) != hard || q.snapshot().DirectErrors != 1 {
+		t.Fatal("worker survived empty queue")
+	}
+}
+
+func TestRingLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		size, count int
+	}{
+		{"packets", 1, 4096}, {"bytes", 32768, 128}, {"oversize", ringByteLimit + 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var q ringQueue
+			defer q.close()
+			full := func([]byte) error { return errRingFull }
+			p := make([]byte, tc.size)
+			for i := 0; i < tc.count; i++ {
+				if err := q.write(p, full); err != nil {
+					t.Fatal(i, err)
+				}
+			}
+			if err := q.write(p, full); err != errRingFull {
+				t.Fatalf("limit: %v", err)
+			}
+			if s := q.snapshot(); !ringConsistent(s) || s.PeakPackets != uint64(tc.count) ||
+				s.Pending != s.PeakPackets || s.PeakBytes != uint64(tc.size*tc.count) ||
+				s.Rejected != 1 || s.Dropped != 1 {
+				t.Fatalf("admission: %+v", s)
+			}
+			q.close()
+			s := q.snapshot()
+			if !ringConsistent(s) || s.Cancelled != uint64(tc.count) || s.Pending != 0 ||
+				s.Dropped != uint64(tc.count+1) || s.Overflows == 0 {
+				t.Fatalf("cancel: %+v", s)
+			}
+			if q.write(p, full) != net.ErrClosed || s != q.snapshot() {
+				t.Fatal("write after close")
+			}
+		})
+	}
+}
+
+func TestRingPersistentRefusal(t *testing.T) {
+	var q ringQueue
+	defer q.close()
+	started := time.Now()
+	if err := q.write([]byte{1}, func([]byte) error { return errRingFull }); err != nil {
+		t.Fatal(err)
+	}
+	s := ringWait(t, &q, ringEmpty)
+	if s.Expired != 1 || s.Dropped != 1 || s.Drained != 0 || s.Errors != 0 ||
+		s.MaxAgeUS < uint64(ringMaxAge.Microseconds()) || s.Overflows < 2 ||
+		s.Overflows > 1+uint64(time.Since(started)/ringDelay) {
+		t.Fatalf("expiry or busy retry: %+v", s)
+	}
+	ringDirectAfterLoss(t, &q)
+}
+
+// Reuse the same queue and caller storage. Every write must return through
+// the direct callback, without waiting for acknowledgements or allocating
+// another spill worker to forward new traffic.
+func ringDirectAfterLoss(t *testing.T, q *ringQueue) {
+	t.Helper()
+	before := q.snapshot()
+	var frame [1280 + 48]byte
+	next := uint32(0)
+	send := func(p []byte) error {
+		if len(p) != len(frame) || &p[0] != &frame[0] || binary.BigEndian.Uint32(p) != next {
+			return errors.New("copied, deferred or out-of-order direct packet")
+		}
+		next++
+		return nil
+	}
+	for i := uint32(0); i < 4096; i++ {
+		binary.BigEndian.PutUint32(frame[:], i)
+		if err := q.write(frame[:], send); err != nil || next != i+1 {
+			t.Fatalf("direct write %d after loss: %v", i, err)
+		}
+	}
+	if after := q.snapshot(); before != after || after.Pending != 0 || !ringConsistent(after) {
+		t.Fatalf("queue stayed active after loss: before=%+v after=%+v", before, after)
+	}
+}
+
+func TestRingRecoveryAcrossLosses(t *testing.T) {
+	var q ringQueue
+	defer q.close()
+	hard := errors.New("terminal submission error")
+	for i, result := range []error{nil, hard, nil} {
+		// A refused allocation can be retried. Once the driver takes a
+		// frame, simulate a downstream loss by withholding any receipt.
+		// The driver has no delivery acknowledgement to give the queue.
+		var calls atomic.Int32
+		send := func([]byte) error {
+			if calls.Add(1) == 1 {
+				return errRingFull
+			}
+			return result
+		}
+		if err := q.write([]byte{byte(i)}, send); err != nil {
+			t.Fatal(err)
+		}
+		s := ringWait(t, &q, ringEmpty)
+		failures := uint64(0)
+		if i >= 1 {
+			failures = 1
+		}
+		if calls.Load() != 2 || s.Queued != uint64(i+1) || s.Overflows != s.Queued ||
+			s.Errors != failures || s.Dropped != failures || s.Drained != s.Queued-failures {
+			t.Fatalf("retry or loss accounting after episode %d: calls=%d %+v", i, calls.Load(), s)
+		}
+		ringDirectAfterLoss(t, &q)
+	}
+}
+
+func TestRingOutage(t *testing.T) {
+	// Reproduce the 1544-packet deficit as a burst. Source storage is
+	// immediately reused. No device, network or Wintun API is involved.
+	var q ringQueue
+	defer q.close()
+	const n = 1544
+	p := make([]byte, 1280+48)
+	until := time.Now().Add(376 * time.Millisecond)
+	next := 0
+	send := func(frame []byte) error {
+		if time.Now().Before(until) {
+			return errRingFull
+		}
+		if len(frame) != len(p) || int(binary.BigEndian.Uint32(frame)) != next ||
+			frame[len(frame)-1] != byte(next) {
+			return errors.New("reordered, aliased or duplicated")
+		}
+		next++
+		return nil
+	}
+	for i := 0; i < n; i++ {
+		binary.BigEndian.PutUint32(p, uint32(i))
+		p[len(p)-1] = byte(i)
+		if err := q.write(p, send); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	clear(p)
+	s := ringWait(t, &q, ringEmpty)
+	if next != n || s.Queued != n || s.Drained != n || s.Overflows == 0 ||
+		s.PeakPackets != n || s.PeakBytes != n*uint64(len(p)) || s.Dropped != 0 {
+		t.Fatalf("burst: %d %+v", next, s)
+	}
+	t.Logf("376ms refusal: %+v", s)
+}
+
+func TestRingBudget(t *testing.T) {
+	for elapsed, want := range map[time.Duration]int{
+		0: 1, time.Millisecond: 24, 2 * time.Millisecond: 48, 15625 * time.Microsecond: 128, time.Hour: 128,
+	} {
+		if got := ringBudget(elapsed); got != want {
+			t.Fatalf("budget %v: %d", elapsed, got)
+		}
+	}
+}
+
+func TestRingConcurrentClose(t *testing.T) {
+	for _, tc := range []struct {
+		name                                  string
+		finish                                error
+		drained, cancelled, failed, overflows uint64
+	}{
+		{"accepted", nil, 1, 1, 0, 1},
+		{"full", errRingFull, 0, 2, 0, 2},
+		{"hard", errors.New("hard"), 0, 1, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var q ringQueue
+			defer q.close()
+			entered, release := make(chan struct{}), make(chan struct{})
+			resume := sync.OnceFunc(func() { close(release) })
+			defer resume()
+			var calls atomic.Int32
+			send := func([]byte) error {
+				switch calls.Add(1) {
+				case 1:
+					return errRingFull
+				case 2:
+					close(entered)
+					<-release
+					return tc.finish
+				default:
+					return errors.New("sent after stop")
+				}
+			}
+			if err := q.write([]byte{1}, send); err != nil {
+				t.Fatal(err)
+			}
+			ringSignal(t, entered)
+			if err := q.write([]byte{2}, send); err != nil {
+				t.Fatal(err)
+			}
+			var closers [4]chan struct{}
+			for i := range closers {
+				done := make(chan struct{})
+				closers[i] = done
+				go func() { q.close(); close(done) }()
+			}
+			ringWait(t, &q, func(ringStats) bool {
+				q.mu.Lock()
+				defer q.mu.Unlock()
+				return q.closed
+			})
+			for _, done := range closers {
+				select {
+				case <-done:
+					t.Fatal("close returned during submission")
+				default:
+				}
+			}
+			if err := q.write([]byte{3}, send); err != net.ErrClosed {
+				t.Fatal(err)
+			}
+			resume()
+			for _, done := range closers {
+				ringSignal(t, done)
+			}
+			s := q.snapshot()
+			if !ringConsistent(s) || calls.Load() != 2 || s.Pending != 0 ||
+				s.Drained != tc.drained || s.Cancelled != tc.cancelled ||
+				s.Errors != tc.failed || s.Overflows != tc.overflows {
+				t.Fatalf("shutdown: %+v", s)
+			}
+		})
+	}
+}
+
+func TestRingParallelWriters(t *testing.T) {
+	var q ringQueue
+	defer q.close()
+	var workers sync.WaitGroup
+	var bad atomic.Bool
+	var accepting atomic.Bool
+	var seen [512]atomic.Int32
+	send := func(frame []byte) error {
+		if !accepting.Load() {
+			return errRingFull
+		}
+		id := binary.BigEndian.Uint16(frame)
+		if int(id) >= len(seen) || seen[id].Add(1) != 1 {
+			bad.Store(true)
+		}
+		return nil
+	}
+	for w := 0; w < 8; w++ {
+		workers.Add(1)
+		go func(n int) {
+			defer workers.Done()
+			p := make([]byte, 2)
+			for i := 0; i < 64; i++ {
+				binary.BigEndian.PutUint16(p, uint16(n*64+i))
+				if err := q.write(p, send); err != nil || !ringConsistent(q.snapshot()) {
+					bad.Store(true)
+				}
+			}
+		}(w)
+	}
+	workers.Wait()
+	accepting.Store(true)
+	s := ringWait(t, &q, ringEmpty)
+	if bad.Load() || s.Queued != 512 || s.Drained != 512 || s.Dropped != 0 {
+		t.Fatalf("concurrent writers: %+v", s)
+	}
+}

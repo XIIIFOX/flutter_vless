@@ -28,6 +28,11 @@ on:
         type: choice
         options: [published, pair, candidate, trace]
         default: published
+      udp_scenario:
+        description: Add controlled slow readers to a separate 180 s trace only
+        type: choice
+        options: [steady, delayed-peer]
+        default: steady
       recovery_transport:
         description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
         type: choice
@@ -51,7 +56,7 @@ permissions:
 
 concurrency:
   # Timing and worker comparisons use their own hosted VMs.
-  group: windows-runtime-${{ github.ref }}${{ inputs.udp_worker == 'trace' && '-worker-trace' || inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_scenario == 'delayed-peer' && '-delayed-peer' || inputs.udp_worker == 'trace' && '-worker-trace' || inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -76,6 +81,7 @@ jobs:
           python tool/windows/test_compare_udp_workers.py
           python tool/windows/test_report_udp_events.py
           python tool/windows/test_tun_trace.py
+          python tool/windows/test_udp_side_flow.py
           python tool/windows/test_runtime_soak.py
           python tool/windows/test_report_release_peaks.py
           python tool/windows/test_udp_queue.py
@@ -86,6 +92,10 @@ jobs:
         if: ${{ (inputs.validation == 'ipv6-udp' || inputs.validation == 'wintun-recovery') && inputs.runtime_source != 'published' }}
         shell: pwsh
         run: throw 'Select published to exercise the exact release'
+      - name: Keep slow-reader injection out of all release tests
+        if: inputs.udp_scenario == 'delayed-peer' && (inputs.udp_worker != 'trace' || inputs.udp_seconds != '180')
+        shell: pwsh
+        run: throw 'A slow peer requires the separate 180 s trace'
       - name: Keep the tun2socks experiment separate from release checks
         if: >-
           (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace') &&
@@ -498,6 +508,7 @@ jobs:
       UDP_SCHEDULE: ${{ inputs.udp_schedule }}
       UDP_READER: ${{ inputs.udp_reader }}
       UDP_WORKER: ${{ inputs.udp_worker }}
+      UDP_SCENARIO: ${{ inputs.udp_scenario }}
       RECOVERY_TRANSPORT: ${{ inputs.recovery_transport }}
       SINK_MIB: ${{ matrix.sink }}
     steps:
@@ -558,7 +569,9 @@ jobs:
           if ($LASTEXITCODE) { throw 'Trace overlay tests failed' }
           python third_party/tun2socks-windows/trace.py --output build/tun-udp-trace
           if ($LASTEXITCODE) { throw 'Trace build failed' }
-          python tool/windows/trace_udp_path.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --worker $env:SINK_MIB
+          $options = @()
+          if ($env:UDP_SCENARIO -eq 'delayed-peer') { $options += '--delayed-reads' }
+          python tool/windows/trace_udp_path.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --worker $env:SINK_MIB @options
           if ($LASTEXITCODE) { throw 'Instrumented path did not pass' }
       - name: Verify protected recovery after each owned worker stalls
         if: matrix.sink == 'recovery'

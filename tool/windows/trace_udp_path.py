@@ -35,13 +35,14 @@ if __name__ == "__main__":
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--seconds", type=int, required=True, choices=(180, 720, 3600))
     parser.add_argument("--worker", required=True, choices=tuple(tun_trace.HASHES))
+    parser.add_argument("--delayed-reads", action="store_true")
     args = parser.parse_args()
     base = args.directory.resolve()
     udp.require_host(base)
     folder = stage(base, base.with_name("tun-udp-trace"), args.worker)
     # Keep the application socket at 2 MiB on both machines. Only the
     # diagnostic ring size differs. Neither image qualifies a release.
-    result = udp.trial(folder, args.seconds, 2, "sweep", "native", args.worker)
+    result = udp.trial(folder, args.seconds, 2, "sweep", "native", args.worker, delayed_reads=args.delayed_reads)
     udp.verify_release(base)
     if not result["success"]:
         raise SystemExit(1)

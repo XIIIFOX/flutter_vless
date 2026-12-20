@@ -29,6 +29,7 @@ import install_published_runtime as published
 from native_udp_receiver import NativeReceiver
 import runtime_smoke as smoke
 import tun_trace
+import udp_side_flow
 
 SIZE, RATE, BURST = 1280, 4096, 8
 TARGET, PORT = smoke.IPV6_PAYLOAD_TARGET, smoke.IPV6_PAYLOAD_PORT
@@ -539,7 +540,7 @@ def sample_and_receive(client, ledger, workers, cycles, start, seconds, control,
     return rows
 
 
-def measure(client, relay, peer, control, workers, nonce, seconds, report, schedule="paced", state=None):
+def measure(client, relay, peer, control, workers, nonce, seconds, report, schedule="paced", state=None, side=None):
     ctx = multiprocessing.get_context("spawn")
     parent, child = ctx.Pipe()
     native = report["reader"] == "native"
@@ -560,6 +561,8 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report, sched
             if native and os.name == "nt":
                 report["clock_start"] = tun_trace.clock_pair(start)
             parent.send(start)
+            if side:
+                side.start(start, report)
             args = (client, ledger, workers, cycles, start, seconds, control, peer, report)
             if native:
                 rows = sample_and_receive(*args, native=endpoint, state=state)
@@ -626,7 +629,7 @@ def exchange(client, relay, control, address, nonce, seq):
     return peer
 
 
-def transfer(report, workers, relay, control, address, state, seconds, sink):
+def transfer(report, workers, relay, control, address, state, seconds, sink, side=None):
     nonce = os.urandom(16)
     source = smoke.tunnel_ipv6_address()
     with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as client:
@@ -643,7 +646,7 @@ def transfer(report, workers, relay, control, address, state, seconds, sink):
         require(peer == exchange(client, relay, control, address, nonce, 0xFFFFFFFD), "Changed UDP peer")
         _, warm = origin_snapshot(workers, api)
         before = smoke.await_traffic_baseline(state, True)
-        measure(client, relay, peer, control, workers, nonce, seconds, report, report["schedule"], state)
+        measure(client, relay, peer, control, workers, nonce, seconds, report, report["schedule"], state, side)
         _, drained = origin_snapshot(workers, api)
         report["origin_bytes"] = [initial, warm, drained]
         report["origin_packets"] = origin_packets(initial, warm, drained, report["sent"], report["verified"])
@@ -712,6 +715,11 @@ def run(directory, seconds, sink, report, tun="published"):
                 ],
             },
         }
+        side = None
+        if report.get("delayed_reads"):
+            require(tun in tun_trace.HASHES and seconds == 180 and sink == 2,
+                    "Delayed reads require a separate diagnostic worker")
+            side = udp_side_flow.SideFlow(servers, address, config)
         profile.write_text(json.dumps(config), encoding="utf-8")
         with (directory / "udp-r2-service.log").open("x") as log:
             process = subprocess.Popen(
@@ -737,7 +745,7 @@ def run(directory, seconds, sink, report, tun="published"):
                     # does not enter the offered load or CPU denominator.
                     time.sleep(31)
                 report["ready_to_transfer_s"] = time.perf_counter() - ready
-                transfer(report, workers, relay.socket, control, address, state, seconds, sink)
+                transfer(report, workers, relay.socket, control, address, state, seconds, sink, side)
                 if tun in tun_trace.HASHES:
                     report["trace"] = tun_trace.last_snapshot(directory / "tun-trace.jsonl")
                 stop(process, flag, 18)
@@ -746,6 +754,8 @@ def run(directory, seconds, sink, report, tun="published"):
                     and smoke.native(probe, "policy-count") == "0"
                     and not any(p.is_running() for p in workers.values())
                 )
+                if side:
+                    side.finish(report)
             finally:
                 try:
                     stop(process, flag, 18)
@@ -793,6 +803,8 @@ def review(report):
 
 
 def delivery_passes(report):
+    if report.get("delayed_reads") and not udp_side_flow.complete(report.get("side_replies", [])):
+        return False
     if report.get("tun_build") in tun_trace.HASHES and not tun_trace.exact(report):
         return False
     if report.get("reader") == "native":
@@ -838,9 +850,9 @@ def require_host(directory):
     )
 
 
-def trial(directory, seconds, sink, schedule, reader, tun="published"):
+def trial(directory, seconds, sink, schedule, reader, tun="published", *, delayed_reads=False):
     result = dict(seconds=seconds, sink_mib=sink, schedule=schedule, tun_build=tun,
-                  reader=reader, success=False, tag=published.TAG)
+                  reader=reader, success=False, tag=published.TAG, delayed_reads=delayed_reads)
     try:
         run(directory, seconds, sink, result, tun)
         result["delivery_success"] = delivery_passes(result)

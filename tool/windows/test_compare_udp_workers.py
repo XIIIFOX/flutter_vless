@@ -54,6 +54,28 @@ class CompareWorkersTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             subject.stage(self.base, self.pair, folder, "control")
 
+    def test_pressure_candidate_is_distinct_from_the_published_worker(self):
+        manifest = self.base / "guard-results.json"
+        image = self.base / "tun2socks.exe"
+        image.write_bytes(b"guard")
+        with patch.object(udp, "GUARDED_TUN", udp.digest(image)):
+            data = dict(success=True, published=False, go_version="go1.27.5",
+                        source_commit=subject.SOURCE["source_commit"], queue_slots=4096,
+                        ring_bytes=8 * 2**20, sha256=udp.GUARDED_TUN)
+            manifest.write_text(json.dumps(data))
+            udp.verify_release(self.base, "guard")
+            with self.assertRaisesRegex(AssertionError, "worker changed"):
+                udp.verify_release(self.base)
+            for key in data:
+                with self.subTest(key=key):
+                    manifest.write_text(json.dumps({**data, key: None}))
+                    with self.assertRaisesRegex(AssertionError, "manifest"):
+                        udp.verify_release(self.base, "guard")
+            manifest.write_text(json.dumps(data))
+            image.write_bytes(b"control")
+            with self.assertRaisesRegex(AssertionError, "worker changed"):
+                udp.verify_release(self.base, "guard")
+
     def test_source_pins_and_both_images_are_required(self):
         data = json.loads(self.manifest.read_bytes())
         for field in ("success", "published", *subject.SOURCE, "sha256"):

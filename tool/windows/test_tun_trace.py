@@ -51,6 +51,24 @@ class TraceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "IDs"):
                     trace.validate(row)
 
+    def test_match_exact_ids_and_the_only_short_stage(self):
+        row = receipt()
+        start, end = 2089728, 2090408
+        n = end - start
+        row["counts"]["ring_overflow"] = n
+        row["counts"]["ring_sent"] -= n
+        row["ranges"]["ring_overflow"] = [[start, end]]
+        report = dict(trace=row, sent=2949120, origin_packets=2949120, verified=2949120 - n,
+                      duplicates=0, corrupt=0, reordered=0, first_lost_ranges=[[start, end]])
+        self.assertTrue(trace.boundaries(report)["overflow_matches_missing"])
+        for change in (dict(first_lost_ranges=[[start - 1, end - 1]]),
+                       dict(first_lost_ranges=[[start, end - 1]]), dict(origin_packets=2949119),
+                       dict(duplicates=1), dict(reordered=1), dict(corrupt=1)):
+            self.assertFalse(trace.boundaries({**report, **change})["overflow_matches_missing"])
+        row["counts"]["io_write"] -= 1
+        self.assertFalse(trace.boundaries(report)["overflow_matches_missing"])
+        self.assertEqual(trace.boundaries(report)["gvisor_ok_to_io_write"], 1)
+
     def test_ignores_only_unfinished_tail(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "trace.jsonl"

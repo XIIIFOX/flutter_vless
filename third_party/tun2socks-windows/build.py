@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Build a test-only pair of Windows UDP workers from the same pinned source."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import statistics
 import subprocess
 import tempfile
@@ -132,24 +134,29 @@ def compare(src, env):
     return results
 
 
-def compile_pair(src, env):
+def compile_worker(src, env, exe, flags, version=GO):
     win = dict(env, GOOS="windows", GOARCH="amd64", GOAMD64="v1")
+    run(["go", "build", *flags, "-o", str(exe), "."], src, win)
+    info = run(["go", "version", "-m", str(exe)], src, env)
+    check(info.splitlines()[0].endswith(": " + version) and "\tpath\t" + MODULE + "\n" in info
+          and all("\tbuild\t" + k + "\n" in info for k in
+                  ("GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "GOAMD64=v1", "-trimpath=true")),
+          "Windows executable provenance mismatch")
+    return sha(exe)
+
+
+def compile_pair(src, env):
     hashes = {}
     for name in VARIANTS:
         exe = src.parent / (name + ".exe")
         flags = ["-overlay=../overlay.json"] if name == "candidate" else []
-        run(["go", "build", *FLAGS, *flags, "-o", str(exe), "."], src, win)
-        info = run(["go", "version", "-m", str(exe)], src, env)
-        check(info.splitlines()[0].endswith(": " + GO) and "\tpath\t" + MODULE + "\n" in info
-              and all("\tbuild\t" + k + "\n" in info for k in
-                      ("GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "GOAMD64=v1", "-trimpath=true")),
-              "Windows executable provenance mismatch")
-        hashes[name] = sha(exe)
+        hashes[name] = compile_worker(src, env, exe, [*FLAGS, *flags])
     check(hashes["control"] != hashes["candidate"], "Overlay not applied")
     return hashes
 
 
-def build(output):
+@contextmanager
+def workspace(output, version=GO, vendor=False):
     output = output.absolute()
     check(not output.exists() and not output.is_symlink(), "Use a fresh output directory")
     env = dict(os.environ, GOENV="off", GOFLAGS="", GO111MODULE="on", GOWORK="off",
@@ -160,7 +167,7 @@ def build(output):
         work = Path(tmp).resolve()
         host = json.loads(run(["go", "env", "-json", "GOVERSION", "GOHOSTOS", "GOHOSTARCH",
                                "GOMODCACHE"], work, env))
-        check(host["GOVERSION"] == GO, f"Require {GO} in PATH, found {host['GOVERSION']}")
+        check(host["GOVERSION"] == version, f"Require {version} in PATH, found {host['GOVERSION']}")
         check(not output.resolve().is_relative_to(Path(host["GOMODCACHE"]).resolve()),
               "Do not write inside the module cache")
         env.update(GOPATH=str(work / "gopath"), GOMODCACHE=str(work / "mod"), GOCACHE=str(work / "build"))
@@ -169,6 +176,17 @@ def build(output):
             env["GOPROXY"] = "https://proxy.golang.org"
         src = prepare(work, env)
         overlay(src)
+        if vendor:
+            # Go overlays cannot replace files inside the module cache.
+            src.chmod(src.stat().st_mode | stat.S_IWUSR)
+            run(["go", "mod", "vendor"], src, env)
+        yield src, env, host
+
+
+def build(output):
+    output = output.absolute()
+    with workspace(output) as (src, env, host):
+        work = src.parent
         overlay_hash = sha(work / "overlay.json")
         samples = compare(src, env)
         hashes = compile_pair(src, env)

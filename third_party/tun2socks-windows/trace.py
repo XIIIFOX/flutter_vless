@@ -2,11 +2,8 @@
 """Build Windows UDP diagnostic workers with the normal and stress-only Wintun rings."""
 import argparse
 import json
-import os
 from pathlib import Path
 import shutil
-import stat
-import tempfile
 
 import build as base
 
@@ -19,6 +16,10 @@ PINS = {
     **base.PIN,
     IO: "21073093b46b5638dc23bbab6448d541e478151f7d6de655c6ea8576c87a42e0",
     WG: "17bf249a5438f1850ec2aced69b5d1af745129d5194f161373420df19df6e199",
+    "vendor/gvisor.dev/gvisor/pkg/tcpip/link/channel/channel.go":
+        "8c1ae6b1da82c3e69cefaad66eeb4c60cb11a2162cdce50bec7e7c4d29dd2b20",
+    "vendor/gvisor.dev/gvisor/pkg/tcpip/stack/nic.go":
+        "7d6ca65e1075ce7fa0594978db5feac841fc197ba99a7b49e2d8d9e307a049c7",
 }
 RINGS = {"trace": 0x800000, "trace-small": 0x100000}
 # Overlaying a dependency in GOMODCACHE is not permitted. Vendor into the
@@ -130,50 +131,24 @@ def overlay_hashes(src):
 def verify_tests(src, env):
     tests = base.run(["go", "test", "-mod=vendor", "-vet=off", "-overlay=../trace-test.json",
                       "-count=1", "-v", "-run=^TestFV", "./proxy", "./fvtrace"], src, env)
-    for name in ("ReadBoundary", "ReadAlternating", "Trace", "RingModel"):
+    for name in ("ReadBoundary", "ReadAlternating", "Trace", "RingModel", "GVisorQueue"):
         base.check("--- PASS: TestFV" + name + " " in tests, "Missing test " + name)
     print("Candidate boundary, tagged counters, trace reader and synthetic ring checks passed.", flush=True)
 
 
 def compile_workers(src, env):
-    windows = dict(env, GOOS="windows", GOARCH="amd64", GOAMD64="v1")
     hashes = {}
     for name in RINGS:
         output = src.parent / (name + ".exe")
-        base.run(["go", "build", *FLAGS, "-overlay=../" + name + ".json", "-o", str(output), "."],
-                 src, windows)
-        info = base.run(["go", "version", "-m", str(output)], src, env)
-        base.check(info.splitlines()[0].endswith(": " + base.GO)
-                   and "\tpath\t" + base.MODULE + "\n" in info
-                   and all("\tbuild\t" + k + "\n" in info for k in
-                           ("GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "GOAMD64=v1", "-trimpath=true")),
-                   "Windows binary provenance mismatch")
-        hashes[name] = base.sha(output)
+        hashes[name] = base.compile_worker(src, env, output, [*FLAGS, "-overlay=../" + name + ".json"])
     base.check(len(set(hashes.values())) == len(RINGS), "Wintun control did not change")
     return hashes
 
 
 def produce(output):
     output = output.absolute()
-    base.check(not output.exists() and not output.is_symlink(), "Use a fresh output directory")
-    env = dict(os.environ, GOENV="off", GOFLAGS="", GO111MODULE="on", GOWORK="off",
-               GOTOOLCHAIN="local", CGO_ENABLED="0", GOEXPERIMENT="")
-    for key in ("GOOS", "GOARCH", "GOAMD64"):
-        env.pop(key, None)
-    with tempfile.TemporaryDirectory(prefix="fv-wtrace-") as tmp:
-        work = Path(tmp).resolve()
-        host = json.loads(base.run(["go", "env", "-json", "GOVERSION", "GOMODCACHE"], work, env))
-        base.check(host["GOVERSION"] == base.GO, f"Require {base.GO}, found {host['GOVERSION']}")
-        base.check(not output.resolve().is_relative_to(Path(host["GOMODCACHE"]).resolve()),
-                   "Do not write inside the module cache")
-        env.update(GOPATH=str(work / "gopath"), GOMODCACHE=str(work / "mod"), GOCACHE=str(work / "build"))
-        proxy = env.get("GOPROXY", "")
-        if not proxy.startswith("file://") or "," in proxy or "|" in proxy:
-            env["GOPROXY"] = "https://proxy.golang.org"
-        src = base.prepare(work, env)
-        base.overlay(src)
-        src.chmod(src.stat().st_mode | stat.S_IWUSR)
-        base.run(["go", "mod", "vendor"], src, env)
+    with base.workspace(output, vendor=True) as (src, env, _):
+        work = src.parent
         overlays(src)
         overlays_before = overlay_hashes(src)
         verify_tests(src, env)

@@ -1,0 +1,127 @@
+// The producer appends the checked NativeTun.Write method (plus the new
+// slow path in the patched test). A fake session and clock allow exact,
+// repeatable tests of overflow, closure and partial multi-packet writes.
+package tun
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	clock "time"
+)
+
+var windows = struct{ ERROR_HANDLE_EOF, ERROR_BUFFER_OVERFLOW error }{syscall.Errno(38), syscall.Errno(111)}
+var time = fakeClock{Millisecond: clock.Millisecond}
+
+type fakeClock struct {
+	Millisecond clock.Duration
+	value       clock.Time
+	cancel      *atomic.Bool
+}
+
+func (c *fakeClock) Now() clock.Time                   { return c.value }
+func (c *fakeClock) Since(s clock.Time) clock.Duration { return c.value.Sub(s) }
+func (c *fakeClock) Sleep(d clock.Duration) {
+	if d != clock.Millisecond {
+		panic("unexpected backoff")
+	}
+	c.value = c.value.Add(d)
+	if c.cancel != nil {
+		c.cancel.Store(true)
+	}
+}
+
+type meter struct{}
+
+func (meter) update(uint64) {}
+
+type testSession struct {
+	attempts, skip, successes int
+	held                      clock.Duration
+	hard                      error
+	frames                    [][]byte
+	pending                   []byte
+}
+
+func (s *testSession) AllocateSendPacket(n int) ([]byte, error) {
+	if s.pending != nil {
+		panic("previous allocation was not committed")
+	}
+	s.attempts++
+	if s.attempts > s.skip {
+		if time.Since(clock.Time{}) < s.held {
+			return nil, windows.ERROR_BUFFER_OVERFLOW
+		}
+		if s.hard != nil {
+			return nil, s.hard
+		}
+	}
+	s.pending = make([]byte, n)
+	s.successes++
+	return s.pending, nil
+}
+func (s *testSession) SendPacket(p []byte) {
+	if len(p) == 0 || len(s.pending) != len(p) || &p[0] != &s.pending[0] {
+		panic("duplicate or foreign send")
+	}
+	s.frames = append(s.frames, p)
+	s.pending = nil
+}
+
+type NativeTun struct {
+	close   atomic.Bool
+	running sync.WaitGroup
+	session testSession
+	rate    meter
+}
+
+func TestFVNativeWrite(t *testing.T) {
+	hard := errors.New("other")
+	for _, tc := range []struct {
+		name     string
+		ms, skip int
+		stop     bool
+		terminal error
+		want     int
+		failure  error
+		attempts int
+	}{
+		{"free", 0, 0, false, nil, 2, nil, 2},
+		{"brief", 1, 0, false, nil, 2, nil, 3},
+		{"167ms at nominal rate", 167, 0, false, nil, 2, nil, 169},
+		{"229ms at nominal rate", 229, 0, false, nil, 2, nil, 231},
+		{"close while waiting", 230, 1, true, nil, 1, os.ErrClosed, 2},
+		{"immediate EOF", 0, 0, false, windows.ERROR_HANDLE_EOF, 0, os.ErrClosed, 1},
+		{"unrelated", 0, 0, false, hard, 0, hard, 1},
+		{"error after transient", 4, 1, false, hard, 1, hard, 6},
+		{"2100ms hold after filling 8MiB", 570, 0, false, nil, 2, nil, 572},
+		{"limit", 649, 0, false, nil, 2, nil, 651},
+		{"continuous", 690, 1, false, nil, 1, windows.ERROR_BUFFER_OVERFLOW, 651},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tun := NativeTun{session: testSession{held: clock.Duration(tc.ms) * clock.Millisecond, skip: tc.skip, hard: tc.terminal}}
+			time.value = clock.Time{}
+			time.cancel = nil
+			if tc.stop {
+				time.cancel = &tun.close
+			}
+			frames := [][]byte{{99, 1, 2}, {88, 3, 4, 5}}
+			n, err := tun.Write(frames, 1)
+			tun.running.Wait()
+			s := &tun.session
+			if n != tc.want || !errors.Is(err, tc.failure) || s.attempts != tc.attempts || len(s.frames) != tc.want || s.successes != tc.want || s.pending != nil {
+				t.Fatalf("n=%d err=%v attempts=%d allocated=%d sent=%d", n, err, s.attempts, s.successes, len(s.frames))
+			}
+			for i, p := range s.frames {
+				if !bytes.Equal(p, frames[i][1:]) {
+					t.Fatalf("frame %d changed", i)
+				}
+			}
+		})
+	}
+}

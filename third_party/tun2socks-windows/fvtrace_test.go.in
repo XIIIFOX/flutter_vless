@@ -9,7 +9,36 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
+
+// Negative control for the pinned link endpoint. Upstream NIC code checks
+// the error alone. Full means a short count with a nil error, so a resolved
+// WriteTo at the application layer is not proof of enqueue or delivery.
+func TestFVGVisorQueue(t *testing.T) {
+	const capacity = 1 << 10 // iobased.defaultOutQueueLen
+	ep := channel.New(capacity, 1500, "")
+	defer ep.Close()
+	var packets stack.PacketBufferList
+	packets.PushBack(stack.NewPacketBuffer(stack.PacketBufferOptions{}))
+	defer packets.Reset()
+	for i := 0; i < capacity; i++ {
+		if n, err := ep.WritePackets(packets); n != 1 || err != nil {
+			t.Fatalf("write %d: n=%d err=%v", i, n, err)
+		}
+	}
+	if n, err := ep.WritePackets(packets); n != 0 || err != nil || ep.NumQueued() != capacity {
+		t.Fatalf("full queue: n=%d err=%v queued=%d", n, err, ep.NumQueued())
+	}
+	if n := ep.Drain(); n != capacity {
+		t.Fatalf("drained %d packets", n)
+	}
+	if n, err := ep.WritePackets(packets); n != 1 || err != nil || ep.NumQueued() != 1 {
+		t.Fatalf("recovery: n=%d err=%v queued=%d", n, err, ep.NumQueued())
+	}
+}
 
 func fixture(id uint32) ([]byte, []byte, *net.UDPAddr) {
 	peer := &net.UDPAddr{IP: net.ParseIP("2001:db8:85::7"), Port: 45678}

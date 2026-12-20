@@ -44,6 +44,7 @@ TEST_WORKERS = {
     "control": "2228fb60b4f40862556bb5bcad10ea481ca1581e19eddc2728b748686d19dd0c",
     "candidate": "e3b08255f9f1b83b16a2746ed09dc29bb39d0fb634f22dacb87d037e46acc057",
 }
+GUARDED_TUN = "bd4535fd92ecc2f053302be708c2b657a666b3ad5c4477842f3957284816d0dc"
 
 
 def require(condition, failure):
@@ -58,6 +59,8 @@ def digest(path):
 def worker_hashes(tun):
     if tun == "published":
         return PINNED
+    if tun == "guard":
+        return {**PINNED, "tun2socks.exe": GUARDED_TUN}
     if tun in tun_trace.HASHES:
         return {**PINNED, "tun2socks.exe": tun_trace.HASHES[tun]}
     require(tun in TEST_WORKERS, "Unknown test worker")
@@ -80,6 +83,17 @@ def verify_release(directory, tun="published"):
         "Release manifest changed",
     )
     require({name: digest(directory / name) for name in PINNED} == worker_hashes(tun), "Release worker changed")
+    if tun == "guard":
+        verify_guard_manifest(json.loads((directory / "guard-results.json").read_bytes()))
+
+
+def verify_guard_manifest(manifest):
+    require(manifest.get("success") is True and manifest.get("published") is False
+            and manifest.get("go_version") == "go1.27.5"
+            and manifest.get("source_commit") == "4127937ea7c450a5230b273f406c9410acec2be7"
+            and manifest.get("queue_slots") == 4096 and manifest.get("ring_bytes") == 8 * 2**20
+            and manifest.get("sha256") == GUARDED_TUN,
+            "Unexpected Wintun worker manifest")
 
 
 def workers_for(psutil, pid, directory, tun="published"):
@@ -717,8 +731,9 @@ def run(directory, seconds, sink, report, tun="published"):
         }
         side = None
         if report.get("delayed_reads"):
-            require(tun in tun_trace.HASHES and seconds == 180 and sink == 2,
-                    "Delayed reads require a separate diagnostic worker")
+            require(seconds == 180 and ((tun in tun_trace.HASHES and sink == 2)
+                    or (tun == "guard" and sink in (2, 8))),
+                    "Delayed reads require a separate trace or candidate trial")
             side = udp_side_flow.SideFlow(servers, address, config)
         profile.write_text(json.dumps(config), encoding="utf-8")
         with (directory / "udp-r2-service.log").open("x") as log:
@@ -871,8 +886,13 @@ if __name__ == "__main__":
     parser.add_argument("--reader", choices=("native", "threaded", "inline"), default="native")
     parser.add_argument("--schedule", choices=("paced", "burst", "sweep", "abba"), default="sweep")
     parser.add_argument("--sink", type=int, required=True, choices=(2, 8))
+    parser.add_argument("--worker", choices=("published", "guard"), default="published")
+    parser.add_argument("--delayed-reads", action="store_true")
     args = parser.parse_args()
     directory = args.directory.resolve()
     require_host(directory)
-    if not trial(directory, args.seconds, args.sink, args.schedule, args.reader)["success"]:
+    require(not args.delayed_reads or (args.worker == "guard" and args.seconds == 180),
+            "The published worker must run without injected reads")
+    if not trial(directory, args.seconds, args.sink, args.schedule, args.reader, args.worker,
+                 delayed_reads=args.delayed_reads)["success"]:
         raise SystemExit(1)

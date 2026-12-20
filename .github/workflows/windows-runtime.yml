@@ -24,12 +24,12 @@ on:
         options: [native, threaded, inline]
         default: native
       udp_worker:
-        description: Use the shipped tun2socks or test the bounded SOCKS read separately
+        description: Shipped tun2socks, read comparison, diagnostic trace or Wintun pressure candidate
         type: choice
-        options: [published, pair, candidate, trace]
+        options: [published, pair, candidate, trace, guard]
         default: published
       udp_scenario:
-        description: Add controlled slow readers to a separate 180 s trace only
+        description: Add controlled slow readers to a separate 180 s diagnostic or candidate run
         type: choice
         options: [steady, delayed-peer]
         default: steady
@@ -56,7 +56,7 @@ permissions:
 
 concurrency:
   # Timing and worker comparisons use their own hosted VMs.
-  group: windows-runtime-${{ github.ref }}${{ inputs.udp_scenario == 'delayed-peer' && '-delayed-peer' || inputs.udp_worker == 'trace' && '-worker-trace' || inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_scenario == 'delayed-peer' && format('-delayed-peer-{0}', inputs.udp_worker) || inputs.udp_worker == 'guard' && '-worker-guard' || inputs.udp_worker == 'trace' && '-worker-trace' || inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -93,12 +93,12 @@ jobs:
         shell: pwsh
         run: throw 'Select published to exercise the exact release'
       - name: Keep slow-reader injection out of all release tests
-        if: inputs.udp_scenario == 'delayed-peer' && (inputs.udp_worker != 'trace' || inputs.udp_seconds != '180')
+        if: inputs.udp_scenario == 'delayed-peer' && ((inputs.udp_worker != 'trace' && inputs.udp_worker != 'guard') || inputs.udp_seconds != '180')
         shell: pwsh
-        run: throw 'A slow peer requires the separate 180 s trace'
+        run: throw 'A slow peer requires a separate 180 s diagnostic or candidate run'
       - name: Keep the tun2socks experiment separate from release checks
         if: >-
-          (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace') &&
+          (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace' || inputs.udp_worker == 'guard') &&
           (inputs.validation != 'ipv6-udp' || inputs.udp_reader != 'native' ||
           inputs.udp_schedule != 'sweep' || inputs.recovery_transport != 'default' ||
           (inputs.udp_worker == 'pair' && inputs.udp_seconds != '180'))
@@ -134,6 +134,24 @@ jobs:
           python tool/windows/install_published_runtime.py --directory build/windows-runtime 2>&1 | Tee-Object -FilePath build/windows-runtime/published-runtime.log
           if ($LASTEXITCODE) { throw 'Published runtime verification failed' }
           Get-FileHash build/windows-runtime/xray.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
+      - uses: actions/setup-go@v6
+        if: inputs.udp_worker == 'guard'
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Stage the uninstrumented Wintun candidate on this disposable runner
+        if: inputs.udp_worker == 'guard'
+        shell: pwsh
+        run: |
+          python third_party/tun2socks-windows/pressure.py --output build/tun-guard
+          if ($LASTEXITCODE) { throw 'Wintun candidate build failed' }
+          python -c "from pathlib import Path; import sys; sys.path.insert(0,'tool/windows'); import release_ipv6_udp as udp; udp.verify_release(Path('build/windows-runtime'))"
+          if ($LASTEXITCODE) { throw 'Unexpected published baseline' }
+          Copy-Item build/tun-guard/tun2socks.exe build/windows-runtime/tun2socks.exe -Force
+          Copy-Item build/tun-guard/manifest.json build/windows-runtime/guard-results.json
+          python -c "from pathlib import Path; import sys; sys.path.insert(0,'tool/windows'); import release_ipv6_udp as udp; udp.verify_release(Path('build/windows-runtime'), 'guard')"
+          if ($LASTEXITCODE) { throw 'Unrecognized worker or core' }
+          Get-FileHash build/windows-runtime/tun2socks.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
       - uses: actions/setup-go@v6
         if: ${{ inputs.runtime_source != 'published' }}
         with:
@@ -336,6 +354,17 @@ jobs:
           foreach ($path in @('example/windows/xray/xray.exe', 'example/windows/.flutter_vless', 'example/windows/flutter_vless_runtime.cmake')) {
             if (Test-Path $path) { throw "Example runtime already prepared at $path" }
           }
+      - name: Bundle the Wintun candidate via the supported custom runtime path
+        if: inputs.udp_worker == 'guard'
+        working-directory: example
+        shell: pwsh
+        run: |
+          dart --packages=.dart_tool/package_config.json ../bin/setup.dart --platform windows --vpn --arch x64 --non-interactive
+          if ($LASTEXITCODE) { throw 'Cannot obtain published runtime and licenses' }
+          $original = Join-Path $env:RUNNER_TEMP 'published-windows-runtime'
+          Move-Item windows/.flutter_vless/runtime/x64 $original -ErrorAction Stop
+          Copy-Item "$original/LICENSE.*" windows/xray -ErrorAction Stop
+          Copy-Item ../build/windows-runtime/xray.exe,../build/windows-runtime/tun2socks.exe windows/xray -Force -ErrorAction Stop
       - name: Build example Windows application with MSVC
         working-directory: example
         run: flutter build windows --release
@@ -364,7 +393,7 @@ jobs:
           Copy-Item "$($crt.FullName)/*.dll" $bundle
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-example-${{ matrix.os }}
+          name: windows-example-${{ inputs.udp_worker == 'guard' && 'guard-' || '' }}${{ matrix.os }}
           path: example/build/windows/x64/runner/Release
           retention-days: 7
 
@@ -493,7 +522,7 @@ jobs:
 
   release-wintun:
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.validation == 'ipv6-udp' || inputs.validation == 'wintun-recovery') && inputs.runtime_source == 'published' }}
-    name: ${{ matrix.sink == 'recovery' && 'wintun-recovery' || inputs.udp_worker == 'pair' && 'ipv6-udp-pair' || inputs.udp_worker == 'candidate' && 'ipv6-udp-candidate' || 'ipv6-udp' }} (${{ matrix.os }}, ${{ matrix.sink }})
+    name: ${{ matrix.sink == 'recovery' && 'wintun-recovery' || inputs.udp_worker == 'pair' && 'ipv6-udp-pair' || inputs.udp_worker == 'candidate' && 'ipv6-udp-candidate' || inputs.udp_worker == 'guard' && 'ipv6-udp-guard' || 'ipv6-udp' }} (${{ matrix.os }}, ${{ matrix.sink }})
     needs: build-and-proxy
     strategy:
       fail-fast: false
@@ -542,11 +571,13 @@ jobs:
           python tool\windows\test_native_udp_receiver.py
           if not "%ERRORLEVEL%"=="0" exit /b 1
       - name: Exercise IPv6 UDP through Wintun at 41.93 Mbit/s
-        if: matrix.sink != 'recovery' && inputs.udp_worker == 'published'
+        if: matrix.sink != 'recovery' && (inputs.udp_worker == 'published' || inputs.udp_worker == 'guard')
         shell: pwsh
         run: |
-          python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE --reader $env:UDP_READER
-          if ($LASTEXITCODE) { throw 'IPv6 UDP release qualification failed' }
+          $options = @()
+          if ($env:UDP_SCENARIO -eq 'delayed-peer') { $options += '--delayed-reads' }
+          python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE --reader $env:UDP_READER --worker $env:UDP_WORKER @options
+          if ($LASTEXITCODE) { throw 'IPv6 UDP qualification failed' }
       - name: Select the original Go compiler for the tun2socks comparison only
         if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace'
         uses: actions/setup-go@v6
@@ -602,12 +633,13 @@ jobs:
             build/windows-runtime/published-runtime-results.json
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.sink != 'recovery' && inputs.udp_worker == 'published'
+        if: always() && matrix.sink != 'recovery' && (inputs.udp_worker == 'published' || inputs.udp_worker == 'guard')
         with:
-          name: windows-ipv6-udp-${{ matrix.os }}-${{ matrix.sink }}MiB-${{ github.run_attempt }}
+          name: windows-${{ inputs.udp_worker == 'guard' && 'udp-guard' || 'ipv6-udp' }}-${{ matrix.os }}-${{ matrix.sink }}MiB-${{ github.run_attempt }}
           path: |
             build/windows-runtime/udp-r2-results.json
             build/windows-runtime/udp-r2-service.log
+            build/windows-runtime/guard-results.json
             build/windows-runtime/published-runtime-results.json
             build/windows-runtime/published-runtime-manifest-results.json
           retention-days: 14

@@ -133,7 +133,10 @@ def inspect(data):
             samples[-1]["elapsed"] - samples[0]["elapsed"])
     if seconds == 3600:
         overall.update(private_10_20_mib=private(600, 1200), private_50_60_mib=private(3000, 3600))
-    return dict(summary=overall, minutes=minutes, events=events)
+    result = dict(summary=overall, minutes=minutes, events=events)
+    if data.get("tun_build") in udp.tun_trace.HASHES:
+        result["boundaries"] = udp.tun_trace.boundaries(data)
+    return result
 
 
 if __name__ == "__main__":

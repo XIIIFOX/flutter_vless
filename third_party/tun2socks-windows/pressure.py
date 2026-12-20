@@ -1,0 +1,108 @@
+"""Small Windows-only overlay for a transient Wintun send-ring stall."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+
+import build as base
+import trace as diagnostic
+
+GO = "go1.27.5"
+HERE = Path(__file__).resolve().parent
+QUEUE = 4096
+DEFAULT = "defaultOutQueueLen = 1 << 10"
+ALLOCATE = "packet, err := tun.session.AllocateSendPacket(packetSize)"
+DROP = "continue // Dropping when ring is full."
+
+
+def replace(text, old, new):
+    base.check(text.count(old) == 1, "Changed pressure boundary: " + old)
+    return text.replace(old, new)
+
+
+def guard(text):
+    text = replace(text, ALLOCATE, ALLOCATE + """
+		if err == windows.ERROR_BUFFER_OVERFLOW {
+			packet, err = tun.fvWaitForSpace(packetSize)
+		}""")
+    text = replace(text, DROP, 'return i, fmt.Errorf("Wintun send ring full: %w", err)')
+    return text + "\n" + (HERE / "wait.go.in").read_bytes().decode().replace("\r\n", "\n")
+
+
+def queue(text):
+    # Room for 0.65 s at 1.5 * 4096 packets/s plus a burst. Elements are
+    # references. No up-front payload buffers and no extra copies.
+    return replace(text, DEFAULT, "defaultOutQueueLen = " + str(QUEUE))
+
+
+def run_tests(src, original, patched, env):
+    tests = src.parent / "write_test.go"
+    control = src.parent / "control_test.go"
+    start = "func (tun *NativeTun) Write("
+
+    def code(text):
+        base.check(text.count(start) == 1, "Changed NativeTun.Write")
+        lo = text.index(start)
+        return text[lo:text.index("\n}", lo) + 2] + "\n"
+
+    fixture = (HERE / "wait_test.go.in").read_bytes().decode().replace("\r\n", "\n")
+    control.write_bytes((fixture + "\n" + code(original)).encode())
+    command = ["go", "test", "-count=1", "-timeout=15s", "-v"]
+    old = subprocess.run([*command, "-run=^TestFVNativeWrite$/^brief$", str(control)],
+                         cwd=src, env=env, text=True, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, timeout=360)
+    base.check(old.returncode == 1 and "n=2 err=<nil> attempts=2 allocated=0 sent=0" in old.stdout
+               and "--- FAIL: TestFVNativeWrite/brief " in old.stdout, "Missing baseline silent overflow")
+    slow = patched[patched.index("// fvWaitForSpace"):]
+    tests.write_bytes((fixture + "\n" + code(patched) + "\n" + slow).encode())
+    passed = base.run([*command, str(tests)], src, env)
+    base.check("--- PASS: TestFVNativeWrite " in passed
+               and passed.count("--- PASS: TestFVNativeWrite/") == 11, "Missing native write test")
+    print("Reproduced silent overflow. Checked bounded allocation, packet count, shutdown and errors.", flush=True)
+
+
+def overlays(src, env):
+    work = src.parent
+    wg, io = diagnostic.WG, diagnostic.IO
+    original = (src / wg).read_bytes().decode()
+    patched = guard(original)
+    run_tests(src, original, patched, env)
+    files = {base.SOURCE: "../socks5.go"}
+    for path, data in ((wg, patched), (io, queue((src / io).read_bytes().decode()))):
+        files[path] = "../guard-" + Path(path).name
+        (src / files[path]).write_bytes(data.encode())
+    base.write_json(work / "guard.json", {"Replace": files})
+    return files
+
+
+def produce(output):
+    output = output.absolute()
+    with base.workspace(output, GO, vendor=True) as (src, env, _):
+        work = src.parent
+        diagnostic.check_source(src)
+        files = overlays(src, env)
+        applied = {key: base.sha(src / path) for key, path in files.items()}
+        tests = base.run(["go", "test", "-mod=vendor", "-vet=off", "-overlay=../candidate-test.json",
+                          "-count=1", "-v", "-run=^TestFVRead", "./proxy"], src, env)
+        for name in ("Boundary", "Alternating"):
+            base.check("--- PASS: TestFVRead" + name + " " in tests, "Missing read test")
+        worker = work / "tun2socks.exe"
+        base.compile_worker(src, env, worker, [*diagnostic.FLAGS, "-overlay=../guard.json"], GO)
+        diagnostic.check_source(src)
+        base.run(["go", "mod", "verify"], src, env)
+        base.check(applied == {k: base.sha(src / p) for k, p in files.items()}, "Changed overlay")
+        manifest = dict(success=True, published=False, module=base.MODULE, go_version=GO,
+                        source_version=base.VERSION, source_commit=base.COMMIT, module_sum=base.SUM,
+                        go_mod_sum=base.MOD_SUM, pins=diagnostic.PINS, overlays=applied,
+                        flags=diagnostic.FLAGS, ring_bytes=8 << 20, queue_slots=QUEUE, sha256=base.sha(worker))
+        output.mkdir(parents=True)
+        shutil.copyfile(worker, output / worker.name)
+        base.check(base.sha(output / worker.name) == manifest["sha256"], "Copied image mismatch")
+        base.write_json(output / "manifest.json", manifest)
+        print("Windows amd64 bounded Wintun worker SHA-256", manifest["sha256"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    produce(parser.parse_args().output)

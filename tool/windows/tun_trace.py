@@ -76,3 +76,26 @@ def exact(report):
     trace = validate(report["trace"])
     return (all(trace["counts"][key] == report["planned"] for key in FORWARD)
             and all(trace["counts"][key] == 0 for key in ERRORS))
+
+
+def boundaries(report):
+    """Keep signed differences. A stage counter alone cannot identify dropped IDs."""
+    snapshot = validate(report["trace"])
+    stages = {"sent": report["sent"], "origin": report["origin_packets"],
+              **{name: snapshot["counts"][name] for name in FORWARD},
+              "verified": report["verified"]}
+    names = list(stages)
+    differences = {a + "_to_" + b: stages[a] - stages[b] for a, b in zip(names, names[1:])}
+    lost = report["first_lost_ranges"]
+    total = report["sent"] - report["verified"]
+    # The receiver records only the first 64 ranges. Require the complete
+    # set, a single loss boundary and no duplicates before matching IDs.
+    matched = (total > 0 and not report["duplicates"] and not report["corrupt"]
+               and not report["reordered"] and sum(b - a for a, b in lost) == total
+               and all(0 <= a < b <= report["sent"] for a, b in lost)
+               and all(b < c for (_, b), (c, _) in zip(lost, lost[1:]))
+               and lost == snapshot["ranges"]["ring_overflow"]
+               and differences["wg_write_to_ring_sent"] == total
+               and all(n == 0 for k, n in differences.items() if k != "wg_write_to_ring_sent")
+               and not any(snapshot["counts"][k] for k in ERRORS if k not in ("io_error", "ring_overflow")))
+    return dict(**differences, overflow_matches_missing=matched)

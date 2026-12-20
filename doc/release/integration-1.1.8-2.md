@@ -40,6 +40,23 @@ recovery. Its two failed IPv6 jobs remain visible. Review the
 [separate Windows controls](windows-release-ipv6-udp.md) before attributing
 loss or CPU changes to the runtime.
 
+### Windows loopback port selection in CI
+
+The [Windows DNS job on 01847059](https://github.com/XIIIFOX/flutter_vless/actions/runs/50662227142/job/156327369764)
+stopped at the independent port collision test. Windows returned error
+10013 on a UDP bind to a port selected by TCP. [Winsock documents](https://learn.microsoft.com/en-us/windows/win32/winsock/windows-sockets-error-codes-2)
+several possible reasons for this error. The log does not identify which
+reservation or policy applied. This test runs before the scenario sends
+data and has no bearing on the Windows IPv6 hour.
+
+The [test](../../tool/test_native_dns_preservation_runner.py) now lets
+UDP pick the number if four TCP-selected candidates fail to bind on UDP.
+Only the second loopback reservation can repeat, up to eight total
+candidates. Both descriptors close after each attempt. The occupied TCP
+bind must still fail and a separately allocated listener must still work.
+Injected WinError 10013 and 10048 cases cover persistent failure. Other
+errors propagate immediately. The VPN and proxy socket policies are unchanged.
+
 ## Source branches
 
 The integration uses the latest compatible changes from each line of work.

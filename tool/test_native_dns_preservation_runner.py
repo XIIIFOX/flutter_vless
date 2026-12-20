@@ -35,22 +35,72 @@ class PreservationRunnerGuards(unittest.TestCase):
                 self.assertNotIn('networkListener(t, "tcp4", fmt.Sprintf(', body)
 
     def test_udp_bound_port_can_already_be_occupied_in_tcp(self):
+        self.check_owned_port_collision()
+
+    def test_reserved_windows_udp_candidates_release_both_sockets(self):
+        blocked = []
+        opened = []
+
+        class ReservedUDP(socket.socket):
+            def __init__(self, *args):
+                super().__init__(*args)
+                opened.append(self)
+
+            def bind(self, address):
+                if self.type == socket.SOCK_DGRAM and address[1]:
+                    blocked.append(address)
+                    failure = PermissionError(errno.EACCES, 'UDP reservation')
+                    failure.winerror = 10013
+                    raise failure
+                return super().bind(address)
+
+        with mock.patch.object(socket, 'socket', ReservedUDP):
+            self.check_owned_port_collision()
+        self.assertEqual(len(blocked), 4)
+        self.assertTrue(all(sock.fileno() == -1 for sock in opened))
+
+    def test_owned_port_collision_never_ignores_persistent_or_unrelated_errors(self):
+        for code, expected in ((10013, 8), (10048, 8), (None, 1), (10022, 1)):
+            with self.subTest(winerror=code):
+                denied = PermissionError(errno.EACCES, 'refused port')
+                if code is not None:
+                    denied.winerror = code
+                attempts = []
+
+                class Unavailable(socket.socket):
+                    def bind(self, address):
+                        if address[1]:
+                            attempts.append(address)
+                            raise denied
+                        return super().bind(address)
+
+                with mock.patch.object(socket, 'socket', Unavailable):
+                    with self.assertRaises(PermissionError) as raised:
+                        self.check_owned_port_collision()
+                self.assertIs(raised.exception, denied)
+                self.assertEqual(len(attempts), expected)
+
+    def check_owned_port_collision(self):
         # Independent real OS control for the old setup assumption. Binding UDP
-        # says nothing about TCP availability; no Core, resolver or route API.
-        # Reserve both sockets ourselves before asserting the collision. Only
-        # candidate allocation can repeat; no traffic or Core/client is retried.
-        for _ in range(8):
+        # says nothing about TCP availability. Winsock can also reject
+        # TCP-selected numbers for UDP with WSAEACCES. Switch to UDP
+        # selection after four attempts. Keep both descriptors owned for
+        # the collision test and retry only the second reservation.
+        for attempt in range(8):
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker, \
                     socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-                blocker.bind(('127.0.0.1', 0))
-                blocker.listen(1)
-                address = blocker.getsockname()
+                first, second = (blocker, udp) if attempt < 4 else (udp, blocker)
+                first.bind(('127.0.0.1', 0))
+                address = first.getsockname()
                 try:
-                    udp.bind(address)
+                    second.bind(address)
                 except OSError as error:
-                    if error.errno == errno.EADDRINUSE:
+                    conflict = (error.errno == errno.EADDRINUSE or
+                                getattr(error, 'winerror', None) in (10013, 10048))
+                    if conflict and attempt < 7:
                         continue
                     raise
+                blocker.listen(1)
                 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as old_selection:
                     with self.assertRaises(OSError) as rejected:
                         old_selection.bind(address)
@@ -61,7 +111,6 @@ class PreservationRunnerGuards(unittest.TestCase):
                     self.assertNotEqual(control.getsockname()[1], address[1])
                     self.assertEqual(udp.getsockname(), address)
                 return
-        self.fail('Could not reserve an owned cross-protocol negative control in eight candidates')
 
     def test_h3_read_failure_is_observed_before_input_close_and_fatal(self):
         source = (runner.ROOT / 'third_party/xray-mobile/native_dns_preservation/xhttp_h3_lifetime_test.go').read_text()

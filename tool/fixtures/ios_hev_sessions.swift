@@ -22,7 +22,7 @@ extension PacketBridgeProbe {
         }
         let start = DispatchTime.now().uptimeNanoseconds
         let initialCPU = try cpuSeconds()
-        try main()
+        try transfer(pauseRead: connection == 2)
         let seconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000
         let cpu = try cpuSeconds() - initialCPU
         print(String(format: "IOS_HEV_TRANSFER connection=%d elapsedSeconds=%.3f cpuSeconds=%.3f averageCpuPercent=%.2f", connection, seconds, cpu, cpu / seconds * 100))

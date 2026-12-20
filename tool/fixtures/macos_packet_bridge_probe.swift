@@ -57,6 +57,10 @@ struct PacketBridgeProbe {
     private static let ipv4Source: [UInt8] = [10, 0, 85, 2]
 
     static func main() throws {
+        try transfer(pauseRead: false)
+    }
+
+    static func transfer(pauseRead: Bool) throws {
         setbuf(stdout, nil)
         let listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard listener >= 0 else { throw POSIXError(.EIO) }
@@ -83,6 +87,7 @@ struct PacketBridgeProbe {
         guard relayBound == 0 else { throw POSIXError(.EIO) }
         var relayTimeout = timeval(tv_sec: 5, tv_usec: 0)
         guard setsockopt(relay, SOL_SOCKET, SO_RCVTIMEO, &relayTimeout, socklen_t(MemoryLayout.size(ofValue: relayTimeout))) == 0 else { throw POSIXError(.EIO) }
+        let uploadReady = DispatchSemaphore(value: 0)
         let transferred = DispatchSemaphore(value: 0)
         let ipv6TCPTransferred = DispatchSemaphore(value: 0)
         let ipv6UDPTransferred = DispatchSemaphore(value: 0)
@@ -126,8 +131,14 @@ struct PacketBridgeProbe {
             guard read(client, hostLength + 2) != nil,
                   write(client, Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0])),
                   let received = read(client, payload.count), received == payload,
-                  write(client, bulk),
-                  let uploaded = read(client, bulk.count), uploaded == bulk else { return }
+                  write(client, bulk) else { return }
+            if pauseRead {
+                // Force the client to observe the HEV receive window closing
+                // and reopening while the application temporarily stops reading.
+                guard uploadReady.wait(timeout: .now() + 20) == .success,
+                      usleep(300_000) == 0 else { return }
+            }
+            guard let uploaded = read(client, bulk.count), uploaded == bulk else { return }
             transferred.signal()
 
             let tcp6 = accept(listener, nil, nil)
@@ -210,11 +221,15 @@ struct PacketBridgeProbe {
             var ack = serverSequence &+ 1
             var receivedBytes = 0
             var nextSequence = UInt32(1001 + payload.count)
+            // Our synthetic SYN has no window-scaling option.
+            func advertisedWindow(_ packet: Data) -> Int { Int(packet[34]) << 8 | Int(packet[35]) }
+            var window = advertisedWindow(synack)
             let downloadStart = Date()
             while receivedBytes < bulk.count {
                 guard Date().timeIntervalSince(downloadStart) < 20 else { throw POSIXError(.ETIMEDOUT) }
                 let packet = try flow.receive { tcpPayload($0) != nil }
                 let (sequence, content) = tcpPayload(packet)!
+                window = advertisedWindow(packet)
                 // Cumulative ACKs also let HEV retransmit any lost datagrams.
                 if sequence == ack {
                     guard receivedBytes + content.count <= bulk.count,
@@ -228,24 +243,37 @@ struct PacketBridgeProbe {
             }
             let downloadSeconds = Date().timeIntervalSince(downloadStart)
             let uploadStart = Date()
+            if pauseRead { uploadReady.signal() }
             var sentBytes = 0
+            var windowWaits = 0
             while sentBytes < bulk.count {
-                var batch: [Data] = []
-                for _ in 0..<32 where sentBytes < bulk.count {
-                    let count = min(1460, bulk.count - sentBytes)
-                    batch.append(tcp(sequence: nextSequence, ack: ack, flags: 24,
-                                     payload: bulk.subdata(in: sentBytes..<(sentBytes + count))))
-                    nextSequence &+= UInt32(count)
-                    sentBytes += count
+                guard Date().timeIntervalSince(uploadStart) < 20 else { throw POSIXError(.ETIMEDOUT) }
+                // A fixed 32-segment burst can cross the right edge of a
+                // shrinking window. Keep the data in the client until the
+                // receiver advertises space, including a pure window update.
+                if window == 0 {
+                    windowWaits += 1
+                } else {
+                    let end = sentBytes + min(window, 32 * 1460, bulk.count - sentBytes)
+                    var batch: [Data] = []
+                    while sentBytes < end {
+                        let count = min(1460, end - sentBytes)
+                        batch.append(tcp(sequence: nextSequence, ack: ack, flags: 24,
+                                         payload: bulk.subdata(in: sentBytes..<(sentBytes + count))))
+                        nextSequence &+= UInt32(count)
+                        sentBytes += count
+                    }
+                    try flow.send(batch)
                 }
-                try flow.send(batch)
-                _ = try flow.receive { packet in
+                let response = try flow.receive { packet in
                     packet.count >= 40 && packet[9] == 6 && packet[33] & 16 != 0 &&
                     packet[28..<32].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) } == nextSequence
                 }
+                window = advertisedWindow(response)
             }
             guard transferred.wait(timeout: .now() + 5) == .success else { throw POSIXError(.ETIMEDOUT) }
             let uploadSeconds = Date().timeIntervalSince(uploadStart)
+            print("HEV_TCP_VERIFIED download=\(receivedBytes) upload=\(sentBytes) readPauseMs=\(pauseRead ? 300 : 0) windowWaits=\(windowWaits)")
             print(String(format: "PASS bulk integrity: 8 MiB download %.3fs (%.1f Mbit/s), 8 MiB upload %.3fs (%.1f Mbit/s)",
                          downloadSeconds, Double(bulk.count * 8) / downloadSeconds / 1_000_000,
                          uploadSeconds, Double(bulk.count * 8) / uploadSeconds / 1_000_000))

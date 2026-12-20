@@ -92,6 +92,9 @@ for marker in ['PASS bulk integrity: 8 MiB download',
     assert marker in text, marker
 if os.environ.get('REQUIRE_IOS_HEV_SESSION_BUFFERS') == '1':
     assert text.count('PASS bulk integrity: 8 MiB download') == 2, 'Expected two complete lifecycles'
+    for delay in (0, 300):
+        receipt = f'HEV_TCP_VERIFIED download=8388608 upload=8388608 readPauseMs={delay} '
+        assert text.count(receipt) == 1, f'Missing complete transfer with {delay} ms read pause'
     assert text.count('PASS 24 concurrent ordinary TCP sessions held through exact 1 KiB requests and 64 KiB responses') == 1
 assert 'FAIL' not in text, 'HEV packet proof reported failure'
 print('PASS iOS simulator HEV binary with test adapter: IPv4 TCP bulk, IPv6 TCP/UDP over IPv4 proxy, clean shutdown')

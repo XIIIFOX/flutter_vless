@@ -1,3 +1,10 @@
+## Unreleased
+
+* Restore quick TCP reconnections to the same destination from a recently closed source port. Retain TIME_WAIT protection against stale packets and duplicated SYNs.
+* Create the worker configuration with owner-only permissions before writing credentials.
+* Use the signed `26.11.9-protect3` runtime from the [pinned Maven repository](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.pom) on four ABIs. It closes one-shot leastPing connections and cancels pending WebSocket/TLS and routed TCP DNS work.
+* Recover an unresponsive VPN worker while keeping traffic protected and keep socket protection responsive during DNS lookups.
+
 ## 1.1.8
 
 * Pin the Xray-core `26.11.9-protect1` Maven runtime.

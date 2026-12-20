@@ -76,8 +76,8 @@ def command(core, *arguments):
     return result.stdout.decode('utf-8')
 
 
-def certificate(core, server_name=SNI, authority=False):
-    flags = ['-domain', server_name, '-name', server_name, '-expire', '1h']
+def certificate(core, server_name=SNI, authority=False, *, lifetime='1h'):
+    flags = ['-domain', server_name, '-name', server_name, '-expire', lifetime]
     if authority:
         flags.append('-ca')
     cert = json.loads(command(core, 'tls', 'cert', *flags))

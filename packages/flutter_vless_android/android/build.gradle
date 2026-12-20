@@ -19,6 +19,22 @@ rootProject.allprojects {
         def localRuntimeRepo = findProperty('flutterVlessAndroidRuntimeRepo') ?: System.getenv('FLUTTER_VLESS_ANDROID_RUNTIME_REPO')
         if (localRuntimeRepo) {
             maven { url uri(localRuntimeRepo) }
+        } else {
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = "FlutterVlessSignedRuntime"
+                        url = uri("https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/")
+                        metadataSources {
+                            mavenPom()
+                            ignoreGradleMetadataRedirection()
+                        }
+                    }
+                }
+                filter {
+                    includeVersion "dev.tfox.fluttervless", "xray-android", "26.11.9-protect3"
+                }
+            }
         }
         google()
         mavenCentral()
@@ -159,5 +175,5 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.code.gson:gson:2.10.1'
-    implementation "dev.tfox.fluttervless:xray-android:${findProperty('flutterVlessXrayRuntimeVersion') ?: '26.11.9-protect1'}"
+    implementation "dev.tfox.fluttervless:xray-android:${findProperty('flutterVlessXrayRuntimeVersion') ?: '26.11.9-protect3'}"
 }

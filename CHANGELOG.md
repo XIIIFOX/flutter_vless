@@ -6,6 +6,7 @@
 * Use a desktop Go memory policy for macOS VPN, proxy and server delay checks. New desktop SDK builds start with a 192 MiB soft limit, raise it up to 384 MiB as retained memory grows and lower it as pressure subsides. SDKs without the desktop setter use Go's process defaults.
 * Close each one-shot HTTP probe connection in the managed Xray build for leastPing balancing.
 * Add tests for sustained proxy traffic, forwarding recovery and desktop Go memory pressure.
+* Restore Android TCP reconnections on recently closed ports. The plugin resolves the signed `26.11.9-protect3` Maven runtime from a [pinned GitHub revision](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.pom) after Central reached its monthly release size limit.
 * Recover an unresponsive Android VPN Core or tun2socks worker while keeping traffic protected by the VPN.
 * Keep Android socket protection responsive when the physical DNS resolver is busy.
 * Coalesce iOS and macOS tunnel diagnostic writes while keeping new entries immediately visible in diagnostic snapshots.

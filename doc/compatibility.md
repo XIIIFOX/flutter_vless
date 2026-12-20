@@ -11,7 +11,7 @@ Confirm the loaded Core with `getCoreVersion()`.
 
 | Platform | Modes | Requirements | Runtime |
 | --- | --- | --- | --- |
-| Android | VPN, proxy-only | Android 6 / API 23+, VPN permission | Maven `26.11.9-protect1`; device and emulator ABIs |
+| Android | VPN, proxy-only | Android 6 / API 23+, VPN permission | Maven `26.11.9-protect3`; device and emulator ABIs |
 | iOS | VPN, proxy-only | iOS 15+, signed Packet Tunnel extension and App Group | `26.11.9-r1` SDK |
 | macOS | VPN, proxy-only | macOS 13+, signed Packet Tunnel extension and App Group | `26.11.9-r1` SDK |
 | Windows | VPN, proxy-only | Supported Flutter Windows toolchain; administrator privileges for VPN; local runtime/helpers | Managed `26.11.9-r1` companion |

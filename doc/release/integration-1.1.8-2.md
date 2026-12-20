@@ -24,7 +24,8 @@ run requires its specific inputs and harness.
 | `fr/vpn-optimization-qualification` | `bfcce979` | Simulator validation for two full transfers and 24 simultaneous sessions, with a separate arm64 device link check. |
 | `fr/macos-connected-progress-cpu` | [b07c2e31](https://github.com/XIIIFOX/flutter_vless/tree/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/doc/release) | Apple HEV queue pressure and recovery, Windows regression fixtures, Android TCP tuple reuse. The later Android-only commits `cbb82c8a` and `a3a96314` cover mixed and hourly transfers. Experimental in-process mailboxes and instrumented Go builds stay out of distribution. |
 | `fr/android-main-dec20` | `f15cea39` | The producer reached main at `d9453996` via [#33](https://github.com/XIIIFOX/flutter_vless/pull/33). Four new tun2socks workers preserve TIME_WAIT protection and accept valid new connections. |
-| `fr/android-consumer-dec20` | `92b34b62` | [#34](https://github.com/XIIIFOX/flutter_vless/pull/34) integrates the signed Maven component, restricts repository scope, verifies the APK and creates private worker settings. |
+| `fr/android-consumer-dec20` | `92b34b62` | [#34](https://github.com/XIIIFOX/flutter_vless/pull/34) integrated the signed test component and private worker settings at `38dd3f38`. Use this checkout for the separate protect3 trial. |
+| `fr/android-central-dec20` | `c9e5f109` | [#35](https://github.com/XIIIFOX/flutter_vless/pull/35) restores the protect1 dependency and Example checksums. The worker manifests for the released and candidate versions are verified separately. |
 | `fr/vpn-runtime-r2` | [#32](https://github.com/XIIIFOX/flutter_vless/pull/32) | Native version selection, desktop memory controls, startup capability checks, shipped HEV, Release Example and integration checks. |
 
 ## Apple runtime verification
@@ -76,6 +77,14 @@ bulk traffic. This change only affects the test sender.
 
 ## Android distribution and clean install
 
+The library and Example use **26.11.9-protect1 from Maven Central**.
+The TCP port reuse change requires the separate protect3 worker.
+Do not infer a fix in the default install from the measurements below.
+Central must publish the signed artifact and the consumer must pass the
+[verification checklist](android-runtime-maven-central.md) before promotion.
+
+### Signed protect3 candidate
+
 [Release 26.11.9-protect3](xray-android-v26.11.9-protect3.md) is available
 from the [GitHub release](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.11.9-protect3)
 and [immutable Maven revision](https://github.com/XIIIFOX/flutter_vless/tree/f5c5004a7f947434e377aa93d79ad2874ede03c2).
@@ -83,10 +92,10 @@ The distribution branch `fr/android-maven-protect3` holds only a README and
 40 signed repository files and checksums. Retain the branch to keep that
 commit available to Gradle. Code changes belong in the source branches.
 The [Central run](https://github.com/XIIIFOX/flutter_vless/actions/runs/50622328516)
-failed at publication after validation. The Gradle filter covers only the
+failed at publication after validation. The test checkout’s Gradle filter covers only the
 exact Maven coordinate, preserving the existing sources for other dependencies.
 
-The ordinary Example used a fresh Gradle runtime cache and the plugin from
+The candidate Release Example used a fresh Gradle runtime cache and the plugin from
 `92b34b62`. There were no repository or version overrides. The build omitted
 the producer checkout. The installed test-key signed APK SHA-256 was
 `eb7ed7163c1d392a18bad1522111a9cdbc58f64a71ea56bf324f065122b598d1`.

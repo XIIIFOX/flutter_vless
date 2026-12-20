@@ -7,6 +7,11 @@ Build Tools 35.0.0. The host fixture needs Python with TLS 1.3 and a local
 Xray 26.11.9 executable. Use only a newly created test AVD without other
 profiles. Select its serial on every adb command.
 
+The default checkout uses the protect1 baseline from Maven Central.
+To exercise the replacement worker, use the [separate signed candidate](https://github.com/XIIIFOX/flutter_vless/tree/92b34b62e241e23d0af16f879a56d2dd698d2acd)
+in a clean worktree for both building and verifying the APK. Record the
+checkout and the AAR digest for each trial.
+
 ## Setup
 
 From the repository root, use a fresh private directory and start the

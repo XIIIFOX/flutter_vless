@@ -1,0 +1,144 @@
+package tcp
+
+import (
+	"testing"
+	"time"
+
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/faketime"
+	"gvisor.dev/gvisor/pkg/tcpip/header"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
+)
+
+// Pure in-memory controls. No OS sockets. Caller has already classified a newer peer ISN.
+func TestTimeWaitAdmission(t *testing.T) {
+	st := stack.New(stack.Options{Clock: &faketime.NullClock{}})
+	defer st.Destroy()
+	f := &Forwarder{stack: st, maxInFlight: 1, inFlight: make(map[stack.TransportEndpointID]struct{}),
+		listen: &listenContext{protocol: &protocol{}}}
+	e := &Endpoint{forwarder: f, snd: &sender{}}
+	e.rcv = &receiver{ep: e}
+	e.rcv.RcvNxt = 41999
+	e.segmentQueue.ep = e
+	e.SendTSOk = true
+	e.RecentTS = 500
+	id := stack.TransportEndpointID{LocalAddress: tcpip.AddrFrom4([4]byte{192, 0, 2, 2}), RemoteAddress: tcpip.AddrFrom4([4]byte{192, 0, 2, 1}), LocalPort: 18083, RemotePort: 60600}
+	p := stack.NewPacketBuffer(stack.PacketBufferOptions{ReserveHeaderBytes: 52})
+	defer p.DecRef()
+	p.NetworkProtocolNumber = header.IPv4ProtocolNumber
+	h := header.TCP(p.TransportHeader().Push(32))
+	h.SetDataOffset(32)
+	header.EncodeTSOption(501, 0, h[20:])
+	h.SetFlags(uint8(header.TCPFlagSyn))
+	h.SetSourcePort(id.RemotePort)
+	h.SetDestinationPort(id.LocalPort)
+	h.SetSequenceNumber(42000)
+	ip := header.IPv4(p.NetworkHeader().Push(20))
+	ip.SetHeaderLength(20)
+	ip.SetSourceAddress(id.RemoteAddress)
+	ip.SetDestinationAddress(id.LocalAddress)
+	p.RXChecksumValidated = true
+	s, err := newIncomingSegment(id, st.Clock(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.DecRef()
+	e.snd.SndNxt = generateSecureISN(id, st.Clock(), f.listen.protocol.seqnumSecret) - 1
+	reject := func(t *testing.T) {
+		t.Helper()
+		if e.forwardTimeWaitSyn(s) != nil || e.segmentQueue.frozen {
+			t.Fatal("old connection evicted or frozen")
+		}
+	}
+	t.Run("wrap", func(t *testing.T) {
+		if !timeWaitAdvances(0xfffffff0, 5) || timeWaitAdvances(5, 0xfffffff0) || timeWaitAdvances(0, 0) {
+			t.Fatal("incorrect serial ordering near wrap")
+		}
+	})
+	t.Run("ambiguous_peer", func(t *testing.T) {
+		prior := e.rcv.RcvNxt
+		e.rcv.RcvNxt = s.sequenceNumber - (1 << 31)
+		reject(t)
+		e.rcv.RcvNxt = prior
+	})
+	t.Run("ambiguous_local", func(t *testing.T) {
+		prior := e.snd.SndNxt
+		e.snd.SndNxt = generateSecureISN(id, st.Clock(), f.listen.protocol.seqnumSecret) - (1 << 31)
+		reject(t)
+		e.snd.SndNxt = prior
+	})
+	t.Run("ambiguous_timestamp", func(t *testing.T) {
+		s.parsedOptions.TSVal = e.RecentTS + (1 << 31)
+		reject(t)
+		s.parsedOptions.TSVal = 501
+	})
+	t.Run("no_forwarder", func(t *testing.T) { e.forwarder = nil; reject(t); e.forwarder = f })
+	t.Run("stale_timestamp", func(t *testing.T) { s.parsedOptions.TSVal = 499; reject(t); s.parsedOptions.TSVal = 501 })
+	t.Run("equal_timestamp", func(t *testing.T) { s.parsedOptions.TSVal = 500; reject(t); s.parsedOptions.TSVal = 501 })
+	t.Run("missing_timestamp", func(t *testing.T) { s.parsedOptions.TS = false; reject(t); s.parsedOptions.TS = true })
+	t.Run("invalid_checksum", func(t *testing.T) { s.csumValid = false; reject(t); s.csumValid = true })
+	t.Run("syn_ack_rst_fin", func(t *testing.T) {
+		for _, flag := range []header.TCPFlags{header.TCPFlagAck, header.TCPFlagRst, header.TCPFlagFin} {
+			s.flags = header.TCPFlagSyn | flag
+			reject(t)
+		}
+		s.flags = header.TCPFlagSyn
+	})
+	t.Run("old_local_sequence", func(t *testing.T) { prior := e.snd.SndNxt; e.snd.SndNxt += 1000000000; reject(t); e.snd.SndNxt = prior })
+	t.Run("duplicate_request", func(t *testing.T) {
+		f.inFlight[id] = struct{}{}
+		reject(t)
+		if len(f.inFlight) != 1 {
+			t.Fatal("changed in-flight requests")
+		}
+		delete(f.inFlight, id)
+	})
+	t.Run("full", func(t *testing.T) {
+		other := id
+		other.RemotePort++
+		f.inFlight[other] = struct{}{}
+		reject(t)
+		if len(f.inFlight) != 1 {
+			t.Fatal("failed reservation changed state")
+		}
+		delete(f.inFlight, other)
+	})
+	t.Run("new_request", func(t *testing.T) {
+		ch := make(chan *ForwarderRequest, 1)
+		f.handler = func(r *ForwarderRequest) { ch <- r }
+		duplicate, err := newIncomingSegment(id, st.Clock(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !e.segmentQueue.enqueue(duplicate) {
+			duplicate.DecRef()
+			t.Fatal("old queue rejected duplicate too early")
+		}
+		duplicate.DecRef()
+		ready := e.forwardTimeWaitSyn(s)
+		if ready == nil || len(f.inFlight) != 1 {
+			t.Fatal("expected reserved handler")
+		}
+		if !e.segmentQueue.empty() || e.receiveMemUsed() != 0 || !e.segmentQueue.frozen {
+			t.Fatal("closing endpoint still owns or accepts queued duplicates")
+		}
+		select {
+		case <-ch:
+			t.Fatal("premature dispatch")
+		default:
+		}
+		ready()
+		select {
+		case r := <-ch:
+			if r.segment.ep != nil || r.segment == s || r.segment.id != id {
+				t.Fatal("old endpoint retained or tuple changed")
+			}
+			r.Complete(false)
+			if len(f.inFlight) != 0 {
+				t.Fatal("leaked reservation")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("no dispatch")
+		}
+	})
+}

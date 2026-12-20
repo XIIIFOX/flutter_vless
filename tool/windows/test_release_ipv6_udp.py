@@ -53,6 +53,7 @@ class ReleaseUdpTest(unittest.TestCase):
         r = ledger.result(udp.RATE, 1, 0)
         self.assertEqual(r["mbps"], 41.94304)
         r.update(
+            origin_packets=udp.RATE,
             same_association=True,
             cleanup=True,
             coverage=True,
@@ -67,6 +68,7 @@ class ReleaseUdpTest(unittest.TestCase):
             "corrupt": 1,
             "verified": 4095,
             "sent": 4095,
+            "origin_packets": 4095,
             "mbps": 41.92,
             "mean_cpu": 35,
             "p99_cpu": 50,
@@ -78,6 +80,20 @@ class ReleaseUdpTest(unittest.TestCase):
         }.items():
             with self.subTest(key=key):
                 self.assertFalse(udp.passes(dict(r, **{key: bad})))
+
+    def test_exact_origin_counter_and_bounded_delivery(self):
+        key = "outbound>>>udp-origin>>>traffic>>>downlink"
+        row = dict(name=key, value="9876543210")
+        other = dict(name=key.replace("udp-origin", "other"), value=4)
+        self.assertEqual(udp.origin_bytes(dict(stat=[other, row])), 9876543210)
+        for rows in ([other], [row, row], [dict(row, value=-1)], [dict(row, value="2.5")]):
+            with self.assertRaises(AssertionError):
+                udp.origin_bytes(dict(stat=rows))
+        for size in (1280, 1302):
+            self.assertEqual(udp.origin_packets(42, 42+size, 42+size*10, 10, 8), 9)
+            for value in (42+size*10+1, 42+size*8, 42+size*12):
+                with self.assertRaises(AssertionError):
+                    udp.origin_packets(42, 42+size, value, 10, 8)
 
     def test_nearest_rank_cpu_and_missing_interval(self):
         rows = [

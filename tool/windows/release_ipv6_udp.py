@@ -8,7 +8,6 @@ import argparse
 import ctypes
 import hashlib
 import ipaddress
-import itertools
 import json
 import math
 import multiprocessing
@@ -86,6 +85,39 @@ def workers_for(psutil, pid, directory):
 
 def payload(nonce, index):
     return struct.pack("!I", index) + nonce + TAIL[index & 255]
+
+
+def origin_bytes(document):
+    key = "outbound>>>udp-origin>>>traffic>>>downlink"
+    values = [str(row.get("value")) for row in document["stat"] if row.get("name") == key]
+    require(len(values) == 1 and values[0].isascii() and values[0].isdigit(), "Missing UDP counter")
+    return int(values[0])
+
+
+def origin_snapshot(workers, port=None):
+    # Read only the managed worker's existing StatsService. Never reset it.
+    worker = workers["xray.exe"]
+    core = Path(workers["tun2socks.exe"].exe()).with_name("xray.exe")
+    available = {c.laddr.port for c in worker.net_connections(kind="tcp")
+                 if c.status == "LISTEN" and c.laddr.ip == "127.0.0.1"}
+    require(worker.is_running() and (port is None or port in available), "Lost managed StatsService")
+    for candidate in ([port] if port is not None else sorted(available, key=lambda n: (n != 10086, n))):
+        try:
+            response = subprocess.check_output(
+                [str(core), "api", "statsquery", f"-server=127.0.0.1:{candidate}", "-timeout=2"],
+                timeout=5, text=True, stderr=subprocess.PIPE,
+            )
+            return candidate, origin_bytes(json.loads(response))
+        except (ValueError, KeyError, TypeError, AssertionError, subprocess.SubprocessError):
+            continue
+    raise AssertionError("Missing managed udp-origin downlink")
+
+
+def origin_packets(initial, warm, drained, sent, verified):
+    unit, delta = warm - initial, drained - warm
+    require(unit in (SIZE, SIZE + len(HEADER)), "UDP counter failed calibration")
+    require(delta % unit == 0 and verified <= delta // unit <= sent, "Invalid UDP counter delta")
+    return delta // unit
 
 
 class Ledger:
@@ -205,7 +237,10 @@ def snapshot(workers, start, verified):
         require(proc.is_running(), "VPN worker restarted")
         with proc.oneshot():
             t = proc.cpu_times()
-            result[name] = {"pid": proc.pid, "cpu": t.user + t.system, "rss": proc.memory_info().rss}
+            memory = proc.memory_info()
+            result[name] = {"pid": proc.pid, "cpu": t.user + t.system, "rss": memory.rss}
+            if os.name == "nt":
+                result[name]["private"] = memory.private
     return result
 
 
@@ -215,8 +250,8 @@ def summarize(rows, seconds):
     def cpu(a, b):
         return sum(b[n]["cpu"] - a[n]["cpu"] for n in names) * 100 / (b["elapsed"] - a["elapsed"])
 
-    widths = [b["elapsed"] - a["elapsed"] for a, b in itertools.pairwise(rows)]
-    values = sorted(cpu(a, b) for a, b in itertools.pairwise(rows))
+    widths = [b["elapsed"] - a["elapsed"] for a, b in zip(rows, rows[1:])]
+    values = sorted(cpu(a, b) for a, b in zip(rows, rows[1:]))
     rss = [sum(r[n]["rss"] for n in names) / 2**20 for r in rows]
     return {
         "mean_cpu": cpu(rows[0], rows[-1]),
@@ -319,8 +354,14 @@ def transfer(report, workers, relay, control, address, state, seconds, sink):
             "IPv6 did not select the owned Wintun address",
         )
         peer = exchange(client, relay, control, address, nonce, 0xFFFFFFFF)
+        api, initial = origin_snapshot(workers)
+        require(peer == exchange(client, relay, control, address, nonce, 0xFFFFFFFD), "Changed UDP peer")
+        _, warm = origin_snapshot(workers, api)
         before = smoke.await_traffic_baseline(state, True)
         measure(client, relay, peer, control, workers, nonce, seconds, report, report["schedule"])
+        _, drained = origin_snapshot(workers, api)
+        report["origin_bytes"] = [initial, warm, drained]
+        report["origin_packets"] = origin_packets(initial, warm, drained, report["sent"], report["verified"])
         report["same_association"] = peer == exchange(client, relay, control, address, nonce, 0xFFFFFFFE)
         after = smoke.await_traffic_counters(state, before, True, True)
         deadline = time.monotonic() + 5
@@ -428,7 +469,7 @@ def run(directory, seconds, sink, report):
 
 def passes(report):
     return (
-        report["verified"] == report["planned"] == report["sent"]
+        report["verified"] == report["planned"] == report["sent"] == report["origin_packets"]
         and not any(report[k] for k in ("corrupt", "duplicates", "reordered"))
         and report["tunnel_bytes"] >= report["verified_bytes"]
         and report["same_association"]

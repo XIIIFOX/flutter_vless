@@ -99,7 +99,10 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         workflow = self.read('.github/workflows/windows-runtime.yml')
         self.assertEqual(re.findall(r'github.com/XTLS/Xray-core/releases/tag/v([0-9.]+)', guide), [self.core])
         self.assertEqual(re.findall(r'github.com/XTLS/Xray-core/releases/download/v([0-9.]+)/Xray-windows-64.zip', workflow), [self.core])
-        official_sha = re.findall(r"-ne '([0-9a-f]{64})'", workflow)
+        # The managed EXE and the upstream archive have separate checksums.
+        official_sha = re.findall(
+            r"Get-FileHash build/xray-windows\.zip -Algorithm SHA256\)\.Hash\.ToLower\(\) -ne '([0-9a-f]{64})'",
+            workflow)
         self.assertEqual(len(official_sha), 1)
         self.assertEqual(re.findall(r'archive SHA-256: `([0-9a-f]{64})`', guide), official_sha)
 

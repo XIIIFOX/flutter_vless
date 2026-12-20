@@ -29,28 +29,31 @@ class RuntimeFixtureTest(unittest.TestCase):
             self.assertEqual(tcp.socket.getsockname(), udp.socket.getsockname())
             self.assertFalse(tcp.allow_reuse_address)
 
-    def test_socks_datagram_pair_retries_reserved_tcp_port_and_closes_both_sockets(self):
+    def test_socks_datagram_pair_retries_reserved_udp_port_and_closes_both_sockets(self):
         failure = PermissionError(runtime.errno.EACCES, "reserved fixture port")
         failure.winerror = 10013
-        rejected_tcp, closed_udp = [], []
-        bind = runtime.Server.server_bind
-        udp_close = runtime.DatagramServer.server_close
+        tcp_attempts, rejected_udp = [], []
+        tcp_bind = runtime.Server.server_bind
+        udp_bind = runtime.DatagramServer.server_bind
 
-        def start(server):
-            if not rejected_tcp:
-                rejected_tcp.append(server.socket)
+        def bind_tcp(server):
+            tcp_attempts.append((server.server_address[1], server.socket))
+            tcp_bind(server)
+
+        def bind_udp(server):
+            if tcp_attempts[-1][0] == 0:
+                rejected_udp.append(server.socket)
                 raise failure
-            return bind(server)
+            udp_bind(server)
 
-        def close(server):
-            udp_close(server)
-            closed_udp.append(server.socket.fileno())
-
-        with patch.object(runtime.Server, "server_bind", start), patch.object(runtime.DatagramServer, "server_close", close):
+        with patch.object(runtime.Server, "server_bind", bind_tcp), patch.object(runtime.DatagramServer, "server_bind", bind_udp):
             tcp, udp = runtime.socks_datagram_pair("127.0.0.1", runtime.FakeDnsPayloadDatagram)
             with tcp, udp:
-                self.assertEqual(rejected_tcp[0].fileno(), -1)
-                self.assertEqual(closed_udp, [-1])
+                self.assertEqual(len(rejected_udp), 8)
+                self.assertTrue(all(sock.fileno() == -1 for sock in rejected_udp))
+                self.assertTrue(all(sock.fileno() == -1 for _, sock in tcp_attempts[:-1]))
+                self.assertEqual(tcp.server_address[1], tcp_attempts[-1][0])
+                self.assertGreater(tcp.server_address[1], 0)
                 self.assertEqual(tcp.server_address, udp.server_address)
 
     def test_typed_profile_fixture_preserves_a_catch_all_after_scoped_controls(self):

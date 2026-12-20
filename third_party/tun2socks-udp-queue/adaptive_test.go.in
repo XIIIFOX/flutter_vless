@@ -1,0 +1,251 @@
+package proxy
+
+import (
+	"bytes"
+	"errors"
+	"net"
+	"sync"
+	"testing"
+	"time"
+)
+
+func fvOpen(t *testing.T) *net.UDPConn {
+	t.Helper()
+	sock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sock.Close() })
+	if err := sock.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	return sock
+}
+
+func fvTestQueue(t *testing.T, peer *net.UDPConn) *fvQueue {
+	t.Helper()
+	s := fvOpen(t)
+	// Set a small known value so the local platform default cannot skip the test.
+	if err := s.SetReadBuffer(fvRequest(64 << 10)); err != nil {
+		t.Fatal(err)
+	}
+	q := fvLocalQueue(s, "127.0.0.1:12345", peer.LocalAddr().(*net.UDPAddr), true).(*fvQueue)
+	t.Cleanup(func() { q.Close() })
+	return q
+}
+
+func TestFVScope(t *testing.T) {
+	sock, peer := fvOpen(t), fvOpen(t)
+	target := peer.LocalAddr().(*net.UDPAddr)
+	for _, host := range []string{"127.0.0.1:0", "localhost:1080", "/tmp/socket", "127.0.0.2:53", "192.0.2.1:1080"} {
+		if fvLocalQueue(sock, host, target, true) != sock {
+			t.Fatal("unrelated proxy")
+		}
+	}
+	const host = "127.0.0.1:1080"
+	for _, dst := range []*net.UDPAddr{nil, {}, {IP: net.IPv4(192, 0, 2, 1), Port: 1000}, {IP: net.IPv6loopback, Port: 1}} {
+		if fvLocalQueue(sock, host, dst, true) != sock {
+			t.Fatal("unrelated relay")
+		}
+	}
+	if fvLocalQueue(sock, host, target, false) != sock {
+		t.Fatal("anonymous client")
+	}
+	for _, ip := range []net.IP{target.IP, net.IPv4zero, net.IPv6unspecified} {
+		if fvLocalQueue(sock, host, &net.UDPAddr{IP: ip, Port: target.Port}, true) == sock {
+			t.Fatal("missing local relay")
+		}
+	}
+}
+
+func TestFVDelivery(t *testing.T) {
+	peer, other := fvOpen(t), fvOpen(t)
+	q := fvTestQueue(t, peer)
+	body := bytes.Repeat([]byte{1, 2, 3, 4}, 320)
+	buf := make([]byte, len(body)+1)
+	for i := 0; i < 96; i++ {
+		from := peer
+		if i < 32 {
+			from = other
+		}
+		body[0] = byte(i)
+		if _, err := from.WriteTo(body, q.LocalAddr()); err != nil {
+			t.Fatal(err)
+		}
+		n, source, err := q.ReadFrom(buf)
+		if err != nil || source.String() != from.LocalAddr().String() || !bytes.Equal(body, buf[:n]) {
+			t.Fatal("packet changed", i, err)
+		}
+		if i < 63 && q.done.Load() {
+			t.Fatal("early promotion")
+		}
+	}
+	if !q.done.Load() || q.reserved == 0 || q.reserved > fvCapacity {
+		t.Fatal("promotion not exercised")
+	}
+	if err := q.Close(); err != nil || fvReserved.Load() != 0 || !errors.Is(q.Close(), net.ErrClosed) {
+		t.Fatal("credit or close error", err)
+	}
+}
+
+func TestFVPressure(t *testing.T) {
+	peer := fvOpen(t)
+	qs := make([]*fvQueue, 64)
+	before := map[*fvQueue]int{}
+	now := time.Now()
+	for i := range qs {
+		q := fvTestQueue(t, peer)
+		for j := 0; j < fvBurst-1; j++ {
+			q.observe(now)
+		}
+		q.observe(now.Add(fvWindow + 1))
+		if q.done.Load() || q.count != 1 {
+			t.Fatal("quiet flow promoted")
+		}
+		qs[i] = q
+		value, err := fvReadCapacity(q.PacketConn.(*net.UDPConn))
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[q] = value
+	}
+	var group sync.WaitGroup
+	burst := func(q *fvQueue, start time.Time) {
+		for j := 0; j < fvBurst; j++ {
+			q.observe(start)
+		}
+	}
+	for _, q := range qs {
+		group.Add(1)
+		go func(q *fvQueue) { defer group.Done(); burst(q, now.Add(time.Second)) }(q)
+	}
+	group.Wait()
+	held := fvReserved.Load()
+	if held <= 0 || held > fvBudget {
+		t.Fatal("budget", held)
+	}
+	var observed int64
+	for _, q := range qs {
+		actual, err := fvReadCapacity(q.PacketConn.(*net.UDPConn))
+		if err != nil || actual < before[q] || actual > fvCapacity {
+			t.Fatal("readback", actual, err)
+		}
+		delta := int64(actual - before[q])
+		if delta != q.reserved || (!q.done.Load() && delta != 0) {
+			t.Fatal("unbalanced socket credit")
+		}
+		observed += delta
+	}
+	if held != observed {
+		t.Fatal("unbalanced total credit", observed, held)
+	}
+	for _, q := range qs {
+		group.Add(3)
+		go func(q *fvQueue) { defer group.Done(); burst(q, now.Add(4*time.Second)) }(q)
+		go func(q *fvQueue) { defer group.Done(); q.Close() }(q)
+		go func(q *fvQueue) { defer group.Done(); q.Close() }(q)
+	}
+	group.Wait()
+	if fvReserved.Load() != 0 {
+		t.Fatal("outstanding credit")
+	}
+}
+
+func TestFVRetry(t *testing.T) {
+	q := fvTestQueue(t, fvOpen(t))
+	now := time.Now()
+	burst := func(at time.Time) {
+		for i := 0; i < fvBurst; i++ {
+			q.observe(at)
+		}
+	}
+	if !fvReserved.CompareAndSwap(0, fvBudget) {
+		t.Fatal("unexpected initial credit")
+	}
+	burst(now)
+	fvReserved.Add(-fvBudget)
+	if q.done.Load() || q.reserved != 0 {
+		t.Fatal("promoted under pressure")
+	}
+	burst(now.Add(time.Second / 2))
+	if q.done.Load() {
+		t.Fatal("ignored backoff")
+	}
+	burst(now.Add(time.Second))
+	if !q.done.Load() {
+		t.Fatal("credit never reused")
+	}
+}
+
+type fvFailClose struct {
+	*net.UDPConn
+	terminal error
+}
+
+func (f fvFailClose) Close() error {
+	if err := f.UDPConn.Close(); err != nil {
+		return err
+	}
+	return f.terminal
+}
+
+func TestFVClose(t *testing.T) {
+	q := fvTestQueue(t, fvOpen(t))
+	now := time.Now()
+	for i := 0; i < fvBurst; i++ {
+		q.observe(now)
+	}
+	if q.reserved == 0 {
+		t.Fatal("no credit")
+	}
+	e := errors.New("final descriptor release")
+	q.PacketConn = fvFailClose{q.PacketConn.(*net.UDPConn), e}
+	if q.Close() != e || fvReserved.Load() != 0 || q.Close() != net.ErrClosed || fvReserved.Load() != 0 {
+		t.Fatal("terminal error or budget lost")
+	}
+}
+
+func TestFVReadback(t *testing.T) {
+	const before = 128 << 10
+	for _, test := range []struct {
+		first, after, want int
+		fail               bool
+	}{
+		{fvCapacity, fvCapacity, fvCapacity - before, false},
+		{fvCapacity / 2, 0, fvCapacity/2 - before, false},
+		{before / 2, before, 0, false},
+		{fvCapacity * 2, before, 0, false},
+		{fvCapacity * 2, fvCapacity + 128, fvCapacity + 128 - before, false},
+		{fvCapacity * 2, 0, fvCapacity*2 - before, true},
+		{0, 0, fvCapacity - before, false},
+	} {
+		q := &fvQueue{reserved: fvCapacity - before}
+		if fvReserved.Add(q.reserved) != q.reserved {
+			t.Fatal("stale credit")
+		}
+		reads, sets := 0, 0
+		q.reconcile(before, func(n int) error {
+			sets++
+			if n != fvRequest(before) {
+				t.Fatal("wrong restoration request")
+			}
+			if test.fail {
+				return net.ErrClosed
+			}
+			return nil
+		}, func() (int, error) {
+			reads++
+			if reads == 1 {
+				return test.first, nil
+			}
+			return test.after, nil
+		})
+		if (sets == 1) != (test.first > 0 && (test.first < before || test.first > fvCapacity)) || q.reserved != int64(test.want) || fvReserved.Load() != q.reserved {
+			t.Errorf("wrong socket credit or rollback: %+v held=%d reads=%d sets=%d", test, q.reserved, reads, sets)
+		}
+		q.release()
+		if fvReserved.Load() != 0 {
+			t.Fatal("stale reservation")
+		}
+	}
+}

@@ -6,8 +6,13 @@ on:
       validation:
         description: Validation scope
         type: choice
-        options: [all, numeric-ipv6, typed-profile]
+        options: [all, numeric-ipv6, typed-profile, ipv6-udp]
         default: all
+      udp_seconds:
+        description: Duration of the IPv6 UDP test on the published release
+        type: choice
+        options: ['180', '3600']
+        default: '180'
       runtime_source:
         description: Build a candidate or test the fixed public native release
         type: choice
@@ -46,9 +51,14 @@ jobs:
         shell: bash
         run: |
           python tool/windows/test_runtime_fixtures.py
+          python tool/windows/test_release_ipv6_udp.py
           python tool/windows/test_package_managed_runtime.py
           python tool/windows/test_install_published_runtime.py
           python third_party/xray-native-dns/test_xhttp_listener_lifetime_patch.py
+      - name: Require published workers for IPv6 UDP
+        if: ${{ inputs.validation == 'ipv6-udp' && inputs.runtime_source != 'published' }}
+        shell: pwsh
+        run: throw 'Select published to exercise the exact release'
       - name: Record toolchain and operating system
         shell: pwsh
         run: |
@@ -433,3 +443,65 @@ jobs:
             build/windows-runtime/numeric-ipv6-official/numeric-ipv6-*/peer.log
             build/windows-runtime/numeric-ipv6-official/numeric-ipv6-*/service.log
           retention-days: 7
+
+
+  ipv6-udp:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.validation == 'ipv6-udp' && inputs.runtime_source == 'published' }}
+    needs: build-and-proxy
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.runner == 'windows-2022' && '["windows-2022"]' || inputs.runner == 'windows-2025' && '["windows-2025"]' || '["windows-2022","windows-2025"]') }}
+        sink: [2, 8]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 80
+    env:
+      VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
+      UDP_SECONDS: ${{ inputs.udp_seconds }}
+      SINK_MIB: ${{ matrix.sink }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-runtime-${{ matrix.os }}
+          path: build/windows-runtime
+      - name: Verify the disposable host and the published workers
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_ARCH -ne 'X64') { throw 'Disposable x64 runner required' }
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'Cannot install the process sampler' }
+          $count = & build/windows-runtime/runtime_probe.exe policy-count
+          if ($LASTEXITCODE -or "$count" -ne '0') { throw 'Unexpected WFP policy' }
+          if (@(Get-NetAdapter -Name flutter_vless_tun -IncludeHidden -ErrorAction SilentlyContinue).Count -or
+              @(Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue).Count) {
+            throw 'Unexpected existing adapter or route'
+          }
+          New-Item -ItemType File build/windows-runtime/udp-r2-admitted | Out-Null
+      - name: Exercise IPv6 UDP through Wintun at 41.93 Mbit/s
+        shell: pwsh
+        run: |
+          python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB
+          if ($LASTEXITCODE) { throw 'IPv6 UDP release qualification failed' }
+      - name: Check teardown and release the owned policy
+        if: always() && hashFiles('build/windows-runtime/udp-r2-admitted') != ''
+        shell: pwsh
+        run: |
+          & build/windows-runtime/runtime_probe.exe release-protection
+          if ($LASTEXITCODE) { throw 'Failed to release test WFP policy' }
+          $count = & build/windows-runtime/runtime_probe.exe policy-count
+          if ($LASTEXITCODE -or "$count" -ne '0') { throw 'WFP policy leaked' }
+          if (@(Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue).Count) { throw 'Wintun route leaked' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-ipv6-udp-${{ matrix.os }}-${{ matrix.sink }}MiB-${{ github.run_attempt }}
+          path: |
+            build/windows-runtime/udp-r2-results.json
+            build/windows-runtime/udp-r2-service.log
+            build/windows-runtime/published-runtime-results.json
+            build/windows-runtime/published-runtime-manifest-results.json
+          retention-days: 14

@@ -21,9 +21,9 @@ if [ "${XRAY_BUILD_FRESH_RELEASE:-0}" = 1 ]; then
 fi
 PROJECT_DIR="$ROOT_DIR/android_runtime/xray_android"
 GRADLE_WRAPPER="${GRADLE_WRAPPER:-$ROOT_DIR/example/android/gradlew}"
-XRAY_RUNTIME_VERSION="${XRAY_RUNTIME_VERSION:-26.10.17-protect1}"
+XRAY_RUNTIME_VERSION="${XRAY_RUNTIME_VERSION:-26.10.17-local-tcp3}"
 XRAY_CORE_VERSION="${XRAY_CORE_VERSION:-26.10.17}"
-if [ "$XRAY_RUNTIME_VERSION" != "26.10.17-protect1" ] || [ "$XRAY_CORE_VERSION" != "26.10.17" ]; then
+if [ "$XRAY_RUNTIME_VERSION" != "26.10.17-local-tcp3" ] || [ "$XRAY_CORE_VERSION" != "26.10.17" ]; then
   echo "New runtime versions require the fresh CI release producer; stock binaries cannot be relabelled." >&2
   exit 2
 fi

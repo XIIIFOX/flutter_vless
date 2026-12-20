@@ -488,6 +488,22 @@ class AndroidPreviewControls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'symlink|real'):
             self.validate()
 
+    def test_jvm_fixture_never_reuses_published_maven_coordinates(self):
+        # If Central precedes the local test repo, Gradle resolves the published
+        # immutable AAR instead of this JVM-only build with newer workers.
+        root = Path(__file__).resolve().parents[1]
+        version = '26.10.17-local-tcp3'
+        for relative in ('tool/build_android_runtime_maven.sh',
+                         'android_runtime/xray_android/build.gradle.kts',
+                         'tool/with_android_local_runtime.py',
+                         'tool/test_android_quick_access_red.py'):
+            source = (root / relative).read_text()
+            with self.subTest(relative=relative):
+                self.assertIn(version, source)
+                self.assertNotIn('26.10.17-protect1', source)
+        verifier = (root / 'tool/with_android_local_runtime.py').read_text()
+        self.assertIn('--dependency-verification=strict', verifier)
+
     def test_local_build_refuses_before_commands_or_output(self):
         output = self.root / 'build/not-created'
         with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(builder, 'checked') as child, \

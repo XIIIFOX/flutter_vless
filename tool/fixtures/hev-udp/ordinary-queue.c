@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/event.h>
 #include <sys/socket.h>
 #include <sysexits.h>
 #include <time.h>
@@ -189,6 +190,13 @@ static int receive_reply(struct flow *f, byte id, int wait_ms) {
 /* Fill only HEV -> bridge, using datagrams of exactly the response size.
  * The peer still forwards the ordinary uplink. No use of private HEV FDs. */
 static int pressure(struct flow *target, unsigned hold_ms, uint64_t *held_ns) {
+    /* An ordinary usleep(100 ms) on a hosted runner has held
+     * the queue for 219 ms. Ask Darwin for a single low-leeway test timer
+     * and still measure the elapsed time. This does not change HEV timers. */
+    int timer = kqueue();
+    CHECK(timer >= 0);
+    struct kevent request, event;
+    EV_SET(&request, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_CRITICAL, hold_ms, NULL);
     byte fill[1500], got[1500];
     memset(fill, 0xa5, sizeof(fill));
     unsigned count = 0;
@@ -200,8 +208,9 @@ static int pressure(struct flow *target, unsigned hold_ms, uint64_t *held_ns) {
     printf("filled=%u refused_errno=%d ", count, errno);
     exchange(target, 3);
     uint64_t start = clock_gettime_nsec_np(CLOCK_MONOTONIC);
-    CHECK(!usleep(hold_ms * 1000));
+    CHECK(kevent(timer, &request, 1, &event, 1, NULL) == 1);
     uint64_t awake = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    CHECK(event.filter == EVFILT_TIMER && !(event.flags & EV_ERROR));
     *held_ns = awake - start;
     for (unsigned i = 0; i < count; ++i) {
         CHECK(next_frame(got, 0));
@@ -212,6 +221,7 @@ static int pressure(struct flow *target, unsigned hold_ms, uint64_t *held_ns) {
     uint64_t end = clock_gettime_nsec_np(CLOCK_MONOTONIC);
     printf("hold_ms=%.2f drain_ms=%.2f reply_or_timeout_ms=%.2f ",
            (awake - start) / 1e6, (drained - awake) / 1e6, (end - drained) / 1e6);
+    close(timer);
     return delivered;
 }
 

@@ -12,12 +12,6 @@ xr="$pkg/../XRay.xcframework/macos-arm64_x86_64"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# Closed-loop return pressure on two SOCKS associations per IP family.
-for scenario in control lossless lossless lossless recover; do
-    echo "HEV pressure scenario=$scenario"
-    bash tool/fixtures/hev-udp/ordinary-queue.sh "$hev/libhev-socks5-tunnel.a" "$scenario" 4000
-done
-
 # Use the same binaries and packet bridge as the app. Each request and reply
 # fills one MTU after the IPv4/IPv6 and UDP headers are added.
 xcrun swiftc -O -parse-as-library -I "$hev/Headers" -L "$hev" -lhev-socks5-tunnel \

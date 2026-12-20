@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-release-intel-${{ github.ref }}
+  group: macos-release-intel-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -59,9 +59,29 @@ jobs:
                   assert (plugin / name).read_bytes() == z.read(name), name
           assert not (plugin / "flutter_vless_macos/XRay.xcframework").exists()
           PY
-      - name: Exercise HEV pressure and the combined Xray UDP path
-        run: bash tool/test_macos_combined_udp.sh | tee "$OUTPUT/udp.log"
+      - name: Exercise HEV pressure on the original SOCKS associations
         shell: bash
+        run: |
+          hev="$PLUGIN/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework/macos-arm64_x86_64"
+          for scenario in control lossless lossless lossless recover; do
+            echo "HEV pressure scenario=$scenario" | tee -a "$OUTPUT/pressure.log"
+            bash tool/fixtures/hev-udp/ordinary-queue.sh "$hev/libhev-socks5-tunnel.a" "$scenario" 4000 \
+              2>&1 | tee -a "$OUTPUT/pressure.log"
+          done
+      - name: Exercise Xray and HEV with full-size UDP packets
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        run: bash tool/test_macos_combined_udp.sh 2>&1 | tee "$OUTPUT/udp.log"
+        shell: bash
+      - name: Preserve UDP measurements before building Flutter
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel-udp-${{ github.sha }}
+          path: |
+            build/intel-release/pressure.log
+            build/intel-release/udp.log
+          if-no-files-found: error
+          retention-days: 14
       - name: Exercise the hardened packet bridge
         if: ${{ !cancelled() && steps.native.outcome == 'success' }}
         run: |
@@ -113,7 +133,6 @@ jobs:
             build/intel-release/build-id.txt
             build/intel-release/inputs.sha256
             build/intel-release/bindings.json
-            build/intel-release/udp.log
             build/macos_packet_bridge_probe/runtime.log
             build/macos_privacy_runtime_probe/runtime.log
           if-no-files-found: warn

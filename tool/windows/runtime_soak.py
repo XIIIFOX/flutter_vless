@@ -301,9 +301,12 @@ def exercise_stall(probe, process, state, workers, report, name, transfer, psuti
             assert replacements[replaced].pid != workers[replaced].pid and not workers[replaced].is_running(), \
                 "Recovery did not replace both native workers"
         counter_baseline = smoke.await_traffic_baseline(state, True)
+        record["recovery_counters"] = [counter_baseline]
         record["verified_bytes_after_restart"] = transfer(timeout=5)
         record["first_verified_after_ms"] = round(1000 * (time.monotonic() - started))
-        counters = smoke.await_traffic_counters(state, counter_baseline, True, True)
+        counters = smoke.await_traffic_counters(state, counter_baseline, True, True,
+            minimum_download=PAYLOAD_SIZE, observations=record["recovery_counters"])
+        assert all(tick["protecting"] and tick["running"] for tick in record["recovery_counters"])
         assert counters["download"] - counter_baseline["download"] >= PAYLOAD_SIZE
         return replacements
     finally:
@@ -374,7 +377,8 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 for label in ("early_load", "middle_load", "late_load"):
                     run_phase(report, label, load_seconds // 3, workers, start, transfer, **traffic_options)
                 run_phase(report, "post_load_idle", 15, workers, start)
-                after = smoke.await_traffic_counters(state, before, True, True)
+                after = smoke.await_traffic_counters(state, before, True, True,
+                                                    minimum_download=report["payload_bytes"])
                 report["tunnel_downlink_bytes"] = after["download"] - before["download"]
                 report["tunnel_uplink_bytes"] = after["upload"] - before["upload"]
                 assert report["tunnel_downlink_bytes"] >= report["payload_bytes"], "Owned counters missed the payload"

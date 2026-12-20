@@ -10,6 +10,31 @@ import runtime_soak as soak
 
 
 class WintunSoakRecoveryFixtureTest(unittest.TestCase):
+    def test_partial_counter_after_restart_requires_entire_payload_within_original_deadline(self):
+        baseline = dict(tick=24, running=True, protecting=True, upload=80, download=60,
+                        upload_available=True, download_available=True)
+        partial = dict(baseline, tick=25, upload=120, download=60 + soak.PAYLOAD_SIZE - 1)
+        complete = dict(partial, tick=26, download=60 + soak.PAYLOAD_SIZE)
+        for final in (complete, partial):
+            now = [0.0]
+            observed = [baseline]
+            with self.subTest(final=final), tempfile.TemporaryDirectory() as work, \
+                    patch.object(runtime.time, "monotonic", lambda: now[0]), \
+                    patch.object(runtime.time, "sleep", lambda delay: now.__setitem__(0, now[0] + delay)), \
+                    patch.object(runtime, "read_traffic_state", lambda path: partial if now[0] < 1 else final):
+                def read():
+                    return runtime.await_traffic_counters(
+                        Path(work) / "state.json", baseline, True, True,
+                        minimum_download=soak.PAYLOAD_SIZE, observations=observed)
+                if final == complete:
+                    self.assertEqual(read(), complete)
+                    self.assertEqual(observed, [baseline, partial, complete])
+                else:
+                    with self.assertRaisesRegex(AssertionError, "payload gate"):
+                        read()
+                    self.assertEqual(observed, [baseline, partial])
+                    self.assertAlmostEqual(now[0], 5.0)
+
     def observe(self, snapshots, *, process_code=None):
         clock = [0.0]
 

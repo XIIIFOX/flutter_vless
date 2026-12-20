@@ -40,7 +40,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}
+  # A short timing control and the release hour run on separate hosted VMs.
+  group: windows-runtime-${{ github.ref }}${{ inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
   cancel-in-progress: false
 
 jobs:

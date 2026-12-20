@@ -1201,7 +1201,7 @@ def await_traffic_baseline(path, protecting):
     raise AssertionError("Owned traffic counter baseline did not become available")
 
 
-def await_traffic_counters(path, before, enabled, protecting):
+def await_traffic_counters(path, before, enabled, protecting, *, minimum_download=1, observations=None):
     # Observe a new sample after the existing HTTP payloads, without starting
     # another session or retrying a request. A positive startup health counter
     # cannot satisfy an available direction's required increase.
@@ -1212,11 +1212,16 @@ def await_traffic_counters(path, before, enabled, protecting):
     latest = None
     while time.monotonic() < deadline:
         latest = read_traffic_state(path)
+        if observations is not None and latest is not None and (
+                not observations or observations[-1]["tick"] != latest["tick"]):
+            observations.append(latest)
         if latest is not None and latest["running"] and latest["protecting"] == protecting \
                 and latest["tick"] > (before["tick"] if before is not None else 0):
             if enabled:
                 valid = all(latest[direction + "_available"] and latest[direction] > before[direction]
                             for direction in ("upload", "download"))
+                # The first update can occur partway through an exact payload.
+                valid = valid and latest["download"] - before["download"] >= minimum_download
             else:
                 valid = all(not latest[direction + "_available"] and latest[direction] == 0
                             for direction in ("upload", "download"))

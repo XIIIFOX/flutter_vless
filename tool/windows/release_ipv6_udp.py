@@ -420,11 +420,8 @@ def transfer(report, workers, relay, control, address, state, seconds, sink):
         report["origin_bytes"] = [initial, warm, drained]
         report["origin_packets"] = origin_packets(initial, warm, drained, report["sent"], report["verified"])
         report["same_association"] = peer == exchange(client, relay, control, address, nonce, 0xFFFFFFFE)
-        after = smoke.await_traffic_counters(state, before, True, True)
-        deadline = time.monotonic() + 5
-        while after["download"] - before["download"] < report["verified_bytes"] and time.monotonic() < deadline:
-            time.sleep(0.1)
-            after = smoke.await_traffic_counters(state, before, True, True)
+        after = smoke.await_traffic_counters(state, before, True, True,
+                                             minimum_download=report["verified_bytes"])
         report["tunnel_bytes"] = after["download"] - before["download"]
 
 

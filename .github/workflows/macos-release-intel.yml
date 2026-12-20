@@ -37,6 +37,7 @@ jobs:
         with:
           xcode-version: latest-stable
       - name: Verify native inputs on Intel
+        id: native
         run: |
           set -euo pipefail
           test "$(uname -m)" = x86_64
@@ -62,14 +63,18 @@ jobs:
         run: bash tool/test_macos_combined_udp.sh | tee "$OUTPUT/udp.log"
         shell: bash
       - name: Exercise the hardened packet bridge
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
         run: |
           bash tool/test_macos_packet_bridge.sh "$PLUGIN/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework/macos-arm64_x86_64" --hardened
       - uses: subosito/flutter-action@v2
+        id: flutter
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
         with:
           channel: stable
           architecture: x64
           cache: true
       - name: Build unsigned Release Example and inspect the app and extension
+        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
         working-directory: example
         env:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
@@ -88,6 +93,7 @@ jobs:
           shasum -a 256 "$products/libhev-socks5-tunnel.a" "$products/libXRay.a" | tee "$OUTPUT/inputs.sha256"
           python3 tool/check_macos_xray_bindings.py "$products" | tee "$OUTPUT/bindings.json"
       - name: Check tunnel policy and embedded Xray capabilities
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
         env:
           EXPECTED_XRAY_CORE_VERSION: '26.11.9'
           REQUIRE_CORE_PREFLIGHT: '1'

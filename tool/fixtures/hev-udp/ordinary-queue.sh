@@ -25,6 +25,19 @@ fi
 "${cc[@]}" -std=c11 -O2 -Wall -Wextra -Werror "$dir/ordinary-queue.c" "$lib" -o "$tmp/probe"
 status=0
 for family in 4 6; do
-    "${run[@]}" "$family" "$mode" "$mtu" || status=$?
+    # EX_TEMPFAIL (75) flags an invalid hold duration only. The probe still
+    # requires all subsequent traffic on both associations on every attempt.
+    for attempt in 1 2 3; do
+        if "${run[@]}" "$family" "$mode" "$mtu"; then
+            break
+        else
+            rc=$?
+        fi
+        if [[ "$mode" != lossless || "$rc" != 75 || "$attempt" == 3 ]]; then
+            status=$rc
+            break
+        fi
+        echo "Repeating IPv$family after invalid 100 ms hold, attempt $attempt"
+    done
 done
 exit "$status"

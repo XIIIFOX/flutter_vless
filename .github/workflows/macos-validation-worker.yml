@@ -158,7 +158,7 @@ jobs:
       - name: Test shipped HEV packets
         run: |
           swift package --package-path packages/flutter_vless_macos/macos/flutter_vless_macos resolve
-          HEV=packages/flutter_vless_macos/macos/flutter_vless_macos/.build/artifacts/flutter_vless_macos/HevSocks5Tunnel/HevSocks5Tunnel.xcframework
+          HEV=packages/flutter_vless_macos/macos/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework
           bash tool/test_macos_packet_bridge.sh "$HEV/macos-arm64_x86_64" --hardened
       - name: Verify unchanged public SDK and actual runtime capabilities
         run: python3 tool/install_published_apple_runtime.py --platform macos --verify-installed

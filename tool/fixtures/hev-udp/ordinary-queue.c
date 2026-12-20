@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sysexits.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -187,7 +188,7 @@ static int receive_reply(struct flow *f, byte id, int wait_ms) {
 
 /* Fill only HEV -> bridge, using datagrams of exactly the response size.
  * The peer still forwards the ordinary uplink. No use of private HEV FDs. */
-static int pressure(struct flow *target, unsigned hold_ms) {
+static int pressure(struct flow *target, unsigned hold_ms, uint64_t *held_ns) {
     byte fill[1500], got[1500];
     memset(fill, 0xa5, sizeof(fill));
     unsigned count = 0;
@@ -201,6 +202,7 @@ static int pressure(struct flow *target, unsigned hold_ms) {
     uint64_t start = clock_gettime_nsec_np(CLOCK_MONOTONIC);
     CHECK(!usleep(hold_ms * 1000));
     uint64_t awake = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    *held_ns = awake - start;
     for (unsigned i = 0; i < count; ++i) {
         CHECK(next_frame(got, 0));
         CHECK(!memcmp(got, fill, packet_size()));
@@ -256,11 +258,12 @@ int main(int argc, char **argv) {
     CHECK(receive_reply(&b, 2, 2000));
     CHECK(a.peer.sin_port != b.peer.sin_port);
     int delivered;
+    uint64_t held_ns = 0;
     if (no_pressure) {
         exchange(&a, 3);
         delivered = receive_reply(&a, 3, 2000);
     } else {
-        delivered = pressure(&a, recover ? 350 : 100);
+        delivered = pressure(&a, recover ? 350 : 100, &held_ns);
     }
     printf("pressure_delivery=%d ", delivered);
     unsigned ok = 0;
@@ -281,5 +284,14 @@ int main(int argc, char **argv) {
     close(listener); close(relay);
     printf("post_uplink=%u target_replies=%u neighbor_replies=%u same_pair=1\n", ROUNDS, ok, ROUNDS);
     if (expect_stall) return ok || delivered;
-    return ok != ROUNDS || (!delivered && !recover);
+    if (ok != ROUNDS) return 1;
+    /* A descheduled test thread can hold a full queue longer than HEV's
+     * entire 191 ms retry budget. Require a real 100-125 ms stimulus, even
+     * when the held reply arrived. Never retry a broken association. */
+    if (!recover && !no_pressure &&
+        (held_ns < 100000000 || held_ns > 125000000)) {
+        printf("invalid_hold=1 requested_ms=100 measured_ms=%.2f\n", held_ns / 1e6);
+        return EX_TEMPFAIL;
+    }
+    return !delivered && !recover;
 }

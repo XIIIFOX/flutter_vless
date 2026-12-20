@@ -134,13 +134,14 @@ jobs:
           python tool/windows/install_published_runtime.py --directory build/windows-runtime 2>&1 | Tee-Object -FilePath build/windows-runtime/published-runtime.log
           if ($LASTEXITCODE) { throw 'Published runtime verification failed' }
           Get-FileHash build/windows-runtime/xray.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
-      - uses: actions/setup-go@v6
-        if: inputs.udp_worker == 'guard'
+      - name: Select the compiler for the Wintun candidate only
+        if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
+        uses: actions/setup-go@v6
         with:
           go-version: '1.27.5'
           cache: false
       - name: Stage the uninstrumented Wintun candidate on this disposable runner
-        if: inputs.udp_worker == 'guard'
+        if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
         shell: pwsh
         run: |
           python third_party/tun2socks-windows/pressure.py --output build/tun-guard
@@ -355,7 +356,7 @@ jobs:
             if (Test-Path $path) { throw "Example runtime already prepared at $path" }
           }
       - name: Bundle the Wintun candidate via the supported custom runtime path
-        if: inputs.udp_worker == 'guard'
+        if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
         working-directory: example
         shell: pwsh
         run: |

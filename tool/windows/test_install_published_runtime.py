@@ -150,5 +150,24 @@ class PublishedWorkflow(unittest.TestCase):
         self.assertEqual(text.count('os: [windows-2022, windows-2025]'), 3)
         self.assertIn('Copy-Item build/windows-runtime/xray.exe build/windows-runtime/xray-official.exe', text)
 
+    def test_only_the_explicit_pressure_candidate_can_replace_tun2socks(self):
+        text = (Path(__file__).resolve().parents[2]/'.github/workflows/windows-runtime.yml').read_text()
+        steps = text.split('\n      - ')
+        gate = "if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'"
+        self.assertIn('options: [published, pair, candidate, trace, guard]\n        default: published', text)
+        guarded = [step for step in steps if gate in step]
+        self.assertEqual(len(guarded), 3)
+        self.assertIn('uses: actions/setup-go@v6', guarded[0])
+        self.assertIn("go-version: '1.27.5'", guarded[0])
+        self.assertIn('python third_party/tun2socks-windows/pressure.py', guarded[1])
+        copy = 'Copy-Item build/tun-guard/tun2socks.exe build/windows-runtime/tun2socks.exe'
+        self.assertEqual(text.count(copy), 1)
+        self.assertLess(guarded[1].index("udp.verify_release(Path('build/windows-runtime'))"),
+                        guarded[1].index(copy))
+        self.assertLess(guarded[1].index(copy),
+                        guarded[1].index("udp.verify_release(Path('build/windows-runtime'), 'guard')"))
+        self.assertIn('build/windows-runtime/tun2socks.exe windows/xray', guarded[2])
+        self.assertEqual(text.count('uses: actions/setup-go@v6'), 3)
+
 
 if __name__ == '__main__': unittest.main()

@@ -87,9 +87,10 @@ Actions, retains the reviewed tun2socks binaries and geodata, verifies the AAR
 and signs the Maven files. The workflow uploads one bundle and waits for it to
 reach `PUBLISHED` and retains the signed artifacts and provenance on failure.
 
-The default `tool/build_android_runtime_maven.sh` path is a historical
-`26.10.17-protect1` stock-input fixture for fake JVM tests. It refuses new version
-labels. It is not the source of the current published runtime.
+The default `tool/build_android_runtime_maven.sh` path builds a JVM fixture,
+`26.10.17-local-tcp3`, from stock Xray 26.10.17 and the current TCP workers.
+The local version prevents Gradle from resolving an older, published AAR
+with different worker checksums. Release builds use the fresh CI path above.
 
 Verify an example build against the published dependency and committed checksums:
 

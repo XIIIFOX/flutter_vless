@@ -1,0 +1,303 @@
+// Run from the pinned tun2socks module. No operating-system sockets or TUN.
+// TUPLE_EXPECT_STALL=1 is a positive control for the original broken build.
+// TUPLE_ANDROID_DELAY=1 uses a 9s wait after close and an 8s dial deadline.
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/xjasonlyu/tun2socks/v2/core/adapter"
+	"gvisor.dev/gvisor/pkg/buffer"
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+	"gvisor.dev/gvisor/pkg/tcpip/header"
+	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+)
+
+var (
+	tupleLocal = tcpip.AddrFrom4([4]byte{192, 0, 2, 1})
+	tuplePeer  = tcpip.AddrFrom4([4]byte{192, 0, 2, 2})
+)
+
+const tupleDest uint16 = 18083
+const duplicatePort uint16 = 60700
+
+type tupleWire struct {
+	guest, server *stack.Stack
+	in            *channel.Endpoint
+	mu            sync.Mutex
+	stats         map[uint16]tupleStats
+}
+
+type tupleStats struct {
+	first                          []byte
+	syn, replies, resets, accepted int
+	firstSeq, lastSeq              uint32
+	queuedDuplicate                bool
+}
+
+func (w *tupleWire) count(port uint16) tupleStats {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.stats[port]
+}
+
+func (w *tupleWire) HandleUDP(c adapter.UDPConn) { c.Close() }
+func (w *tupleWire) HandleTCP(c adapter.TCPConn) {
+	port := c.ID().RemotePort
+	w.mu.Lock()
+	z := w.stats[port]
+	z.accepted++
+	w.stats[port] = z
+	w.mu.Unlock()
+	// The forwarder side closes first, so that its TCP endpoint owns TIME_WAIT.
+	go func() {
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(2 * time.Second))
+		var b [3]byte
+		if _, err := io.ReadFull(c, b[:]); err == nil {
+			c.Write(b[:])
+		}
+	}()
+}
+
+func tupleInject(to *channel.Endpoint, b []byte) {
+	p := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(b)})
+	to.InjectInbound(ipv4.ProtocolNumber, p)
+	p.DecRef()
+}
+
+func (w *tupleWire) pipe(ctx context.Context, from, to *channel.Endpoint, out bool) {
+	for {
+		p := from.ReadContext(ctx)
+		if p == nil {
+			return
+		}
+		v := p.ToView()
+		p.DecRef()
+		b := v.AsSlice()
+		seg := header.TCP(header.IPv4(b).Payload())
+		flags := seg.Flags()
+		if flags&(header.TCPFlagSyn|header.TCPFlagRst) != 0 {
+			port := seg.DestinationPort()
+			if out {
+				port = seg.SourcePort()
+			}
+			w.mu.Lock()
+			z := w.stats[port]
+			if out && flags&header.TCPFlagSyn != 0 {
+				if z.syn == 0 {
+					z.first = append([]byte(nil), b...)
+					z.firstSeq = seg.SequenceNumber()
+				}
+				z.syn++
+				z.lastSeq = seg.SequenceNumber()
+			} else if !out && flags&(header.TCPFlagSyn|header.TCPFlagAck) == header.TCPFlagSyn|header.TCPFlagAck {
+				z.replies++
+			}
+			if !out && flags&header.TCPFlagRst != 0 {
+				z.resets++
+			}
+			w.stats[port] = z
+			w.mu.Unlock()
+		}
+		// Hold processing until both copies of the new SYN are queued on
+		// the same old endpoint. No sleep or packet ordering luck required.
+		if out && flags&header.TCPFlagSyn != 0 && seg.SourcePort() == duplicatePort && w.count(duplicatePort).syn == 2 {
+			if ep := w.get(duplicatePort); ep != nil {
+				ep.LockUser()
+				if ep.EndpointState() == tcp.StateTimeWait {
+					w.mu.Lock()
+					z := w.stats[duplicatePort]
+					z.queuedDuplicate = true
+					w.stats[duplicatePort] = z
+					w.mu.Unlock()
+					tupleInject(to, append([]byte(nil), b...))
+					tupleInject(to, b)
+					ep.UnlockUser()
+					v.Release()
+					continue
+				}
+				ep.UnlockUser()
+			}
+		}
+		tupleInject(to, b)
+		v.Release()
+	}
+}
+
+func newTupleWire(t *testing.T) *tupleWire {
+	w := &tupleWire{stats: make(map[uint16]tupleStats)}
+	a := channel.New(256, 1500, "")
+	b := channel.New(256, 1500, "")
+	w.in = b
+	w.guest = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol}})
+	t.Cleanup(w.guest.Destroy)
+	if e := w.guest.CreateNIC(1, a); e != nil {
+		t.Fatal(e)
+	}
+	if e := w.guest.AddProtocolAddress(1, tcpip.ProtocolAddress{Protocol: ipv4.ProtocolNumber, AddressWithPrefix: tupleLocal.WithPrefix()}, stack.AddressProperties{}); e != nil {
+		t.Fatal(e)
+	}
+	w.guest.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: 1}})
+	s, e := CreateStack(&Config{LinkEndpoint: b, TransportHandler: w})
+	if e != nil {
+		t.Fatal(e)
+	}
+	w.server = s
+	t.Cleanup(s.Destroy)
+	ctx, cancel := context.WithCancel(context.Background())
+	var pumps sync.WaitGroup
+	pumps.Go(func() { w.pipe(ctx, a, b, true) })
+	pumps.Go(func() { w.pipe(ctx, b, a, false) })
+	t.Cleanup(func() { cancel(); pumps.Wait(); a.Drain(); b.Drain() })
+	return w
+}
+
+func (w *tupleWire) get(port uint16) *tcp.Endpoint {
+	id := stack.TransportEndpointID{LocalAddress: tuplePeer, LocalPort: tupleDest, RemoteAddress: tupleLocal, RemotePort: port}
+	ep, _ := w.server.FindTransportEndpoint(ipv4.ProtocolNumber, tcp.ProtocolNumber, id, 1).(*tcp.Endpoint)
+	return ep
+}
+
+func (w *tupleWire) dial(port uint16, generation byte, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	c, err := gonet.DialTCPWithBind(ctx, w.guest, tcpip.FullAddress{Addr: tupleLocal, Port: port}, tcpip.FullAddress{Addr: tuplePeer, Port: tupleDest}, ipv4.ProtocolNumber)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(time.Second))
+	msg := []byte{byte(port >> 8), byte(port), generation}
+	if _, err := c.Write(msg); err != nil {
+		return err
+	}
+	got, err := io.ReadAll(io.LimitReader(c, 4))
+	if err != nil {
+		return err
+	}
+	if string(got) != string(msg) {
+		return fmt.Errorf("wrong stream: %x != %x", got, msg)
+	}
+	return nil
+}
+
+func (w *tupleWire) guestEndpoint(port uint16) *tcp.Endpoint {
+	id := stack.TransportEndpointID{LocalAddress: tupleLocal, LocalPort: port, RemoteAddress: tuplePeer, RemotePort: tupleDest}
+	ep, _ := w.guest.FindTransportEndpoint(ipv4.ProtocolNumber, tcp.ProtocolNumber, id, 1).(*tcp.Endpoint)
+	return ep
+}
+
+func tupleState(ep *tcp.Endpoint) string {
+	if ep == nil {
+		return "absent"
+	}
+	return fmt.Sprint(ep.EndpointState())
+}
+
+func (w *tupleWire) firstClose(t *testing.T, port uint16) *tcp.Endpoint {
+	t.Helper()
+	if err := w.dial(port, 1, 2*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(5 * time.Second)
+	for time.Now().Before(until) {
+		ep := w.get(port)
+		if ep != nil && ep.EndpointState() == tcp.StateTimeWait && w.guestEndpoint(port) == nil {
+			return ep
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("expected released guest port and server TIME_WAIT, guest=%s server=%s", tupleState(w.guestEndpoint(port)), tupleState(w.get(port)))
+	return nil
+}
+
+func TestTupleDuplicate(t *testing.T) {
+	w := newTupleWire(t)
+	const p = 60600
+	ep := w.firstClose(t, p)
+	before := w.count(p)
+	if len(before.first) == 0 {
+		t.Fatal("missing initial SYN")
+	}
+	for i := 0; i < 3; i++ {
+		if i == 1 {
+			time.Sleep(1200 * time.Millisecond)
+		}
+		tupleInject(w.in, before.first)
+		time.Sleep(50 * time.Millisecond)
+	}
+	after := w.count(p)
+	if w.get(p) != ep || ep.EndpointState() != tcp.StateTimeWait || after.accepted != 1 || after.replies != before.replies || after.resets != before.resets {
+		t.Fatal("old duplicate SYN escaped TIME_WAIT guard")
+	}
+	if err := w.dial(p+1, 1, time.Second); err != nil {
+		t.Fatal("fresh control failed", err)
+	}
+}
+
+func TestTupleQueuedDuplicate(t *testing.T) {
+	w := newTupleWire(t)
+	ep := w.firstClose(t, duplicatePort)
+	time.Sleep(1200 * time.Millisecond)
+	err := w.dial(duplicatePort, 2, 1500*time.Millisecond)
+	got := w.count(duplicatePort)
+	if !got.queuedDuplicate {
+		t.Fatal("duplicate did not reach the original TIME_WAIT endpoint")
+	}
+	if os.Getenv("TUPLE_EXPECT_STALL") == "1" {
+		if !errors.Is(err, context.DeadlineExceeded) || got.syn < 3 || got.replies != 1 || got.accepted != 1 || got.resets != 0 || w.get(duplicatePort) != ep || ep.EndpointState() != tcp.StateTimeWait {
+			t.Fatal("original forwarder did not reproduce the duplicate SYN stall")
+		}
+	} else if err != nil || got.syn != 2 || got.replies != 2 || got.accepted != 2 || got.resets != 0 {
+		t.Fatalf("queued duplicate interrupted handoff: SYN=%d SYN+ACK=%d RST=%d accepts=%d error=%v", got.syn, got.replies, got.resets, got.accepted, err)
+	}
+}
+
+func TestTupleReuse(t *testing.T) {
+	w := newTupleWire(t)
+	old := os.Getenv("TUPLE_EXPECT_STALL") == "1"
+	delay, limit := 1200*time.Millisecond, 1500*time.Millisecond
+	if os.Getenv("TUPLE_ANDROID_DELAY") == "1" {
+		delay, limit = 9*time.Second, 8*time.Second
+	}
+	for _, port := range []uint16{60600, 60634, 60828, 60884, 60980} {
+		t.Run(fmt.Sprint(port), func(t *testing.T) {
+			t.Parallel()
+			ep := w.firstClose(t, port)
+			before := w.count(port)
+			time.Sleep(delay)
+			if w.get(port) != ep || ep.EndpointState() != tcp.StateTimeWait {
+				t.Fatalf("expected original TIME_WAIT at retry, guest=%s server=%s", tupleState(w.guestEndpoint(port)), tupleState(w.get(port)))
+			}
+			start := time.Now()
+			err := w.dial(port, 2, limit)
+			after := w.count(port)
+			t.Logf("retry=%v SYN=%d SYN+ACK=%d RST=%d accepts=%d seq_delta=%d error=%v", time.Since(start), after.syn-before.syn, after.replies-before.replies, after.resets-before.resets, after.accepted-before.accepted, int32(after.lastSeq-before.firstSeq), err)
+			if int32(after.lastSeq-before.firstSeq) <= 4 {
+				t.Fatal("fixture did not produce newer ISN")
+			}
+			if old {
+				if !errors.Is(err, context.DeadlineExceeded) || after.syn-before.syn < 2 || after.replies != before.replies || after.resets != before.resets || after.accepted != 1 || w.get(port) != ep || ep.EndpointState() != tcp.StateTimeWait {
+					t.Fatal("expected original TIME_WAIT stall without SYN+ACK or RST")
+				}
+			} else if err != nil || after.accepted != 2 || after.syn-before.syn != 1 || after.replies-before.replies != 1 || after.resets != before.resets {
+				t.Fatal("fresh SYN must open a new stream on the first attempt")
+			}
+			if err := w.dial(port+1, 3, time.Second); err != nil {
+				t.Fatal("fresh-port control failed", err)
+			}
+		})
+	}
+}

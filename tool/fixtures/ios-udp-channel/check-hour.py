@@ -127,9 +127,10 @@ def report(directory):
     print(f"Trace {len(rows)} intervals, {len(all_rows) - len(rows)} tail, "
           f"{sum(r['width_ns'] for r in rows)*1e-9:.3f} s, "
           f"mean {cpu(rows):.3f}%, including tail {cpu(all_rows):.3f}%")
+    crossings = sum(x >= 50 for x in one)
     print(f"p99 {p99(one):.3f}%, peak {max(one):.3f}% "
           f"over {peak['width_ns']*1e-9:.3f} s ending {peak['end_s']:.3f} s, "
-          f"{sum(x >= 50 for x in one)} intervals >= 50%")
+          f"{crossings} interval{'s' if crossings != 1 else ''} >= 50%")
     print(f"Five samples, disjoint p99 {p99(rolling[::5]):.3f}%, "
           f"rolling peak {max(rolling):.3f}%")
     for key in ('footprint_bytes', 'rss_bytes'):

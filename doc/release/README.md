@@ -45,6 +45,9 @@ private startup interfaces and managed-service ownership intact.
 
 See the [integration record](integration-1.1.8-2.md) for branch history,
 [performance criteria](performance-acceptance.md) and device coverage.
+The [signed iPhone comparison](ios-signed-hour-165.md) includes the
+hourly CPU and delivery data, memory breakdown and separate UDP and
+TCP controls on the iOS candidate.
 
 ## Release workflow
 

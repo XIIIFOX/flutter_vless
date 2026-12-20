@@ -1,5 +1,8 @@
 # iPhone 13 Pro Max, signed Release 162, 20 December 2026
 
+See the [signed 164 and 165 follow-up](ios-signed-hour-165.md) for
+the same load with the optimized iOS library and queue recovery.
+
 **Delivery passed. Sustained CPU exceeded the [release criteria](performance-acceptance.md).**
 Keep iOS performance open. This test uses one local UDP association and cannot
 predict the CPU cost of streaming TCP or a remote connection.

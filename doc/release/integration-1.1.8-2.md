@@ -9,15 +9,19 @@ from deliberate queue exhaustion and recovery.
 
 **Hold the combined release.** Android source changes reached main.
 The app still uses protect1 from Maven Central. Keep the signed protect3
-test separate. The signed iPhone 162 hour failed sustained CPU.
-The iOS candidate requires a fresh signed measurement. The Windows
-small-receiver cases are still open. The installed Apple Silicon test is
-deferred to the owner.
+test separate. On the [signed iPhone 165 hour](ios-signed-hour-165.md)
+mean CPU fell to 26.19% with one 51.20% interval under review.
+The [eight-flow check](ios-signed-hour-165.md#short-controls-on-165)
+exceeded the CPU limit in 30 of 60 samples and blocks qualification.
+The Windows small-receiver cases are still open. The installed Apple
+Silicon test is deferred to the owner.
 
 | Hour and workload | Mbit/s | Mean / p99 / peak CPU % | Peak memory MiB | Delivery |
 | --- | ---: | ---: | ---: | --- |
 | [Android 15 arm64](android-protect3-hour.md), protect3 TCP | 41.9424 | 9.53 / 20.79 / 50.48 | 136.13 | 18,000 MiB and all 7,200 short requests verified |
 | [iPhone 13 Pro Max](ios-signed-hour-162.md), Release 162 UDP | 41.9430 | 76.045 / 88.61 / 93.62 | 48.39 | All 14,745,600 packets verified |
+| [iPhone 13 Pro Max](ios-signed-hour-165.md#release-164), Release 164 UDP | 41.9430 | 21.743 / 46.94 / 49.53 | 45.00 | All 14,745,600 packets verified |
+| [iPhone 13 Pro Max](ios-signed-hour-165.md#release-165), Release 165 UDP | 41.9430 | 26.187 / 46.42 / 51.20 | 44.48 | All 14,745,600 packets verified |
 | [Windows Server 2022](windows-release-ipv6-udp.md), IPv6 UDP, 2 MiB | 41.9426 | 29.30 / 53.13 / 142.18 | 68.82 | 152 unsent, every sent packet verified |
 | Windows Server 2022, IPv6 UDP, 8 MiB | 41.9430 | 13.87 / 31.24 / 145.33 | 68.95 | All 14,745,600 verified |
 | Windows Server 2025, IPv6 UDP, 2 MiB | 41.9382 | 22.77 / 42.18 / 51.57 | 72.37 | 1,686 missing after the Xray counter |
@@ -26,7 +30,8 @@ deferred to the owner.
 CPU is a percentage of one logical core. Data are from approximately
 one-second samples of the two forwarding processes on Windows and
 Android, and the extension alone on iOS. Memory is summed RSS or
-working set. iOS peak physical footprint was 23.47 MiB. The workloads
+working set. iOS peak physical footprint was 23.47, 18.17 and 18.28 MiB
+on builds 162, 164 and 165 respectively. The workloads
 and devices differ. Compare a new candidate with its own baseline.
 The Windows sizes are **test receiver** socket capacities, on separate
 hosts. They do not describe an adaptive buffer in the plugin.
@@ -248,6 +253,8 @@ the acknowledgement deliberately produced a simulator exit code of zero
 despite the app failure. The check rejected it. The
 [regressions](../../tool/test_ios_packet_bridge_receipt.py) preserve both
 truncation points and reject stale confirmations and incorrect transfers.
+The [next hosted simulator run](https://github.com/XIIIFOX/flutter_vless/actions/runs/50669587040/job/156350358786)
+passed the combined Xray, HEV and session step with the new checks.
 
 ## Android distribution and clean install
 

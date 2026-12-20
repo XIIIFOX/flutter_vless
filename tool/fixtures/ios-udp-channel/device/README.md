@@ -63,6 +63,31 @@ input files, original receipts, device logs and Instruments captures private.
    the saved ordinary app over the host, preserving app data. Verify its
    bundle location and version on the device.
 
+### Short controls
+
+Use the same signature, ownership, restoration and receipt checks
+for every new connection. For UDP set `--owned-udp-seconds=60` and
+`--owned-udp-flows=4` or `--owned-udp-flows=8`. Keep the aggregate rate
+at 4,096 packets/s. Verify the count, order, bytes and destination
+on each association, including packets received after the last scheduled
+send. Keep full Activity Monitor traces separate from shorter recordings
+that include Time Profiler.
+
+For TCP prepare the delegate with `--tcp-controls`. Use the same exclusive
+test confirmation, omit the UDP flags and select one pair of arguments
+per new connection.
+
+| `--flutter-vless-owned-perf` | `--flutter-vless-owned-loopback-transport` | Verify |
+| --- | --- | --- |
+| `loopback-smoke` | `vision-tls` | 50 MiB |
+| `loopback-smoke` | `ws-tls` | 50 MiB |
+| `loopback-reconnect` | `xhttp-h2-tls` | 50 MiB |
+| `loopback-balancer` | `vision-tls-balancer` | 50 MiB on each distinct node |
+
+Record time to the last byte separately from time to EOF. The balancer
+reports timing for the last response. See the [165 measurements](../../../../doc/release/ios-signed-hour-165.md#short-controls-on-165)
+for the coverage and limitations of each recording.
+
 ## Export and replay
 
 Use the Instruments trace for this process and a fresh output directory.

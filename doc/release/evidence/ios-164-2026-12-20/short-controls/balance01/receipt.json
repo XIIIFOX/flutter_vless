@@ -1,0 +1,37 @@
+{
+  "afterBodyMs": 2004.1097916619037,
+  "bodySpan": 9.989400833335822,
+  "disconnected": true,
+  "estimatedBodyMbps": 41.98754329692235,
+  "extension_sha256": "d05dbd88511b9661a89687d21d026a62075d9dea876916cf2ad249c70ffe5dc0",
+  "lastBytes": 52428800,
+  "lastFirstBodyMs": 16.515249997610226,
+  "lastGapMs": 15.119083327590488,
+  "lastMbps": 34.92335523383399,
+  "lastSeconds": 12.010025874995335,
+  "restored": true,
+  "thermal": [
+    {
+      "end_ns": 20877353906,
+      "start_ns": 0,
+      "state": "Nominal"
+    }
+  ],
+  "trace": {
+    "ge50": 0,
+    "mean": 19.271207934873598,
+    "n": 19,
+    "p99": 24.028419454906224,
+    "peak": 24.028419454906224,
+    "peakFootMiB": 13.642196655273438,
+    "peakRssMiB": 40.40625,
+    "seconds": 19.724938083
+  },
+  "transport": "vision-tls-balancer",
+  "untilLastByte": 10.005916083333432,
+  "verifiedBytes": 104857600,
+  "verifiedNodes": [
+    "a",
+    "b"
+  ]
+}

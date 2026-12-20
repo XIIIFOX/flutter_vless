@@ -1,0 +1,89 @@
+{
+  "actions": {
+    "ios-arm64/XRay.framework/XRay": "0ec8b6c1bf753d2d0c08250e555b9295fb0e295245a4f37edb20e334fffe227a",
+    "ios-arm64_x86_64-simulator/XRay.framework/XRay": "9828afbcde197f56f7d92336f7be65c3ff8782d35a101e3c6de8b5155fa3218e"
+  },
+  "actions_run": 50667908615,
+  "actions_sdk": "26.5",
+  "actions_xcode": "26.6",
+  "architectures": {
+    "ios-arm64": [
+      "arm64"
+    ],
+    "ios-arm64_x86_64-simulator": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  "archive_sha256": "18b75da31064d8529eb50039b37cca2e0b3c4106715ba21b7fe6d113121a8db3",
+  "build_sources_compared": 88,
+  "change_since_local_producer": [
+    "third_party/xray-vpn-routing/overlay/main/native_routing_cli_parent_test.go"
+  ],
+  "consumer_build": 165,
+  "core_commit": "676eaf66f8f05d4d558ee7a74b4736623d3feeb9",
+  "core_version": "v1.260327.1-0.20261109052709-676eaf66f8f0",
+  "extension_sha256": "d05dbd88511b9661a89687d21d026a62075d9dea876916cf2ad249c70ffe5dc0",
+  "extension_source": "01847059be398bc77a031c71d38c987273ea31c9",
+  "go_text": {
+    "ios-arm64-arm64": {
+      "build_id_from": 16,
+      "build_id_to": 99,
+      "section_bytes": 12426740,
+      "sha256_without_build_id": "0e1dcfd35bb76f2f00a1a22394468ded524e8869cdf49f7de329d1c98c9c90ab"
+    },
+    "ios-arm64_x86_64-simulator-arm64": {
+      "build_id_from": 16,
+      "build_id_to": 99,
+      "section_bytes": 12426740,
+      "sha256_without_build_id": "0e1dcfd35bb76f2f00a1a22394468ded524e8869cdf49f7de329d1c98c9c90ab"
+    },
+    "ios-arm64_x86_64-simulator-x86_64": {
+      "build_id_from": 16,
+      "build_id_to": 99,
+      "section_bytes": 14316689,
+      "sha256_without_build_id": "4a2b3d57ca426dc89e47e29b022687953f405b86f4a2b66cddd752da2f0c5d19"
+    }
+  },
+  "go_version": "go1.27.3",
+  "h2buf_cap_kib": 128,
+  "head": "e36a63584272037f7450b0659b61d3831e8af5b4",
+  "hev": {
+    "ios-arm64": "a255df7755b977b73f595995b484594e4e5bfa386fe7096dcd486415c51a4bd6",
+    "ios-arm64_x86_64-simulator": "3ea264fd7c96d65545b083c784d1f36f03598fc78f60ac6eff22a522680a4644"
+  },
+  "interface_hashes_match": true,
+  "ios_udp_capability_expected": 1,
+  "local_sdk": "27.3",
+  "local_sdk_source": "66f3042fdb71fb9adf29086fc0fad827f880f113",
+  "local_xcode": "27.3",
+  "macos_comparison": {
+    "actions_sha256": "8f37b64da249ddf840905f5920743e446fa92025e7a2cc8fe314884c611d65f5",
+    "build_sources_compared": 83,
+    "go_text": {
+      "macos-arm64_x86_64-arm64": {
+        "build_id_from": 16,
+        "build_id_to": 99,
+        "section_bytes": 12426468,
+        "sha256_without_build_id": "00f8696e33428422813024f48c22f9ddc73765f5fb410071b1d0b6213d5da49c"
+      },
+      "macos-arm64_x86_64-x86_64": {
+        "build_id_from": 16,
+        "build_id_to": 99,
+        "section_bytes": 14327153,
+        "sha256_without_build_id": "063e9b6a10621e0d1dd6f72f3045e5372075e503421c51ccfe2b63aeb0896e30"
+      }
+    },
+    "repository_sha256": "899a0e0ec3f406764d97d0d25d0c8dcbcf6e29bde156111a50c2dbee4ef877e4",
+    "revision": "r2"
+  },
+  "platform": "ios",
+  "published": false,
+  "release_version": "26.11.9",
+  "repository": {
+    "ios-arm64/XRay.framework/XRay": "253329328265a15bf24f6fba118e69ff4d3ce0148575d790f1fb6798bd55e19a",
+    "ios-arm64_x86_64-simulator/XRay.framework/XRay": "6314b086834595bdd9813529cbf6f21796838cb8298e5cf5395973da7050a2f7"
+  },
+  "required_exports_match": true,
+  "runtime_revision": "r3-candidate"
+}

@@ -800,6 +800,7 @@ jobs:
           python3 tool/test_build_apple_core_preview.py
           python3 tool/test_apple_classic_core.py
           python3 tool/fixtures/ios-udp-channel/test-hour.py
+          python3 tool/test_ios_packet_bridge_receipt.py
           bash tool/test_apple_address_binding.sh
           bash tool/test_apple_routing_spec.sh
           tool/test_ios_tunnel_support.sh

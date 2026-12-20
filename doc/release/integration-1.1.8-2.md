@@ -120,6 +120,16 @@ before replacing it. The macOS checkout, downloaded archives, producer
 sources and installed SDKs on both platforms still require r2. Final
 verification rejects a candidate on either platform.
 
+The [published SDK replay on 815a2d56](https://github.com/XIIIFOX/flutter_vless/actions/runs/50664269021/job/156333748739)
+then completed. The Example 165 extension linked the r2 entry points
+and the HEV recovery path without enabling the candidate reply channel.
+The host ran 333 iOS and 357 macOS Swift cases with one opt-in check
+skipped per platform. All enabled cases passed. The published macOS
+runtime passed routing, private startup, DNS, authentication and the
+IPv4/IPv6 packet bridge checks. This verifies compatibility for a
+consumer still downloading r2. Only the local iOS SDK provides the
+candidate optimization.
+
 The pinned [HEV build](../../tool/build_apple_queue_hev.sh) prepares the device,
 simulator and universal macOS libraries with local patches. Verify each
 `HEV-SHA256SUMS` from its Vendor directory. The iOS simulator checks the
@@ -203,6 +213,41 @@ runs each verified 8 MiB in both directions twice, first without the pause
 and then with the pause. All eight also held 24 sessions with exact 1 KiB
 requests and 64 KiB responses. Both arms together verified 256 MiB of
 bulk traffic. This change only affects the test sender.
+
+### Completion of the 24-session simulator test
+
+The [first interruption](https://github.com/XIIIFOX/flutter_vless/actions/runs/50632452966/job/156234144335)
+occurred after the one-session sample. The
+[second interruption](https://github.com/XIIIFOX/flutter_vless/actions/runs/50665657074/job/156338132878)
+occurred after 16 sessions. Both logs contained the two verified
+8 MiB uploads and downloads. Neither contained the final 24-session
+receipt. The launcher reported exit 0 each time. This test connects the
+shipped HEV to a synthetic TCP peer. It does not use Xray's UDP channel.
+The available logs cannot distinguish a lost console tail from an
+interruption of the app itself.
+
+On iOS 26.5 Simulator, all 24 diagnostic runs completed the sessions,
+including four with both bulk transfers. Another 18 delayed the log reader
+by 2.5 seconds and varied output size. All 18 delivered their last line.
+The original interruptions remain unexplained.
+
+The [test app](../../tool/test_ios_packet_bridge.sh) now writes a private
+completion file after the packet checks. It flushes a unique end marker
+and waits up to three seconds for confirmation from the console reader.
+Only after seeing that confirmation does it rename its file. The
+[verifier](../../tool/check_ios_packet_bridge_receipt.py) requires this
+launch's final file, the original byte checks, the 0 and 300 ms pauses,
+all four active-session counts, the 24-session result and shutdown.
+The test collects termination metadata on failure before removing the
+probe. Receipt exchange happens after measurement. It adds no work to
+the application or the VPN library.
+
+All ten full launches with the new check completed two transfers and
+held 24 sessions each. The single-transfer mode also passed. Withholding
+the acknowledgement deliberately produced a simulator exit code of zero
+despite the app failure. The check rejected it. The
+[regressions](../../tool/test_ios_packet_bridge_receipt.py) preserve both
+truncation points and reject stale confirmations and incorrect transfers.
 
 ## Android distribution and clean install
 

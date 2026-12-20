@@ -181,7 +181,7 @@ def summarize(rows, seconds):
         "rolling_5s_peak": max(cpu(a, b) for a, b in zip(rows, rows[5:])),
         "min_width": min(widths),
         "max_width": max(widths),
-        "samples": len(values),
+        "intervals": len(values),
         "coverage": (len(values) == seconds and min(widths) > 0.5 and max(widths) < 1.5),
         "rss_initial_mib": rss[0],
         "rss_final_mib": rss[-1],

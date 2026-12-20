@@ -66,6 +66,8 @@ class ReleaseUdpTest(unittest.TestCase):
         self.assertEqual((r["mean_cpu"], r["p99_cpu"], r["rolling_5s_peak"]), (25, 25, 25))
         self.assertEqual(r["rss_peak_mib"], 2)
         self.assertTrue(r["coverage"])
+        self.assertEqual(r["intervals"], 180)
+        self.assertNotIn("samples", r)  # Updating the summary must preserve raw samples.
         rows.pop(4)
         self.assertFalse(udp.summarize(rows, 180)["coverage"])
 

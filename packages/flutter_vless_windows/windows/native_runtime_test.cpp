@@ -13,6 +13,7 @@
 #include <iterator>
 #include <set>
 #include <chrono>
+#include <thread>
 
 int main(int argc, char** argv) {
   using namespace flutter_vless::native;
@@ -386,6 +387,26 @@ int main(int argc, char** argv) {
       assert(!CheckConfig("{\"outbounds\":[{\"protocol\":\"private-preflight-canary\"}]}", *trusted, administrator));
       assert(protected_directories() == directories_before);
       std::cout << "PASS administrator-only Core preflight and private directory cleanup\n";
+      {
+        // Model a reader retaining the private image past process exit.
+        fs::path folder, document;
+        std::thread release;
+        {
+          ProtectedRuntime staged;
+          assert(staged.Create(self, false) && staged.WriteConfig("{}", document));
+          folder = staged.Directory();
+          const auto image = staged.Executable();
+          HANDLE reader = CreateFileW(image.c_str(), GENERIC_READ, FILE_SHARE_READ,
+              nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+          assert(reader != INVALID_HANDLE_VALUE);
+          assert(!DeleteFileW(image.c_str()) && GetLastError() == ERROR_SHARING_VIOLATION);
+          release = std::thread([reader] { Sleep(50); CloseHandle(reader); });
+        }
+        release.join();
+        assert(!fs::exists(document) && !fs::exists(folder));
+        assert(protected_directories() == directories_before);
+        std::cout << "WINDOWS_PROTECTED_SNAPSHOT_CLEANUP_PASS=1\n";
+      }
       {
         ProtectedRuntime owned;
         assert(owned.Create(*trusted));

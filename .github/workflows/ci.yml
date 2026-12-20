@@ -240,6 +240,21 @@ jobs:
         run: python tool/test_live_acceptance_clock.py -v
       - name: Test Android emulator TCP relay ownership and peer interface policy
         run: python tool/test_android_emulator_tcp_relay.py -v
+      - name: Replay Windows UDP delivery, worker isolation and CPU events
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python tool/windows/test_release_ipv6_udp.py
+          python tool/windows/test_compare_udp_workers.py
+          python tool/windows/test_report_udp_events.py
+      - name: Verify the native UDP receiver over IPv6 loopback
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call tool\windows\build_udp_receiver.cmd
+          if not "%ERRORLEVEL%"=="0" exit /b 1
+          python tool\windows\test_native_udp_receiver.py
+          if not "%ERRORLEVEL%"=="0" exit /b 1
 
   core-dns-context:
     if: github.event_name != 'workflow_dispatch' || inputs.validation == 'all' || inputs.validation == 'core-dns-context' || inputs.validation == 'compatibility' || inputs.validation == 'native-listeners' || inputs.validation == 'preparation-report' || inputs.validation == 'native-config'

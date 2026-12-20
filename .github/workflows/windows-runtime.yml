@@ -74,6 +74,7 @@ jobs:
           python tool/windows/test_runtime_fixtures.py
           python tool/windows/test_release_ipv6_udp.py
           python tool/windows/test_compare_udp_workers.py
+          python tool/windows/test_report_udp_events.py
           python tool/windows/test_runtime_soak.py
           python tool/windows/test_report_release_peaks.py
           python tool/windows/test_udp_queue.py
@@ -170,6 +171,7 @@ jobs:
           if ($log -notmatch 'deny filtered same-user') { throw 'Filtered-token boundary was not tested' }
           if ($log -notmatch 'PASS pinned Core preflight') { throw 'Pinned Core preflight was not tested' }
           if ($log -notmatch 'PASS administrator-only Core preflight') { throw 'Administrator-only Core preflight was not tested' }
+          if ($log -notmatch 'WINDOWS_PROTECTED_SNAPSHOT_CLEANUP_PASS=1') { throw 'Snapshot cleanup after a sharing violation was not tested' }
           if ($log -notmatch 'WINDOWS_PROFILE_INSPECTION_PASS=10') { throw 'Isolated public profile inspection was not tested' }
           if ($log -notmatch 'WINDOWS_FINAL_CONFIG_PREFLIGHT_PASS=2') { throw 'Exact final VPN configuration preflight was not tested' }
           if ($log -notmatch 'WINDOWS_ROUTING_ADOPTION_PURE_PASS=36') { throw 'Native routing adoption controls were not tested' }
@@ -524,9 +526,9 @@ jobs:
         shell: cmd
         run: |
           call tool\windows\build_udp_receiver.cmd
-          if errorlevel 1 exit /b 1
+          if not "%ERRORLEVEL%"=="0" exit /b 1
           python tool\windows\test_native_udp_receiver.py
-          if errorlevel 1 exit /b 1
+          if not "%ERRORLEVEL%"=="0" exit /b 1
       - name: Exercise IPv6 UDP through Wintun at 41.93 Mbit/s
         if: matrix.sink != 'recovery' && inputs.udp_worker == 'published'
         shell: pwsh

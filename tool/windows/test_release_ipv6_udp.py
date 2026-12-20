@@ -2,9 +2,10 @@
 
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import release_ipv6_udp as udp
 
@@ -24,6 +25,30 @@ class ReleaseUdpTest(unittest.TestCase):
         self.assertEqual((r["verified"], r["duplicates"], r["reordered"], r["corrupt"]), (3, 1, 1, 3))
         self.assertEqual((r["unsent"], r["sent_missing"], r["first_missing"]), (1, 1, 2))
         self.assertEqual(r["first_lost_ranges"], [[2, 3]])
+
+    def test_queue_ceiling_need_not_be_a_multiple_of_packet_size(self):
+        for capacity in (2**21, 2**23):
+            with self.subTest(capacity=capacity):
+                clock = [0.0]
+                def advance(delay):
+                    clock[0] += delay
+                with patch.object(udp.time, "perf_counter", lambda: clock[0]), \
+                        patch.object(udp.time, "sleep", advance):
+                    pending = Mock(side_effect=[udp.SIZE, capacity, 0])
+                    result = udp.queue_peak(pending, capacity, 0, 0.02, Mock(good=9))
+                    self.assertEqual(result["bytes"], capacity)
+                    self.assertEqual((result["reads"], result["full"], result["verified"]), (3, 1, 9))
+
+    def test_receiver_keeps_reading_during_sampler_and_propagates_errors(self):
+        control = Mock(lock=threading.Lock(), controls={"active": "127.0.0.1"}, errors=[])
+        client = Mock()
+        client.recv.side_effect = [udp.payload(self.nonce, 0), OSError("receiver failed")]
+        ledger = udp.Ledger(1, self.nonce, 0)
+        with patch.object(udp, "pending_reader", return_value=lambda: 0), \
+                self.assertRaisesRegex(OSError, "receiver failed"):
+            udp.sample_and_receive(client, ledger, {}, None, udp.time.perf_counter(), 0, control,
+                                   ("127.0.0.1", 0), {"sink_bytes": 2**21})
+        self.assertEqual(ledger.good, 1)
 
     def test_loss_runs_and_unsent_tail_are_distinct(self):
         ledger = udp.Ledger(18, self.nonce, 0)

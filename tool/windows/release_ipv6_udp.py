@@ -20,6 +20,7 @@ import subprocess
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -325,6 +326,96 @@ def summarize(rows, seconds):
     }
 
 
+def pending_reader(client):
+    # FIONREAD reports the total queued bytes on Winsock datagram sockets.
+    # It never consumes data. The exact byte ceiling need not divide by SIZE.
+    api = ctypes.WinDLL("ws2_32")
+    ioctl = api.ioctlsocket
+    ioctl.argtypes = [ctypes.c_size_t, ctypes.c_long, ctypes.POINTER(ctypes.c_ulong)]
+    ioctl.restype = ctypes.c_int
+    value = ctypes.c_ulong()
+
+    def pending():
+        if ioctl(client.fileno(), 0x4004667F, ctypes.byref(value)) != 0:
+            raise OSError(api.WSAGetLastError(), "FIONREAD")
+        return value.value
+
+    return pending
+
+
+def receive(client, ledger, until, cancel):
+    # Keep process inspection and occupancy sampling off the receive thread.
+    while not cancel.is_set() and time.perf_counter() < until:
+        try:
+            data = client.recv(65535)
+        except TimeoutError:
+            continue
+        ledger.accept(data, time.perf_counter())
+
+
+def queue_peak(pending, capacity, start, deadline, ledger):
+    peak = dict(bytes=-1, full=0, reads=0)
+    while True:
+        now = time.perf_counter()
+        queued = pending()
+        peak["reads"] += 1
+        peak["full"] += int(queued >= capacity)
+        if queued > peak["bytes"]:
+            peak.update(bytes=queued, elapsed=now - start, verified=ledger.good)
+        delay = deadline - time.perf_counter()
+        if delay <= 0:
+            return peak
+        time.sleep(min(delay, 0.01))
+
+
+def inline_receive(client, ledger, workers, cycles, start, seconds, control, peer, report):
+    """Reproduce the original serial sampler from the release ABBA pilot."""
+    rows = report["samples"] = [snapshot(workers, start, 0, cycles)]
+    while True:
+        now = time.perf_counter()
+        if len(rows) <= seconds and now >= start + len(rows):
+            with control.lock:
+                require(
+                    list(control.controls.values()) == [peer[0]] and not control.errors,
+                    "Lost local SOCKS control",
+                )
+            rows.append(snapshot(workers, start, ledger.good, cycles))
+        if now >= start + seconds + 2:
+            break
+        try:
+            data = client.recv(65535)
+        except TimeoutError:
+            continue
+        ledger.accept(data, time.perf_counter())
+    return rows
+
+
+def sample_and_receive(client, ledger, workers, cycles, start, seconds, control, peer, report):
+    rows = report["samples"] = []
+    pending = pending_reader(client) if os.name == "nt" else lambda: 0
+    cancel = threading.Event()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        reader = pool.submit(receive, client, ledger, start + seconds + 2, cancel)
+        try:
+            for second in range(seconds + 1):
+                peak = queue_peak(pending, report["sink_bytes"], start, start + second, ledger)
+                if reader.done():
+                    reader.result()
+                    raise AssertionError("Reader finished before the final sample")
+                with control.lock:
+                    require(list(control.controls.values()) == [peer[0]] and not control.errors,
+                            "Lost local SOCKS control")
+                row = snapshot(workers, start, ledger.good, cycles)
+                row["queue"] = peak
+                rows.append(row)
+            reader.result(timeout=5)
+        finally:
+            cancel.set()
+    report["max_queued_bytes"] = max(r["queue"]["bytes"] for r in rows)
+    report["full_queue_samples"] = sum(r["queue"]["full"] for r in rows)
+    return rows
+
+
 def measure(client, relay, peer, control, workers, nonce, seconds, report, schedule="paced"):
     ctx = multiprocessing.get_context("spawn")
     parent, child = ctx.Pipe()
@@ -343,23 +434,8 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report, sched
             ledger = Ledger(seconds * RATE, nonce, start)
             parent.send(start)
             time.sleep(max(0, start - time.perf_counter()))
-            rows = report["samples"] = [snapshot(workers, start, 0, cycles)]
-            while True:
-                now = time.perf_counter()
-                if len(rows) <= seconds and now >= start + len(rows):
-                    with control.lock:
-                        require(
-                            list(control.controls.values()) == [peer[0]] and not control.errors,
-                            "Lost local SOCKS control",
-                        )
-                    rows.append(snapshot(workers, start, ledger.good, cycles))
-                if now >= start + seconds + 2:
-                    break
-                try:
-                    data = client.recv(65535)
-                except TimeoutError:
-                    continue
-                ledger.accept(data, time.perf_counter())
+            reader = sample_and_receive if report["reader"] == "threaded" else inline_receive
+            rows = reader(client, ledger, workers, cycles, start, seconds, control, peer, report)
             require(parent.poll(5), "Sender did not finish")
             sent, report["max_sender_lag_ms"], report["last_sent_s"], report["phase_ms"] = parent.recv()
             report.update(ledger.result(sent, seconds, start))
@@ -540,6 +616,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--seconds", type=int, required=True, choices=(180, 3600))
+    parser.add_argument("--reader", choices=("threaded", "inline"), default="threaded")
     parser.add_argument("--schedule", choices=("paced", "burst", "sweep", "abba"), default="paced")
     parser.add_argument("--sink", type=int, required=True, choices=(2, 8))
     args = parser.parse_args()
@@ -559,7 +636,8 @@ if __name__ == "__main__":
         and (directory / "release-admitted").is_file(),
         "Requires a fresh hosted Windows runner",
     )
-    result = dict(seconds=args.seconds, sink_mib=args.sink, schedule=args.schedule, success=False, tag=published.TAG)
+    result = dict(seconds=args.seconds, sink_mib=args.sink, schedule=args.schedule,
+                  reader=args.reader, success=False, tag=published.TAG)
     try:
         run(directory, args.seconds, args.sink, result)
         result["success"] = passes(result)

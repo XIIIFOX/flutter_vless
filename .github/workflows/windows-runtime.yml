@@ -18,6 +18,11 @@ on:
         type: choice
         options: [paced, burst, sweep, abba]
         default: paced
+      udp_reader:
+        description: Dedicated receiver with Winsock queue telemetry or the original inline control
+        type: choice
+        options: [threaded, inline]
+        default: threaded
       recovery_transport:
         description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
         type: choice
@@ -474,6 +479,7 @@ jobs:
       VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
       UDP_SECONDS: ${{ inputs.udp_seconds }}
       UDP_SCHEDULE: ${{ inputs.udp_schedule }}
+      UDP_READER: ${{ inputs.udp_reader }}
       RECOVERY_TRANSPORT: ${{ inputs.recovery_transport }}
       SINK_MIB: ${{ matrix.sink }}
     steps:
@@ -502,7 +508,7 @@ jobs:
         if: matrix.sink != 'recovery'
         shell: pwsh
         run: |
-          python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE
+          python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE --reader $env:UDP_READER
           if ($LASTEXITCODE) { throw 'IPv6 UDP release qualification failed' }
       - name: Verify protected recovery after each owned worker stalls
         if: matrix.sink == 'recovery'

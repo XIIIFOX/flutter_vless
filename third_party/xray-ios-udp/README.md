@@ -1,6 +1,6 @@
 # iOS packet tunnel UDP replies
 
-Example 164 uses the same packet tunnel library as a consuming iOS app.
+Example 165 uses the same packet tunnel library as a consuming iOS app.
 The source checkout includes the candidate Xray and HEV XCFrameworks.
 A package that downloads the published Xray 26.11.9-r2 archive uses the
 original SOCKS UDP path with the HEV queue recovery from build 162.

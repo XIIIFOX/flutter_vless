@@ -9,7 +9,7 @@ The iOS plugin uses `XRay.xcframework`, generated with `gomobile bind` from
 - SHA-256: `21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f`
 
 The download pins above still select the published SDK. This checkout
-contains an **unpublished iOS candidate** for Example 164. Both CocoaPods
+contains an **unpublished iOS candidate** for Example 165. Both CocoaPods
 and SwiftPM prefer the local SDK. Its packet tunnel uses the
 [bounded UDP reply path](../third_party/xray-ios-udp/README.md) with the
 bundled HEV library. If no local SDK is present, SwiftPM and CocoaPods

@@ -92,6 +92,28 @@ final class TunnelEndpointDiscoveryTests: XCTestCase {
         XCTAssertEqual(group.pendingInitialSealWaiterCount, count)
     }
 
+    func testAlreadyQueuedTimerPreservesAnEarlierAnswerFromTheDNSQueue() async throws {
+        let clock = EndpointDeadlineTestScheduler(), closed = Box(0)
+        let group = TunnelEndpointDiscovery(path: dual, deadline: 4, now: clock.now,
+            isCurrent: { true }, onInvalidated: {}, query: { host, _, family, queue, receive in
+                if family == .ipv4 {
+                    queue.async {
+                        clock.advance(to: 1.9)
+                        receive(self.answer(host, "192.0.2.9"))
+                        clock.advance(to: 2)
+                        receive(self.answer(host, "192.0.2.10"))
+                        XCTAssertEqual(closed.get(), 0)
+                    }
+                }
+                return { closed.update { $0 += 1 } }
+            }, fallback: { _, _ in nil }, schedule: clock.fireOnNextTurn)
+        defer { group.cancel() }
+        let result = try await group.resolveCandidates("order.fixture.invalid")
+        XCTAssertEqual(result.candidates.map { $0.address.text }, ["192.0.2.9"])
+        XCTAssertEqual(result.candidates.first?.receivedAt, 1.9)
+        XCTAssertEqual(closed.get(), 2)
+    }
+
     func testReadyPublicationRequiresCurrentUncancelledAdmittedLiveWitness() async throws {
         for boundary in ["cancel", "expiry", "remove", "owner"] {
             let backend = Backend(), clock = EndpointDeadlineTestScheduler(), current = Box(true)

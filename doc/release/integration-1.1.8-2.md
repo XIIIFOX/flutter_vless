@@ -9,7 +9,8 @@ from deliberate queue exhaustion and recovery.
 
 **Hold the combined release.** Android source changes reached main.
 The app still uses protect1 from Maven Central. Keep the signed protect3
-test separate. The signed iPhone 162 hour failed sustained CPU. The 164 candidate requires a new signed hour. The Windows
+test separate. The signed iPhone 162 hour failed sustained CPU.
+The iOS candidate requires a fresh signed measurement. The Windows
 small-receiver cases are still open. The installed Apple Silicon test is
 deferred to the owner.
 
@@ -56,7 +57,7 @@ run requires its specific inputs and harness.
 | `fr/ios-hev-session-buffers` | `b12b151f` | Move session buffers off worker stacks. Both Apple platforms now build from the same patch series. |
 | `fr/ios-hev-release-consumer` | `f98734d5` | Bundled Swift and C adapter and license. The final package uses HEV with UDP recovery. Historical background controls remain with that build. |
 | `fr/vpn-optimization-qualification` | `bfcce979` | Simulator validation for two full transfers and 24 simultaneous sessions, with a separate arm64 device link check. |
-| `fr/macos-connected-progress-cpu` | [b07c2e31](https://github.com/XIIIFOX/flutter_vless/tree/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/doc/release) | Apple HEV queue pressure and recovery, Windows regression fixtures, Android TCP tuple reuse. The later Android-only commits `cbb82c8a` and `a3a96314` cover mixed and hourly transfers. The bounded iOS channel from this work is integrated in the 164 checkout. Instrumented Go builds stay out of distribution. |
+| `fr/macos-connected-progress-cpu` | [b07c2e31](https://github.com/XIIIFOX/flutter_vless/tree/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/doc/release) | Apple HEV queue pressure and recovery, Windows regression fixtures, Android TCP tuple reuse. The later Android-only commits `cbb82c8a` and `a3a96314` cover mixed and hourly transfers. The bounded iOS channel from this work is integrated from Example 164 onwards. Instrumented Go builds stay out of distribution. |
 | `fr/android-main-dec20` | `f15cea39` | The producer reached main at `d9453996` via [#33](https://github.com/XIIIFOX/flutter_vless/pull/33). Four new tun2socks workers preserve TIME_WAIT protection and accept valid new connections. |
 | `fr/android-consumer-dec20` | `92b34b62` | [#34](https://github.com/XIIIFOX/flutter_vless/pull/34) integrated the signed test component and private worker settings at `38dd3f38`. Use this checkout for the separate protect3 trial. |
 | `fr/android-central-dec20` | `c9e5f109` | [#35](https://github.com/XIIIFOX/flutter_vless/pull/35) restored the protect1 dependency and Example checksums on main at `ace2452c`. The worker manifests for the released and candidate versions are verified separately. |
@@ -64,7 +65,7 @@ run requires its specific inputs and harness.
 
 ## Apple runtime verification
 
-Example 164 combines the [iOS UDP changes](../../third_party/xray-ios-udp/README.md)
+Example 165 retains the [iOS UDP changes](../../third_party/xray-ios-udp/README.md)
 with the Apple queue recovery. The checked-in iOS SDK is a candidate.
 The published r2 checksum stays unchanged. The PR builds Example from
 the checkout and runs the separate preview in its own directory.
@@ -87,6 +88,36 @@ A deliberate 350 ms block exceeds the retry budget. Record whether the held
 packet arrived and require subsequent delivery on the same pair and the
 neighbouring pair, over IPv4 and IPv6. A failure to resume forwarding always
 fails the check.
+
+### Apple endpoint startup order
+
+[An Apple Silicon CI run](https://github.com/XIIIFOX/flutter_vless/actions/runs/50657307624/job/156312012757)
+returned no candidates in a test that requested an answer after 100 ms
+inside a 250 ms budget. It took 589 ms. That log cannot tell whether
+the first callback itself was late.
+
+Four controlled regressions then failed in both the iOS and macOS policy
+packages on the original code. When the DNS callback is immediately ahead
+of the timer on the serial queue, it posts its answer for safe processing
+outside DNS-SD. The timer could finalize the result before the posted
+answer. A second test showed that the time spent registering a query
+could also extend the caller's budget.
+
+Starting with 165, both lookup paths enqueue completion in the same
+order as the replies. Arrival time governs admission and TTL. Processing
+at the deadline still rejects expired records. A successful registration
+gets at most two seconds within the original caller deadline. The fast
+discovery path keeps its existing bound. Expiry during registration,
+late answers, cancellation and repeated close are tested without relying
+on runner scheduling. The outer resolver still enforces the startup
+deadline. No DNS service is torn down inside its native callback.
+
+The [iOS tests](../../ios/flutter_vless/Tests/flutter_vless_tunnel_supportTests/TunnelEndpointCollectionScheduleTests.swift)
+and [macOS tests](../../packages/flutter_vless_macos/macos/flutter_vless_macos/Tests/flutter_vless_macos_tunnel_supportTests/TunnelEndpointCollectionScheduleTests.swift)
+use an injected monotonic clock. The local Swift suites passed all
+333 iOS and 357 macOS cases, including the opt-in encrypted bootstrap
+check. This is a startup fix. The UDP load uses a local numeric endpoint
+and does not establish a causal link to the CPU change.
 
 ### Intel Release
 

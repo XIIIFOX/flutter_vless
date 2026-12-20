@@ -18,6 +18,14 @@ final class TunnelEndpointDNSCollection: @unchecked Sendable {
         return { timer.cancel() }
     }
 
+    /// DNS-SD can invoke its callback immediately ahead of the timer on this
+    /// queue. Both events take one asynchronous turn. This preserves order
+    /// and keeps service deallocation outside the native callback.
+    static func orderedDeadline(_ schedule: Schedule, on queue: DispatchQueue,
+                                delay: TimeInterval, _ action: @escaping () -> Void) -> () -> Void {
+        schedule(queue, delay) { queue.async { action() } }
+    }
+
     typealias Query = (String, UInt32, DispatchQueue, @escaping (TunnelEndpointDNSAnswer) -> Void) -> (() -> Void)?
     private let queue = DispatchQueue(label: "dev.tfox.flutter-vless.endpoint-candidates", qos: .userInitiated)
     private var continuation: CheckedContinuation<[TunnelEndpointCandidate], Error>?
@@ -33,6 +41,7 @@ final class TunnelEndpointDNSCollection: @unchecked Sendable {
     private var registrationMs: UInt64 = 0
     private var firstCallbackMs: UInt64?
     private var registrationSucceeded = false
+    private var collectionEnd: TimeInterval = 0
 
     private init(host: String, path: TunnelEndpointPath, now: @escaping () -> TimeInterval, isCurrent: @escaping () -> Bool,
                  event: @escaping (NativeDiagnosticMessage) -> Void, schedule: @escaping Schedule) {
@@ -71,23 +80,28 @@ final class TunnelEndpointDNSCollection: @unchecked Sendable {
         let timing = NativeDiagnosticTimer()
         collectionTiming = timing
         cancelQuery = query(host, path.interfaceIndex, queue) { [weak self] answer in
-            let receivedAfterMs = timing.elapsedMilliseconds()
             guard let self else { return }
+            let receivedAt = self.now()
+            let receivedAfterMs = timing.elapsedMilliseconds()
             self.queue.async {
-                guard self.continuation != nil else { return }
+                guard self.continuation != nil, receivedAt < self.collectionEnd else { return }
                 guard self.isCurrent() else { self.finish(.failure(CancellationError())); return }
                 if self.firstCallbackMs == nil { self.firstCallbackMs = receivedAfterMs }
-                self.accumulator.accept(answer, at: self.now())
+                self.accumulator.accept(answer, at: receivedAt)
             }
         }
         registrationMs = timing.elapsedMilliseconds()
         registrationSucceeded = cancelQuery != nil
         guard cancelQuery != nil else { finish(.success([])); return }
-        // One-shot endpoint preparation timer, never recurring background work.
-        // Tight leeway avoids an extra system coalescing delay during startup;
-        // it does not shorten the DNS collection window or renew its budget.
-        cancelTimer = schedule(queue, min(2, remaining)) { [weak self] in
-            guard let self else { return }
+        // Allow two seconds after registration only within the caller's
+        // original budget. A blocking registration can consume all of it.
+        let registeredAt = now()
+        guard registeredAt.isFinite, registeredAt < deadline else {
+            finish(.failure(TunnelEndpointResolver.CandidateFailure.deadlineExceeded)); return
+        }
+        collectionEnd = min(deadline, registeredAt + 2)
+        cancelTimer = Self.orderedDeadline(schedule, on: queue, delay: collectionEnd - registeredAt) { [weak self] in
+            guard let self, self.continuation != nil else { return }
             guard self.isCurrent() else { self.finish(.failure(CancellationError())); return }
             self.finish(.success(self.accumulator.snapshot(at: self.now())))
         }

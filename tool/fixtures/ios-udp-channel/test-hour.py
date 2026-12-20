@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import runpy
 import shutil
+import statistics
 import tempfile
 import unittest
 
@@ -14,6 +15,11 @@ evidence = here.parents[2] / 'doc/release/evidence'
 candidate = evidence / 'ios-164-2026-12-20'
 report = runpy.run_path(str(here / 'check-hour.py'))['report']
 exporter = runpy.run_path(str(here / 'export-hour.py'))
+
+
+def read_csv(path):
+    with path.open() as file:
+        return list(csv.DictReader(file))
 
 
 class PrivateExport(unittest.TestCase):
@@ -58,6 +64,44 @@ class PrivateExport(unittest.TestCase):
             path.write_text(xml.replace('<n ref="2"/>', '<n>8</n>'))
             with self.assertRaisesRegex(ValueError, 'one XrayTunnel'):
                 exporter['counters'](path, io.StringIO())
+
+
+class ProfileEvidence(unittest.TestCase):
+    def test_pilot_stacks_and_core_labels_count_the_same_samples(self):
+        for name in ('component-check', 'component-check-165'):
+            folder = candidate / name
+            summary = json.loads((folder / 'pilot.json').read_text())
+            receipt = json.loads((folder / 'receipt.json').read_text())
+            self.assertEqual(summary['extension_sha256'], receipt['extension_sha256'])
+            self.assertEqual(summary['sample_weight_ns'], 1_000_000)
+            for marker in ('fv_tx_group', 'flv_udp_v1_rx_pop'):
+                self.assertGreater(summary['markers'][marker], 0)
+            stacks = read_csv(folder / 'pilot-stacks.csv')
+            cores = read_csv(folder / 'pilot-cores.csv')
+            expected = list(range(summary['time_start_s'], summary['time_end_s']))
+            for rows in (stacks, cores):
+                self.assertEqual([int(row['trace_second']) for row in rows], expected)
+            counts = summary['counts']
+            for key, n in counts.items():
+                self.assertEqual(sum(int(row[key + '_samples']) for row in stacks), n)
+            for stack, core in zip(stacks, cores):
+                self.assertEqual(sum(int(stack[k + '_samples']) for k in counts),
+                                 int(core['e_core_samples']) + int(core['s_core_samples']))
+
+    def test_memory_windows_agree_with_the_original_hour(self):
+        for build, folder in [(162, evidence / 'ios-162-2026-12-20'), (164, candidate)]:
+            samples = exporter['check']['intervals'](folder)
+            windows = read_csv(candidate / f'memory-{build}.csv')
+            self.assertEqual([(int(w['start_s']), int(w['end_s'])) for w in windows],
+                             [(s, s + 600) for s in range(0, 3600, 600)] + [(0, 3600)])
+            for window in windows:
+                segment = [r for r in samples if
+                           int(window['start_s']) < r['end_s'] <= int(window['end_s'])]
+                self.assertEqual(int(window['samples']), len(segment))
+                for key, original in [('physical_footprint', 'footprint'),
+                                      ('resident_size', 'rss'), ('compressed', 'compressed')]:
+                    self.assertEqual(float(window[key + '_median_bytes']),
+                                     statistics.median(r[original + '_bytes'] for r in segment))
 
 
 class SignedPhoneHour(unittest.TestCase):

@@ -12,14 +12,20 @@ The download pins above still select the published SDK. This checkout
 contains an **unpublished iOS candidate** for Example 165. Both CocoaPods
 and SwiftPM prefer the local SDK. Its packet tunnel uses the
 [bounded UDP reply path](../third_party/xray-ios-udp/README.md) with the
-bundled HEV library. If no local SDK is present, SwiftPM and CocoaPods
-use the checksum-pinned r2 download and retain the standard UDP path.
+bundled HEV library. If no local SDK is present, SwiftPM downloads r2.
+For a local CocoaPods plugin dependency, [stage the verified r2 SDK](../doc/platform/ios.md#using-the-prebuilt-xray-framework)
+before the build. The r2 SDK retains the standard UDP path.
 
 The packager identifies this build as r3-candidate. Keep the r2 archive
 immutable. A future release needs a new reviewed tag, new checksum pins
 in both manifests and an updated SwiftPM capability check for that remote
 checksum. Verify a clean Example built without either local SDK directory
 before publishing the plugin.
+
+Verify the extension in the built Example from the repository root.
+Use `python3 tool/fixtures/ios-udp-channel/check-extension.py <Runner.app>`
+for the candidate. Add `--published` to check the r2 build instead.
+The script inspects the final linked executable.
 
 Retain `XRayStartPrivate`, `XRaySetAssetLocation` and the routing/interface/managed
 service capability exports. App and extension entry points use private startup

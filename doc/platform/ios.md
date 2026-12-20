@@ -1,7 +1,9 @@
 # iOS
 
-iOS uses a Network Extension packet tunnel. SwiftPM links Xray 26.11.9-r2,
+iOS uses a Network Extension packet tunnel. SwiftPM links Xray 26.11.9,
 the Tun2SocksKit 5.15.0 adapter and the bundled HEV 2.15.0 static library.
+The [choice of Xray SDK](#using-the-prebuilt-xray-framework) determines
+whether the tunnel can group UDP replies.
 The tunnel checks for UDP queue recovery before starting HEV. A full outbound
 queue can temporarily drop datagrams. Subsequent datagrams can still use the
 same association once the queue drains.
@@ -121,17 +123,29 @@ the requested asset location first; Core checks the files referenced by the prof
 
 ## Using the prebuilt Xray framework
 
-SwiftPM uses the pinned prebuilt `XRay.xcframework`. For a CocoaPods plugin build,
-place the checksum-verified framework in `ios/XRay.xcframework` inside the
-installed `flutter_vless` package before building. Flutter integrates the pod
-as a local `:path` dependency, for which CocoaPods skips `prepare_command`.
-See the [iOS SDK archive and checksum](../release/xray-ios-v26.11.9-r2.md).
+The SwiftPM manifest looks for `ios/flutter_vless/XRay.xcframework` first,
+then `ios/XRay.xcframework`. This checkout supplies the second path.
+With that SDK, Example 165 and consuming apps enable the bounded UDP
+reply channel in the packet tunnel. The app-side proxy keeps its existing
+scheduler settings. A stale copy at the first path takes precedence.
+
+With neither directory present, SwiftPM downloads the
+[checksum-pinned r2 SDK](../release/xray-ios-v26.11.9-r2.md). It uses
+ordinary SOCKS UDP replies. Both configurations include HEV queue recovery.
+Both report the same upstream Core version. Verify the linked extension
+using the [build instructions](../../ios/XRAY_BUILD.md).
+
+For a CocoaPods app target, use the same SDK in `ios/XRay.xcframework`
+inside the installed `flutter_vless` package. When this directory is
+absent, place the checksum-verified framework there before building.
+Flutter integrates the pod as a local `:path` dependency, for which
+CocoaPods skips `prepare_command`. The tunnel target still uses SwiftPM.
 
 ## Rebuilding the Xray Framework
 
-The package pins `xray-ios-v26.11.9-r2`, including listener cleanup
-after invalid server `h2Params`. The bundled framework and download checksum
-must come from that same published archive.
+The checkout builds the unpublished `r3-candidate` with the iOS UDP
+changes. It retains listener cleanup after invalid server `h2Params`.
+Keep the published `xray-ios-v26.11.9-r2` checksum for the r2 archive.
 
 The build requires full Xcode and Go 1.27.3 or newer. To keep concurrent XHTTP
 uploads within the iOS Network Extension memory budget, the build patches a
@@ -142,7 +156,7 @@ The cap can be adjusted only for a deliberate runtime experiment:
 
 ```bash
 cd ios
-H2BUF_CAP_KB=128 ./build_xray_ios.sh
+XRAY_BALANCER_DIAGNOSTICS=1 H2BUF_CAP_KB=128 ./build_xray_ios.sh
 ```
 
 Accepted values are 16–512 KiB. The build verifies its Go stdlib patch anchor

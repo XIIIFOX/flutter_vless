@@ -82,6 +82,40 @@ xcrun xctrace export --input "$trace" \
   --output "$work/thermal.xml"
 python3 "$fixture/export-hour.py" "$ordinary" "$driver" "$receipt" \
   "$work/process.xml" "$work/thermal.xml" "$work/metrics"
+python3 "$fixture/memory-windows.py" "$work/process.xml" "$work/metrics" \
+  > "$work/memory.csv"
 python3 "$fixture/check-hour.py" "$work/metrics"
 python3 "$fixture/test-hour.py"
 ~~~
+
+The optional memory table checks each sample time, footprint, resident
+size and compressed memory count against the hour. It also exposes
+anonymous, private and shared memory medians in bytes. Compute the last
+row from all in-hour intervals. Medians of the six windows can differ
+from the whole-hour median. These counters overlap.
+
+## Separate sample of Go, HEV and the native UDP channel
+
+Run a separate 60 s trial with `--owned-udp-seconds=60` and one flow.
+After the extension appears, record 42 s of the provider using Instruments
+Time Profiler at a 1 ms interval with Activity Monitor enabled. Export
+the selected process only. The [pilot exporter](export-pilot.py) reads
+seconds 4 through 41, checks the signed image UUID and counts samples by
+core label and by the closest recognized frame to the leaf. The Go group
+includes Xray and mobile bindings. HEV includes its native dependencies.
+Frames in the operating system can be charged to their caller.
+
+~~~sh
+xcrun xctrace export --input "$pilot" \
+  --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' \
+  --output "$work/time-profile.xml"
+python3 "$fixture/device/export-pilot.py" "$ordinary" "$driver" \
+  "$work/time-profile.xml" "$work/profile"
+~~~
+
+This exporter targets the symbol layout and core labels on the tested
+iPhone. Inspect the linked symbol ranges again for any other build.
+For each stack group, divide its millisecond count by 380 to estimate
+its percentage of one CPU over 38 seconds. Counts measure sampled time.
+They cannot count packets or give a component breakdown of an hour
+recorded with Activity Monitor alone.

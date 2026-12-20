@@ -5,6 +5,7 @@ qualified association. No adapter, worker, or socket inside the VPN is tuned.
 """
 
 import argparse
+import ctypes
 import hashlib
 import ipaddress
 import itertools
@@ -112,6 +113,13 @@ class Ledger:
     def result(self, sent, seconds, start):
         missing = len(self.seen) - self.good
         elapsed = max(seconds, self.last - start)
+        ranges = []
+        index = 0
+        while len(ranges) < 64 and (index := self.seen.find(b"\x00", index, sent)) != -1:
+            end = self.seen.find(b"\x01", index, sent)
+            end = sent if end == -1 else end
+            ranges.append([index, end])
+            index = end
         return {
             "planned": len(self.seen),
             "sent": sent,
@@ -120,26 +128,39 @@ class Ledger:
             "sent_missing": sent - self.good,
             "missing": missing,
             "first_missing": self.seen.find(b"\x00"),
+            "first_lost_ranges": ranges,
             "corrupt": self.bad,
             "duplicates": self.duplicates,
             "reordered": self.reordered,
             "verified_bytes": self.good * SIZE,
             "max_gap_ms": self.gap * 1000,
+            "last_verified_s": self.last - start,
+            "measurement_s": elapsed,
             "mbps": self.good * SIZE * 8 / elapsed / 1e6,
         }
 
 
-def send(pipe, relay, peer, nonce, seconds):
+def due_time(start, base, last):
+    # Do not dump a backlog of 256 datagrams when a hosted VM resumes.
+    # The origin can catch up at most 50% faster, one burst at a time.
+    return max(start + base / RATE, last + BURST / (1.5 * RATE))
+
+
+def send(pipe, relay, peer, nonce, seconds, schedule):
     """Separate sender process, with bounded catch-up after scheduler jitter."""
     with pipe, relay:
         relay.settimeout(0.5)
         pipe.send("ready")
         start = pipe.recv()
+        last, lag = start - 1, 0
         recent = deque(maxlen=32)
         sent = 0
         for base in range(0, seconds * RATE, BURST):
             due = start + base / RATE
-            if len(recent) == recent.maxlen:
+            if schedule == "paced":
+                due = due_time(start, base, last)
+            elif len(recent) == recent.maxlen:
+                # Original stress schedule, including its 256-packet catch-up.
                 due = max(due, recent[0] + recent.maxlen * BURST / (2 * RATE))
             while (delay := due - time.perf_counter()) > 0:
                 time.sleep(delay)
@@ -147,15 +168,39 @@ def send(pipe, relay, peer, nonce, seconds):
             if now >= start + seconds or pipe.poll():
                 break
             recent.append(now)
+            lag = max(lag, now - (start + base / RATE))
             for i in range(base, base + BURST):
                 packet = HEADER + payload(nonce, i)
                 require(relay.sendto(packet, peer) == len(packet), "Incomplete origin write")
                 sent += 1
-        pipe.send(sent)
+            last = time.perf_counter()
+        pipe.send((sent, lag * 1000, last - start))
+
+
+def udp_stats(family):
+    # Host-wide MIB_UDPSTATS in Win32 field order. The first four counters
+    # provide context for losses on IPv4 relays and the IPv6 receiver.
+    values = (ctypes.c_uint32 * 5)()
+    status = ctypes.windll.iphlpapi.GetUdpStatisticsEx(values, int(family))
+    require(status == 0, f"GetUdpStatisticsEx returned {status}")
+    return dict(zip(("received", "no_port", "errors", "sent"), values))
+
+
+def interface_stats():
+    import psutil
+
+    return {
+        key: value._asdict()
+        for key, value in psutil.net_io_counters(pernic=True, nowrap=False).items()
+        if key.casefold() == "flutter_vless_tun"
+    }
 
 
 def snapshot(workers, start, verified):
     result = {"elapsed": time.perf_counter() - start, "verified": verified}
+    if os.name == "nt":
+        result["udp4"] = udp_stats(socket.AF_INET)
+        result["udp6"] = udp_stats(socket.AF_INET6)
     for name, proc in workers.items():
         require(proc.is_running(), "VPN worker restarted")
         with proc.oneshot():
@@ -189,15 +234,18 @@ def summarize(rows, seconds):
     }
 
 
-def measure(client, relay, peer, control, workers, nonce, seconds, report):
+def measure(client, relay, peer, control, workers, nonce, seconds, report, schedule="paced"):
     ctx = multiprocessing.get_context("spawn")
     parent, child = ctx.Pipe()
-    sender = ctx.Process(target=send, args=(child, relay, peer, nonce, seconds), daemon=True)
+    sender = ctx.Process(target=send, args=(child, relay, peer, nonce, seconds, schedule), daemon=True)
     with parent, child:
         sender.start()
         child.close()
         try:
             require(parent.poll(15) and parent.recv() == "ready", "Sender failed to start")
+            if os.name == "nt":
+                report["interface_start"] = interface_stats()
+                report["udp_start"] = [udp_stats(socket.AF_INET), udp_stats(socket.AF_INET6)]
             client.settimeout(0.025)
             start = time.perf_counter() + 0.25
             ledger = Ledger(seconds * RATE, nonce, start)
@@ -221,7 +269,11 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report):
                     continue
                 ledger.accept(data, time.perf_counter())
             require(parent.poll(5), "Sender did not finish")
-            report.update(ledger.result(parent.recv(), seconds, start))
+            sent, report["max_sender_lag_ms"], report["last_sent_s"] = parent.recv()
+            report.update(ledger.result(sent, seconds, start))
+            if os.name == "nt":
+                report["udp_end"] = [udp_stats(socket.AF_INET), udp_stats(socket.AF_INET6)]
+                report["interface_end"] = interface_stats()
             sender.join(5)
             require(sender.exitcode == 0, "Sender exit failed")
             report.update(summarize(rows, seconds))
@@ -268,7 +320,7 @@ def transfer(report, workers, relay, control, address, state, seconds, sink):
         )
         peer = exchange(client, relay, control, address, nonce, 0xFFFFFFFF)
         before = smoke.await_traffic_baseline(state, True)
-        measure(client, relay, peer, control, workers, nonce, seconds, report)
+        measure(client, relay, peer, control, workers, nonce, seconds, report, report["schedule"])
         report["same_association"] = peer == exchange(client, relay, control, address, nonce, 0xFFFFFFFE)
         after = smoke.await_traffic_counters(state, before, True, True)
         deadline = time.monotonic() + 5
@@ -393,6 +445,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--seconds", type=int, required=True, choices=(180, 3600))
+    parser.add_argument("--schedule", choices=("paced", "burst"), default="paced")
     parser.add_argument("--sink", type=int, required=True, choices=(2, 8))
     args = parser.parse_args()
     directory = args.directory.resolve()
@@ -411,7 +464,7 @@ if __name__ == "__main__":
         and (directory / "udp-r2-admitted").is_file(),
         "Requires a fresh hosted Windows runner",
     )
-    result = {"seconds": args.seconds, "sink_mib": args.sink, "success": False, "tag": published.TAG}
+    result = dict(seconds=args.seconds, sink_mib=args.sink, schedule=args.schedule, success=False, tag=published.TAG)
     try:
         run(directory, args.seconds, args.sink, result)
         result["success"] = passes(result)

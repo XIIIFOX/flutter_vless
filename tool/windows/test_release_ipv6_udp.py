@@ -23,6 +23,28 @@ class ReleaseUdpTest(unittest.TestCase):
         r = ledger.result(4, 1, 0)
         self.assertEqual((r["verified"], r["duplicates"], r["reordered"], r["corrupt"]), (3, 1, 1, 3))
         self.assertEqual((r["unsent"], r["sent_missing"], r["first_missing"]), (1, 1, 2))
+        self.assertEqual(r["first_lost_ranges"], [[2, 3]])
+
+    def test_loss_runs_and_unsent_tail_are_distinct(self):
+        ledger = udp.Ledger(18, self.nonce, 0)
+        for i in [3, 5, 6, 9]:
+            ledger.accept(udp.payload(self.nonce, i), i / 2)
+        r = ledger.result(14, 4, 0)
+        self.assertEqual(r["first_lost_ranges"], [[0, 3], [4, 5], [7, 9], [10, 14]])
+        self.assertEqual(r["measurement_s"], 4.5)
+        self.assertEqual(r["mbps"], 4 * udp.SIZE * 8 / 4.5 / 1e6)
+        self.assertEqual(r["unsent"], 4)
+
+    def test_catch_up_after_host_pause_preserves_nominal_rate(self):
+        previous = -1
+        for base in range(0, udp.RATE, udp.BURST):
+            now = udp.due_time(0, base, previous)
+            if base == 128:
+                now += 0.1
+            self.assertGreaterEqual(now - previous + 1e-10, udp.BURST / (1.5 * udp.RATE))
+            self.assertGreaterEqual(now, base / udp.RATE)
+            previous = now
+        self.assertEqual(previous, 1 - udp.BURST / udp.RATE)
 
     def test_exact_delivery_and_gate_controls(self):
         ledger = udp.Ledger(udp.RATE, self.nonce, 0)

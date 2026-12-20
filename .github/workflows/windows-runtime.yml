@@ -13,6 +13,11 @@ on:
         type: choice
         options: ['180', '3600']
         default: '180'
+      udp_schedule:
+        description: Limit catch-up to one paced burst or repeat the original burst pilot
+        type: choice
+        options: [paced, burst]
+        default: paced
       runtime_source:
         description: Build a candidate or test the fixed public native release
         type: choice
@@ -460,6 +465,7 @@ jobs:
     env:
       VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
       UDP_SECONDS: ${{ inputs.udp_seconds }}
+      UDP_SCHEDULE: ${{ inputs.udp_schedule }}
       SINK_MIB: ${{ matrix.sink }}
     steps:
       - uses: actions/checkout@v4
@@ -486,7 +492,7 @@ jobs:
       - name: Exercise IPv6 UDP through Wintun at 41.93 Mbit/s
         shell: pwsh
         run: |
-          python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB
+          python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE
           if ($LASTEXITCODE) { throw 'IPv6 UDP release qualification failed' }
       - name: Check teardown and release the owned policy
         if: always() && hashFiles('build/windows-runtime/udp-r2-admitted') != ''

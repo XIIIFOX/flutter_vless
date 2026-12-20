@@ -41,26 +41,28 @@ class PreservationRunnerGuards(unittest.TestCase):
         blocked = []
         opened = []
 
-        class ReservedUDP(socket.socket):
+        class ReservedRange(socket.socket):
             def __init__(self, *args):
                 super().__init__(*args)
                 opened.append(self)
 
             def bind(self, address):
-                if self.type == socket.SOCK_DGRAM and address[1]:
+                # Both choices of the first protocol can produce a range
+                # in which the other protocol cannot reserve a socket.
+                if address[1] and len(blocked) < 8:
                     blocked.append(address)
-                    failure = PermissionError(errno.EACCES, 'UDP reservation')
+                    failure = PermissionError(errno.EACCES, 'protocol-specific reservation')
                     failure.winerror = 10013
                     raise failure
                 return super().bind(address)
 
-        with mock.patch.object(socket, 'socket', ReservedUDP):
+        with mock.patch.object(socket, 'socket', ReservedRange):
             self.check_owned_port_collision()
-        self.assertEqual(len(blocked), 4)
+        self.assertEqual(len(blocked), 8)
         self.assertTrue(all(sock.fileno() == -1 for sock in opened))
 
     def test_owned_port_collision_never_ignores_persistent_or_unrelated_errors(self):
-        for code, expected in ((10013, 8), (10048, 8), (None, 1), (10022, 1)):
+        for code, expected in ((10013, 24), (10048, 24), (None, 1), (10022, 1)):
             with self.subTest(winerror=code):
                 denied = PermissionError(errno.EACCES, 'refused port')
                 if code is not None:
@@ -83,21 +85,24 @@ class PreservationRunnerGuards(unittest.TestCase):
     def check_owned_port_collision(self):
         # Independent real OS control for the old setup assumption. Binding UDP
         # says nothing about TCP availability. Winsock can also reject
-        # TCP-selected numbers for UDP with WSAEACCES. Switch to UDP
-        # selection after four attempts. Keep both descriptors owned for
-        # the collision test and retry only the second reservation.
-        for attempt in range(8):
+        # TCP-selected numbers for UDP with WSAEACCES and vice versa.
+        # Use the same bounded fallback as windows/runtime_smoke.py.
+        # Never retry a listen, a negative control or actual traffic.
+        candidates = [0] * 8 + list(range(24000, 24016))
+        for attempt, port in enumerate(candidates):
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker, \
                     socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-                first, second = (blocker, udp) if attempt < 4 else (udp, blocker)
-                first.bind(('127.0.0.1', 0))
-                address = first.getsockname()
+                if port == 0:
+                    blocker.bind(('127.0.0.1', 0))
                 try:
-                    second.bind(address)
+                    if port:
+                        blocker.bind(('127.0.0.1', port))
+                    address = blocker.getsockname()
+                    udp.bind(address)
                 except OSError as error:
                     conflict = (error.errno == errno.EADDRINUSE or
                                 getattr(error, 'winerror', None) in (10013, 10048))
-                    if conflict and attempt < 7:
+                    if conflict and attempt + 1 < len(candidates):
                         continue
                     raise
                 blocker.listen(1)

@@ -49,13 +49,18 @@ several possible reasons for this error. The log does not identify which
 reservation or policy applied. This test runs before the scenario sends
 data and has no bearing on the Windows IPv6 hour.
 
-The [test](../../tool/test_native_dns_preservation_runner.py) now lets
-UDP pick the number if four TCP-selected candidates fail to bind on UDP.
-Only the second loopback reservation can repeat, up to eight total
-candidates. Both descriptors close after each attempt. The occupied TCP
-bind must still fail and a separately allocated listener must still work.
-Injected WinError 10013 and 10048 cases cover persistent failure. Other
-errors propagate immediately. The VPN and proxy socket policies are unchanged.
+Reversing the protocols did not suffice. The [injected control on
+910e6e57](https://github.com/XIIIFOX/flutter_vless/actions/runs/50665657074/job/156338132686)
+exhausted the first four TCP choices by design and then encountered real
+WinError 10013 responses for all four UDP-selected numbers.
+The [test](../../tool/test_native_dns_preservation_runner.py) now uses the
+[Windows runtime fixture](../../tool/windows/runtime_smoke.py) strategy
+of eight automatic candidates followed by loopback ports 24000–24015.
+Both descriptors close after each rejection. The occupied TCP bind must
+still fail and a separately allocated listener must still work. Persistent
+10013 and 10048 failures exhaust the candidates and fail the test. Other
+errors propagate immediately. No listen or traffic is retried. The VPN
+and proxy socket policies are unchanged.
 
 ### Windows routing lifecycle in CI
 

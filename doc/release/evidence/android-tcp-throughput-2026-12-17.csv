@@ -1,0 +1,8 @@
+trial,transport,offered_mib_per_s,offered_mbit_per_s,verified_bytes,transfer_s,elapsed_minus_schedule_ms,measured_mbit_per_s,first_to_last_complete_block_mbit_per_s,max_block_gap_ms,complete_cpu_intervals,xray_mean_pct,tun_mean_pct,mean_pct,p99_pct,peak_pct,peak_combined_rss_mib,verified_eof,timing_pass
+fast-vision,vless-raw-reality-vision,6,50.33165,314572800,50.066992,66.992,50.2643,50.3558,257.52,50,4.15,4.651,8.801,11.111,11.111,46.875,True,True
+fixed-vision-bulk,vless-raw-reality-vision,5,41.94304,314572800,60.058487,58.487,41.9022,41.9674,401.492,59,4.46,5.138,9.598,50.0,50.0,70.125,True,False
+fixed-vision-repeat,vless-raw-reality-vision,5,41.94304,314572800,60.071598,71.598,41.893,41.9511,283.154,59,3.542,4.237,7.78,13.0,13.0,50.0,True,False
+fixed-ws-bulk,vless-websocket-tls,5,41.94304,314572800,60.062989,62.989,41.8991,41.9735,306.333,59,3.874,3.874,7.747,11.0,11.0,69.367,True,False
+fixed-xhttp-bulk,vless-xhttp-h2-tls,5,41.94304,314572800,60.070974,70.974,41.8935,41.9421,269.7,59,4.809,3.212,8.02,10.0,10.0,78.25,True,False
+stock-ws-bulk,vless-websocket-tls,5,41.94304,314572800,60.261346,261.346,41.7611,41.8253,475.102,60,6.563,5.812,12.375,32.673,32.673,92.5,True,False
+stock-ws-repeat,vless-websocket-tls,5,41.94304,314572800,60.069078,69.078,41.8948,42.0574,431.653,59,4.985,4.527,9.512,25.0,25.0,114.125,True,False

@@ -23,6 +23,8 @@ run requires its specific inputs and harness.
 | `fr/ios-hev-release-consumer` | `f98734d5` | Bundled Swift and C adapter and license. The final package uses HEV with UDP recovery. Historical background controls remain with that build. |
 | `fr/vpn-optimization-qualification` | `bfcce979` | Simulator validation for two full transfers and 24 simultaneous sessions, with a separate arm64 device link check. |
 | `fr/macos-connected-progress-cpu` | [b07c2e31](https://github.com/XIIIFOX/flutter_vless/tree/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/doc/release) | Apple HEV queue pressure and recovery, Windows regression fixtures, Android TCP tuple reuse. The later Android-only commits `cbb82c8a` and `a3a96314` cover mixed and hourly transfers. Experimental in-process mailboxes and instrumented Go builds stay out of distribution. |
+| `fr/android-main-dec20` | `f15cea39` | The producer reached main at `d9453996` via [#33](https://github.com/XIIIFOX/flutter_vless/pull/33). Four new tun2socks workers preserve TIME_WAIT protection and accept valid new connections. |
+| `fr/android-consumer-dec20` | `92b34b62` | [#34](https://github.com/XIIIFOX/flutter_vless/pull/34) integrates the signed Maven component, restricts repository scope, verifies the APK and creates private worker settings. |
 | `fr/vpn-runtime-r2` | [#32](https://github.com/XIIIFOX/flutter_vless/pull/32) | Native version selection, desktop memory controls, startup capability checks, shipped HEV, Release Example and integration checks. |
 
 ## Apple runtime verification
@@ -71,3 +73,34 @@ runs each verified 8 MiB in both directions twice, first without the pause
 and then with the pause. All eight also held 24 sessions with exact 1 KiB
 requests and 64 KiB responses. Both arms together verified 256 MiB of
 bulk traffic. This change only affects the test sender.
+
+## Android distribution and clean install
+
+[Release 26.11.9-protect3](xray-android-v26.11.9-protect3.md) is available
+from the [GitHub release](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.11.9-protect3)
+and [immutable Maven revision](https://github.com/XIIIFOX/flutter_vless/tree/f5c5004a7f947434e377aa93d79ad2874ede03c2).
+The distribution branch `fr/android-maven-protect3` holds only a README and
+40 signed repository files and checksums. Retain the branch to keep that
+commit available to Gradle. Code changes belong in the source branches.
+The [Central run](https://github.com/XIIIFOX/flutter_vless/actions/runs/50622328516)
+failed at publication after validation. The Gradle filter covers only the
+exact Maven coordinate, preserving the existing sources for other dependencies.
+
+The ordinary Example used a fresh Gradle runtime cache and the plugin from
+`92b34b62`. There were no repository or version overrides. The build omitted
+the producer checkout. The installed test-key signed APK SHA-256 was
+`eb7ed7163c1d392a18bad1522111a9cdbc58f64a71ea56bf324f065122b598d1`.
+The Android 15 arm64 emulator and the producer checked the same worker.
+Checks for changed AAR and POM each failed as expected.
+
+The [TCP test](../../tool/fixtures/tcp_tuple_reuse/release/README.md)
+used local VLESS WebSocket with TLS. During a 300 MiB transfer all 540
+fresh connections and 60 repeated ports passed across three 20-second waves.
+All repeated exchanges occurred within the bulk transfer. Both endpoints
+confirmed the complete data and EOF. Maximum connect time was 45 ms.
+The 60.079621 s bulk trial missed the speed threshold at 41.88745 Mbit/s.
+The last payload was scheduled at 60 s and took another 79.6 ms to arrive.
+Maximum block gap was 326.75 ms. Across the 59 complete one-second windows
+the two persistent workers used 15.07% mean CPU, peak 30.69%, peak summed
+RSS 116.50 MiB. The [earlier comparison](android-release-tcp-reuse.md)
+and [previous hour](android-release-tcp-hour.md) used different Xray builds.

@@ -1,0 +1,11 @@
+build,transport,wave,base_port,offered_per_s,first_ok,first_expected,reuse_ok,reuse_expected,reuse_min_ms,reuse_max_ms,reuse_connect_p99_ms,reuse_timeout_count,max_start_lag_ms,verified_upload_bytes,verified_download_bytes,verified_eof,pass
+stock,vless-websocket-tls,1,21000,10,180,180,0,20,9995,10004,,20,11,921600,1474560,180,False
+fixed,vless-websocket-tls,1,21000,10,180,180,20,20,9989,10007,2,0,12,1024000,1638400,200,True
+fixed,vless-websocket-tls,2,21200,10,180,180,20,20,9994,10009,3,0,10,1024000,1638400,200,True
+fixed,vless-websocket-tls,3,21400,10,180,180,20,20,9996,10004,3,0,11,1024000,1638400,200,True
+fixed,vless-raw-reality-vision,1,22000,10,180,180,20,20,9994,10004,4,0,11,1024000,1638400,200,True
+fixed,vless-raw-reality-vision,2,22200,10,180,180,20,20,9996,10007,2,0,11,1024000,1638400,200,True
+fixed,vless-raw-reality-vision,3,22400,10,180,180,20,20,9992,10006,2,0,11,1024000,1638400,200,True
+fixed,vless-xhttp-h2-tls,1,23000,10,180,180,20,20,9992,10009,3,0,11,1024000,1638400,200,True
+fixed,vless-xhttp-h2-tls,2,23200,10,180,180,20,20,9991,10007,1,0,10,1024000,1638400,200,True
+fixed,vless-xhttp-h2-tls,3,23400,10,180,180,20,20,9992,10006,2,0,11,1024000,1638400,200,True

@@ -431,11 +431,13 @@ void VpnService::RunVpn(std::shared_ptr<flutter_vless::preparation::StartupCompl
       if (!xray_process_->IsRunning() || !tun2socks_process_->IsRunning()
           || !worker_candidate_ || !worker_candidate_->PacketProbe().Check(
               flutter_vless::PacketPathProbe::address, [this] { return !requested_.load(); }, nullptr,
-              [this, &path_ready] {
+              [this, &path_ready](flutter_vless::PacketPathProbe::Silence stage) {
                 if (!requested_.load() || !protection_.Active() || !worker_candidate_ ||
                     !xray_process_->IsRunning() || !tun2socks_process_->IsRunning() || !path_ready())
                   return false;
-                Event("Periodic packet probe TCP open silent; retrying within existing deadline");
+                Event(stage == flutter_vless::PacketPathProbe::Silence::opening
+                          ? "Periodic probe TCP open silent; retrying within existing deadline"
+                          : "Periodic probe reply silent; retrying within existing deadline");
                 return true;
               })) break;
       if (++ticks % 2 == 0) {

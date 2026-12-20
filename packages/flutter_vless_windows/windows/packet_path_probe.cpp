@@ -14,6 +14,8 @@ class ExchangeBudget {
   bool CanContinue() const {
     return running_.load() && (!is_cancelled_ || !is_cancelled_()) && ProbeClock::now() < deadline_;
   }
+  // Reserve the last second of the original 2250 ms for a fresh probe.
+  bool RetryDue() const { return ProbeClock::now() + std::chrono::milliseconds(1000) >= deadline_; }
   long PollMilliseconds() const {
     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline_ - ProbeClock::now()).count();
     return remaining >= 50 ? 50 : static_cast<long>(remaining > 0 ? remaining : 1);
@@ -35,7 +37,6 @@ OpenResult Open(SOCKET client, const sockaddr* target, int size,
     return OpenResult::failed;
   // A lost SYN response can leave the socket pending after the ring
   // has drained. Reserve time for one new open in the original budget.
-  const auto retry_at = ProbeClock::now() + std::chrono::milliseconds(1250);
   while (budget.CanContinue()) {
     fd_set ready, errors;
     FD_ZERO(&ready); FD_SET(client, &ready);
@@ -51,18 +52,22 @@ OpenResult Open(SOCKET client, const sockaddr* target, int size,
       return budget.CanContinue() ? OpenResult::connected : OpenResult::failed;
     }
     if (count < 0 && WSAGetLastError() != WSAEINTR) return OpenResult::failed;
-    if (!count && retry_silence && ProbeClock::now() >= retry_at) return OpenResult::silent;
+    if (!count && retry_silence && budget.RetryDue()) return OpenResult::silent;
   }
   return OpenResult::failed;
 }
 
-bool WaitReady(SOCKET socket_, bool writing, const ExchangeBudget& budget) {
+bool WaitReady(SOCKET socket_, bool writing, const ExchangeBudget& budget, bool* silent = nullptr) {
   while (budget.CanContinue()) {
     fd_set ready; FD_ZERO(&ready); FD_SET(socket_, &ready);
     timeval wait{0, budget.PollMilliseconds() * 1000};
     const int count = select(0, writing ? nullptr : &ready, writing ? &ready : nullptr, nullptr, &wait);
     if (count > 0) return budget.CanContinue();
     if (count < 0 && WSAGetLastError() != WSAEINTR) return false;
+    if (!count && silent && budget.RetryDue()) {
+      *silent = true;
+      return false;
+    }
   }
   return false;
 }
@@ -77,10 +82,11 @@ bool Send(SOCKET socket_, const std::string& bytes, const ExchangeBudget& budget
   }
   return sent == bytes.size() && budget.CanContinue();
 }
-bool Receive(SOCKET socket_, const std::string& expected, const ExchangeBudget& budget) {
+bool Receive(SOCKET socket_, const std::string& expected, const ExchangeBudget& budget,
+             bool* silent = nullptr) {
   std::string bytes(expected.size(), 0); size_t received = 0;
   while (received < bytes.size() && budget.CanContinue()) {
-    if (!WaitReady(socket_, false, budget)) return false;
+    if (!WaitReady(socket_, false, budget, received == 0 ? silent : nullptr)) return false;
     int count = recv(socket_, bytes.data() + received, static_cast<int>(bytes.size() - received), 0);
     if (count == SOCKET_ERROR && (WSAGetLastError() == WSAEWOULDBLOCK || WSAGetLastError() == WSAEINTR)) continue;
     if (count <= 0) return false;
@@ -174,7 +180,7 @@ bool PacketPathProbe::Configure(xray_config::Json& config, uint16_t managed_port
   return true;
 }
 bool PacketPathProbe::Check(const char* destination, const std::function<bool()>& is_cancelled,
-    const char* expected_ipv6_source, const std::function<bool()>& can_retry_connect) const {
+    const char* expected_ipv6_source, const std::function<bool(Silence)>& can_retry) const {
   // Preserve the old nominal connect/send/receive allowance as one total.
   const ExchangeBudget budget(running_, std::chrono::milliseconds(2250), is_cancelled);
   if (!budget.CanContinue()) return false;
@@ -193,28 +199,28 @@ bool PacketPathProbe::Check(const char* destination, const std::function<bool()>
   const int target_size = static_cast<int>(ipv6 ? sizeof(target_v6) : sizeof(target_v4));
   void* ip = ipv6 ? static_cast<void*>(&target_v6.sin6_addr) : static_cast<void*>(&target_v4.sin_addr);
   if (InetPtonA(family, destination, ip) != 1) return false;
-  SOCKET client = socket(family, SOCK_STREAM, IPPROTO_TCP);
-  if (client == INVALID_SOCKET) return false;
-  auto opened = Open(client, target, target_size, budget, !ipv6 && can_retry_connect);
-  if (opened == OpenResult::silent) {
-    closesocket(client);
-    if (!budget.CanContinue() || !can_retry_connect() || !budget.CanContinue()) return false;
-    client = socket(family, SOCK_STREAM, IPPROTO_TCP);
+  for (int attempt = 0; attempt < 2 && budget.CanContinue(); ++attempt) {
+    const bool may_retry = attempt == 0 && !ipv6 && can_retry;
+    const SOCKET client = socket(family, SOCK_STREAM, IPPROTO_TCP);
     if (client == INVALID_SOCKET) return false;
-    opened = Open(client, target, target_size, budget, false);
+    const auto opened = Open(client, target, target_size, budget, may_retry);
+    bool ok = opened == OpenResult::connected;
+    if (ok && ipv6) {
+      sockaddr_in6 local{};
+      int size = sizeof(local);
+      // Check the selected source before sending any challenge bytes.
+      ok = getsockname(client, reinterpret_cast<sockaddr*>(&local), &size) == 0
+          && size == static_cast<int>(sizeof(local)) && local.sin6_family == AF_INET6
+          && std::memcmp(&local.sin6_addr, &expected, sizeof(expected)) == 0;
+    }
+    bool silent_reply = false;
+    ok = ok && Send(client, challenge_, budget) &&
+         Receive(client, challenge_ + "-ok", budget, may_retry ? &silent_reply : nullptr);
+    closesocket(client);
+    if (!may_retry || (opened != OpenResult::silent && !silent_reply)) return ok;
+    if (!budget.CanContinue() ||
+        !can_retry(silent_reply ? Silence::awaiting_reply : Silence::opening)) return false;
   }
-  bool ok = opened == OpenResult::connected;
-  if (ok && ipv6) {
-    sockaddr_in6 local{};
-    int size = sizeof(local);
-    // A successful nonce on a socket using the physical IPv6 address cannot
-    // qualify this adapter's capture path. Check the selected source before I/O.
-    ok = getsockname(client, reinterpret_cast<sockaddr*>(&local), &size) == 0
-        && size == static_cast<int>(sizeof(local)) && local.sin6_family == AF_INET6
-        && std::memcmp(&local.sin6_addr, &expected, sizeof(expected)) == 0;
-  }
-  ok = ok && Send(client, challenge_, budget) && Receive(client, challenge_ + "-ok", budget);
-  closesocket(client);
-  return ok;
+  return false;
 }
 }  // namespace flutter_vless

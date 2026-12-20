@@ -398,6 +398,36 @@ int main() {
     kernel.wrong = true;
     Require(!service.Poll() && kernel.closes == 1 && kernel.sent == nonce, "invalid response retried");
   });
+  test("periodic-missing-first-reply-after-drain", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.after_io = [&] { if (kernel.io == nonce.size()) kernel.next_ready = 10000; };
+    kernel.on_close = [&] { kernel.next_ready = kernel.now; };
+    Require(service.Poll() && kernel.closes == 2 && kernel.now == 1250 && kernel.sent == nonce + nonce &&
+        kernel.offset == nonce.size()+3, "missing response reset a healthy path");
+  });
+  test("periodic-duplicate-silence-shares-budget", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.after_io = [&] { if (kernel.io % nonce.size() == 0) kernel.next_ready = 10000; };
+    kernel.on_close = [&] { kernel.next_ready = kernel.now; };
+    Require(!service.Poll() && kernel.closes == 2 && kernel.now == 2250 && kernel.sent == nonce + nonce,
+        "silent response extended the deadline");
+  });
+  test("periodic-partial-reply-never-retried", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.after_io = [&] { if (kernel.offset == 1) kernel.next_ready = 10000; };
+    Require(!service.Poll() && kernel.closes == 1 && kernel.now == 2250 && kernel.sent == nonce,
+        "partial response replayed");
+  });
+  test("periodic-empty-eof-never-retried", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.eof = true;
+    Require(!service.Poll() && kernel.closes == 1 && !kernel.now, "explicit EOF retried");
+  });
+  test("startup-never-retries-silence", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.after_io = [&] { if (kernel.io == nonce.size()) kernel.next_ready = 10000; };
+    Require(!service.StartupPoll() && kernel.closes == 1 && kernel.now == 2250, "startup challenge retried");
+  });
   auto server = [&](bool cancel, bool drip) {
     PacketPathProbe probe; configure(probe); probe.listener_ = 7; kernel.handles.insert(7); kernel.incoming = nonce;
     kernel.on_close = [&] { probe.running_.store(false); };
@@ -504,7 +534,7 @@ int main() {
         && kernel.address_creations == 2, "An unsupported optimistic request skipped ordinary DAD");
   });
   std::cout << "WINDOWS_PACKET_PROBE_BUDGET_PURE_PASS=" << passed << " FAIL=" << failed << '\n';
-  if (passed + failed != 38) return 2;
+  if (passed + failed != 43) return 2;
   return failed ? 1 : 0;
 }
 '''

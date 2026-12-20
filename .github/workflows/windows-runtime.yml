@@ -29,7 +29,7 @@ on:
         options: [published, pair, candidate, trace, guard]
         default: published
       udp_scenario:
-        description: Add controlled slow readers to a separate 180 s diagnostic or candidate run
+        description: Slow peers in a 180 s diagnostic or in a separate candidate pilot or hour
         type: choice
         options: [steady, delayed-peer]
         default: steady
@@ -93,9 +93,12 @@ jobs:
         shell: pwsh
         run: throw 'Select published to exercise the exact release'
       - name: Keep slow-reader injection out of all release tests
-        if: inputs.udp_scenario == 'delayed-peer' && ((inputs.udp_worker != 'trace' && inputs.udp_worker != 'guard') || inputs.udp_seconds != '180')
+        if: >-
+          inputs.udp_scenario == 'delayed-peer' &&
+          !((inputs.udp_worker == 'trace' && inputs.udp_seconds == '180') ||
+            (inputs.udp_worker == 'guard' && (inputs.udp_seconds == '180' || inputs.udp_seconds == '3600')))
         shell: pwsh
-        run: throw 'A slow peer requires a separate 180 s diagnostic or candidate run'
+        run: throw 'A slow peer requires a 180 s trace, a 180 s candidate or a 3600 s candidate'
       - name: Keep the tun2socks experiment separate from release checks
         if: >-
           (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace' || inputs.udp_worker == 'guard') &&

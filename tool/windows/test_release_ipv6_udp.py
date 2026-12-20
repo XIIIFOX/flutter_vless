@@ -110,6 +110,39 @@ class ReleaseUdpTest(unittest.TestCase):
             udp.send_packet(client, object(), b"abc", udp.time.perf_counter() + 1)
         self.assertEqual(client.sendto.call_count, 3)
 
+    def test_late_timer_wakes_near_the_deadline_cannot_accumulate(self):
+        # On 50689434891 the host fell behind around 179.7s. Give the
+        # simulated timer a repeating 740 us delay in the final 300 ms.
+        original_wait = udp.wait_group
+
+        def replay(old):
+            now, groups = [0.0], []
+            pipe, sock = MagicMock(), MagicMock()
+            pipe.recv.return_value = 0.0
+            pipe.poll.return_value = False
+
+            def timer(delay):
+                now[0] += delay + (0.00074 if now[0] >= 0.7 else 0)
+
+            def wait(due, precise):
+                if old:
+                    precise = len(groups) >= udp.RATE // udp.BURST - 8
+                original_wait(due, precise)
+                self.assertGreaterEqual(now[0], due)
+                groups.append(now[0])
+
+            sock.sendto.side_effect = lambda pkt, peer: len(pkt)
+            with patch.object(udp.time, "perf_counter", lambda: now[0]), \
+                    patch.object(udp.time, "sleep", timer), patch.object(udp, "wait_group", wait):
+                udp.send(pipe, sock, ("127.0.0.1", 53), self.nonce, 1, "sweep", True)
+            return pipe.send.call_args.args[0]
+
+        self.assertLess(replay(True)["sent"], udp.RATE)
+        revised = replay(False)
+        self.assertEqual(revised["sent"], udp.RATE)
+        self.assertLess(revised["last_sent_s"], 1)
+        self.assertGreaterEqual(revised["min_group_ms"] + .0001, 1000 * udp.BURST / (1.5 * udp.RATE))
+
     def test_reopened_control_at_the_same_address_is_rejected(self):
         control = udp.SingleControl()
         original = object()

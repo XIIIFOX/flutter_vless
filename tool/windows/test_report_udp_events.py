@@ -66,6 +66,28 @@ class EventReports(unittest.TestCase):
         self.assertEqual(rows[15]["wintun_rx_residual"], -500 * events.IP_BYTES)
         self.assertEqual(result["minutes"][0]["wintun_rx_residual"], 0)
 
+    def test_slow_peer_backlog_can_drain_without_erasing_earlier_loss(self):
+        data = fixture()
+        data["delayed_reads"] = True
+        data["side_replies"] = [
+            dict(protocol=p, delay_ms=ms, sent_s=t, read_s=t + ms / 1000, done_s=t + ms / 1000 + .01,
+                 verified=31 if p == "tcp" else 43)
+            for t, p, ms in udp.udp_side_flow.PLAN]
+        bins = data["received_100ms"]
+        bins[110] -= 29
+        bins[635] -= 300
+        bins[639] += 300
+        rows = events.peer_windows(data)
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(rows[4]["protocol"], "tcp")
+        self.assertEqual(rows[4]["delay_ms"], 1703)
+        self.assertEqual([rows[4][k] for k in ("before", "peak", "at_read", "after_1s")],
+                         [29, 329, 329, 29])
+        self.assertEqual(rows[5]["peak"], 29)
+        data["side_replies"].pop()
+        with self.assertRaisesRegex(AssertionError, "Incomplete side"):
+            events.peer_windows(data)
+
     def test_missing_and_stale_counters_stay_unknown(self):
         a, b = fixture()["samples"][:2]
         a["wintun"] = None

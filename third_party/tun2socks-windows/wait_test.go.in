@@ -118,6 +118,7 @@ type NativeTun struct {
 	closeOnce        sync.Once
 	readWait, events chan struct{}
 	wt               *adapter
+	fvWaitStart      clock.Time
 	fvRearmBytes     int
 	close            closeFlag
 	running          sync.RWMutex
@@ -160,6 +161,60 @@ func TestFVOverflowEpisode(t *testing.T) {
 	if n, err := tun.Write(frame, 0); n != 1 || err != nil || tun.session.successes != 3 ||
 		time.Since(clock.Time{}) != 900*clock.Millisecond {
 		t.Fatalf("did not rearm on a new stall: n=%d err=%v", n, err)
+	}
+}
+
+// A 71-byte NBL frees a 76-byte slot. A 40-byte TCP ACK now fits in
+// the ring. A second stalled NBL still blocks a full IPv6 frame. Exercise
+// both a late successful allocation and an ACK following a timeout.
+func TestFVSmallFirst(t *testing.T) {
+	for _, delay := range []clock.Duration{100, 649, 651} {
+		time.value = clock.Time{}
+		time.cancel = nil
+		tun := NativeTun{session: testSession{held: delay * clock.Millisecond}}
+		ack := [][]byte{make([]byte, 40)}
+		full := [][]byte{make([]byte, 1328)}
+		n, err := tun.Write(ack, 0)
+		if delay > 650 {
+			if n != 0 || !errors.Is(err, windows.ERROR_BUFFER_OVERFLOW) {
+				t.Fatal("expected the first allocation to time out")
+			}
+			tun.session.held = 0
+			n, err = tun.Write(ack, 0)
+		}
+		if n != 1 || err != nil {
+			t.Fatalf("short ACK did not fit: %d %v", n, err)
+		}
+		tun.session.held = clock.Minute
+		n, err = tun.Write(full, 0)
+		if n != 0 || !errors.Is(err, windows.ERROR_BUFFER_OVERFLOW) ||
+			time.Since(clock.Time{}) != 650*clock.Millisecond || tun.session.successes != 1 {
+			t.Fatalf("first ACK (%d ms) extended wait to %v", delay, time.Since(clock.Time{}))
+		}
+		tun.session.held = 0
+		if n, err = tun.Write(full, 0); n != 1 || err != nil || tun.fvRearmBytes != 0 {
+			t.Fatal("full-sized progress did not rearm the wait")
+		}
+	}
+}
+
+func TestFVSmallProgress(t *testing.T) {
+	time.value = clock.Time{}
+	time.cancel = nil
+	tun := NativeTun{}
+	ack := [][]byte{make([]byte, 40)}
+	// Each successful allocation costs 1 ms. A stream of small packets
+	// must be able to make cumulative progress without a large datagram.
+	for j := 1; j <= 32; j++ {
+		tun.session.held = clock.Duration(j) * clock.Millisecond
+		if n, err := tun.Write(ack, 0); n != 1 || err != nil ||
+			tun.fvRearmBytes != 1280-40*j {
+			t.Fatalf("short write %d: n=%d err=%v remaining=%d", j, n, err, tun.fvRearmBytes)
+		}
+	}
+	tun.session.held = 682 * clock.Millisecond
+	if n, err := tun.Write(ack, 0); n != 1 || err != nil || tun.session.successes != 33 {
+		t.Fatal("cumulative progress did not rearm the wait")
 	}
 }
 

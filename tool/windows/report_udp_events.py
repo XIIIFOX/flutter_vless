@@ -86,6 +86,35 @@ def window(a, b):
     return row
 
 
+def peer_windows(data):
+    """Compare sent and verified totals on a common 100 ms grid.
+
+    The difference includes in-flight packets and any earlier losses. It is
+    neither a latency measurement nor a direct reading of a driver queue.
+    Record the starting difference so an earlier loss stays distinguishable
+    from a temporary backlog during the next independent side reply.
+    """
+    replies = data.get("side_replies", [])
+    if not replies:
+        return []
+    udp.require(data.get("delayed_reads") and udp.udp_side_flow.complete(replies, data["seconds"]),
+                "Incomplete side replies")
+    pending = [0]
+    for sent, received in zip(data["sent_100ms"], data["received_100ms"]):
+        pending.append(pending[-1] + sent - received)
+    result = []
+    for i, reply in enumerate(replies):
+        start = math.floor(reply["sent_s"] * 10)
+        read = math.ceil(reply["read_s"] * 10)
+        end = read + 10
+        udp.require(end < len(pending), "Missing post-read samples")
+        peak = max(range(start, end + 1), key=pending.__getitem__)
+        result.append(dict(**reply, wave=1 + i // len(udp.udp_side_flow.PLAN),
+                           before=pending[start], peak=pending[peak], peak_s=peak / 10,
+                           at_read=pending[read], after_1s=pending[end]))
+    return result
+
+
 def inspect(data):
     check_receipt(data)
     samples, seconds = data["samples"], data["seconds"]
@@ -134,6 +163,8 @@ def inspect(data):
     if seconds == 3600:
         overall.update(private_10_20_mib=private(600, 1200), private_50_60_mib=private(3000, 3600))
     result = dict(summary=overall, minutes=minutes, events=events)
+    if data.get("delayed_reads"):
+        result["peers"] = peer_windows(data)
     if data.get("tun_build") in udp.tun_trace.HASHES:
         result["boundaries"] = udp.tun_trace.boundaries(data)
     return result

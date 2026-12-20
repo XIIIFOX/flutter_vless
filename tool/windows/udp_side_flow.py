@@ -22,6 +22,13 @@ PLAN = [(10 + 13 * i, protocol, delay) for i, (protocol, delay) in enumerate(
     (p, ms) for ms in HOLDS_MS for p in ("tcp", "udp"))]
 
 
+def schedule(seconds):
+    """Keep the original pilot identical and repeat it after tunnel warm-up."""
+    if seconds not in (180, 3600):
+        raise ValueError("Unsupported slow-peer interval")
+    return [(start + t, p, ms) for start in range(0, seconds, 180) for t, p, ms in PLAN]
+
+
 def exact_stream(sock, count):
     received = b""
     while len(received) < count:
@@ -93,7 +100,7 @@ class SideFlow:
         report["side_replies"] = []
 
         def run():
-            for second, protocol, delay in PLAN:
+            for second, protocol, delay in schedule(report["seconds"]):
                 if self.stop.wait(max(0, start + second - time.perf_counter())):
                     return
                 result = one_reply(self.listeners[protocol], protocol, delay, start, self.stop)
@@ -104,14 +111,15 @@ class SideFlow:
 
     def finish(self, report):
         self.work.result(timeout=5)
-        if not complete(report["side_replies"]):
+        if not complete(report["side_replies"], report["seconds"]):
             raise AssertionError("Missing or mistimed side-flow challenge")
 
 
-def complete(replies):
-    return (len(replies) == len(PLAN) and all(
+def complete(replies, seconds=180):
+    plan = schedule(seconds)
+    return (len(replies) == len(plan) and all(
         row["protocol"] == protocol and row["delay_ms"] == ms
         and row["verified"] == (31 if protocol == "tcp" else 43)
         and second <= row["sent_s"] < second + 4
         and row["sent_s"] + ms / 1000 - 0.001 <= row["read_s"] <= row["done_s"] < second + 12
-        for row, (second, protocol, ms) in zip(replies, PLAN)))
+        for row, (second, protocol, ms) in zip(replies, plan)))

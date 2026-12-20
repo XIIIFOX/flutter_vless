@@ -44,7 +44,7 @@ TEST_WORKERS = {
     "control": "2228fb60b4f40862556bb5bcad10ea481ca1581e19eddc2728b748686d19dd0c",
     "candidate": "e3b08255f9f1b83b16a2746ed09dc29bb39d0fb634f22dacb87d037e46acc057",
 }
-GUARDED_TUN = "4df25e8750452580e57ab265275a26238d4648b329b8cb453ce50e5762bb3902"
+GUARDED_TUN = "46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda"
 
 
 def require(condition, failure):
@@ -267,9 +267,8 @@ def send_packet(relay, peer, packet, deadline):
 
 
 def wait_group(due, precise):
-    # Near the hard stop a late timer wakeup can cost an entire group.
-    # Reserve the final 300 us for a bounded clock check on the independent
-    # sender, for eight groups only. Never move a send before its due time.
+    # Reserve up to 300 us for a bounded clock check on the independent
+    # sender. Never move a send before its due time.
     if precise:
         delay = due - time.perf_counter()
         if delay > 0.0003:
@@ -308,7 +307,12 @@ def send(pipe, relay, peer, nonce, seconds, schedule, native=False):
             elif len(recent) == recent.maxlen:
                 # Original stress schedule, including its 256-packet catch-up.
                 due = max(due, recent[0] + recent.maxlen * BURST / (2 * RATE))
-            wait_group(due, native and base >= seconds * RATE - 8 * BURST)
+            # A series of late timer wakes can exhaust the spacing margin
+            # well before the final eight groups. Use the precise wait while
+            # behind by a full group or in the last half second. Do not
+            # change the original rate, catch-up limit or hard deadline.
+            behind = due - (start + base / RATE) >= BURST / RATE
+            wait_group(due, native and (behind or deadline - due <= 0.5))
             now = time.perf_counter()
             if now >= deadline or pipe.poll():
                 break
@@ -731,8 +735,8 @@ def run(directory, seconds, sink, report, tun="published"):
         }
         side = None
         if report.get("delayed_reads"):
-            require(seconds == 180 and ((tun in tun_trace.HASHES and sink == 2)
-                    or (tun == "guard" and sink in (2, 8))),
+            require((seconds == 180 and tun in tun_trace.HASHES and sink == 2)
+                    or (tun == "guard" and seconds in (180, 3600) and sink in (2, 8)),
                     "Delayed reads require a separate trace or candidate trial")
             side = udp_side_flow.SideFlow(servers, address, config)
         profile.write_text(json.dumps(config), encoding="utf-8")
@@ -818,7 +822,8 @@ def review(report):
 
 
 def delivery_passes(report):
-    if report.get("delayed_reads") and not udp_side_flow.complete(report.get("side_replies", [])):
+    if report.get("delayed_reads") and not udp_side_flow.complete(report.get("side_replies", []),
+                                                                 report["seconds"]):
         return False
     if report.get("tun_build") in tun_trace.HASHES and not tun_trace.exact(report):
         return False
@@ -891,8 +896,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     directory = args.directory.resolve()
     require_host(directory)
-    require(not args.delayed_reads or (args.worker == "guard" and args.seconds == 180),
-            "The published worker must run without injected reads")
+    require(not args.delayed_reads or (args.worker == "guard" and args.seconds in (180, 3600)),
+            "Injected reads require a separate candidate pilot or hour")
     if not trial(directory, args.seconds, args.sink, args.schedule, args.reader, args.worker,
                  delayed_reads=args.delayed_reads)["success"]:
         raise SystemExit(1)

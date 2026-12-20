@@ -69,6 +69,29 @@ class TraceTests(unittest.TestCase):
         self.assertFalse(trace.boundaries(report)["overflow_matches_missing"])
         self.assertEqual(trace.boundaries(report)["gvisor_ok_to_io_write"], 1)
 
+    def test_slow_tcp_peer_must_account_for_every_missing_udp_id(self):
+        # 50687169320, normal 8 MiB Wintun ring, both Server versions.
+        planned = 180 * 4096
+        for missing, ranges in (
+            (1582, [[260337, 260952], [366881, 367848]]),
+            (2763, [[260357, 261088], [366840, 367832], [473344, 474384]]),
+        ):
+            with self.subTest(missing=missing):
+                row = receipt()
+                for stage in trace.FORWARD:
+                    row["counts"][stage] = planned
+                row["counts"]["ring_sent"] -= missing
+                row["counts"]["ring_overflow"] = missing
+                row["ranges"]["ring_overflow"] = ranges
+                report = dict(trace=row, planned=planned, sent=planned, origin_packets=planned,
+                              verified=planned - missing, duplicates=0, corrupt=0, reordered=0,
+                              first_lost_ranges=ranges)
+                self.assertFalse(trace.exact(report))
+                self.assertTrue(trace.boundaries(report)["overflow_matches_missing"])
+                a, b = ranges[-1]
+                report["first_lost_ranges"] = ranges[:-1] + [[a + 1, b + 1]]
+                self.assertFalse(trace.boundaries(report)["overflow_matches_missing"])
+
     def test_ignores_only_unfinished_tail(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "trace.jsonl"

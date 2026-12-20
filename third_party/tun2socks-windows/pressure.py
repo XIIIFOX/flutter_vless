@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import shutil
 import subprocess
+import zipfile
 
 import build as base
 import trace as diagnostic
@@ -33,17 +34,17 @@ def guard(text):
     # NativeTun.Write has a single writer. tun2socks also serializes calls
     # with TUN.wMutex. Close signals the atomic close flag independently.
     text = replace(text, "type NativeTun struct {", """type NativeTun struct {
-	fvRearmBytes int // writer-owned space needed after an exhausted wait""")
+	fvWaitStart  time.Time // writer-owned, used only while fvRearmBytes > 0
+	fvRearmBytes int""")
     text = replace(text, ALLOCATE, ALLOCATE + """
-		if err == windows.ERROR_BUFFER_OVERFLOW && tun.fvRearmBytes == 0 {
+		if err == windows.ERROR_BUFFER_OVERFLOW {
 			packet, err = tun.fvWaitForSpace(packetSize)
 		}""")
     text = replace(text, "tun.session.SendPacket(packet)", """tun.session.SendPacket(packet)
 			if tun.fvRearmBytes > 0 {
 				tun.fvRearmBytes = max(0, tun.fvRearmBytes-packetSize)
 			}""")
-    text = replace(text, DROP, """tun.fvRearmBytes = max(tun.fvRearmBytes, packetSize)
-			return i, err""")
+    text = replace(text, DROP, "return i, err")
     return text + "\n" + (HERE / "wait.go.in").read_bytes().decode().replace("\r\n", "\n")
 
 
@@ -78,7 +79,7 @@ def run_tests(src, original, patched, env):
     tests.write_bytes((fixture + methods(patched) + "\n" + slow).encode())
     passed = base.run([*command, str(tests)], src, env)
     base.check(all("--- PASS: TestFV" + name + " " in passed for name in
-                   ("NativeWrite", "OverflowEpisode", "CloseBacklog"))
+                   ("NativeWrite", "OverflowEpisode", "SmallFirst", "SmallProgress", "CloseBacklog"))
                and passed.count("--- PASS: TestFVNativeWrite/") == 12, "Missing native write test")
     print("Reproduced silent overflow. Checked bounded allocation, packet count, shutdown and errors.", flush=True)
 
@@ -97,7 +98,60 @@ def overlays(src, env):
     return files
 
 
-def produce(output):
+def package_worker(src, output, env):
+    """Include the upstream notices corresponding to this specific executable."""
+    worker = output / "tun2socks.exe"
+    info = base.run(["go", "version", "-m", str(worker)], src, env)
+    deps = [line.split()[1:3] for line in info.splitlines() if line.startswith("\tdep\t")]
+    base.check(len(deps) == 22 and len(set(n for n, _ in deps)) == len(deps),
+               "Review changed worker dependencies")
+    go_root = Path(base.run(["go", "env", "GOROOT"], src, env).strip())
+    sections = [
+        "flutter_vless Windows x64 helper built from tun2socks v2.6.0.\n"
+        "Changes to tun2socks and the WireGuard Go adapter bound SOCKS reads, "
+        "increase packet queue capacity, retry transient Wintun allocation "
+        "failures and synchronize session shutdown.\n"
+    ]
+    for name, folder in [(base.MODULE + " " + base.VERSION, src), (GO, go_root)] + [
+            (n + " " + v, src / "vendor" / n) for n, v in sorted(deps)]:
+        base.check(folder in (src, go_root) or folder.resolve().is_relative_to((src / "vendor").resolve()),
+                   "Invalid module path")
+        files = [folder / f for f in ("LICENSE", "LICENSE.txt", "COPYING", "NOTICE", "PATENTS")
+                 if (folder / f).is_file()]
+        base.check(files and files[0].name in ("LICENSE", "LICENSE.txt", "COPYING"),
+                   "Missing upstream license for " + name)
+        for path in files:
+            sections.extend((f"\n--- {name} / {path.name} ---\n\n",
+                             path.read_bytes().decode("utf-8").replace("\r\n", "\n"), "\n"))
+    license_path = output / "LICENSE.tun2socks"
+    license_path.write_bytes("".join(sections).encode())
+    archive = output / "tun2socks-windows-amd64.zip"
+    with zipfile.ZipFile(archive, "x") as dest:
+        for path in (worker, license_path):
+            entry = zipfile.ZipInfo(path.name, date_time=(1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            dest.writestr(entry, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    with zipfile.ZipFile(archive) as check:
+        base.check(check.namelist() == [worker.name, license_path.name] and all(
+            check.read(p.name) == p.read_bytes() for p in (worker, license_path)), "Invalid worker archive")
+    return dict(archive_sha256=base.sha(archive), notices_sha256=base.sha(license_path))
+
+
+def verify_bundle(archive, output):
+    # Different zlib builds can produce different DEFLATE streams. The
+    # installer pins the shipped ZIP itself. Check both of its uncompressed
+    # files against the independent build on this host.
+    with zipfile.ZipFile(archive) as check:
+        names = ["tun2socks.exe", "LICENSE.tun2socks"]
+        base.check(check.namelist() == names, "Unexpected files in setup bundle")
+        for name in names:
+            data = (output / name).read_bytes()
+            base.check(check.getinfo(name).file_size == len(data) and check.read(name) == data,
+                       "Setup bundle differs from the local build: " + name)
+
+
+def produce(output, verify=None):
     output = output.absolute()
     with base.workspace(output, GO, vendor=True) as (src, env, _):
         work = src.parent
@@ -120,6 +174,10 @@ def produce(output):
         output.mkdir(parents=True)
         shutil.copyfile(worker, output / worker.name)
         base.check(base.sha(output / worker.name) == manifest["sha256"], "Copied image mismatch")
+        manifest.update(package_worker(src, output, env))
+        if verify is not None:
+            verify_bundle(verify, output)
+            manifest["setup_archive_sha256"] = base.sha(verify)
         base.write_json(output / "manifest.json", manifest)
         print("Windows amd64 bounded Wintun worker SHA-256", manifest["sha256"])
 
@@ -127,4 +185,6 @@ def produce(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    produce(parser.parse_args().output)
+    parser.add_argument("--verify-bundle", type=Path, help="Compare setup files with a fresh build")
+    args = parser.parse_args()
+    produce(args.output, args.verify_bundle)

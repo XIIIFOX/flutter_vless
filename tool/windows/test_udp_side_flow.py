@@ -50,6 +50,22 @@ class SideFlowTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertFalse(side.complete([dict(rows[0], **{field: value}), *rows[1:]]))
 
+    def test_require_the_final_warm_tunnel_wave_in_the_hour(self):
+        self.assertEqual(side.schedule(180), side.PLAN)
+        with self.assertRaises(ValueError):
+            side.schedule(181)
+        plan = side.schedule(3600)
+        self.assertEqual(len(plan), 240)
+        self.assertEqual(plan[-1], (3573, "udp", 0))
+        rows = [dict(protocol=p, delay_ms=ms, sent_s=t, read_s=t + ms / 1000, done_s=t + ms / 1000 + .01,
+                     verified=31 if p == "tcp" else 43) for t, p, ms in plan]
+        self.assertTrue(side.complete(rows, 3600))
+        self.assertFalse(side.complete(rows[:12], 3600))
+        self.assertFalse(side.complete(rows, 180))
+        self.assertFalse(side.complete(rows[:-12] + rows[:12], 3600))
+        rows[-4]["verified"] -= 1
+        self.assertFalse(side.complete(rows, 3600))
+
 
 if __name__ == "__main__":
     unittest.main()

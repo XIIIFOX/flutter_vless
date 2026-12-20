@@ -17,9 +17,7 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         literals = self.read_literals('tool/build_android_runtime_preview.py')
         self.assertRegex(literals['CORE_TAG'], r'^v[0-9]+\.[0-9]+\.[0-9]+$')
         self.core = literals['CORE_TAG'][1:]
-        # Keep consumers on the verified public component until protect3 has been verified on Central.
-        self.assertEqual(literals['RELEASE_VERSION'], '26.11.9-protect3')
-        self.runtime = '26.11.9-protect1'
+        self.runtime = literals['RELEASE_VERSION']
         published = self.read_literals('tool/install_published_apple_runtime.py')
         self.apple_core = published['CORE_VERSION']
         self.apple_revision = published['REVISION']
@@ -68,6 +66,38 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         text = self.read('packages/flutter_vless_android/android/build.gradle')
         default = re.findall(r"findProperty\('flutterVlessXrayRuntimeVersion'\) \?: '([^']+)'", text)
         self.assertEqual(default, [self.runtime])
+        # Acceptance must resolve the ordinary default on the consumer side.
+        # The negative control still intentionally passes an unreviewed value.
+        script = self.read('tool/test_android_maven_runtime.sh')
+        self.assertEqual(re.findall(r'-PflutterVlessXrayRuntimeVersion=(\S+)', script),
+                         ['unreviewed'])
+
+    def test_android_repository_is_limited_to_the_signed_release(self):
+        plugin = self.read('packages/flutter_vless_android/android/build.gradle')
+        script = self.read('tool/test_android_maven_runtime.sh')
+        mirror = 'https://raw.githubusercontent.com/XIIIFOX/flutter_vless/'
+        revisions = re.findall(re.escape(mirror) + r'([a-f0-9]{40})/', plugin)
+        self.assertEqual(len(revisions), 1)
+        public = mirror + revisions[0] + '/'
+        self.assertIn('if (localRuntimeRepo) { maven { url uri(localRuntimeRepo) } } else { exclusiveContent',
+                      ' '.join(plugin.split()))
+        self.assertEqual(re.findall(r'includeVersion "dev[.]tfox[.]fluttervless", "xray-android", "([^"]+)"',
+                                    plugin), [self.runtime])
+        self.assertIn('mavenPom()', plugin)
+        self.assertIn('ignoreGradleMetadataRedirection()', plugin)
+        self.assertNotIn('allowInsecureProtocol', plugin)
+        self.assertIn(public + 'dev/tfox/fluttervless/xray-android/$XRAY_RUNTIME_VERSION', script)
+        self.assertIn(public, self.read('doc/platform/android.md'))
+        self.assertNotIn('127.0.0.1', plugin.split('rootProject.allprojects {', 1)[1].split('apply plugin:', 1)[0])
+
+    def test_android_example_pins_match_signed_release_receipt(self):
+        receipt = self.read('doc/release/xray-android-v' + self.runtime + '.md')
+        policy = ET.fromstring(self.read('example/android/gradle/verification-metadata.xml'))
+        for ext in ('aar', 'pom'):
+            file = 'xray-android-' + self.runtime + '.' + ext
+            artifact, = policy.findall('.//{*}artifact[@name="' + file + '"]/{*}sha256')
+            self.assertIn(file + ') | `' + artifact.get('value') + '`', receipt)
+            self.assertIn(artifact.get('origin').split(' ')[-1], receipt)
 
     def test_android_verification_pins_cover_exact_runtime(self):
         tree = ET.fromstring(self.read('example/android/gradle/verification-metadata.xml'))
@@ -226,9 +256,14 @@ class RuntimeVersionPinsTest(unittest.TestCase):
                 version = self.pub_version(directory)
                 self.assertEqual(version.partition('+')[0], release)
                 changelog = self.read(directory + '/CHANGELOG.md')
-                self.assertEqual(changelog.splitlines()[0], '## ' + version)
-                if directory.split('_')[-1] in IMPLEMENTATIONS:
-                    headings = re.findall(r'^## ([^\n]+)$', changelog, re.M)
+                headings = re.findall(r'^## ([^\n]+)$', changelog, re.M)
+                self.assertEqual(changelog.splitlines()[0], '## ' + headings[0])
+                implementation = directory.split('_')[-1] in IMPLEMENTATIONS
+                if implementation and headings[0] == 'Unreleased':
+                    self.assertEqual(headings.count('Unreleased'), 1)
+                    headings = headings[1:]
+                self.assertEqual(headings[0], version)
+                if implementation:
                     self.assertEqual([heading for heading in headings if heading in history], history)
 
     def test_plugin_and_implementations_require_current_platform_interface(self):

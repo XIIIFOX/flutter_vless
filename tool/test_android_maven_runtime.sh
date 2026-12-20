@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-XRAY_RUNTIME_VERSION="${XRAY_RUNTIME_VERSION:-26.11.9-protect1}"
-if [ "$XRAY_RUNTIME_VERSION" != "26.11.9-protect1" ] || [ -n "${FLUTTER_VLESS_ANDROID_RUNTIME_REPO:-}" ] || [ -n "${ORG_GRADLE_PROJECT_flutterVlessAndroidRuntimeRepo:-}" ] ||
-   { [ -n "${ORG_GRADLE_PROJECT_flutterVlessXrayRuntimeVersion:-}" ] && [ "$ORG_GRADLE_PROJECT_flutterVlessXrayRuntimeVersion" != "26.11.9-protect1" ]; }; then
+XRAY_RUNTIME_VERSION="${XRAY_RUNTIME_VERSION:-26.11.9-protect3}"
+if [ "$XRAY_RUNTIME_VERSION" != "26.11.9-protect3" ] || [ -n "${FLUTTER_VLESS_ANDROID_RUNTIME_REPO:-}" ] || [ -n "${ORG_GRADLE_PROJECT_flutterVlessAndroidRuntimeRepo:-}" ] ||
+   { [ -n "${ORG_GRADLE_PROJECT_flutterVlessXrayRuntimeVersion:-}" ] && [ "$ORG_GRADLE_PROJECT_flutterVlessXrayRuntimeVersion" != "26.11.9-protect3" ]; }; then
   echo "Official runtime verification rejects repository/version overrides" >&2
   exit 1
 fi
 XRAY_CORE_VERSION="${XRAY_CORE_VERSION:-26.11.9}"
-MAVEN_BASE_URL="https://repo1.maven.org/maven2/dev/tfox/fluttervless/xray-android/$XRAY_RUNTIME_VERSION"
+MAVEN_BASE_URL="https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/$XRAY_RUNTIME_VERSION"
 MAVEN_CENTRAL_RETRY_SECONDS="${MAVEN_CENTRAL_RETRY_SECONDS:-600}"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -37,10 +37,10 @@ download_with_retry() {
 
   until curl --fail --silent --show-error --location "$url" --output "$output"; do
     if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "Timed out waiting for Maven Central artifact: $url" >&2
+      echo "Timed out waiting for pinned Maven artifact: $url" >&2
       return 1
     fi
-    echo "Waiting for Maven Central artifact: $url" >&2
+    echo "Waiting for pinned Maven artifact: $url" >&2
     sleep 15
   done
 }
@@ -61,7 +61,7 @@ for entry in \
   "assets/geoip.dat" \
   "assets/geosite.dat"; do
   if ! unzip -l "$AAR_PATH" "$entry" >/dev/null 2>&1; then
-    echo "Maven Central AAR is missing $entry" >&2
+    echo "pinned Maven AAR is missing $entry" >&2
     exit 1
   fi
 done
@@ -76,7 +76,7 @@ for entry in \
   unzip -p "$AAR_PATH" "$entry" > "$extracted"
   strings "$extracted" > "$version_strings"
   if ! grep -q "v$XRAY_CORE_VERSION" "$version_strings"; then
-    echo "Maven Central AAR $entry does not report Xray v$XRAY_CORE_VERSION" >&2
+    echo "pinned Maven AAR $entry does not report Xray v$XRAY_CORE_VERSION" >&2
     exit 1
   fi
 done
@@ -110,20 +110,18 @@ assert_rejected_override verification-mode 'requires strict dependency verificat
   cd "$ROOT_DIR/example/android"
   ./gradlew :flutter_vless_android:dependencies \
     --configuration debugRuntimeClasspath \
-    -PflutterVlessXrayRuntimeVersion="$XRAY_RUNTIME_VERSION" \
     -PflutterVlessOfficialRuntimeVerification=true --dependency-verification=strict \
     > "$DEPENDENCIES_LOG"
 )
 
 if ! grep -q "dev.tfox.fluttervless:xray-android:$XRAY_RUNTIME_VERSION" "$DEPENDENCIES_LOG"; then
-  echo "Gradle did not resolve dev.tfox.fluttervless:xray-android:$XRAY_RUNTIME_VERSION from Maven Central" >&2
+  echo "Gradle did not resolve dev.tfox.fluttervless:xray-android:$XRAY_RUNTIME_VERSION from pinned Maven" >&2
   exit 1
 fi
 
 (
   cd "$ROOT_DIR/example/android"
   ./gradlew :app:assembleDebug \
-    -PflutterVlessXrayRuntimeVersion="$XRAY_RUNTIME_VERSION" \
     -PflutterVlessOfficialRuntimeVerification=true --dependency-verification=strict
 )
 
@@ -193,4 +191,4 @@ for entry in \
   fi
 done
 
-echo "Maven Central runtime smoke passed: $APK_PATH"
+echo "Pinned Maven runtime smoke passed: $APK_PATH"

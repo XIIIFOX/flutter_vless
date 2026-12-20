@@ -38,6 +38,10 @@ PINNED = {
     "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
     "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
 }
+TEST_WORKERS = {
+    "control": "2228fb60b4f40862556bb5bcad10ea481ca1581e19eddc2728b748686d19dd0c",
+    "candidate": "e3b08255f9f1b83b16a2746ed09dc29bb39d0fb634f22dacb87d037e46acc057",
+}
 
 
 def require(condition, failure):
@@ -49,7 +53,14 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def verify_release(directory):
+def worker_hashes(tun):
+    if tun == "published":
+        return PINNED
+    require(tun in TEST_WORKERS, "Unknown test worker")
+    return {**PINNED, "tun2socks.exe": TEST_WORKERS[tun]}
+
+
+def verify_release(directory, tun="published"):
     receipt = json.loads((directory / "published-runtime-results.json").read_text())
     require(
         receipt.get("success") is True
@@ -64,10 +75,10 @@ def verify_release(directory):
         digest(directory / "published-runtime-manifest-results.json") == published.MANIFEST_SHA256,
         "Release manifest changed",
     )
-    require({name: digest(directory / name) for name in PINNED} == PINNED, "Release worker changed")
+    require({name: digest(directory / name) for name in PINNED} == worker_hashes(tun), "Release worker changed")
 
 
-def workers_for(psutil, pid, directory):
+def workers_for(psutil, pid, directory, tun="published"):
     found = {}
     for worker in psutil.Process(pid).children():
         try:
@@ -78,7 +89,7 @@ def workers_for(psutil, pid, directory):
                 require(name not in found, "Ambiguous VPN worker")
                 actual = Path(worker.exe())
                 # The service stages a protected copy of Xray.
-                require(worker.ppid() == pid and digest(actual) == PINNED[name], "Foreign VPN worker")
+                require(worker.ppid() == pid and digest(actual) == worker_hashes(tun)[name], "Foreign VPN worker")
                 if name == "tun2socks.exe":
                     require(actual.samefile(directory / name), "Unexpected tun2socks path")
                 found[name] = worker
@@ -632,10 +643,10 @@ def stop(child, path, timeout):
             raise
 
 
-def run(directory, seconds, sink, report):
+def run(directory, seconds, sink, report, tun="published"):
     import psutil
 
-    verify_release(directory)
+    verify_release(directory, tun)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         # Route selection only. The SOCKS server never forwards off this host.
         route.connect(("192.0.2.1", 9))
@@ -697,8 +708,8 @@ def run(directory, seconds, sink, report):
                     stderr=log,
                 )
                 smoke.await_state(state, True, timeout=50)
-                workers = workers_for(psutil, process.pid, directory)
-                report["live_sha256"] = PINNED
+                workers = workers_for(psutil, process.pid, directory, tun)
+                report["live_sha256"] = worker_hashes(tun)
                 transfer(report, workers, relay.socket, control, address, state, seconds, sink)
                 stop(process, flag, 18)
                 report["cleanup"] = (
@@ -714,7 +725,7 @@ def run(directory, seconds, sink, report):
                     if guard is not None:
                         stop(guard, guard_flag, 10)
     control.require_clean()
-    verify_release(directory)
+    verify_release(directory, tun)
 
 
 def timing(report):
@@ -778,15 +789,7 @@ def passes(report):
             and report.get("peak_cpu", 0) < 300)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--directory", type=Path, required=True)
-    parser.add_argument("--seconds", type=int, required=True, choices=(180, 720, 3600))
-    parser.add_argument("--reader", choices=("native", "threaded", "inline"), default="native")
-    parser.add_argument("--schedule", choices=("paced", "burst", "sweep", "abba"), default="sweep")
-    parser.add_argument("--sink", type=int, required=True, choices=(2, 8))
-    args = parser.parse_args()
-    directory = args.directory.resolve()
+def require_host(directory):
     expected = {
         "GITHUB_ACTIONS": "true",
         "GITHUB_EVENT_NAME": "workflow_dispatch",
@@ -802,15 +805,31 @@ if __name__ == "__main__":
         and (directory / "release-admitted").is_file(),
         "Requires a fresh hosted Windows runner",
     )
-    result = dict(seconds=args.seconds, sink_mib=args.sink, schedule=args.schedule,
-                  reader=args.reader, success=False, tag=published.TAG)
+
+
+def trial(directory, seconds, sink, schedule, reader, tun="published"):
+    result = dict(seconds=seconds, sink_mib=sink, schedule=schedule, tun_build=tun,
+                  reader=reader, success=False, tag=published.TAG)
     try:
-        run(directory, args.seconds, args.sink, result)
+        run(directory, seconds, sink, result, tun)
         result["delivery_success"] = delivery_passes(result)
         result["success"] = passes(result)
     finally:
         (directory / "udp-r2-results.json").write_text(json.dumps(result), encoding="utf-8")
         print(json.dumps({k: v for k, v in result.items()
                           if k not in ("samples", "phase_ms", "received_100ms", "sent_100ms")}), flush=True)
-    if not result["success"]:
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", type=Path, required=True)
+    parser.add_argument("--seconds", type=int, required=True, choices=(180, 720, 3600))
+    parser.add_argument("--reader", choices=("native", "threaded", "inline"), default="native")
+    parser.add_argument("--schedule", choices=("paced", "burst", "sweep", "abba"), default="sweep")
+    parser.add_argument("--sink", type=int, required=True, choices=(2, 8))
+    args = parser.parse_args()
+    directory = args.directory.resolve()
+    require_host(directory)
+    if not trial(directory, args.seconds, args.sink, args.schedule, args.reader)["success"]:
         raise SystemExit(1)

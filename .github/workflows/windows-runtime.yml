@@ -23,6 +23,11 @@ on:
         type: choice
         options: [native, threaded, inline]
         default: native
+      udp_worker:
+        description: Use the shipped tun2socks or test the bounded SOCKS read separately
+        type: choice
+        options: [published, pair, candidate]
+        default: published
       recovery_transport:
         description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
         type: choice
@@ -45,8 +50,8 @@ permissions:
   contents: read
 
 concurrency:
-  # A short timing control and the release hour run on separate hosted VMs.
-  group: windows-runtime-${{ github.ref }}${{ inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
+  # Timing and worker comparisons use their own hosted VMs.
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -68,6 +73,7 @@ jobs:
         run: |
           python tool/windows/test_runtime_fixtures.py
           python tool/windows/test_release_ipv6_udp.py
+          python tool/windows/test_compare_udp_workers.py
           python tool/windows/test_runtime_soak.py
           python tool/windows/test_report_release_peaks.py
           python tool/windows/test_udp_queue.py
@@ -78,6 +84,14 @@ jobs:
         if: ${{ (inputs.validation == 'ipv6-udp' || inputs.validation == 'wintun-recovery') && inputs.runtime_source != 'published' }}
         shell: pwsh
         run: throw 'Select published to exercise the exact release'
+      - name: Keep the tun2socks experiment separate from release checks
+        if: >-
+          (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate') &&
+          (inputs.validation != 'ipv6-udp' || inputs.udp_reader != 'native' ||
+          inputs.udp_schedule != 'sweep' || inputs.recovery_transport != 'default' ||
+          (inputs.udp_worker == 'pair' && inputs.udp_seconds != '180'))
+        shell: pwsh
+        run: throw 'The worker experiment uses native IPv6 sweep and a separate recovery workflow. The paired test uses 180 s per arm.'
       - name: Record toolchain and operating system
         shell: pwsh
         run: |
@@ -466,13 +480,13 @@ jobs:
 
   release-wintun:
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.validation == 'ipv6-udp' || inputs.validation == 'wintun-recovery') && inputs.runtime_source == 'published' }}
-    name: ${{ matrix.sink == 'recovery' && 'wintun-recovery' || 'ipv6-udp' }} (${{ matrix.os }}, ${{ matrix.sink }})
+    name: ${{ matrix.sink == 'recovery' && 'wintun-recovery' || inputs.udp_worker == 'pair' && 'ipv6-udp-pair' || inputs.udp_worker == 'candidate' && 'ipv6-udp-candidate' || 'ipv6-udp' }} (${{ matrix.os }}, ${{ matrix.sink }})
     needs: build-and-proxy
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.runner == 'windows-2022' && '["windows-2022"]' || inputs.runner == 'windows-2025' && '["windows-2025"]' || '["windows-2022","windows-2025"]') }}
-        sink: ${{ fromJSON(inputs.validation == 'wintun-recovery' && '["recovery"]' || inputs.recovery_transport == 'default' && '["2","8"]' || '["2","8","recovery"]') }}
+        sink: ${{ fromJSON(inputs.validation == 'wintun-recovery' && '["recovery"]' || inputs.udp_worker == 'pair' && '["2"]' || inputs.recovery_transport == 'default' && '["2","8"]' || '["2","8","recovery"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.sink == 'recovery' && 15 || 80 }}
     env:
@@ -480,6 +494,7 @@ jobs:
       UDP_SECONDS: ${{ inputs.udp_seconds }}
       UDP_SCHEDULE: ${{ inputs.udp_schedule }}
       UDP_READER: ${{ inputs.udp_reader }}
+      UDP_WORKER: ${{ inputs.udp_worker }}
       RECOVERY_TRANSPORT: ${{ inputs.recovery_transport }}
       SINK_MIB: ${{ matrix.sink }}
     steps:
@@ -513,11 +528,25 @@ jobs:
           python tool\windows\test_native_udp_receiver.py
           if errorlevel 1 exit /b 1
       - name: Exercise IPv6 UDP through Wintun at 41.93 Mbit/s
-        if: matrix.sink != 'recovery'
+        if: matrix.sink != 'recovery' && inputs.udp_worker == 'published'
         shell: pwsh
         run: |
           python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE --reader $env:UDP_READER
           if ($LASTEXITCODE) { throw 'IPv6 UDP release qualification failed' }
+      - name: Select the original Go compiler for the tun2socks comparison only
+        if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate'
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.23.1'
+          cache: false
+      - name: Check both builds and measure the socket read change
+        if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate'
+        shell: pwsh
+        run: |
+          python third_party/tun2socks-windows/build.py --output build/tun-udp-pair
+          if ($LASTEXITCODE) { throw 'Worker comparison build failed' }
+          python tool/windows/compare_udp_workers.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --worker $env:UDP_WORKER
+          if ($LASTEXITCODE) { throw 'Worker comparison qualification failed' }
       - name: Verify protected recovery after each owned worker stalls
         if: matrix.sink == 'recovery'
         shell: pwsh
@@ -547,7 +576,7 @@ jobs:
             build/windows-runtime/published-runtime-results.json
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.sink != 'recovery'
+        if: always() && matrix.sink != 'recovery' && inputs.udp_worker == 'published'
         with:
           name: windows-ipv6-udp-${{ matrix.os }}-${{ matrix.sink }}MiB-${{ github.run_attempt }}
           path: |
@@ -555,4 +584,13 @@ jobs:
             build/windows-runtime/udp-r2-service.log
             build/windows-runtime/published-runtime-results.json
             build/windows-runtime/published-runtime-manifest-results.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate')
+        with:
+          name: windows-udp-${{ inputs.udp_worker }}-${{ matrix.os }}-${{ matrix.sink }}MiB-${{ github.run_attempt }}
+          path: |
+            build/tun-udp-pair/manifest.json
+            build/tun-udp-pair/trial-*/udp-r2-results.json
+            build/tun-udp-pair/trial-*/udp-r2-service.log
           retention-days: 14

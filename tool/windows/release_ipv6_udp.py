@@ -44,7 +44,7 @@ TEST_WORKERS = {
     "control": "2228fb60b4f40862556bb5bcad10ea481ca1581e19eddc2728b748686d19dd0c",
     "candidate": "e3b08255f9f1b83b16a2746ed09dc29bb39d0fb634f22dacb87d037e46acc057",
 }
-GUARDED_TUN = "bd4535fd92ecc2f053302be708c2b657a666b3ad5c4477842f3957284816d0dc"
+GUARDED_TUN = "4df25e8750452580e57ab265275a26238d4648b329b8cb453ce50e5762bb3902"
 
 
 def require(condition, failure):

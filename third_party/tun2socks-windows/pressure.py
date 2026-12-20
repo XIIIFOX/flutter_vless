@@ -21,11 +21,29 @@ def replace(text, old, new):
 
 
 def guard(text):
+    # Once Close has signalled the reader, take exclusive ownership before
+    # ending the session. A pending queue drain can enter Write again while
+    # a WaitGroup.Wait is still returning from the previous call.
+    text = replace(text, "running   sync.WaitGroup", "running   sync.RWMutex")
+    text = replace(text, "tun.running.Wait()", """tun.running.Lock()
+		defer tun.running.Unlock()""")
+    enter = "tun.running.Add(1)\n\tdefer tun.running.Done()"
+    base.check(text.count(enter) == 3, "Changed NativeTun.Read, Write or LUID")
+    text = text.replace(enter, "tun.running.RLock()\n\tdefer tun.running.RUnlock()")
+    # NativeTun.Write has a single writer. tun2socks also serializes calls
+    # with TUN.wMutex. Close signals the atomic close flag independently.
+    text = replace(text, "type NativeTun struct {", """type NativeTun struct {
+	fvRearmBytes int // writer-owned space needed after an exhausted wait""")
     text = replace(text, ALLOCATE, ALLOCATE + """
-		if err == windows.ERROR_BUFFER_OVERFLOW {
+		if err == windows.ERROR_BUFFER_OVERFLOW && tun.fvRearmBytes == 0 {
 			packet, err = tun.fvWaitForSpace(packetSize)
 		}""")
-    text = replace(text, DROP, 'return i, fmt.Errorf("Wintun send ring full: %w", err)')
+    text = replace(text, "tun.session.SendPacket(packet)", """tun.session.SendPacket(packet)
+			if tun.fvRearmBytes > 0 {
+				tun.fvRearmBytes = max(0, tun.fvRearmBytes-packetSize)
+			}""")
+    text = replace(text, DROP, """tun.fvRearmBytes = max(tun.fvRearmBytes, packetSize)
+			return i, err""")
     return text + "\n" + (HERE / "wait.go.in").read_bytes().decode().replace("\r\n", "\n")
 
 
@@ -38,15 +56,18 @@ def queue(text):
 def run_tests(src, original, patched, env):
     tests = src.parent / "write_test.go"
     control = src.parent / "control_test.go"
-    start = "func (tun *NativeTun) Write("
 
-    def code(text):
-        base.check(text.count(start) == 1, "Changed NativeTun.Write")
+    def code(text, method):
+        start = "func (tun *NativeTun) " + method + "("
+        base.check(text.count(start) == 1, "Changed NativeTun." + method)
         lo = text.index(start)
         return text[lo:text.index("\n}", lo) + 2] + "\n"
 
+    def methods(text):
+        return "\n" + code(text, "Write") + "\n" + code(text, "Close")
+
     fixture = (HERE / "wait_test.go.in").read_bytes().decode().replace("\r\n", "\n")
-    control.write_bytes((fixture + "\n" + code(original)).encode())
+    control.write_bytes((replace(fixture, "sync.RWMutex", "sync.WaitGroup") + methods(original)).encode())
     command = ["go", "test", "-count=1", "-timeout=15s", "-v"]
     old = subprocess.run([*command, "-run=^TestFVNativeWrite$/^brief$", str(control)],
                          cwd=src, env=env, text=True, stdout=subprocess.PIPE,
@@ -54,10 +75,11 @@ def run_tests(src, original, patched, env):
     base.check(old.returncode == 1 and "n=2 err=<nil> attempts=2 allocated=0 sent=0" in old.stdout
                and "--- FAIL: TestFVNativeWrite/brief " in old.stdout, "Missing baseline silent overflow")
     slow = patched[patched.index("// fvWaitForSpace"):]
-    tests.write_bytes((fixture + "\n" + code(patched) + "\n" + slow).encode())
+    tests.write_bytes((fixture + methods(patched) + "\n" + slow).encode())
     passed = base.run([*command, str(tests)], src, env)
-    base.check("--- PASS: TestFVNativeWrite " in passed
-               and passed.count("--- PASS: TestFVNativeWrite/") == 11, "Missing native write test")
+    base.check(all("--- PASS: TestFV" + name + " " in passed for name in
+                   ("NativeWrite", "OverflowEpisode", "CloseBacklog"))
+               and passed.count("--- PASS: TestFVNativeWrite/") == 12, "Missing native write test")
     print("Reproduced silent overflow. Checked bounded allocation, packet count, shutdown and errors.", flush=True)
 
 

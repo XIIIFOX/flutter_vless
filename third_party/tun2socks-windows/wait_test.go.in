@@ -1,4 +1,4 @@
-// The producer appends the checked NativeTun.Write method (plus the new
+// The producer appends the pinned NativeTun.Write and Close methods (plus the new
 // slow path in the patched test). A fake session and clock allow exact,
 // repeatable tests of overflow, closure and partial multi-packet writes.
 package tun
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -15,10 +16,14 @@ import (
 	clock "time"
 )
 
-var windows = struct{ ERROR_HANDLE_EOF, ERROR_BUFFER_OVERFLOW error }{syscall.Errno(38), syscall.Errno(111)}
+var windows = struct {
+	ERROR_HANDLE_EOF, ERROR_BUFFER_OVERFLOW error
+	SetEvent                                func(chan struct{})
+}{syscall.Errno(38), syscall.Errno(111), func(c chan struct{}) { close(c) }}
 var time = fakeClock{Millisecond: clock.Millisecond}
 
 type fakeClock struct {
+	onSleep     func()
 	Millisecond clock.Duration
 	value       clock.Time
 	cancel      *atomic.Bool
@@ -31,6 +36,9 @@ func (c *fakeClock) Sleep(d clock.Duration) {
 		panic("unexpected backoff")
 	}
 	c.value = c.value.Add(d)
+	if c.onSleep != nil {
+		c.onSleep()
+	}
 	if c.cancel != nil {
 		c.cancel.Store(true)
 	}
@@ -41,6 +49,7 @@ type meter struct{}
 func (meter) update(uint64) {}
 
 type testSession struct {
+	ended                     atomic.Bool
 	attempts, skip, successes int
 	held                      clock.Duration
 	hard                      error
@@ -49,6 +58,9 @@ type testSession struct {
 }
 
 func (s *testSession) AllocateSendPacket(n int) ([]byte, error) {
+	if s.ended.Load() {
+		panic("allocated after shutdown")
+	}
 	if s.pending != nil {
 		panic("previous allocation was not committed")
 	}
@@ -73,11 +85,82 @@ func (s *testSession) SendPacket(p []byte) {
 	s.pending = nil
 }
 
+func (s *testSession) End() {
+	if s.pending != nil || s.ended.Swap(true) {
+		panic("invalid session end")
+	}
+}
+
+type adapter struct{}
+
+func (*adapter) Close() {}
+
+// For the shutdown test only, stop the next write at its first close
+// check. A new WaitGroup.Add here could race the first Wait returning.
+type closeFlag struct {
+	atomic.Bool
+	observed int
+	release  chan struct{}
+}
+
+func (f *closeFlag) Load() bool {
+	closed := f.Bool.Load()
+	if closed && f.release != nil {
+		f.observed++ // only the single writer calls Load
+		if f.observed == 2 {
+			<-f.release
+		}
+	}
+	return closed
+}
+
 type NativeTun struct {
-	close   atomic.Bool
-	running sync.WaitGroup
-	session testSession
-	rate    meter
+	closeOnce        sync.Once
+	readWait, events chan struct{}
+	wt               *adapter
+	fvRearmBytes     int
+	close            closeFlag
+	running          sync.RWMutex
+	session          testSession
+	rate             meter
+}
+
+// A continuous driver stall must not spend the budget once per queued
+// packet. Use the complete queue length and resume without a new session.
+func TestFVOverflowEpisode(t *testing.T) {
+	time.value = clock.Time{}
+	time.cancel = nil
+	tun := NativeTun{session: testSession{held: clock.Minute}}
+	frame := [][]byte{make([]byte, 1328)}
+	for i := 0; i < 4096; i++ {
+		n, err := tun.Write(frame, 0)
+		if n != 0 || !errors.Is(err, windows.ERROR_BUFFER_OVERFLOW) {
+			t.Fatalf("overflow %d reported n=%d err=%v", i, n, err)
+		}
+	}
+	if time.Since(clock.Time{}) != 650*clock.Millisecond || tun.session.attempts != 4096+650 ||
+		tun.session.successes != 0 || tun.fvRearmBytes != 1328 {
+		t.Fatalf("repeated wait while full: %v, attempts=%d", time.Now(), tun.session.attempts)
+	}
+	// A 40-byte TCP ACK can still fit when an IPv6 UDP frame cannot.
+	tun.session.held = 0
+	if n, err := tun.Write([][]byte{make([]byte, 40)}, 0); n != 1 || err != nil || tun.fvRearmBytes != 1288 {
+		t.Fatal("a small ACK incorrectly rearmed the wait")
+	}
+	tun.session.held = 670 * clock.Millisecond
+	if n, err := tun.Write(frame, 0); n != 0 || !errors.Is(err, windows.ERROR_BUFFER_OVERFLOW) ||
+		time.Since(clock.Time{}) != 650*clock.Millisecond || tun.fvRearmBytes != 1328 {
+		t.Fatal("repeated wait without enough ring progress")
+	}
+	time.value = time.value.Add(20 * clock.Millisecond)
+	if n, err := tun.Write(frame, 0); n != 1 || err != nil || tun.fvRearmBytes != 0 {
+		t.Fatalf("did not recover: n=%d err=%v", n, err)
+	}
+	tun.session.held = 900 * clock.Millisecond
+	if n, err := tun.Write(frame, 0); n != 1 || err != nil || tun.session.successes != 3 ||
+		time.Since(clock.Time{}) != 900*clock.Millisecond {
+		t.Fatalf("did not rearm on a new stall: n=%d err=%v", n, err)
+	}
 }
 
 func TestFVNativeWrite(t *testing.T) {
@@ -100,19 +183,19 @@ func TestFVNativeWrite(t *testing.T) {
 		{"unrelated", 0, 0, false, hard, 0, hard, 1},
 		{"error after transient", 4, 1, false, hard, 1, hard, 6},
 		{"2100ms hold after filling 8MiB", 570, 0, false, nil, 2, nil, 572},
-		{"limit", 649, 0, false, nil, 2, nil, 651},
-		{"continuous", 690, 1, false, nil, 1, windows.ERROR_BUFFER_OVERFLOW, 651},
+		{"limit", 650, 0, false, nil, 2, nil, 652},
+		{"past limit", 651, 0, false, nil, 0, windows.ERROR_BUFFER_OVERFLOW, 651},
+		{"continuous", 690, 1, false, nil, 1, windows.ERROR_BUFFER_OVERFLOW, 652},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tun := NativeTun{session: testSession{held: clock.Duration(tc.ms) * clock.Millisecond, skip: tc.skip, hard: tc.terminal}}
 			time.value = clock.Time{}
 			time.cancel = nil
 			if tc.stop {
-				time.cancel = &tun.close
+				time.cancel = &tun.close.Bool
 			}
 			frames := [][]byte{{99, 1, 2}, {88, 3, 4, 5}}
 			n, err := tun.Write(frames, 1)
-			tun.running.Wait()
 			s := &tun.session
 			if n != tc.want || !errors.Is(err, tc.failure) || s.attempts != tc.attempts || len(s.frames) != tc.want || s.successes != tc.want || s.pending != nil {
 				t.Fatalf("n=%d err=%v attempts=%d allocated=%d sent=%d", n, err, s.attempts, s.successes, len(s.frames))
@@ -123,5 +206,47 @@ func TestFVNativeWrite(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Simulate the single FIFO writer retrying a full ring as Close begins.
+// Wake from the same SetEvent as a pending read. Once Close has signalled,
+// the entire backlog must be refused without a second driver allocation.
+func TestFVCloseBacklog(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	defer func() { time.onSleep = nil }()
+	for i := 0; i < 64; i++ {
+		entered := make(chan struct{})
+		done := make(chan error, 1)
+		tun := NativeTun{readWait: make(chan struct{}), events: make(chan struct{}), session: testSession{held: clock.Minute}}
+		time.value = clock.Time{}
+		time.cancel = nil
+		tun.close.release = make(chan struct{})
+		time.onSleep = func() {
+			close(entered)
+			<-tun.readWait
+			runtime.Gosched()
+		}
+		go func() {
+			frames := [][]byte{{1}}
+			for n := 0; n < 4096; n++ {
+				if k, err := tun.Write(frames, 0); k != 0 || !errors.Is(err, os.ErrClosed) {
+					done <- fmt.Errorf("closed write %d: k=%d err=%v", n, k, err)
+					return
+				}
+			}
+			done <- nil
+		}()
+		<-entered
+		if err := tun.Close(); err != nil {
+			t.Fatal(err)
+		}
+		close(tun.close.release)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if err := tun.Close(); err != nil || !tun.session.ended.Load() || tun.session.attempts != 1 {
+			t.Fatal("session lifecycle mismatch")
+		}
 	}
 }

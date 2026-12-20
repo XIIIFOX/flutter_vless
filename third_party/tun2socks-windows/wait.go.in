@@ -1,7 +1,10 @@
 // fvWaitForSpace is called only after AllocateSendPacket failed with
 // ERROR_BUFFER_OVERFLOW. No packet has been reserved at this point. Never
 // retry a successful allocation or SendPacket. Write holds running until
-// the resulting packet is committed or this bounded wait fails.
+// the resulting packet is committed or this bounded wait fails. After a
+// timeout Write keeps testing the ring once per packet but skips this wait
+// until we have sent at least the stalled frame size. A small TCP ACK
+// by itself cannot restart another full wait for a queued UDP frame.
 func (tun *NativeTun) fvWaitForSpace(size int) ([]byte, error) {
 	budget := 650 * time.Millisecond
 	start := time.Now()
@@ -10,11 +13,9 @@ func (tun *NativeTun) fvWaitForSpace(size int) ([]byte, error) {
 		if tun.close.Load() {
 			break
 		}
-		if time.Since(start) >= budget {
-			return nil, windows.ERROR_BUFFER_OVERFLOW
-		}
+		// Check once after the last wake even if the timer ran late.
 		packet, err := tun.session.AllocateSendPacket(size)
-		if err != windows.ERROR_BUFFER_OVERFLOW {
+		if err != windows.ERROR_BUFFER_OVERFLOW || time.Since(start) >= budget {
 			return packet, err
 		}
 	}

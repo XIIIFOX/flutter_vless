@@ -43,6 +43,9 @@ consumer pins. Update Apple SwiftPM and CocoaPods references together. Keep
 Android device/emulator ABIs and 16 KiB alignment, Apple memory safeguards,
 private startup interfaces and managed-service ownership intact.
 
+See the [integration record](integration-1.1.8-2.md) for branch history,
+[performance criteria](performance-acceptance.md) and device coverage.
+
 ## Release workflow
 
 1. Review user-visible changes in the root and platform changelogs. Keep setup,

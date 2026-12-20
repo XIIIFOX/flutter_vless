@@ -9,5 +9,8 @@ Official project: https://github.com/XIIIFOX/flutter_vless
 Official publisher: https://pub.dev/publishers/tfox.dev
 Website: https://tfox.dev
 
+The macOS Packet Tunnel includes HEV 2.15.0 and its dependencies. See
+macos/flutter_vless_macos/Vendor/HEV-NOTICES.txt for the license texts.
+
 Redistributions, forks, and derived packages must preserve the copyright notice
 and MIT license notice where required by the license.

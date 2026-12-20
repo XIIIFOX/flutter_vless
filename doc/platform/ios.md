@@ -1,6 +1,16 @@
 # iOS
 
-iOS uses a Network Extension packet tunnel path.
+iOS uses a Network Extension packet tunnel. SwiftPM links Xray 26.11.9-r2,
+the Tun2SocksKit 5.15.0 adapter and the bundled HEV 2.15.0 static library.
+The tunnel checks for UDP queue recovery before starting HEV. A full outbound
+queue can temporarily drop datagrams. Subsequent datagrams can still use the
+same association once the queue drains.
+
+The device and simulator slices, checksums and license notices are in
+`ios/flutter_vless/Vendor`. Run `shasum -a 256 -c HEV-SHA256SUMS` from that
+directory to verify the library. Rebuild both Apple targets from the pinned
+sources with `bash tool/build_apple_queue_hev.sh build/hev-verification`
+from the repository root, using a fresh output directory.
 
 ## Quick Run The Example
 

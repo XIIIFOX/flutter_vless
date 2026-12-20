@@ -854,7 +854,7 @@ jobs:
             ORDINARY_SIMULATOR_UDID="$SIMULATOR_UDID" bash tool/fixtures/hev-udp/ordinary-queue.sh \
               "$slice/libhev-socks5-tunnel.a" "$mode" 1500
           done
-          bash tool/test_ios_packet_bridge.sh "$slice"
+          REQUIRE_IOS_HEV_SESSION_BUFFERS=1 bash tool/test_ios_packet_bridge.sh "$slice"
           bash tool/test_ios_packet_bridge.sh "$HEV/ios-arm64" --device-compile-only
       - name: Test bounded Apple Xray diagnostics store and typed native options
         run: |

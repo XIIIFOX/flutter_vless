@@ -6,7 +6,7 @@ on:
       validation:
         description: Validation scope
         type: choice
-        options: [all, numeric-ipv6, typed-profile, ipv6-udp]
+        options: [all, numeric-ipv6, typed-profile, ipv6-udp, wintun-recovery]
         default: all
       udp_seconds:
         description: Duration of the IPv6 UDP test on the published release
@@ -18,6 +18,11 @@ on:
         type: choice
         options: [paced, burst]
         default: paced
+      recovery_transport:
+        description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
+        type: choice
+        options: [default, direct, vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
+        default: default
       runtime_source:
         description: Build a candidate or test the fixed public native release
         type: choice
@@ -57,13 +62,14 @@ jobs:
         run: |
           python tool/windows/test_runtime_fixtures.py
           python tool/windows/test_release_ipv6_udp.py
+          python tool/windows/test_runtime_soak.py
           python tool/windows/test_report_release_peaks.py
           python tool/windows/test_udp_queue.py
           python tool/windows/test_package_managed_runtime.py
           python tool/windows/test_install_published_runtime.py
           python third_party/xray-native-dns/test_xhttp_listener_lifetime_patch.py
-      - name: Require published workers for IPv6 UDP
-        if: ${{ inputs.validation == 'ipv6-udp' && inputs.runtime_source != 'published' }}
+      - name: Require published workers for Wintun load tests
+        if: ${{ (inputs.validation == 'ipv6-udp' || inputs.validation == 'wintun-recovery') && inputs.runtime_source != 'published' }}
         shell: pwsh
         run: throw 'Select published to exercise the exact release'
       - name: Record toolchain and operating system
@@ -452,20 +458,22 @@ jobs:
           retention-days: 7
 
 
-  ipv6-udp:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.validation == 'ipv6-udp' && inputs.runtime_source == 'published' }}
+  release-wintun:
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.validation == 'ipv6-udp' || inputs.validation == 'wintun-recovery') && inputs.runtime_source == 'published' }}
+    name: ${{ matrix.sink == 'recovery' && 'wintun-recovery' || 'ipv6-udp' }} (${{ matrix.os }}, ${{ matrix.sink }})
     needs: build-and-proxy
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.runner == 'windows-2022' && '["windows-2022"]' || inputs.runner == 'windows-2025' && '["windows-2025"]' || '["windows-2022","windows-2025"]') }}
-        sink: [2, 8]
+        sink: ${{ fromJSON(inputs.validation == 'wintun-recovery' && '["recovery"]' || inputs.recovery_transport == 'default' && '["2","8"]' || '["2","8","recovery"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
+    timeout-minutes: ${{ matrix.sink == 'recovery' && 15 || 80 }}
     env:
       VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
       UDP_SECONDS: ${{ inputs.udp_seconds }}
       UDP_SCHEDULE: ${{ inputs.udp_schedule }}
+      RECOVERY_TRANSPORT: ${{ inputs.recovery_transport }}
       SINK_MIB: ${{ matrix.sink }}
     steps:
       - uses: actions/checkout@v4
@@ -488,14 +496,25 @@ jobs:
               @(Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue).Count) {
             throw 'Unexpected existing adapter or route'
           }
-          New-Item -ItemType File build/windows-runtime/udp-r2-admitted | Out-Null
+          New-Item -ItemType File build/windows-runtime/release-admitted | Out-Null
       - name: Exercise IPv6 UDP through Wintun at 41.93 Mbit/s
+        if: matrix.sink != 'recovery'
         shell: pwsh
         run: |
           python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE
           if ($LASTEXITCODE) { throw 'IPv6 UDP release qualification failed' }
+      - name: Verify protected recovery after each owned worker stalls
+        if: matrix.sink == 'recovery'
+        shell: pwsh
+        run: |
+          $transport = @()
+          if ($env:RECOVERY_TRANSPORT -notin @('default','direct')) {
+            $transport = @('--transport', $env:RECOVERY_TRANSPORT)
+          }
+          python tool/windows/runtime_soak.py --directory build/windows-runtime --load-minutes 3 --transfers-per-second 5 --exercise-stalls @transport
+          if ($LASTEXITCODE) { throw 'Wintun protected worker recovery failed' }
       - name: Check teardown and release the owned policy
-        if: always() && hashFiles('build/windows-runtime/udp-r2-admitted') != ''
+        if: always() && hashFiles('build/windows-runtime/release-admitted') != ''
         shell: pwsh
         run: |
           & build/windows-runtime/runtime_probe.exe release-protection
@@ -504,7 +523,16 @@ jobs:
           if ($LASTEXITCODE -or "$count" -ne '0') { throw 'WFP policy leaked' }
           if (@(Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue).Count) { throw 'Wintun route leaked' }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.sink == 'recovery'
+        with:
+          name: windows-wintun-recovery-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            build/windows-runtime/soak-results.json
+            build/windows-runtime/soak-service.log
+            build/windows-runtime/published-runtime-results.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.sink != 'recovery'
         with:
           name: windows-ipv6-udp-${{ matrix.os }}-${{ matrix.sink }}MiB-${{ github.run_attempt }}
           path: |

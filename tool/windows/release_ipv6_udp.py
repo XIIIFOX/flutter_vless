@@ -461,7 +461,7 @@ if __name__ == "__main__":
         os.name == "nt"
         and __debug__
         and all(os.getenv(k) == v for k, v in expected.items())
-        and (directory / "udp-r2-admitted").is_file(),
+        and (directory / "release-admitted").is_file(),
         "Requires a fresh hosted Windows runner",
     )
     result = dict(seconds=args.seconds, sink_mib=args.sink, schedule=args.schedule, success=False, tag=published.TAG)

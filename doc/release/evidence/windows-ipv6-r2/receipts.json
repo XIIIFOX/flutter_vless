@@ -1,0 +1,2522 @@
+[
+  {
+    "seconds": 180,
+    "sink_mib": 2,
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "samples": 180,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 113.79909999999427,
+    "mbps": 41.94304,
+    "mean_cpu": 1.423341844091791,
+    "p99_cpu": 9.292776583511483,
+    "peak_cpu": 12.501775252085578,
+    "high_intervals": 0,
+    "rolling_5s_peak": 4.374431498882388,
+    "min_width": 0.8918731999999636,
+    "max_width": 1.1081455000000346,
+    "coverage": true,
+    "rss_initial_mib": 58.91015625,
+    "rss_final_mib": 49.2265625,
+    "rss_peak_mib": 68.92578125,
+    "same_association": true,
+    "tunnel_bytes": 960332028,
+    "cleanup": true,
+    "udp_receipt_sha256": "88115467ff68b17a78036d639e06917690d1ff7878c84a76d9c65cd26ebde467",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50615504421",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 8,
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "samples": 180,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 90.71319999998195,
+    "mbps": 41.94304,
+    "mean_cpu": 0.6769785686432405,
+    "p99_cpu": 6.322034525793878,
+    "peak_cpu": 7.813297737698959,
+    "high_intervals": 0,
+    "rolling_5s_peak": 2.1874300459871168,
+    "min_width": 0.980341100000004,
+    "max_width": 1.0275689000000057,
+    "coverage": true,
+    "rss_initial_mib": 57.27734375,
+    "rss_final_mib": 49.7109375,
+    "rss_peak_mib": 67.32421875,
+    "same_association": true,
+    "tunnel_bytes": 960119256,
+    "cleanup": true,
+    "udp_receipt_sha256": "89489e5689bb246fb2c4020182633f41baa298adac832dd1e8936a4495c341b1",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50615504421",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 2,
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "samples": 180,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 735000,
+    "unsent": 0,
+    "sent_missing": 2280,
+    "missing": 2280,
+    "first_missing": 26874,
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 940800000,
+    "max_gap_ms": 149.55750000001444,
+    "mbps": 41.81333333333333,
+    "mean_cpu": 4.452196989006498,
+    "p99_cpu": 15.618312238699584,
+    "peak_cpu": 17.19786515332794,
+    "high_intervals": 0,
+    "rolling_5s_peak": 9.687264211989147,
+    "min_width": 0.9831535000000144,
+    "max_width": 1.0375212999999803,
+    "coverage": true,
+    "rss_initial_mib": 63.09765625,
+    "rss_final_mib": 53.6015625,
+    "rss_peak_mib": 74.55078125,
+    "same_association": true,
+    "tunnel_bytes": 960409192,
+    "cleanup": true,
+    "udp_receipt_sha256": "03e9db10f502deea4673e565442319dd8ffaabc0755c0ab9161397fa80ef56b3",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50615504421",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 8,
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "samples": 180,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737200,
+    "unsent": 0,
+    "sent_missing": 80,
+    "missing": 80,
+    "first_missing": 320630,
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943616000,
+    "max_gap_ms": 171.33089999998674,
+    "mbps": 41.93848888888889,
+    "mean_cpu": 1.5187664804457757,
+    "p99_cpu": 10.98847001817931,
+    "peak_cpu": 11.021964621483708,
+    "high_intervals": 0,
+    "rolling_5s_peak": 6.5682069836839565,
+    "min_width": 0.8530106000000046,
+    "max_width": 1.147058799999968,
+    "coverage": true,
+    "rss_initial_mib": 62.6796875,
+    "rss_final_mib": 54.25390625,
+    "rss_peak_mib": 73.4921875,
+    "same_association": true,
+    "tunnel_bytes": 960349385,
+    "cleanup": true,
+    "udp_receipt_sha256": "a3b9fb9753090334f839bb7d02f46e10c2d86e066bbe680c136a1c90a031dd56",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50615504421",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 2,
+    "schedule": "paced",
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 10676,
+        "bytes_recv": 17153,
+        "packets_sent": 123,
+        "packets_recv": 92,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 154,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 189
+      },
+      {
+        "received": 22,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 59
+      }
+    ],
+    "max_sender_lag_ms": 65.34152500012169,
+    "last_sent_s": 179.99845769999996,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 136.64950000003273,
+    "last_verified_s": 179.99871220000006,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1474970,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 1475203
+      },
+      {
+        "received": 737302,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 83
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 267653,
+        "bytes_recv": 979660092,
+        "packets_sent": 2606,
+        "packets_recv": 739893,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 28.03451352839289,
+    "p99_cpu": 54.67907942176855,
+    "peak_cpu": 56.26481452566303,
+    "high_intervals": 2,
+    "rolling_5s_peak": 37.81301803834711,
+    "min_width": 0.9411230000000046,
+    "max_width": 1.0591269999999895,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 57.03125,
+    "rss_final_mib": 50.01953125,
+    "rss_peak_mib": 67.6328125,
+    "same_association": true,
+    "tunnel_bytes": 960267720,
+    "cleanup": true,
+    "udp_receipt_sha256": "0f424f915653cab1f2fb34ad2bd6ae466cca6d3cdadf5afed4b918e6c8cbfee1",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50616922843",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 8,
+    "schedule": "paced",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 22481,
+        "bytes_recv": 68705,
+        "packets_sent": 232,
+        "packets_recv": 175,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 191,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 242
+      },
+      {
+        "received": 27,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 73
+      }
+    ],
+    "max_sender_lag_ms": 12.444575000017721,
+    "last_sent_s": 179.99842920000003,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 93.28190000007908,
+    "last_verified_s": 179.99860090000004,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1474931,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 1475162
+      },
+      {
+        "received": 737307,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 95
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 212002,
+        "bytes_recv": 979429817,
+        "packets_sent": 2295,
+        "packets_recv": 739507,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 16.70707139760896,
+    "p99_cpu": 32.82805064759318,
+    "peak_cpu": 35.92055986396927,
+    "high_intervals": 0,
+    "rolling_5s_peak": 23.75146974094753,
+    "min_width": 0.9968233999999256,
+    "max_width": 1.0320507000000134,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 60.2265625,
+    "rss_final_mib": 46.37109375,
+    "rss_peak_mib": 66.86328125,
+    "same_association": true,
+    "tunnel_bytes": 960110510,
+    "cleanup": true,
+    "udp_receipt_sha256": "4ebe5b67a7077eb83890840c2feb091e86f305579a6264f7bf9e6439d26748b0",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50616922843",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 2,
+    "schedule": "paced",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 33012,
+        "bytes_recv": 82657,
+        "packets_sent": 371,
+        "packets_recv": 311,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 244,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 367
+      },
+      {
+        "received": 10,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 72
+      }
+    ],
+    "max_sender_lag_ms": 6.537049999963074,
+    "last_sent_s": 179.99850979999997,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 93.74120000001085,
+    "last_verified_s": 179.9986899,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1475627,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 1477162
+      },
+      {
+        "received": 737635,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 1287
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 362341,
+        "bytes_recv": 979580341,
+        "packets_sent": 3769,
+        "packets_recv": 740051,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 2.9076042086056604,
+    "p99_cpu": 10.93758640693277,
+    "peak_cpu": 12.498938840092597,
+    "high_intervals": 0,
+    "rolling_5s_peak": 6.562191576995914,
+    "min_width": 0.9856982000000016,
+    "max_width": 1.0231004000000326,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 66.9296875,
+    "rss_final_mib": 51.54296875,
+    "rss_peak_mib": 75.296875,
+    "same_association": true,
+    "tunnel_bytes": 960184441,
+    "cleanup": true,
+    "udp_receipt_sha256": "f4ad56efec4e5cc1d7a1de58ef496cc140a6e56eaa9ab5436e21c03b687b8fc3",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50616922843",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 8,
+    "schedule": "paced",
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 21044,
+        "bytes_recv": 43869,
+        "packets_sent": 193,
+        "packets_recv": 145,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 165,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 233
+      },
+      {
+        "received": 7,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 63
+      }
+    ],
+    "max_sender_lag_ms": 267.5183250000259,
+    "last_sent_s": 179.9986186,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 165.3754999999819,
+    "last_verified_s": 179.9989486,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1475403,
+        "no_port": 3,
+        "errors": 0,
+        "sent": 1476642
+      },
+      {
+        "received": 737569,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 1049
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 414401,
+        "bytes_recv": 979895032,
+        "packets_sent": 3904,
+        "packets_recv": 740443,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 77.68055379265927,
+    "p99_cpu": 136.00490403044049,
+    "peak_cpu": 140.6716467180491,
+    "high_intervals": 165,
+    "rolling_5s_peak": 100.61582584899868,
+    "min_width": 0.9750619999999799,
+    "max_width": 1.0247552000000155,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 63.51171875,
+    "rss_final_mib": 56.02734375,
+    "rss_peak_mib": 72.1640625,
+    "same_association": true,
+    "tunnel_bytes": 960443611,
+    "cleanup": true,
+    "udp_receipt_sha256": "9eabd068cbc32d2506a07a39706f4d199922e2a805c605cca2464019219cb15c",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50616922843",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 2,
+    "schedule": "abba",
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 17032,
+        "bytes_recv": 30414,
+        "packets_sent": 173,
+        "packets_recv": 119,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 190,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 229
+      },
+      {
+        "received": 28,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 73
+      }
+    ],
+    "max_sender_lag_ms": 14.423674999989089,
+    "last_sent_s": 179.9982448,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737085,
+    "unsent": 0,
+    "sent_missing": 195,
+    "missing": 195,
+    "first_missing": 21027,
+    "first_lost_ranges": [
+      [
+        21027,
+        21136
+      ],
+      [
+        21137,
+        21200
+      ],
+      [
+        21201,
+        21224
+      ]
+    ],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943468800,
+    "max_gap_ms": 76.34259999997539,
+    "last_verified_s": 179.9983706,
+    "measurement_s": 180,
+    "mbps": 41.93194666666666,
+    "udp_end": [
+      {
+        "received": 1475370,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 1476225
+      },
+      {
+        "received": 737308,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 267
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 244317,
+        "bytes_recv": 979431097,
+        "packets_sent": 2731,
+        "packets_recv": 739639,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 4.2007406072609275,
+    "p99_cpu": 17.189868763915744,
+    "peak_cpu": 20.316559248538233,
+    "high_intervals": 0,
+    "rolling_5s_peak": 11.562172096799348,
+    "min_width": 0.9643646000000103,
+    "max_width": 1.0357149000000163,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 58.28515625,
+    "rss_final_mib": 48.10546875,
+    "rss_peak_mib": 68.94140625,
+    "origin_bytes": [
+      1314,
+      2616,
+      959941176
+    ],
+    "origin_packets": 737280,
+    "same_association": true,
+    "tunnel_bytes": 960116211,
+    "cleanup": true,
+    "udp_receipt_sha256": "470301386f28a9f3859a74123ea525160e4ff3352edebc40044b996b259f79f8",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50619691733",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 8,
+    "schedule": "abba",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 20938,
+        "bytes_recv": 41926,
+        "packets_sent": 211,
+        "packets_recv": 149,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 237,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 298
+      },
+      {
+        "received": 35,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 85
+      }
+    ],
+    "max_sender_lag_ms": 4.5278000000053,
+    "last_sent_s": 179.99842489999992,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 146.34410000007847,
+    "last_verified_s": 179.9986295000001,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1475365,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 1476305
+      },
+      {
+        "received": 737315,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 299
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 239294,
+        "bytes_recv": 979384386,
+        "packets_sent": 2679,
+        "packets_recv": 739540,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 12.106967946441628,
+    "p99_cpu": 32.80625696929921,
+    "peak_cpu": 34.370995778996,
+    "high_intervals": 0,
+    "rolling_5s_peak": 23.75068544478242,
+    "min_width": 0.992524099999855,
+    "max_width": 1.035680199999888,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 60.06640625,
+    "rss_final_mib": 47.1953125,
+    "rss_peak_mib": 66.83203125,
+    "origin_bytes": [
+      1314,
+      2616,
+      959941176
+    ],
+    "origin_packets": 737280,
+    "same_association": true,
+    "tunnel_bytes": 960077865,
+    "cleanup": true,
+    "udp_receipt_sha256": "2b32cf295e766f9afe00e96c82da32500b85f6e2c99d1236364257acf7444102",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50619691733",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 2,
+    "schedule": "abba",
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 22672,
+        "bytes_recv": 47254,
+        "packets_sent": 198,
+        "packets_recv": 145,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 173,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 241
+      },
+      {
+        "received": 8,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 66
+      }
+    ],
+    "max_sender_lag_ms": 247.75982500000282,
+    "last_sent_s": 179.9985069,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 735643,
+    "unsent": 0,
+    "sent_missing": 1637,
+    "missing": 1637,
+    "first_missing": 700909,
+    "first_lost_ranges": [
+      [
+        700909,
+        701016
+      ],
+      [
+        701020,
+        701040
+      ],
+      [
+        701041,
+        701240
+      ],
+      [
+        701241,
+        701480
+      ],
+      [
+        701483,
+        701632
+      ],
+      [
+        701634,
+        701792
+      ],
+      [
+        701793,
+        701960
+      ],
+      [
+        701961,
+        701968
+      ],
+      [
+        701969,
+        702024
+      ],
+      [
+        702042,
+        702168
+      ],
+      [
+        702169,
+        702240
+      ],
+      [
+        702242,
+        702504
+      ],
+      [
+        702506,
+        702568
+      ],
+      [
+        702569,
+        702584
+      ]
+    ],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 941623040,
+    "max_gap_ms": 193.62329999989925,
+    "last_verified_s": 179.99874369999992,
+    "measurement_s": 180,
+    "mbps": 41.84991288888889,
+    "udp_end": [
+      {
+        "received": 1475280,
+        "no_port": 4,
+        "errors": 0,
+        "sent": 1476214
+      },
+      {
+        "received": 737495,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 789
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 309454,
+        "bytes_recv": 979631513,
+        "packets_sent": 3158,
+        "packets_recv": 739866,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 16.351778471252302,
+    "p99_cpu": 54.67745575137959,
+    "peak_cpu": 65.63397872829049,
+    "high_intervals": 5,
+    "rolling_5s_peak": 43.75232324836459,
+    "min_width": 0.9041262000000643,
+    "max_width": 1.1306612000000769,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 63.60546875,
+    "rss_final_mib": 57.55859375,
+    "rss_peak_mib": 71.82421875,
+    "origin_bytes": [
+      1314,
+      2616,
+      959941176
+    ],
+    "origin_packets": 737280,
+    "same_association": true,
+    "tunnel_bytes": 960243339,
+    "cleanup": true,
+    "udp_receipt_sha256": "e42e9e3d918033acfafd5ec25d1a30c8c8f09318ad0c757381efaa1c8a2b07fd",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50619691733",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 8,
+    "schedule": "abba",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 18744,
+        "bytes_recv": 41836,
+        "packets_sent": 187,
+        "packets_recv": 133,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 172,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 250
+      },
+      {
+        "received": 8,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 64
+      }
+    ],
+    "max_sender_lag_ms": 9.416049999998677,
+    "last_sent_s": 179.99834880000003,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 97.10019999999986,
+    "last_verified_s": 179.99857050000003,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1475605,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 1477218
+      },
+      {
+        "received": 737645,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 1321
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 307530,
+        "bytes_recv": 979462708,
+        "packets_sent": 3480,
+        "packets_recv": 739690,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 11.169667644074808,
+    "p99_cpu": 32.82236968656465,
+    "peak_cpu": 40.60961301762815,
+    "high_intervals": 0,
+    "rolling_5s_peak": 23.4382579932634,
+    "min_width": 0.9822389999999928,
+    "max_width": 1.035386399999993,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 64.52734375,
+    "rss_final_mib": 51.53125,
+    "rss_peak_mib": 74.18359375,
+    "origin_bytes": [
+      1314,
+      2616,
+      959941176
+    ],
+    "origin_packets": 737280,
+    "same_association": true,
+    "tunnel_bytes": 960137455,
+    "cleanup": true,
+    "udp_receipt_sha256": "3442c82c8e63b6ba0699f95aff86cf8b5e3542ca772558faeb8733083233d358",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50619691733",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 2,
+    "schedule": "abba",
+    "reader": "threaded",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 16582,
+        "bytes_recv": 30122,
+        "packets_sent": 166,
+        "packets_recv": 113,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 177,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 229
+      },
+      {
+        "received": 26,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 68
+      }
+    ],
+    "max_queued_bytes": 1099520,
+    "full_queue_samples": 0,
+    "max_sender_lag_ms": 15.094775000022764,
+    "last_sent_s": 179.99816450000003,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 138.01999999998316,
+    "last_verified_s": 179.99828589999998,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1475320,
+        "no_port": 3,
+        "errors": 0,
+        "sent": 1476206
+      },
+      {
+        "received": 737306,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 266
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 241641,
+        "bytes_recv": 979409295,
+        "packets_sent": 2695,
+        "packets_recv": 739604,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 3.689247322323807,
+    "p99_cpu": 17.186389759221036,
+    "peak_cpu": 17.18894559032382,
+    "high_intervals": 0,
+    "rolling_5s_peak": 10.937765787708654,
+    "min_width": 0.9995485999999971,
+    "max_width": 1.0004447999999684,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 59.5546875,
+    "rss_final_mib": 48.30859375,
+    "rss_peak_mib": 67.4609375,
+    "origin_bytes": [
+      1314,
+      2616,
+      959941176
+    ],
+    "origin_packets": 737280,
+    "same_association": true,
+    "tunnel_bytes": 960109031,
+    "cleanup": true,
+    "udp_receipt_sha256": "3b8043aacb97778f6f202286023739f067618109e19bd43e2b90768d4acb5f9c",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50621660453",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 8,
+    "schedule": "abba",
+    "reader": "threaded",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 14856,
+        "bytes_recv": 18510,
+        "packets_sent": 157,
+        "packets_recv": 93,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 172,
+        "no_port": 3,
+        "errors": 0,
+        "sent": 227
+      },
+      {
+        "received": 29,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 77
+      }
+    ],
+    "max_queued_bytes": 1387520,
+    "full_queue_samples": 0,
+    "max_sender_lag_ms": 2.615875000003598,
+    "last_sent_s": 179.9985486,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 74.11910000001853,
+    "last_verified_s": 179.99871660000002,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1475300,
+        "no_port": 3,
+        "errors": 0,
+        "sent": 1476239
+      },
+      {
+        "received": 737309,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 291
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 249260,
+        "bytes_recv": 979428016,
+        "packets_sent": 2759,
+        "packets_recv": 739632,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 4.522593901627243,
+    "p99_cpu": 18.750408758911192,
+    "peak_cpu": 20.31440955449792,
+    "high_intervals": 0,
+    "rolling_5s_peak": 13.750151801675944,
+    "min_width": 0.9958411999999726,
+    "max_width": 1.0040288000000146,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 58.88671875,
+    "rss_final_mib": 47.34375,
+    "rss_peak_mib": 66.89453125,
+    "origin_bytes": [
+      1314,
+      2616,
+      959941176
+    ],
+    "origin_packets": 737280,
+    "same_association": true,
+    "tunnel_bytes": 960125060,
+    "cleanup": true,
+    "udp_receipt_sha256": "c2fc55d47cc1b4477f25b6e368a551e944c564780d17942df94b54ab35fc074c",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50621660453",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 2,
+    "schedule": "abba",
+    "reader": "threaded",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 21277,
+        "bytes_recv": 45205,
+        "packets_sent": 179,
+        "packets_recv": 146,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 187,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 233
+      },
+      {
+        "received": 2,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 44
+      }
+    ],
+    "max_queued_bytes": 2003200,
+    "full_queue_samples": 0,
+    "max_sender_lag_ms": 319.718949999924,
+    "last_sent_s": 179.99830880000002,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 146.6729999999643,
+    "last_verified_s": 179.99857099999997,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1475405,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 1476647
+      },
+      {
+        "received": 737585,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 1099
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 957518,
+        "bytes_recv": 996473597,
+        "packets_sent": 12327,
+        "packets_recv": 752359,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 17.06603576476205,
+    "p99_cpu": 45.32705451720325,
+    "peak_cpu": 46.87146120467999,
+    "high_intervals": 0,
+    "rolling_5s_peak": 34.062638294311206,
+    "min_width": 0.9886347999999998,
+    "max_width": 1.0113898000000745,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 63.53125,
+    "rss_final_mib": 54.890625,
+    "rss_peak_mib": 84.87890625,
+    "origin_bytes": [
+      1314,
+      2616,
+      959941176
+    ],
+    "origin_packets": 737280,
+    "same_association": true,
+    "tunnel_bytes": 970066424,
+    "cleanup": true,
+    "udp_receipt_sha256": "3ee84e264df6f4e40532a02da6c63f180a2b4b3a2feaf691a6d16cb06902db8b",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50621660453",
+    "attempt": "1"
+  },
+  {
+    "seconds": 180,
+    "sink_mib": 8,
+    "schedule": "abba",
+    "reader": "threaded",
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 15682,
+        "bytes_recv": 30220,
+        "packets_sent": 162,
+        "packets_recv": 113,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 205,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 256
+      },
+      {
+        "received": 5,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 41
+      }
+    ],
+    "max_queued_bytes": 1820160,
+    "full_queue_samples": 0,
+    "max_sender_lag_ms": 180.70045000001755,
+    "last_sent_s": 179.99928009999996,
+    "planned": 737280,
+    "sent": 737280,
+    "verified": 737280,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 943718400,
+    "max_gap_ms": 152.6145999999926,
+    "last_verified_s": 179.99962170000003,
+    "measurement_s": 180,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 1475382,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 1476353
+      },
+      {
+        "received": 737483,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 605
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 257535,
+        "bytes_recv": 979388508,
+        "packets_sent": 2961,
+        "packets_recv": 739524,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 39.9914807211992,
+    "p99_cpu": 84.37740475603427,
+    "peak_cpu": 85.94391141578716,
+    "high_intervals": 62,
+    "rolling_5s_peak": 69.37548146584157,
+    "min_width": 0.9664811999999756,
+    "max_width": 1.0331757000000152,
+    "intervals": 180,
+    "coverage": true,
+    "rss_initial_mib": 63.22265625,
+    "rss_final_mib": 52.078125,
+    "rss_peak_mib": 71.84375,
+    "origin_bytes": [
+      1314,
+      2616,
+      959941176
+    ],
+    "origin_packets": 737280,
+    "same_association": true,
+    "tunnel_bytes": 960087628,
+    "cleanup": true,
+    "udp_receipt_sha256": "cda564f94c11a80b0573a2b9daccc3454488ea4b0849dd924a28a4e77ae1910f",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50621660453",
+    "attempt": "1"
+  },
+  {
+    "seconds": 3600,
+    "sink_mib": 2,
+    "schedule": "sweep",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 17669,
+        "bytes_recv": 30934,
+        "packets_sent": 183,
+        "packets_recv": 128,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 170,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 222
+      },
+      {
+        "received": 34,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 79
+      }
+    ],
+    "max_sender_lag_ms": 24.703225000052953,
+    "last_sent_s": 3599.9984867999997,
+    "planned": 14745600,
+    "sent": 14745600,
+    "verified": 14745600,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 18874368000,
+    "max_gap_ms": 134.1581000000076,
+    "last_verified_s": 3599.9986142999996,
+    "measurement_s": 3600,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 29502689,
+        "no_port": 6,
+        "errors": 0,
+        "sent": 29519296
+      },
+      {
+        "received": 14745634,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 4201
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 6282849,
+        "bytes_recv": 19668872506,
+        "packets_sent": 92820,
+        "packets_recv": 14846014,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 7.863199566427638,
+    "p99_cpu": 20.315925265000732,
+    "peak_cpu": 101.62948399290045,
+    "high_intervals": 1,
+    "rolling_5s_peak": 34.68847821508556,
+    "min_width": 0.9723529999999982,
+    "max_width": 1.0374673000001167,
+    "intervals": 3600,
+    "coverage": true,
+    "rss_initial_mib": 59.640625,
+    "rss_final_mib": 36.30078125,
+    "rss_peak_mib": 67.76171875,
+    "origin_bytes": [
+      1314,
+      2616,
+      19198773816
+    ],
+    "origin_packets": 14745600,
+    "same_association": true,
+    "tunnel_bytes": 19240502600,
+    "cleanup": true,
+    "udp_receipt_sha256": "91ba9fd7e58aaa17011e88c5cd176e7dae5ecfa6349527c8a3059439528297c1",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50618552718",
+    "attempt": "1"
+  },
+  {
+    "seconds": 3600,
+    "sink_mib": 8,
+    "schedule": "sweep",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 17649,
+        "bytes_recv": 30892,
+        "packets_sent": 183,
+        "packets_recv": 127,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 171,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 219
+      },
+      {
+        "received": 32,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 80
+      }
+    ],
+    "max_sender_lag_ms": 25.54742500001339,
+    "last_sent_s": 3599.9984274999997,
+    "planned": 14745600,
+    "sent": 14745600,
+    "verified": 14745600,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 18874368000,
+    "max_gap_ms": 153.73859999999695,
+    "last_verified_s": 3599.9985457999996,
+    "measurement_s": 3600,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 29503024,
+        "no_port": 4,
+        "errors": 0,
+        "sent": 29519688
+      },
+      {
+        "received": 14745632,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 4216
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 6359564,
+        "bytes_recv": 19670654929,
+        "packets_sent": 94209,
+        "packets_recv": 14847413,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 7.915289684245089,
+    "p99_cpu": 20.319414696822584,
+    "peak_cpu": 93.75773501313505,
+    "high_intervals": 1,
+    "rolling_5s_peak": 26.874820476199183,
+    "min_width": 0.90635979999999,
+    "max_width": 1.0937264000000084,
+    "intervals": 3600,
+    "coverage": true,
+    "rss_initial_mib": 59.59765625,
+    "rss_final_mib": 36.79296875,
+    "rss_peak_mib": 68.14453125,
+    "origin_bytes": [
+      1314,
+      2616,
+      19198773816
+    ],
+    "origin_packets": 14745600,
+    "same_association": true,
+    "tunnel_bytes": 19240523796,
+    "cleanup": true,
+    "udp_receipt_sha256": "131d25a05e3e6bf24382c9082459852db6a0a17f8828bdcc9fd23dfcd7afcc12",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50618552718",
+    "attempt": "1"
+  },
+  {
+    "seconds": 3600,
+    "sink_mib": 2,
+    "schedule": "sweep",
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 14565,
+        "bytes_recv": 29912,
+        "packets_sent": 147,
+        "packets_recv": 108,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 170,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 224
+      },
+      {
+        "received": 2,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 39
+      }
+    ],
+    "max_sender_lag_ms": 40.97127500000397,
+    "last_sent_s": 3599.9982609999997,
+    "planned": 14745600,
+    "sent": 14745600,
+    "verified": 14745570,
+    "unsent": 0,
+    "sent_missing": 30,
+    "missing": 30,
+    "first_missing": 231664,
+    "first_lost_ranges": [
+      [
+        231664,
+        231680
+      ],
+      [
+        231684,
+        231696
+      ],
+      [
+        231702,
+        231704
+      ]
+    ],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 18874329600,
+    "max_gap_ms": 109.61549999990439,
+    "last_verified_s": 3599.9983704,
+    "measurement_s": 3600,
+    "mbps": 41.942954666666665,
+    "udp_end": [
+      {
+        "received": 29507150,
+        "no_port": 11,
+        "errors": 0,
+        "sent": 29535975
+      },
+      {
+        "received": 14752673,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 24916
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 6020971,
+        "bytes_recv": 19605816796,
+        "packets_sent": 72648,
+        "packets_recv": 14801738,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 12.989925481924853,
+    "p99_cpu": 28.13303479474012,
+    "peak_cpu": 44.22606892639429,
+    "high_intervals": 0,
+    "rolling_5s_peak": 23.748396508267923,
+    "min_width": 0.9669820999999956,
+    "max_width": 1.041062399999987,
+    "intervals": 3600,
+    "coverage": true,
+    "rss_initial_mib": 63.1953125,
+    "rss_final_mib": 38.13671875,
+    "rss_peak_mib": 74.2109375,
+    "origin_bytes": [
+      1314,
+      2616,
+      19198773816
+    ],
+    "origin_packets": 14745600,
+    "same_association": true,
+    "tunnel_bytes": 19210756227,
+    "cleanup": true,
+    "udp_receipt_sha256": "c6eda338ce901ec11ad4189148dee7fbbe75a0acd13d09875abd68ed32539640",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50618552718",
+    "attempt": "1"
+  },
+  {
+    "seconds": 3600,
+    "sink_mib": 8,
+    "schedule": "sweep",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 15412,
+        "bytes_recv": 29241,
+        "packets_sent": 159,
+        "packets_recv": 109,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 173,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 230
+      },
+      {
+        "received": 4,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 35
+      }
+    ],
+    "max_sender_lag_ms": 133.9869749999707,
+    "last_sent_s": 3599.9985181999996,
+    "planned": 14745600,
+    "sent": 14745600,
+    "verified": 14745600,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 18874368000,
+    "max_gap_ms": 156.12429999998767,
+    "last_verified_s": 3599.9987145,
+    "measurement_s": 3600,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 29504328,
+        "no_port": 3,
+        "errors": 0,
+        "sent": 29523344
+      },
+      {
+        "received": 14750056,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 12743
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 5304879,
+        "bytes_recv": 19603480700,
+        "packets_sent": 64711,
+        "packets_recv": 14798520,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 22.158267632765384,
+    "p99_cpu": 40.619650392038864,
+    "peak_cpu": 51.57783924939392,
+    "high_intervals": 3,
+    "rolling_5s_peak": 34.06516525853115,
+    "min_width": 0.967704700000013,
+    "max_width": 1.0322213000000602,
+    "intervals": 3600,
+    "coverage": true,
+    "rss_initial_mib": 63.14453125,
+    "rss_final_mib": 36.44921875,
+    "rss_peak_mib": 76.96484375,
+    "origin_bytes": [
+      1314,
+      2616,
+      19198773816
+    ],
+    "origin_packets": 14745600,
+    "same_association": true,
+    "tunnel_bytes": 19210116724,
+    "cleanup": true,
+    "udp_receipt_sha256": "33d2f9b30531527d4328f3c6504cb1a4e3c434dac6a77b60103ea5e0912b03c6",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50618552718",
+    "attempt": "1"
+  },
+  {
+    "seconds": 3600,
+    "sink_mib": 2,
+    "schedule": "sweep",
+    "reader": "threaded",
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 14100,
+        "bytes_recv": 18644,
+        "packets_sent": 150,
+        "packets_recv": 95,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 173,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 210
+      },
+      {
+        "received": 28,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 71
+      }
+    ],
+    "max_queued_bytes": 2035200,
+    "full_queue_samples": 0,
+    "max_sender_lag_ms": 3853.6008500000207,
+    "last_sent_s": 3599.9993224,
+    "planned": 14745600,
+    "sent": 14745448,
+    "verified": 14745448,
+    "unsent": 152,
+    "sent_missing": 0,
+    "missing": 152,
+    "first_missing": 14745448,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 18874173440,
+    "max_gap_ms": 147.25230000001943,
+    "last_verified_s": 3599.9994583000002,
+    "measurement_s": 3600,
+    "mbps": 41.94260764444444,
+    "udp_end": [
+      {
+        "received": 29494065,
+        "no_port": 6,
+        "errors": 0,
+        "sent": 29497216
+      },
+      {
+        "received": 14745476,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 267
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 5233585,
+        "bytes_recv": 19662630365,
+        "packets_sent": 78061,
+        "packets_recv": 14837871,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 29.300786174159896,
+    "p99_cpu": 53.12600939418198,
+    "peak_cpu": 142.17730588716293,
+    "high_intervals": 66,
+    "rolling_5s_peak": 59.05747657104333,
+    "min_width": 0.9736579000000063,
+    "max_width": 1.0260417000000075,
+    "intervals": 3600,
+    "coverage": true,
+    "rss_initial_mib": 57.3046875,
+    "rss_final_mib": 36.34765625,
+    "rss_peak_mib": 68.81640625,
+    "origin_bytes": [
+      1314,
+      2616,
+      19198575912
+    ],
+    "origin_packets": 14745448,
+    "same_association": true,
+    "tunnel_bytes": 19239881875,
+    "cleanup": true,
+    "udp_receipt_sha256": "c543bf66f36530cbbc4a312070b5b24ca1a7e402dc25776b5b6079d3d90fc6bd",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50625199931",
+    "attempt": "1"
+  },
+  {
+    "seconds": 3600,
+    "sink_mib": 8,
+    "schedule": "sweep",
+    "reader": "threaded",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 14000,
+        "bytes_recv": 19003,
+        "packets_sent": 152,
+        "packets_recv": 102,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 172,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 207
+      },
+      {
+        "received": 31,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 74
+      }
+    ],
+    "max_queued_bytes": 3212800,
+    "full_queue_samples": 0,
+    "max_sender_lag_ms": 56.19275000003654,
+    "last_sent_s": 3599.9982589,
+    "planned": 14745600,
+    "sent": 14745600,
+    "verified": 14745600,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 18874368000,
+    "max_gap_ms": 152.7158999999756,
+    "last_verified_s": 3599.998461,
+    "measurement_s": 3600,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 29501172,
+        "no_port": 7,
+        "errors": 0,
+        "sent": 29517468
+      },
+      {
+        "received": 14745631,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 4154
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 6050593,
+        "bytes_recv": 19666074974,
+        "packets_sent": 89476,
+        "packets_recv": 14842650,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 13.871096476826382,
+    "p99_cpu": 31.240293640765813,
+    "peak_cpu": 145.33230879368978,
+    "high_intervals": 2,
+    "rolling_5s_peak": 48.43311292863176,
+    "min_width": 0.9039229999999634,
+    "max_width": 1.0960595999999896,
+    "intervals": 3600,
+    "coverage": true,
+    "rss_initial_mib": 58.94140625,
+    "rss_final_mib": 36.79296875,
+    "rss_peak_mib": 68.953125,
+    "origin_bytes": [
+      1314,
+      2616,
+      19198773816
+    ],
+    "origin_packets": 14745600,
+    "same_association": true,
+    "tunnel_bytes": 19240306808,
+    "cleanup": true,
+    "udp_receipt_sha256": "20e8a3d14964aafef0c40a4c3e813bca7f443a0fa4434c12d2c5dc577ca07dac",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2022",
+    "actions_id": "50625199931",
+    "attempt": "1"
+  },
+  {
+    "seconds": 3600,
+    "sink_mib": 2,
+    "schedule": "sweep",
+    "reader": "threaded",
+    "success": false,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 2097152,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 14421,
+        "bytes_recv": 29828,
+        "packets_sent": 144,
+        "packets_recv": 106,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 154,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 202
+      },
+      {
+        "received": 2,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 42
+      }
+    ],
+    "max_queued_bytes": 2097152,
+    "full_queue_samples": 11,
+    "max_sender_lag_ms": 214.6888749999789,
+    "last_sent_s": 3599.9983623,
+    "planned": 14745600,
+    "sent": 14745600,
+    "verified": 14743914,
+    "unsent": 0,
+    "sent_missing": 1686,
+    "missing": 1686,
+    "first_missing": 664297,
+    "first_lost_ranges": [
+      [
+        664297,
+        664384
+      ],
+      [
+        664386,
+        664600
+      ],
+      [
+        664601,
+        664632
+      ],
+      [
+        664633,
+        664664
+      ],
+      [
+        664665,
+        665096
+      ],
+      [
+        665098,
+        665168
+      ],
+      [
+        665170,
+        665240
+      ],
+      [
+        665241,
+        665440
+      ],
+      [
+        665441,
+        665512
+      ],
+      [
+        665515,
+        665656
+      ],
+      [
+        665659,
+        665720
+      ],
+      [
+        665721,
+        665728
+      ],
+      [
+        665729,
+        665752
+      ],
+      [
+        1868881,
+        1868904
+      ],
+      [
+        1868906,
+        1868968
+      ],
+      [
+        1868969,
+        1869032
+      ],
+      [
+        1869036,
+        1869096
+      ],
+      [
+        1869098,
+        1869128
+      ],
+      [
+        1869132,
+        1869144
+      ]
+    ],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 18872209920,
+    "max_gap_ms": 172.09040000000186,
+    "last_verified_s": 3599.9985864,
+    "measurement_s": 3600,
+    "mbps": 41.938244266666665,
+    "udp_end": [
+      {
+        "received": 29510447,
+        "no_port": 11,
+        "errors": 0,
+        "sent": 29539099
+      },
+      {
+        "received": 14752565,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 24579
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 5967496,
+        "bytes_recv": 19603966774,
+        "packets_sent": 71790,
+        "packets_recv": 14800829,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 22.773027194758132,
+    "p99_cpu": 42.17626002670489,
+    "peak_cpu": 51.569647553157445,
+    "high_intervals": 2,
+    "rolling_5s_peak": 34.68790515473497,
+    "min_width": 0.9283635000000459,
+    "max_width": 1.0717743999999811,
+    "intervals": 3600,
+    "coverage": true,
+    "rss_initial_mib": 62.77734375,
+    "rss_final_mib": 38.3984375,
+    "rss_peak_mib": 72.37109375,
+    "origin_bytes": [
+      1314,
+      2616,
+      19198773816
+    ],
+    "origin_packets": 14745600,
+    "same_association": true,
+    "tunnel_bytes": 19210507310,
+    "cleanup": true,
+    "udp_receipt_sha256": "9e8bb54174d66c0e947fced9355645569c7569dc69fe64b983c90f2a03c58083",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50625199931",
+    "attempt": "1"
+  },
+  {
+    "seconds": 3600,
+    "sink_mib": 8,
+    "schedule": "sweep",
+    "reader": "threaded",
+    "success": true,
+    "tag": "xray-windows-v26.11.9-r2",
+    "live_sha256": {
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce"
+    },
+    "sink_bytes": 8388608,
+    "interface_start": {
+      "flutter_vless_tun": {
+        "bytes_sent": 15510,
+        "bytes_recv": 29712,
+        "packets_sent": 158,
+        "packets_recv": 104,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "udp_start": [
+      {
+        "received": 230,
+        "no_port": 2,
+        "errors": 0,
+        "sent": 295
+      },
+      {
+        "received": 8,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 60
+      }
+    ],
+    "max_queued_bytes": 1529600,
+    "full_queue_samples": 0,
+    "max_sender_lag_ms": 36.558174999754556,
+    "last_sent_s": 3599.9982450999996,
+    "planned": 14745600,
+    "sent": 14745600,
+    "verified": 14745600,
+    "unsent": 0,
+    "sent_missing": 0,
+    "missing": 0,
+    "first_missing": -1,
+    "first_lost_ranges": [],
+    "corrupt": 0,
+    "duplicates": 0,
+    "reordered": 0,
+    "verified_bytes": 18874368000,
+    "max_gap_ms": 134.3923000003997,
+    "last_verified_s": 3599.9984274,
+    "measurement_s": 3600,
+    "mbps": 41.94304,
+    "udp_end": [
+      {
+        "received": 29509787,
+        "no_port": 4,
+        "errors": 0,
+        "sent": 29541294
+      },
+      {
+        "received": 14753457,
+        "no_port": 0,
+        "errors": 0,
+        "sent": 27808
+      }
+    ],
+    "interface_end": {
+      "flutter_vless_tun": {
+        "bytes_sent": 5173444,
+        "bytes_recv": 19585133637,
+        "packets_sent": 62210,
+        "packets_recv": 14784752,
+        "errin": 0,
+        "errout": 0,
+        "dropin": 0,
+        "dropout": 0
+      }
+    },
+    "mean_cpu": 19.39670373589004,
+    "p99_cpu": 40.62552406926056,
+    "peak_cpu": 51.58332934837699,
+    "high_intervals": 1,
+    "rolling_5s_peak": 32.18673717433126,
+    "min_width": 0.9721426000000974,
+    "max_width": 1.02786739999965,
+    "intervals": 3600,
+    "coverage": true,
+    "rss_initial_mib": 63.796875,
+    "rss_final_mib": 36.01953125,
+    "rss_peak_mib": 73.58203125,
+    "origin_bytes": [
+      1314,
+      2616,
+      19198773816
+    ],
+    "origin_packets": 14745600,
+    "same_association": true,
+    "tunnel_bytes": 19200138708,
+    "cleanup": true,
+    "udp_receipt_sha256": "dda078068077ad359b1673bac31544e6be9beb7a24ce1ac5e789469130a502ae",
+    "live_receipt_sha256": "de09fa692acb3cccba666b8a41f987c9acebea348d032de5eb9bbeefdd70d18b",
+    "server": "2025",
+    "actions_id": "50625199931",
+    "attempt": "1"
+  }
+]

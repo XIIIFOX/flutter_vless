@@ -5,6 +5,40 @@ changes for release review. Follow the [performance criteria](performance-accept
 when interpreting a run. Keep the results for sustained traffic separate
 from deliberate queue exhaustion and recovery.
 
+## Release decision on 20 December 2026
+
+**Hold the combined release.** Android source changes reached main.
+The app still uses protect1 from Maven Central. Keep the signed protect3
+test separate. The signed iPhone hour failed sustained CPU. The Windows
+small-receiver cases are still open. The installed Apple Silicon test is
+deferred to the owner.
+
+| Hour and workload | Mbit/s | Mean / p99 / peak CPU % | Peak memory MiB | Delivery |
+| --- | ---: | ---: | ---: | --- |
+| [Android 15 arm64](android-protect3-hour.md), protect3 TCP | 41.9424 | 9.53 / 20.79 / 50.48 | 136.13 | 18,000 MiB and all 7,200 short requests verified |
+| [iPhone 13 Pro Max](ios-signed-hour-162.md), Release 162 UDP | 41.9430 | 76.045 / 88.61 / 93.62 | 48.39 | All 14,745,600 packets verified |
+| [Windows Server 2022](windows-release-ipv6-udp.md), IPv6 UDP, 2 MiB | 41.9426 | 29.30 / 53.13 / 142.18 | 68.82 | 152 unsent, every sent packet verified |
+| Windows Server 2022, IPv6 UDP, 8 MiB | 41.9430 | 13.87 / 31.24 / 145.33 | 68.95 | All 14,745,600 verified |
+| Windows Server 2025, IPv6 UDP, 2 MiB | 41.9382 | 22.77 / 42.18 / 51.57 | 72.37 | 1,686 missing after the Xray counter |
+| Windows Server 2025, IPv6 UDP, 8 MiB | 41.9430 | 19.40 / 40.63 / 51.58 | 73.58 | All 14,745,600 verified |
+
+CPU is a percentage of one logical core. Data are from approximately
+one-second samples of the two forwarding processes on Windows and
+Android, and the extension alone on iOS. Memory is summed RSS or
+working set. iOS peak physical footprint was 23.47 MiB. The workloads
+and devices differ. Compare a new candidate with its own baseline.
+The Windows sizes are **test receiver** socket capacities, on separate
+hosts. They do not describe an adaptive buffer in the plugin.
+
+The [Intel Release build](https://github.com/XIIIFOX/flutter_vless/actions/runs/50620113886)
+verified the unsigned app and extension, both native libraries and the
+packet bridge. It did not measure an installed macOS VPN for an hour.
+The [final Windows workflow](https://github.com/XIIIFOX/flutter_vless/actions/runs/50625199931)
+passed both Release Example builds, proxy, routing, protection and
+recovery. Its two failed IPv6 jobs remain visible. Review the
+[separate Windows controls](windows-release-ipv6-udp.md) before attributing
+loss or CPU changes to the runtime.
+
 ## Source branches
 
 The integration uses the latest compatible changes from each line of work.

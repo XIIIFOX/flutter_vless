@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+import json
+import zipfile
 
 root = Path(__file__).resolve().parents[1]
 aar, pom = map(Path, sys.argv[1:])
@@ -20,6 +22,14 @@ for path, suffix in [(aar, "aar"), (pom, "pom")]:
     wanted = component.find(f"v:artifact[@name='xray-android-{version}.{suffix}']/v:sha256", ns).attrib["value"]
     if hashlib.sha256(path.read_bytes()).hexdigest() != wanted:
         raise SystemExit(f"Official {suffix.upper()} does not match the committed release checksum")
+pins = json.loads((root / 'packages/flutter_vless_android/android/tun2socks.sha256.json').read_text())
+if set(pins) != {'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'}:
+    raise SystemExit('Incomplete Android worker manifest')
+with zipfile.ZipFile(aar) as source:
+    for abi, expected in pins.items():
+        name = f'jni/{abi}/libtun2socks.so'
+        if source.namelist().count(name) != 1 or hashlib.sha256(source.read(name)).hexdigest() != expected:
+            raise SystemExit(f'Maven runtime does not include the reviewed {abi} TCP worker')
 env = dict(os.environ)
 java = Path("/Applications/Android Studio.app/Contents/jbr/Contents/Home")
 if java.exists() and not env.get("JAVA_HOME"):

@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.ResultReceiver
+import android.system.Os
 import com.github.tfox.flutter_vless.xray.core.AuthenticatedSocksClient
 import com.github.tfox.flutter_vless.xray.core.AndroidTunnelDnsPolicy
 import com.github.tfox.flutter_vless.xray.core.LocalProxyCredentials
@@ -563,8 +564,10 @@ class XrayVPNService : VpnService() {
         val unique = UUID.randomUUID().toString()
         val file = File(noBackupFilesDir, "tun-$unique.yaml")
         // All values are generated native tokens or numeric fields. No secret appears in argv.
-        file.writeText("proxy: 'socks5://${secret.username}:${secret.password}@127.0.0.1:${current.LOCAL_SOCKS5_PORT}'\nmtu: 1500\nloglevel: error\n")
+        check(file.createNewFile())
         tunConfigFile = file
+        Os.chmod(file.absolutePath, 0x180) // 0600 before writing local SOCKS credentials.
+        file.writeText("proxy: 'socks5://${secret.username}:${secret.password}@127.0.0.1:${current.LOCAL_SOCKS5_PORT}'\nmtu: 1500\nloglevel: error\n")
         val socket = File(noBackupFilesDir, "fd-${unique.take(12)}")
         socketFile = socket
         val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libtun2socks.so").absolutePath,

@@ -4,10 +4,13 @@ This guide explains how to build the native libraries (`libxray.so` and `libtun2
 
 The release workflow builds Xray from pinned source and packages it with
 tun2socks and geodata from `android_runtime/xray_android/src/main`. The
-`flutter_vless_android` package consumes the Maven Central AAR
+`flutter_vless_android` package consumes the signed Maven AAR
 `dev.tfox.fluttervless:xray-android`.
 
-The current revision is `26.11.9-protect2`. The same AAR and its SHA-256 checksum are also available in [GitHub Releases](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.11.9-protect2).
+The plugin resolves `26.11.9-protect3` from a [Maven repository at a fixed commit](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.pom).
+The repository is restricted to that one coordinate. The organization reached
+its monthly Maven Central release size limit. See the [release notes](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/release/xray-android-v26.11.9-protect3.md)
+for the signed build, checksums and packaging details.
 
 **Key Features:**
 - ✅ **Android 15+ Support**: Builds with 16KB page size alignment.
@@ -47,12 +50,16 @@ over the worker's inherited process pipes.
 
 ## 3. Build Tun2socks (`libtun2socks.so`)
 
-We use a custom Go-based build script (`build_tun2socks.sh`) instead of the old C-based one. This ensures 16KB page alignment and includes the socket-based FD passing logic.
+Use Go 1.26.3 for tun2socks and NDK 28.2.13676358 in a full repository
+checkout. The worker passes the VPN descriptor over a private Unix socket
+and admits safe TCP port reuse through the Android forwarder. Keep the
+configuration file at 0600. Rebuild all four workers with `--check` to
+compare against the pinned binaries without updating the manifests.
 
 ```bash
 cd android
 chmod +x build_tun2socks.sh
-./build_tun2socks.sh
+./build_tun2socks.sh --check
 ```
 
 ## 4. Verification (16KB Page Size)
@@ -75,17 +82,15 @@ If you see `0x1000`, it is **NOT** compatible with 16KB devices.
 The `flutter_vless_android` Pub.dev package consumes the Android device runtime through the Maven artifact:
 
 ```text
-dev.tfox.fluttervless:xray-android:26.11.9-protect2
+dev.tfox.fluttervless:xray-android:26.11.9-protect3
 ```
 
-Final releases use the manual **Publish Android Runtime AAR** workflow with
-`xray_runtime_version=26.11.9-protect2`. Use `publishing_type=USER_MANAGED`
-to qualify the signed candidate first, then publish the same
-`existing_deployment_id` without rebuilding or uploading another bundle.
-It compiles all four routing-capable Core ABIs from pinned source in GitHub
-Actions, retains the reviewed tun2socks binaries and geodata, verifies the AAR
-and signs the Maven files. The workflow uploads one bundle and waits for it to
-reach `PUBLISHED` and retains the signed artifacts and provenance on failure.
+The manual **Publish Android Runtime AAR** workflow compiles all four
+routing-capable Core ABIs from pinned source, retains the reviewed
+tun2socks binaries and geodata, verifies the AAR and signs the Maven
+files. For a new release, select `publishing_type=USER_MANAGED` for
+review before publication. Keep the existing signed artifacts if Central
+rejects the publication. Do not rebuild or overwrite a published version.
 
 The default `tool/build_android_runtime_maven.sh` path builds a JVM fixture,
 `26.10.17-local-tcp3`, from stock Xray 26.10.17 and the current TCP workers.
@@ -108,7 +113,7 @@ tool/publish_android_runtime_maven.sh
 
 ## Protected VPN runtime
 
-`26.11.9-protect2` retains protected socket integration, native routing and the
+`26.11.9-protect3` retains protected socket integration, native routing and the
 reviewed Classic DNS, XHTTP, XDRIVE and GeoDAT lifecycle fixes on Xray `v26.11.9`.
 It closes the XHTTP listener on malformed server `h2Params`, releases
 one-shot leastPing probe connections, limits WebSocket TLS handshake time

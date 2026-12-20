@@ -1,4 +1,4 @@
-# Android Runtime Maven Central Release Checklist
+# Android runtime release and Maven Central checklist
 
 This checklist is the source of truth for updating the Android Xray runtime.
 Follow it before publishing `flutter_vless_android` or the root `flutter_vless`
@@ -6,7 +6,10 @@ package to Pub.dev.
 
 ## Ownership
 
-The Android device runtime is published as a Maven Central AAR:
+The Android device runtime uses a signed Maven AAR. The current version
+resolves from the [pinned GitHub repository](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.pom).
+Central rejected publication because the organization reached its monthly
+release size limit. The Central procedure below applies to future uploads.
 
 ```text
 dev.tfox.fluttervless:xray-android:<runtime-version>
@@ -134,9 +137,10 @@ Before publishing the Android wrapper to Pub.dev, keep these checks green:
 - The example APK builds without a local Maven override.
 - The example APK contains ARM and emulator runtime files from the Maven AAR.
 - The emulator smoke test prints an Xray version matching the runtime release.
+
 ## Consumer verification
 
-The current published runtime is `dev.tfox.fluttervless:xray-android:26.11.9-protect2`, based on Core 26.11.9.
+The current published runtime is `dev.tfox.fluttervless:xray-android:26.11.9-protect3`, based on Core 26.11.9.
 Copy [verification-metadata.xml](../../example/android/gradle/verification-metadata.xml)
 into **your application's root** `android/gradle/` directory, and run Gradle with
 `--dependency-verification=strict`. Merge the component pins into any broader
@@ -146,13 +150,13 @@ version in `dev.tfox.fluttervless`. Library publication alone cannot enable a
 consumer's root Gradle verification.
 
 The AAR's pinned SHA-256 is
-`a609a972b55229026980b1be45fa7b94f83ece1f9db243085df5d75c38cb6b50`,
-from [the release asset](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.11.9-protect2)
-and Maven Central. The GitHub and Maven AARs match the signed build.
+`8b17db6b8fbc4fb4e8d9c65e7be1e6df93926ec16898b7373ec8dd09eadf88de`,
+from the [signed build](https://github.com/XIIIFOX/flutter_vless/actions/runs/50620512124).
+The [public AAR](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.aar) matches that build.
 The four Xray binaries match the build manifest. The tun2socks binaries and
 geodata match the pinned project files. The POM was reviewed against the committed publication
 definition (no dependencies or repositories), then pinned to
-`716da3511ff9d7f5f0e18695a0d003495b83fc9e7c0ec0ad80b0114357f21ea3`.
+`90dbc18c74b9c50805acbc102de986dbb0bbf5a57f828eedec76381369501a46`.
 The empty sources/javadoc JARs are also pinned for IDE dependency resolution.
 No Gradle module metadata is published for this revision; a later unexpected
 module file is not trusted. These pins are intentionally not generated in CI.
@@ -166,9 +170,9 @@ For new native development, use the manual unpublished Android runtime preview
 workflow and its isolated, source-bound output. Canonical release candidates use
 the fresh CI producer, strict provenance checks and one signed Central deployment.
 The current producer source is
-`7803fdd462cc332a55887fc972f6edafe5969e19`. The published payload is immutable.
+`d9453996adb6bf638c693c7a172345564ed79ce3`. The published payload is immutable.
 Do not treat a historical local wrapper run as verification of those bytes.
-See the [26.11.9 Android runtime notes](xray-android-v26.11.9-protect2.md)
+See the [26.11.9 Android runtime notes](xray-android-v26.11.9-protect3.md)
 for the build and publication checks.
 
 To update a trusted release: review runtime source changes, reproduce and check

@@ -1,8 +1,7 @@
 # Xray Android Runtime
 
 This library packages the native runtime used by `flutter_vless_android`.
-The following directories hold the tun2socks and geodata release inputs and
-the historical Xray binaries used by local fixtures.
+Native libraries and geodata live here rather than in the Dart wrapper:
 
 ```text
 android_runtime/xray_android/src/main/jniLibs/
@@ -12,8 +11,13 @@ android_runtime/xray_android/src/main/assets/
 Maven coordinates:
 
 ```text
-dev.tfox.fluttervless:xray-android:26.11.9-protect2
+dev.tfox.fluttervless:xray-android:26.11.9-protect3
 ```
+
+The plugin resolves this version from a [fixed Maven repository](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.pom).
+The signed bundle passed validation. Central blocked publication because
+of the monthly release size limit. The snapshot contains all 40 files from
+the same signed bundle, including the detached signatures and checksums.
 
 The AAR includes `libxray.so` and `libtun2socks.so` for `armeabi-v7a`, `arm64-v8a`,
 `x86` and `x86_64`, plus full `geoip.dat` and `geosite.dat`. Native libraries
@@ -76,4 +80,4 @@ offline. The publisher builds Xray separately with its own Go 1.27.3 toolchain.
 Both packager and publisher check the staged AAR contents. Android consumers
 must create the private worker config with mode 0600 before writing SOCKS
 credentials. Update the plugin, whitelist and public artifact digests together
-only after Central serves the signed release.
+only after the selected public Maven repository serves the signed release.

@@ -409,24 +409,35 @@ void VpnService::RunVpn(std::shared_ptr<flutter_vless::preparation::StartupCompl
     state_changed_.notify_all();
     if (started) { failures = 0; Event("Protected VPN forwarding ready"); }
     unsigned ticks = 0;
-    while (ready_.load() && requested_.load()) {
+    const auto path_ready = [this] {
       UINT64 identity = 0;
       const auto current_interface = Underlay(&identity, underlay_family_);
       if (!current_interface || *current_interface != underlay_name_ || identity != underlay_luid_) {
         Event("Outbound interface changed; rebuilding the protected VPN path");
-        break;
+        return false;
       }
       if (ipv4_address_ && ipv4_address_->DadState == IpDadStatePreferred && !TunnelReady(*ipv4_address_)) {
         Event("Optimistic Wintun IPv4 address lost readiness; retaining traffic protection");
-        break;
+        return false;
       }
       if (ipv6_address_ && !TunnelReady(*ipv6_address_)) {
         Event("Wintun IPv6 address lost readiness; retaining traffic protection");
-        break;
+        return false;
       }
+      return true;
+    };
+    while (ready_.load() && requested_.load()) {
+      if (!path_ready()) break;
       if (!xray_process_->IsRunning() || !tun2socks_process_->IsRunning()
           || !worker_candidate_ || !worker_candidate_->PacketProbe().Check(
-              flutter_vless::PacketPathProbe::address, [this] { return !requested_.load(); })) break;
+              flutter_vless::PacketPathProbe::address, [this] { return !requested_.load(); }, nullptr,
+              [this, &path_ready] {
+                if (!requested_.load() || !protection_.Active() || !worker_candidate_ ||
+                    !xray_process_->IsRunning() || !tun2socks_process_->IsRunning() || !path_ready())
+                  return false;
+                Event("Periodic packet probe TCP open silent; retrying within existing deadline");
+                return true;
+              })) break;
       if (++ticks % 2 == 0) {
         UpdateBalancerSelections();
         UpdateTrafficStats();

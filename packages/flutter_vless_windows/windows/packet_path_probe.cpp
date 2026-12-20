@@ -23,6 +23,39 @@ class ExchangeBudget {
   ProbeClock::time_point deadline_;
   std::function<bool()> is_cancelled_;
 };
+enum class OpenResult { connected, silent, failed };
+
+OpenResult Open(SOCKET client, const sockaddr* target, int size,
+                const ExchangeBudget& budget, bool retry_silence) {
+  u_long nonblocking = 1;
+  if (ioctlsocket(client, FIONBIO, &nonblocking) != 0) return OpenResult::failed;
+  if (connect(client, target, size) == 0) return OpenResult::connected;
+  const int code = WSAGetLastError();
+  if (code != WSAEWOULDBLOCK && code != WSAEINPROGRESS && code != WSAEINTR)
+    return OpenResult::failed;
+  // A lost SYN response can leave the socket pending after the ring
+  // has drained. Reserve time for one new open in the original budget.
+  const auto retry_at = ProbeClock::now() + std::chrono::milliseconds(1250);
+  while (budget.CanContinue()) {
+    fd_set ready, errors;
+    FD_ZERO(&ready); FD_SET(client, &ready);
+    FD_ZERO(&errors); FD_SET(client, &errors);
+    timeval wait{0, budget.PollMilliseconds() * 1000};
+    const int count = select(0, nullptr, &ready, &errors, &wait);
+    if (count > 0) {
+      // Winsock reports asynchronous connect failures in exceptfds.
+      int error = 0, length = sizeof(error);
+      if (getsockopt(client, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &length) != 0 ||
+          error != 0 || FD_ISSET(client, &errors) || !FD_ISSET(client, &ready))
+        return OpenResult::failed;
+      return budget.CanContinue() ? OpenResult::connected : OpenResult::failed;
+    }
+    if (count < 0 && WSAGetLastError() != WSAEINTR) return OpenResult::failed;
+    if (!count && retry_silence && ProbeClock::now() >= retry_at) return OpenResult::silent;
+  }
+  return OpenResult::failed;
+}
+
 bool WaitReady(SOCKET socket_, bool writing, const ExchangeBudget& budget) {
   while (budget.CanContinue()) {
     fd_set ready; FD_ZERO(&ready); FD_SET(socket_, &ready);
@@ -141,7 +174,7 @@ bool PacketPathProbe::Configure(xray_config::Json& config, uint16_t managed_port
   return true;
 }
 bool PacketPathProbe::Check(const char* destination, const std::function<bool()>& is_cancelled,
-    const char* expected_ipv6_source) const {
+    const char* expected_ipv6_source, const std::function<bool()>& can_retry_connect) const {
   // Preserve the old nominal connect/send/receive allowance as one total.
   const ExchangeBudget budget(running_, std::chrono::milliseconds(2250), is_cancelled);
   if (!budget.CanContinue()) return false;
@@ -162,15 +195,15 @@ bool PacketPathProbe::Check(const char* destination, const std::function<bool()>
   if (InetPtonA(family, destination, ip) != 1) return false;
   SOCKET client = socket(family, SOCK_STREAM, IPPROTO_TCP);
   if (client == INVALID_SOCKET) return false;
-  u_long nonblocking = 1;
-  bool ok = ioctlsocket(client, FIONBIO, &nonblocking) == 0;
-  if (ok && connect(client, target, target_size) != 0) {
-    const auto error_code = WSAGetLastError();
-    ok = error_code == WSAEWOULDBLOCK || error_code == WSAEINPROGRESS || error_code == WSAEINTR;
-    int error = 0, length = sizeof(error);
-    ok = ok && WaitReady(client, true, budget)
-        && getsockopt(client, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&error), &length) == 0 && error == 0;
+  auto opened = Open(client, target, target_size, budget, !ipv6 && can_retry_connect);
+  if (opened == OpenResult::silent) {
+    closesocket(client);
+    if (!budget.CanContinue() || !can_retry_connect() || !budget.CanContinue()) return false;
+    client = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (client == INVALID_SOCKET) return false;
+    opened = Open(client, target, target_size, budget, false);
   }
+  bool ok = opened == OpenResult::connected;
   if (ok && ipv6) {
     sockaddr_in6 local{};
     int size = sizeof(local);

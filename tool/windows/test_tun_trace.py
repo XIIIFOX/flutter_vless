@@ -50,7 +50,8 @@ class TraceTests(unittest.TestCase):
         data.update(trace=row, live_sha256=udp.worker_hashes("probe"), tun_build="probe",
                     delayed_reads=True, side_replies=replies, verified=verified,
                     verified_bytes=verified * udp.SIZE, mbps=verified * udp.SIZE * 8 / 180e6,
-                    first_lost_ranges=lost, sent_missing=200, delivery_success=False, success=False)
+                    first_lost_ranges=lost, missing=200, first_missing=first,
+                    sent_missing=200, delivery_success=False, success=False)
         data["received_100ms"][501] -= 200
         for s in data["samples"][51:]:
             s["verified"] -= 200

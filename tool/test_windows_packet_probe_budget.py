@@ -110,7 +110,9 @@ class PeriodicConsumer {
   AdmissionConsumer::Process* tun2socks_process_ = &process;
   ProbeCandidate candidate;
   ProbeCandidate* worker_candidate_ = &candidate;
+  AdmissionConsumer::Protection protection_;
   bool Poll() {
+    [[maybe_unused]] const auto path_ready = [] { return kernel.ipv4_ready && kernel.ipv6_ready; };
 PERIODIC
     return true;
   }
@@ -154,8 +156,10 @@ struct InertTimeval { long tv_sec, tv_usec; };
 struct InertFdSet { SOCKET fd = INVALID_SOCKET; };
 #undef FD_ZERO
 #undef FD_SET
+#undef FD_ISSET
 #define FD_ZERO(p) ((p)->fd = INVALID_SOCKET)
 #define FD_SET(fd_, p) ((p)->fd = (fd_))
+#define FD_ISSET(fd_, p) ((p)->fd == (fd_))
 struct in_addr { struct { uint32_t S_addr = 0; } S_un; };
 struct in6_addr { uint8_t bytes[16]{}; };
 using IN6_ADDR = in6_addr;
@@ -183,6 +187,7 @@ using PMIB_UNICASTIPADDRESS_TABLE = MIB_UNICASTIPADDRESS_TABLE*;
 struct Kernel {
   int64_t now = 0, next_ready = 0, step = 0;
   bool cancel = false, eof = false, wrong = false, would_block = false, connect_pending = false;
+  bool connect_refused = false;
   bool ipv4_ready = true, ipv6_ready = true, optimistic_ipv6 = false, reject_optimistic = false;
   int client_family = 0;
   bool exact_ipv6_target = false;
@@ -273,8 +278,13 @@ int getsockname(SOCKET fd, sockaddr* address, int* length) {
   return 0;
 }
 int getsockopt(SOCKET, int, int, char* result, int*) { *reinterpret_cast<int*>(result) = 0; return 0; }
-int select(int, InertFdSet* read, InertFdSet* write, InertFdSet*, InertTimeval* timeout) {
+int select(int, InertFdSet* read, InertFdSet* write, InertFdSet* except, InertTimeval* timeout) {
   ++kernel.selects;
+  if (except) {
+    Require(except->fd == 9 && write && !read, "bad connect exception set");
+    if (kernel.connect_refused) { write->fd = INVALID_SOCKET; return 1; }
+    except->fd = INVALID_SOCKET;
+  }
   if (read && read->fd == 7) return 1;
   Require((read && read->fd == 9) || (write && write->fd == 9), "select unowned socket");
   const auto wait = static_cast<int64_t>(timeout->tv_sec) * 1000 + timeout->tv_usec / 1000;
@@ -356,6 +366,38 @@ int main() {
   test("would-block-budget", [&] { PacketPathProbe probe; configure(probe); kernel.would_block = true; Require(!probe.Check() && kernel.now <= 2300, "would-block deadline lost"); });
   test("pending-connect", [&] { PacketPathProbe probe; configure(probe); kernel.connect_pending = true; Require(probe.Check() && kernel.closes == 1, "pending connect broken"); });
   test("pending-connect-timeout", [&] { PacketPathProbe probe; configure(probe); kernel.connect_pending = true; kernel.next_ready = 10000; Require(!probe.Check() && !kernel.io && kernel.now <= 2250, "connect exceeded exchange budget"); });
+  test("periodic-fresh-connect-after-silent-open", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.connect_pending = true; kernel.next_ready = 10000;
+    kernel.on_close = [&] { kernel.next_ready = kernel.now; };
+    Require(service.Poll() && kernel.closes == 2 && kernel.now >= 1000 && kernel.now < 2250 &&
+        kernel.sent == nonce, "a single silent open killed a recovered path");
+  });
+  test("periodic-silence-shares-deadline", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.connect_pending = true; kernel.next_ready = 10000;
+    Require(!service.Poll() && kernel.closes == 2 && !kernel.io && kernel.now == 2250,
+        "a second silent open renewed the deadline or escaped detection");
+  });
+  test("periodic-refused-open-fails-immediately", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.connect_pending = kernel.connect_refused = true;
+    Require(!service.Poll() && kernel.closes == 1 && !kernel.io && !kernel.now, "connect error retried");
+  });
+  test("periodic-recheck-path-and-stop-before-retry", [&] {
+    for (bool stop : {true, false}) {
+      Reset(); flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+      kernel.connect_pending = true; kernel.next_ready = 10000;
+      kernel.on_close = [&] { kernel.next_ready = kernel.now;
+          if (stop) service.requested_.store(false); else kernel.ipv4_ready = false; };
+      Require(!service.Poll() && kernel.closes == 1 && !kernel.io, "retry after cancellation or path change");
+    }
+  });
+  test("periodic-bad-response-never-retried", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.wrong = true;
+    Require(!service.Poll() && kernel.closes == 1 && kernel.sent == nonce, "invalid response retried");
+  });
   auto server = [&](bool cancel, bool drip) {
     PacketPathProbe probe; configure(probe); probe.listener_ = 7; kernel.handles.insert(7); kernel.incoming = nonce;
     kernel.on_close = [&] { probe.running_.store(false); };
@@ -462,7 +504,7 @@ int main() {
         && kernel.address_creations == 2, "An unsupported optimistic request skipped ordinary DAD");
   });
   std::cout << "WINDOWS_PACKET_PROBE_BUDGET_PURE_PASS=" << passed << " FAIL=" << failed << '\n';
-  if (passed + failed != 33) return 2;
+  if (passed + failed != 38) return 2;
   return failed ? 1 : 0;
 }
 '''

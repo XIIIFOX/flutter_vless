@@ -2,6 +2,13 @@
 
 Run on an extracted udp-r2-results.json from a native-reader job. No Windows
 APIs, processes, network access, or raw traffic are needed for this replay.
+
+The original success flag keeps its one-second CPU gate. The additional
+cpu_5s_p99_verdict evaluates the nearest rank over non-overlapping windows.
+At or above 50% it is "blocked". "below_limit" covers only this percentile.
+"unconfirmed" requires a new measurement with full timing and sweep coverage.
+Both blocked and unconfirmed prevent release acceptance. Keep the original
+delivery result and review flags alongside this independent check.
 """
 
 import argparse
@@ -15,6 +22,32 @@ import release_ipv6_udp as udp
 WORKERS = ("xray.exe", "tun2socks.exe")
 IP_BYTES = udp.SIZE + 40 + 8  # unfragmented IPv6 and UDP headers
 MIB = 2 ** 20
+
+
+def check_missing(data):
+    """Ledger.result includes the unsent tail in missing, but never in loss ranges."""
+    sent = data["sent"]
+    ranges = data.get("first_lost_ranges")
+    udp.require(all(type(data.get(k)) is int for k in (
+        "planned", "sent", "verified", "unsent", "sent_missing", "missing", "first_missing"))
+        and data["missing"] == data["unsent"] + data["sent_missing"]
+        and isinstance(ranges, list) and len(ranges) <= 64, "Inconsistent missing datagrams")
+    previous, counted = -1, 0
+    for span in ranges:
+        # Half-open, maximal runs of missing IDs. Consecutive runs must
+        # have at least one delivered ID between them.
+        udp.require(isinstance(span, list) and len(span) == 2
+                    and all(type(i) is int for i in span)
+                    and previous < span[0] < span[1] <= sent, "Invalid loss range")
+        previous = span[1]
+        counted += span[1] - span[0]
+    first = ranges[0][0] if ranges else (sent if data["unsent"] else -1)
+    remaining = data["sent_missing"] - counted
+    # Ledger.result stops after 64 ranges. A truncated suffix must still
+    # fit before the unsent tail, including the intervening delivered ID.
+    udp.require(data["first_missing"] == first and (
+        remaining == 0 or (len(ranges) == 64 and 0 < remaining < sent - previous)),
+        "Inconsistent loss ranges")
 
 
 def check_receipt(data):
@@ -36,6 +69,7 @@ def check_receipt(data):
           and data["verified_bytes"] == received * udp.SIZE
           and data["origin_packets"] == udp.origin_packets(*data["origin_bytes"], sent, received),
           "Inconsistent datagram ledger")
+    check_missing(data)
     for name, total in (("sent_100ms", sent), ("received_100ms", received)):
         bins = data[name]
         check(len(bins) == (seconds + 2) * 10 and sum(bins) == total
@@ -106,13 +140,18 @@ def peer_windows(data):
     result = []
     for i, reply in enumerate(replies):
         start = math.floor(reply["sent_s"] * 10)
-        read = math.ceil(reply["read_s"] * 10)
-        end = read + 10
+        # A burst can drain between adjacent boundaries. Neither value
+        # measures the backlog at the instant recv() was issued.
+        left = math.floor(reply["read_s"] * 10)
+        right = math.ceil(reply["read_s"] * 10)
+        end = right + 10
         udp.require(end < len(pending), "Missing post-read samples")
         peak = max(range(start, end + 1), key=pending.__getitem__)
         result.append(dict(**reply, wave=1 + i // len(udp.udp_side_flow.PLAN),
                            before=pending[start], peak=pending[peak], peak_s=peak / 10,
-                           at_read=pending[read], after_1s=pending[end]))
+                           read_floor_s=left / 10, read_floor=pending[left],
+                           read_ceil_s=right / 10, read_ceil=pending[right],
+                           after_1s=pending[end]))
     return result
 
 
@@ -135,6 +174,12 @@ def inspect(data):
     selected = {i for center in centers for i in range(center - 2, center + 3)}
     events = [row for row in rows if row["second"] in selected]
     blocks = [window(samples[n], samples[n + 5]) for n in range(0, seconds, 5)]
+    p99 = sorted(b["cpu"] for b in blocks)[math.ceil(len(blocks) * .99) - 1]
+    timing = data["timing"]
+    # Never discard late or off-phase blocks to make the percentile pass.
+    verdict = "unconfirmed"
+    if data["coverage"] and timing["complete"] and timing["confirmed_blocks"] == len(blocks):
+        verdict = "blocked" if p99 >= 50 else "below_limit"
     minutes = []
     for lo in range(0, seconds, 60):
         hi = min(lo + 60, seconds)
@@ -152,7 +197,7 @@ def inspect(data):
         tun_median_cycles=middle, tun_cycles_at_peak_ratio=peak["tun_cycles"] / middle,
         tun_median_cycles_per_packet=middle / udp.RATE, tcp4_median=statistics.median(r["tcp4_in"] for r in rows),
         tcp4_at_peak=peak["tcp4_in"], wintun_residual_at_peak=peak["wintun_rx_residual"],
-        cpu_5s_p99=sorted(b["cpu"] for b in blocks)[math.ceil(len(blocks) * .99) - 1],
+        cpu_5s_p99=p99, cpu_5s_p99_verdict=verdict,
         min_5s_mbps=min(b["mbps"] for b in blocks), max_sample_ms=max(r["sample_ms"] for r in rows),
         max_queue_pct=data["max_queued_bytes"] * 100 / data["sink_bytes"],
         missing_interface_samples=sum(not r["wintun"] for r in samples),

@@ -21,7 +21,9 @@ Both GeoDAT files match protect2.
 
 Central validated the signed bundle. [Publication](https://github.com/XIIIFOX/flutter_vless/actions/runs/50622328516)
 failed because the organization reached its monthly release size limit.
-The plugin resolves this exact version from a
+The library and Example use [protect1](xray-android-v26.11.9-protect1.md)
+from Maven Central. Only the [separate candidate checkout](https://github.com/XIIIFOX/flutter_vless/tree/92b34b62e241e23d0af16f879a56d2dd698d2acd)
+resolves protect3 from the
 [public Maven snapshot](https://github.com/XIIIFOX/flutter_vless/tree/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3)
 at commit `f5c5004a7f947434e377aa93d79ad2874ede03c2`. All 40 files match the signed bundle.
 The Example uses strict SHA-256 verification. The four detached signatures
@@ -33,5 +35,5 @@ were checked with the same public key as protect2.
 | [POM](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.pom) | `90dbc18c74b9c50805acbc102de986dbb0bbf5a57f828eedec76381369501a46` |
 | `manifest.json` | `e285ad074b152c2d5760731c645631449ecb7370b29dec56e6955e226c3fe2aa` |
 
-See the [repository configuration](../platform/android.md#android-runtime-repository)
+See the [Central checklist](android-runtime-maven-central.md)
 and the [ordinary Release Example test](../../tool/fixtures/tcp_tuple_reuse/release/README.md).

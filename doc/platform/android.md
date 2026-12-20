@@ -26,7 +26,7 @@ standard Flutter app. Use `--proxy` for proxy-only mode. See
 - Android project configured for the plugin
 - `minSdkVersion` of at least 23
 - Gradle native-library extraction enabled when required by your packaging setup
-- Access to `raw.githubusercontent.com` for the pinned runtime and the usual Google and Maven Central repositories for other dependencies
+- Maven Central access, which is normally already present in Flutter Android projects
 
 ## Native Library Packaging
 
@@ -81,59 +81,15 @@ If your app already uses Flutter's generated values, check what
 
 ## Runtime AAR
 
-### Android runtime repository
-
-The plugin resolves one signed AAR from a fixed Maven repository.
+The Android runtime is delivered as a Maven Central AAR:
 
 ```text
-dev.tfox.fluttervless:xray-android:26.11.9-protect3
+dev.tfox.fluttervless:xray-android:26.11.9-protect1
 ```
 
-The [repository](https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/dev/tfox/fluttervless/xray-android/26.11.9-protect3/xray-android-26.11.9-protect3.pom) uses a fixed Git commit. Maven Central
-blocked publication of this version because the organization reached its
-monthly release size limit. The plugin registers the repository only for
-this group, artifact and version. The ordinary Example needs no repository
-or version override. The AAR includes Xray, tun2socks and both GeoDAT
-files for the four supported ABIs.
+The AAR contains `libxray.so` and `libtun2socks.so` for `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64`, plus `geoip.dat` and `geosite.dat`. Keeping the runtime in Maven Central avoids Pub.dev archive limits while preserving the same files in the final Android app.
 
-If the host selects `RepositoriesMode.PREFER_SETTINGS`, add this block
-inside `dependencyResolutionManagement.repositories` in
-`android/settings.gradle.kts`. Keep the existing Google, Flutter and
-Maven Central repositories for other packages.
-
-```kotlin
-exclusiveContent {
-    forRepository {
-        maven {
-            name = "FlutterVlessSignedRuntime"
-            url = uri("https://raw.githubusercontent.com/XIIIFOX/flutter_vless/f5c5004a7f947434e377aa93d79ad2874ede03c2/")
-            metadataSources {
-                mavenPom()
-                ignoreGradleMetadataRedirection()
-            }
-        }
-    }
-    filter {
-        includeVersion("dev.tfox.fluttervless", "xray-android", "26.11.9-protect3")
-    }
-}
-```
-
-For strict verification, merge the `dev.tfox.fluttervless` component from
-[the Example metadata](../../example/android/gradle/verification-metadata.xml)
-into your app's `android/gradle/verification-metadata.xml`. Keep your
-existing trust policy for other dependencies. The plugin cannot install
-root-level verification settings for a consuming app.
-
-The release workflow builds Xray from pinned source and packages it with the
-tun2socks binaries and geodata from `android_runtime/xray_android/src/main`.
-The Android wrapper consumes the published AAR. Its Pub.dev package excludes
-the native libraries and geodata.
-
-For quick reconnects on recently closed TCP ports, use the matching
-wrapper and runtime together. The Android service sets mode 0600 on its
-private SOCKS configuration before handing the VPN descriptor to the
-forwarder. The new worker rejects an overly permissive configuration.
+The `flutter_vless_android` Pub.dev package intentionally does not include raw `android/src/main/jniLibs` or geodata files. Runtime updates are made in `android_runtime/xray_android/src/main`, published to Maven Central first, and then consumed by the Android wrapper.
 
 Runtime maintainers can follow the [Maven release guide](../release/android-runtime-maven-central.md).
 

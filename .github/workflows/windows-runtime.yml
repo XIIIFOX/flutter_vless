@@ -31,7 +31,7 @@ on:
       udp_scenario:
         description: Slow peers in a 180 s diagnostic or in a separate candidate pilot or hour
         type: choice
-        options: [steady, delayed-peer]
+        options: [steady, delayed-peer, deadline-probe]
         default: steady
       recovery_transport:
         description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
@@ -99,6 +99,10 @@ jobs:
             (inputs.udp_worker == 'guard' && (inputs.udp_seconds == '180' || inputs.udp_seconds == '3600')))
         shell: pwsh
         run: throw 'A slow peer requires a 180 s trace, a 180 s candidate or a 3600 s candidate'
+      - name: Isolate the intentional overflow recovery check
+        if: inputs.udp_scenario == 'deadline-probe' && (inputs.udp_worker != 'trace' || inputs.udp_seconds != '180')
+        shell: pwsh
+        run: throw 'The timeout probe requires a dedicated 180 s diagnostic'
       - name: Keep the tun2socks experiment separate from release checks
         if: >-
           (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace' || inputs.udp_worker == 'guard') &&
@@ -532,7 +536,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.runner == 'windows-2022' && '["windows-2022"]' || inputs.runner == 'windows-2025' && '["windows-2025"]' || '["windows-2022","windows-2025"]') }}
-        sink: ${{ fromJSON(inputs.validation == 'wintun-recovery' && '["recovery"]' || inputs.udp_worker == 'trace' && '["trace","trace-small"]' || inputs.udp_worker == 'pair' && '["2"]' || inputs.recovery_transport == 'default' && '["2","8"]' || '["2","8","recovery"]') }}
+        sink: ${{ fromJSON(inputs.validation == 'wintun-recovery' && '["recovery"]' || inputs.udp_scenario == 'deadline-probe' && '["probe"]' || inputs.udp_worker == 'trace' && '["trace","trace-small"]' || inputs.udp_worker == 'pair' && '["2"]' || inputs.recovery_transport == 'default' && '["2","8"]' || '["2","8","recovery"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.sink == 'recovery' && 15 || 80 }}
     env:
@@ -582,11 +586,11 @@ jobs:
           if ($env:UDP_SCENARIO -eq 'delayed-peer') { $options += '--delayed-reads' }
           python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE --reader $env:UDP_READER --worker $env:UDP_WORKER @options
           if ($LASTEXITCODE) { throw 'IPv6 UDP qualification failed' }
-      - name: Select the original Go compiler for the tun2socks comparison only
+      - name: Use the candidate compiler for the timeout probe and the original compiler for controls
         if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace'
         uses: actions/setup-go@v6
         with:
-          go-version: '1.23.1'
+          go-version: ${{ matrix.sink == 'probe' && '1.27.5' || '1.23.1' }}
           cache: false
       - name: Check both builds and measure the socket read change
         if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate'
@@ -596,8 +600,16 @@ jobs:
           if ($LASTEXITCODE) { throw 'Worker comparison build failed' }
           python tool/windows/compare_udp_workers.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --worker $env:UDP_WORKER
           if ($LASTEXITCODE) { throw 'Worker comparison qualification failed' }
+      - name: Verify recovery after a deliberate timeout on a 1 MiB diagnostic ring
+        if: matrix.sink == 'probe'
+        shell: pwsh
+        run: |
+          python third_party/tun2socks-windows/probe.py --output build/tun-udp-trace
+          if ($LASTEXITCODE) { throw 'Diagnostic probe build failed' }
+          python tool/windows/trace_udp_path.py --directory build/windows-runtime --seconds 180 --worker probe --delayed-reads
+          if ($LASTEXITCODE) { throw 'The stalled-ring recovery control failed' }
       - name: Locate UDP loss between SOCKS, gVisor and Wintun
-        if: inputs.udp_worker == 'trace'
+        if: inputs.udp_worker == 'trace' && matrix.sink != 'probe'
         shell: pwsh
         run: |
           python third_party/tun2socks-windows/test_trace.py
@@ -663,6 +675,7 @@ jobs:
           path: |
             build/tun-udp-trace/manifest.json
             build/tun-udp-trace/trial-*/udp-r2-results.json
+            build/tun-udp-trace/trial-*/pressure-recovery.json
             build/tun-udp-trace/trial-*/udp-r2-service.log
             build/tun-udp-trace/trial-*/tun-trace.jsonl
           retention-days: 14

@@ -20,11 +20,17 @@ PORT = 45671
 HOLDS_MS = (0, 250, 1703, 1766, 2100, 0)
 PLAN = [(10 + 13 * i, protocol, delay) for i, (protocol, delay) in enumerate(
     (p, ms) for ms in HOLDS_MS for p in ("tcp", "udp"))]
+# With a diagnostic 1 MiB ring, a sustained 950 ms hold can exhaust
+# the wait budget. Leave a quiet tail to verify resumption separately.
+PROBE = [(10, "tcp", 500), (30, "udp", 950), (50, "tcp", 950),
+         (80, "tcp", 500), (110, "tcp", 950), (140, "tcp", 500)]
 
 
-def schedule(seconds):
+def schedule(seconds, worker=None):
     """Keep the original pilot identical and repeat it after tunnel warm-up."""
-    if seconds not in (180, 3600):
+    if seconds == 180 and worker == "probe":
+        return PROBE
+    if seconds not in (180, 3600) or worker == "probe":
         raise ValueError("Unsupported slow-peer interval")
     return [(start + t, p, ms) for start in range(0, seconds, 180) for t, p, ms in PLAN]
 
@@ -100,7 +106,7 @@ class SideFlow:
         report["side_replies"] = []
 
         def run():
-            for second, protocol, delay in schedule(report["seconds"]):
+            for second, protocol, delay in schedule(report["seconds"], report["tun_build"]):
                 if self.stop.wait(max(0, start + second - time.perf_counter())):
                     return
                 result = one_reply(self.listeners[protocol], protocol, delay, start, self.stop)
@@ -111,12 +117,12 @@ class SideFlow:
 
     def finish(self, report):
         self.work.result(timeout=5)
-        if not complete(report["side_replies"], report["seconds"]):
+        if not complete(report["side_replies"], report["seconds"], report["tun_build"]):
             raise AssertionError("Missing or mistimed side-flow challenge")
 
 
-def complete(replies, seconds=180):
-    plan = schedule(seconds)
+def complete(replies, seconds=180, worker=None):
+    plan = schedule(seconds, worker)
     return (len(replies) == len(plan) and all(
         row["protocol"] == protocol and row["delay_ms"] == ms
         and row["verified"] == (31 if protocol == "tcp" else 43)

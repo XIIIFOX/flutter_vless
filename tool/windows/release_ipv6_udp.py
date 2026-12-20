@@ -822,8 +822,8 @@ def review(report):
 
 
 def delivery_passes(report):
-    if report.get("delayed_reads") and not udp_side_flow.complete(report.get("side_replies", []),
-                                                                 report["seconds"]):
+    if report.get("delayed_reads") and not udp_side_flow.complete(
+            report.get("side_replies", []), report["seconds"], report.get("tun_build")):
         return False
     if report.get("tun_build") in tun_trace.HASHES and not tun_trace.exact(report):
         return False

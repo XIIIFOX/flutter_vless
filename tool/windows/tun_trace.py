@@ -5,10 +5,12 @@ import json
 import time
 
 
-HASHES = {
+NORMAL_HASHES = {
     "trace": "8e6cb9b6234d5d90d19ef25a33b9732bf4934ffa6540eb56c325227c402c4c78",
     "trace-small": "44ee636940a7380cd25cc29c47edb7e604b2908d5ab7026ccdefb05002624826",
 }
+PROBE_HASH = "45006cacc0b9e6a8bee9bae0deacdae5d62560d2ed92c9a6c5df45e76f16e918"
+HASHES = {**NORMAL_HASHES, "probe": PROBE_HASH}
 FORWARD = ("socks_read", "socks_decoded", "gvisor_write", "gvisor_ok", "io_write", "wg_write", "ring_sent")
 ERRORS = ("decode_error", "nat_drop", "gvisor_error", "io_error", "ring_overflow", "ring_error")
 

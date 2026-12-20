@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import release_ipv6_udp as udp
 import tun_trace as trace
+from test_report_udp_events import fixture
+from trace_udp_path import recovery
 
 
 def receipt():
@@ -21,11 +23,49 @@ def receipt():
 class TraceTests(unittest.TestCase):
     def test_isolated_trace_pins(self):
         hashes = set(udp.TEST_WORKERS.values()) | set(trace.HASHES.values()) | {udp.PINNED["tun2socks.exe"]}
-        self.assertEqual(len(hashes), 5)
+        self.assertEqual(len(hashes), 6)
+        self.assertNotIn(udp.GUARDED_TUN, hashes)
         for variant in trace.HASHES:
             self.assertRegex(udp.worker_hashes(variant)["tun2socks.exe"], "^[0-9a-f]{64}$")
             for name in ("wintun.dll", "xray.exe"):
                 self.assertEqual(udp.worker_hashes(variant)[name], udp.PINNED[name])
+
+    def test_deadline_probe_requires_measured_timeout_matching_ids_and_retry(self):
+        data = fixture()
+        row = receipt()
+        for stage in trace.FORWARD:
+            row["counts"][stage] = data["planned"]
+        first = 50 * udp.RATE + 800
+        lost = [[first, first + 200]]
+        for stage in ("ring_overflow", "io_error"):
+            row["counts"][stage] = 200
+            row["ranges"][stage] = lost
+        row["counts"]["ring_sent"] -= 200
+        row["waits"] = [dict(id=first, us=650001, outcome="overflow"),
+                        dict(id=80 * udp.RATE + 801, us=301000, outcome="allocated")]
+        replies = [dict(protocol=p, delay_ms=ms, sent_s=t, read_s=t + ms / 1000, done_s=t + ms / 1000 + .01,
+                        verified=31 if p == "tcp" else 43)
+                   for t, p, ms in udp.udp_side_flow.PROBE]
+        verified = data["planned"] - 200
+        data.update(trace=row, live_sha256=udp.worker_hashes("probe"), tun_build="probe",
+                    delayed_reads=True, side_replies=replies, verified=verified,
+                    verified_bytes=verified * udp.SIZE, mbps=verified * udp.SIZE * 8 / 180e6,
+                    first_lost_ranges=lost, sent_missing=200, delivery_success=False, success=False)
+        data["received_100ms"][501] -= 200
+        for s in data["samples"][51:]:
+            s["verified"] -= 200
+        self.assertTrue(recovery(data)["recovery_verified"])
+        self.assertFalse(data["delivery_success"] or data["success"])
+        for change in (dict(cleanup=False), dict(same_association=False), dict(max_gap_ms=1000)):
+            self.assertFalse(recovery({**data, **change})["recovery_verified"])
+        row["waits"][0]["us"] = 649999
+        self.assertFalse(recovery(data)["recovery_verified"])
+        row["waits"][0]["us"] = 650000
+        row["ranges"]["io_error"] = [[first + 1, first + 201]]
+        self.assertFalse(recovery(data)["recovery_verified"])
+        row["ranges"]["io_error"] = lost
+        row["waits"].pop()
+        self.assertFalse(recovery(data)["recovery_verified"])
 
     def test_every_event_and_all_three_challenges_must_cross_each_boundary(self):
         self.assertTrue(trace.exact(dict(trace=receipt(), planned=2949120)))

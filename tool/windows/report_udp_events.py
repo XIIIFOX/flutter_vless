@@ -97,7 +97,8 @@ def peer_windows(data):
     replies = data.get("side_replies", [])
     if not replies:
         return []
-    udp.require(data.get("delayed_reads") and udp.udp_side_flow.complete(replies, data["seconds"]),
+    udp.require(data.get("delayed_reads") and udp.udp_side_flow.complete(
+                    replies, data["seconds"], data.get("tun_build")),
                 "Incomplete side replies")
     pending = [0]
     for sent, received in zip(data["sent_100ms"], data["received_100ms"]):

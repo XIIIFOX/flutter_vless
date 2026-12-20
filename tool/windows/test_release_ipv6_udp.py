@@ -5,7 +5,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import release_ipv6_udp as udp
 
@@ -70,6 +70,75 @@ class ReleaseUdpTest(unittest.TestCase):
             self.assertGreaterEqual(now, base / udp.RATE)
             previous = now
         self.assertEqual(previous, 1 - udp.BURST / udp.RATE)
+
+    def test_slow_send_cost_is_inside_each_group_interval(self):
+        def replay(native):
+            now = [0.0]
+            pipe, sock = MagicMock(), MagicMock()
+            pipe.recv.return_value = 0.0
+            pipe.poll.return_value = False
+
+            def advance(delay):
+                now[0] += delay
+
+            def write(data, peer):
+                advance(0.0001)
+                return len(data)
+
+            sock.sendto.side_effect = write
+            with patch.object(udp.time, "perf_counter", lambda: now[0]), \
+                    patch.object(udp.time, "sleep", advance):
+                udp.send(pipe, sock, ("127.0.0.1", 53), self.nonce, 1, "sweep", native)
+            return pipe.send.call_args.args[0]
+
+        old, revised = replay(False), replay(True)
+        self.assertLess(old["sent"], udp.RATE)
+        self.assertEqual(sum(revised["sent_100ms"]), udp.RATE)
+        self.assertEqual(revised["sent"], udp.RATE)
+        self.assertLess(revised["last_sent_s"], 1)
+        self.assertGreaterEqual(revised["min_group_ms"], 1000 * udp.BURST / (1.5 * udp.RATE))
+        self.assertAlmostEqual(revised["phase_ms"][0], 1.708984375)
+
+    def test_would_block_is_not_a_retransmit(self):
+        client = Mock()
+        client.sendto.side_effect = [BlockingIOError(), 3]
+        with patch.object(udp.select, "select", return_value=([], [client], [])):
+            udp.send_packet(client, object(), b"abc", udp.time.perf_counter() + 1)
+        self.assertEqual(client.sendto.call_count, 2)
+        client.sendto.side_effect = [1, 3]
+        with self.assertRaisesRegex(AssertionError, "Incomplete"):
+            udp.send_packet(client, object(), b"abc", udp.time.perf_counter() + 1)
+        self.assertEqual(client.sendto.call_count, 3)
+
+    def test_reopened_control_at_the_same_address_is_rejected(self):
+        control = udp.SingleControl()
+        original = object()
+        self.assertTrue(control.control_open(original, "127.0.0.1"))
+        control.control_close(original)
+        self.assertFalse(control.control_open(object(), "127.0.0.1"))
+        self.assertTrue(control.errors)
+
+    def test_native_timing_and_delivery_cannot_hide_a_late_or_partial_group(self):
+        sent = [409, 410, 410, 410, 409] * 10 + [0] * 20
+        n = 5 * udp.RATE
+        r = dict(reader="native", schedule="sweep", seconds=5, last_sent_s=4.999,
+                 planned=n, verified=n, sent=n, origin_packets=n, verified_bytes=n * udp.SIZE,
+                 tunnel_bytes=n * udp.SIZE, max_gap_ms=90, mbps=41.94304, min_group_ms=1.31,
+                 same_association=True, cleanup=True, corrupt=0, duplicates=0, reordered=0,
+                 unsent=0, sent_missing=0, phase_ms=[1.71] * 5, max_sender_lag_ms=25,
+                 sent_100ms=sent, received_100ms=sent, sink_mib=2, sink_bytes=2**21,
+                 coverage=True, mean_cpu=22, p99_cpu=32, peak_cpu=42)
+        self.assertTrue(udp.passes(r))
+        self.assertEqual(udp.timing(r)["confirmed_blocks"], 1)
+        for key, bad in dict(min_group_ms=1.2, last_sent_s=5.001, max_sender_lag_ms=1001,
+                             phase_ms=[1.71] * 4, sink_bytes=8 * 2**20, sent_100ms=sent[:-1],
+                             received_100ms=[0] + sent[1:], verified_bytes=n * udp.SIZE - 1).items():
+            with self.subTest(key=key):
+                self.assertFalse(udp.delivery_passes(dict(r, **{key: bad})))
+        for key, bad in dict(mean_cpu=0, peak_cpu=300, p99_cpu=50).items():
+            changed = dict(r, **{key: bad})
+            self.assertTrue(udp.delivery_passes(changed))
+            self.assertFalse(udp.passes(changed))
 
     def test_sweep_preserves_exact_second_boundaries(self):
         offsets = [udp.phase_offset(n) for n in range(0, udp.RATE + 1, udp.BURST)]
@@ -141,6 +210,13 @@ class ReleaseUdpTest(unittest.TestCase):
         self.assertTrue(r["coverage"])
         self.assertEqual(r["intervals"], 180)
         self.assertNotIn("samples", r)  # Updating the summary must preserve raw samples.
+        for row in rows:
+            row["elapsed"] += 0.8
+        self.assertFalse(udp.summarize(rows, 180)["coverage"])
+        for row in rows:
+            row["elapsed"] -= 0.8
+        with patch.dict(rows[50]["xray.exe"], cpu=0), self.assertRaisesRegex(AssertionError, "backwards"):
+            udp.summarize(rows, 180)
         rows.pop(4)
         self.assertFalse(udp.summarize(rows, 180)["coverage"])
 

@@ -13,6 +13,7 @@ import json
 import math
 import multiprocessing
 import os
+import select
 import socket
 import statistics
 import struct
@@ -25,6 +26,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import install_published_runtime as published
+from native_udp_receiver import NativeReceiver
 import runtime_smoke as smoke
 
 SIZE, RATE, BURST = 1280, 4096, 8
@@ -223,13 +225,34 @@ def due_time(start, base, last, arm="A"):
     return max(due, last + BURST / (1.5 * RATE))
 
 
-def send(pipe, relay, peer, nonce, seconds, schedule):
+def send_packet(relay, peer, packet, deadline):
+    """Wait for a writable socket only on would-block, never replay a send."""
+    limit = min(deadline, time.perf_counter() + 0.5)
+    while True:
+        try:
+            require(relay.sendto(packet, peer) == len(packet), "Incomplete origin write")
+            return time.perf_counter()
+        except BlockingIOError:
+            delay = limit - time.perf_counter()
+            require(delay > 0 and select.select([], [relay], [], delay)[1], "Origin blocked")
+
+
+def send(pipe, relay, peer, nonce, seconds, schedule, native=False):
     """Separate sender process, with bounded catch-up after scheduler jitter."""
     with pipe, relay:
-        relay.settimeout(0.5)
+        if native:
+            relay.setblocking(False)
+        else:
+            relay.settimeout(0.5)
+        bins = [0] * ((seconds + 2) * 10)
         pipe.send("ready")
         start = pipe.recv()
         last, lag = start - 1, 0
+        deadline = start + seconds
+        last_sent = start
+        previous_first = None
+        min_spacing = float("inf")
+        max_send_gap = 0
         high, low, shifts = [], [], []
         recent = deque(maxlen=32)
         sent = 0
@@ -244,25 +267,46 @@ def send(pipe, relay, peer, nonce, seconds, schedule):
             while (delay := due - time.perf_counter()) > 0:
                 time.sleep(delay)
             now = time.perf_counter()
-            if now >= start + seconds or pipe.poll():
+            if now >= deadline or pipe.poll():
                 break
             recent.append(now)
             lag = max(lag, now - (start + base / RATE))
             for i in range(base, base + BURST):
                 packet = HEADER + payload(nonce, i)
-                require(relay.sendto(packet, peer) == len(packet), "Incomplete origin write")
+                if native:
+                    if time.perf_counter() >= deadline:
+                        break
+                    stamp = send_packet(relay, peer, packet, deadline)
+                else:
+                    require(relay.sendto(packet, peer) == len(packet), "Incomplete origin write")
+                    stamp = time.perf_counter()
+                max_send_gap = max(max_send_gap, stamp - last_sent)
+                last_sent = stamp
+                bins[min(int((stamp - start) * 10), len(bins) - 1)] += 1
                 if i == base:
+                    if previous_first is not None:
+                        min_spacing = min(min_spacing, stamp - previous_first)
+                    previous_first = stamp
+                    # Measure spacing from first send to first send. Charging
+                    # the cost of the seven other sends on top of each minimum
+                    # interval made a slow VM accumulate seconds of drift.
+                    if native:
+                        last = stamp
                     offset = phase_offset(base)
                     if abs(offset) >= 96 / 131072:
-                        elapsed = time.perf_counter() - (start + base / RATE)
+                        elapsed = stamp - (start + base / RATE)
                         (high if offset > 0 else low).append(elapsed)
                 sent += 1
-            last = time.perf_counter()
+            if not native:
+                last = time.perf_counter()
             if sent % RATE == 0:
                 shifts.append(1000 * (statistics.median(high) - statistics.median(low)))
                 high.clear()
                 low.clear()
-        pipe.send((sent, lag * 1000, last - start, shifts))
+        pipe.send(dict(sent=sent, max_sender_lag_ms=lag * 1000, last_sent_s=last_sent - start,
+                       phase_ms=shifts, sent_100ms=bins, max_send_gap_ms=max_send_gap * 1000,
+                       min_group_ms=min_spacing * 1000 if previous_first is not None and
+                       sent > BURST else None))
 
 
 def udp_stats(family):
@@ -272,6 +316,14 @@ def udp_stats(family):
     status = ctypes.windll.iphlpapi.GetUdpStatisticsEx(values, int(family))
     require(status == 0, f"GetUdpStatisticsEx returned {status}")
     return dict(zip(("received", "no_port", "errors", "sent"), values))
+
+
+def tcp_stats(family):
+    # MIB_TCPSTATS_LH. Host-wide context only, no addresses or process lists.
+    values = (ctypes.c_uint32 * 15)()
+    status = ctypes.windll.iphlpapi.GetTcpStatisticsEx(values, int(family))
+    require(status == 0, f"GetTcpStatisticsEx returned {status}")
+    return dict(zip(("in", "out", "retransmit"), values[9:12]))
 
 
 def interface_stats():
@@ -284,7 +336,7 @@ def interface_stats():
     }
 
 
-def snapshot(workers, start, verified, cycles=None):
+def snapshot(workers, start, verified, cycles=None, state=None):
     result = {"elapsed": time.perf_counter() - start, "verified": verified}
     if os.name == "nt":
         result["udp4"] = udp_stats(socket.AF_INET)
@@ -298,6 +350,18 @@ def snapshot(workers, start, verified, cycles=None):
             if os.name == "nt":
                 result[name]["private"] = memory.private
                 result[name]["cycles"] = cycles(proc.pid)
+                result[name].update(user=t.user, system=t.system)
+                if state is not None:
+                    io = proc.io_counters()
+                    result[name].update(read=io.read_bytes, written=io.write_bytes)
+    if state is not None:
+        # Compare all Wintun traffic with the known IPv6 flow. Read existing
+        # counters only. A second statsquery per second disturbs this workload.
+        result["wintun"] = interface_stats().get("flutter_vless_tun")
+        result["tcp4"] = tcp_stats(socket.AF_INET)
+        result["tcp6"] = tcp_stats(socket.AF_INET6)
+        result["managed"] = smoke.read_traffic_state(state)
+        result["sample_ms"] = 1000 * (time.perf_counter() - start - result["elapsed"])
     return result
 
 
@@ -308,18 +372,36 @@ def summarize(rows, seconds):
         return sum(b[n]["cpu"] - a[n]["cpu"] for n in names) * 100 / (b["elapsed"] - a["elapsed"])
 
     widths = [b["elapsed"] - a["elapsed"] for a, b in zip(rows, rows[1:])]
-    values = sorted(cpu(a, b) for a, b in zip(rows, rows[1:]))
+    require(len(widths) >= 5 and min(widths) > 0, "Invalid sampling clock")
+    for a, b in zip(rows, rows[1:]):
+        for n in names:
+            require(a[n].get("pid") == b[n].get("pid")
+                    and all(b[n].get(k, 0) >= a[n].get(k, 0) for k in ("cpu", "cycles")),
+                    "Worker changed or a cumulative counter moved backwards")
+    intervals = [cpu(a, b) for a, b in zip(rows, rows[1:])]
+    values = sorted(intervals)
+    peak = intervals.index(values[-1])
+    longest = span = 0
+    for width, value in zip(widths, intervals):
+        span = span + width if value >= 50 else 0
+        longest = max(longest, span)
     rss = [sum(r[n]["rss"] for n in names) / 2**20 for r in rows]
     return {
         "mean_cpu": cpu(rows[0], rows[-1]),
         "p99_cpu": values[math.ceil(0.99 * len(values)) - 1],
         "peak_cpu": values[-1],
+        "peak_end_s": rows[peak + 1]["elapsed"],
+        "peak_width_s": widths[peak],
+        "longest_high_s": longest,
+        "zero_5s": {n: sum(a[n]["cpu"] == b[n]["cpu"]
+                           for a, b in zip(rows[::5], rows[5::5])) for n in names},
         "high_intervals": sum(v >= 50 for v in values),
         "rolling_5s_peak": max(cpu(a, b) for a, b in zip(rows, rows[5:])),
         "min_width": min(widths),
         "max_width": max(widths),
         "intervals": len(values),
-        "coverage": (len(values) == seconds and min(widths) > 0.5 and max(widths) < 1.5),
+        "coverage": (len(values) == seconds and min(widths) > 0.5 and max(widths) < 1.5
+                     and all(abs(row["elapsed"] - i) < 0.5 for i, row in enumerate(rows))),
         "rss_initial_mib": rss[0],
         "rss_final_mib": rss[-1],
         "rss_peak_mib": max(rss),
@@ -390,36 +472,50 @@ def inline_receive(client, ledger, workers, cycles, start, seconds, control, pee
     return rows
 
 
-def sample_and_receive(client, ledger, workers, cycles, start, seconds, control, peer, report):
+def sample_and_receive(client, ledger, workers, cycles, start, seconds, control, peer, report,
+                       native=None, state=None):
     rows = report["samples"] = []
     pending = pending_reader(client) if os.name == "nt" else lambda: 0
     cancel = threading.Event()
     with ThreadPoolExecutor(max_workers=1) as pool:
-        reader = pool.submit(receive, client, ledger, start + seconds + 2, cancel)
+        observed = native or ledger
+        reader = (pool.submit(native.drain, start) if native else
+                  pool.submit(receive, client, ledger, start + seconds + 2, cancel))
         try:
+            if native:
+                while not native.state.ready and not reader.done() and time.perf_counter() < start:
+                    time.sleep(0.001)
+                if reader.done():
+                    reader.result()
+                require(native.state.ready and time.perf_counter() < start, "Late native reader")
             for second in range(seconds + 1):
-                peak = queue_peak(pending, report["sink_bytes"], start, start + second, ledger)
+                peak = queue_peak(pending, report["sink_bytes"], start, start + second, observed)
                 if reader.done():
                     reader.result()
                     raise AssertionError("Reader finished before the final sample")
                 with control.lock:
                     require(list(control.controls.values()) == [peer[0]] and not control.errors,
                             "Lost local SOCKS control")
-                row = snapshot(workers, start, ledger.good, cycles)
+                row = snapshot(workers, start, observed.good, cycles, state)
                 row["queue"] = peak
                 rows.append(row)
             reader.result(timeout=5)
+            if native:
+                native.finish(report, start)
         finally:
             cancel.set()
+            if native and not reader.done():
+                native.state.cancel = 1
     report["max_queued_bytes"] = max(r["queue"]["bytes"] for r in rows)
     report["full_queue_samples"] = sum(r["queue"]["full"] for r in rows)
     return rows
 
 
-def measure(client, relay, peer, control, workers, nonce, seconds, report, schedule="paced"):
+def measure(client, relay, peer, control, workers, nonce, seconds, report, schedule="paced", state=None):
     ctx = multiprocessing.get_context("spawn")
     parent, child = ctx.Pipe()
-    sender = ctx.Process(target=send, args=(child, relay, peer, nonce, seconds, schedule), daemon=True)
+    native = report["reader"] == "native"
+    sender = ctx.Process(target=send, args=(child, relay, peer, nonce, seconds, schedule, native), daemon=True)
     with parent, child:
         sender.start()
         child.close()
@@ -430,26 +526,50 @@ def measure(client, relay, peer, control, workers, nonce, seconds, report, sched
                 report["udp_start"] = [udp_stats(socket.AF_INET), udp_stats(socket.AF_INET6)]
             cycles = ProcessCycles() if os.name == "nt" else None
             client.settimeout(0.025)
-            start = time.perf_counter() + 0.25
-            ledger = Ledger(seconds * RATE, nonce, start)
+            ledger = Ledger(seconds * RATE, nonce, 0)
+            endpoint = NativeReceiver(client, seconds, ledger, TAIL) if native else None
+            start = ledger.last = time.perf_counter() + 0.25
             parent.send(start)
-            time.sleep(max(0, start - time.perf_counter()))
-            reader = sample_and_receive if report["reader"] == "threaded" else inline_receive
-            rows = reader(client, ledger, workers, cycles, start, seconds, control, peer, report)
+            args = (client, ledger, workers, cycles, start, seconds, control, peer, report)
+            if native:
+                rows = sample_and_receive(*args, native=endpoint, state=state)
+            else:
+                time.sleep(max(0, start - time.perf_counter()))
+                reader = sample_and_receive if report["reader"] == "threaded" else inline_receive
+                rows = reader(*args)
             require(parent.poll(5), "Sender did not finish")
-            sent, report["max_sender_lag_ms"], report["last_sent_s"], report["phase_ms"] = parent.recv()
-            report.update(ledger.result(sent, seconds, start))
+            report.update(parent.recv())
+            report.update(ledger.result(report["sent"], seconds, start))
             if os.name == "nt":
                 report["udp_end"] = [udp_stats(socket.AF_INET), udp_stats(socket.AF_INET6)]
                 report["interface_end"] = interface_stats()
             sender.join(5)
             require(sender.exitcode == 0, "Sender exit failed")
             report.update(summarize(rows, seconds))
+            if native:
+                report["timing"] = timing(report)
+                report["review"] = review(report)
         finally:
             if sender.is_alive():
                 sender.terminate()
                 sender.join(5)
             sender.close()
+
+
+class SingleControl(smoke.IPv6PayloadState):
+    """Never allow a replacement SOCKS control, even from the same IP."""
+
+    def __init__(self):
+        super().__init__()
+        self.opened = False
+
+    def control_open(self, sock, source):
+        with self.lock:
+            if self.opened:
+                self.errors.append("Unexpected second UDP association")
+                return False
+            self.opened = True
+        return super().control_open(sock, source)
 
 
 def exchange(client, relay, control, address, nonce, seq):
@@ -491,7 +611,7 @@ def transfer(report, workers, relay, control, address, state, seconds, sink):
         require(peer == exchange(client, relay, control, address, nonce, 0xFFFFFFFD), "Changed UDP peer")
         _, warm = origin_snapshot(workers, api)
         before = smoke.await_traffic_baseline(state, True)
-        measure(client, relay, peer, control, workers, nonce, seconds, report, report["schedule"])
+        measure(client, relay, peer, control, workers, nonce, seconds, report, report["schedule"], state)
         _, drained = origin_snapshot(workers, api)
         report["origin_bytes"] = [initial, warm, drained]
         report["origin_packets"] = origin_packets(initial, warm, drained, report["sent"], report["verified"])
@@ -534,7 +654,7 @@ def run(directory, seconds, sink, report):
         proxy, relay = smoke.socks_datagram_pair(address, None)
         servers.enter_context(relay)
         proxy.verify_request = lambda request, source: source[0] == address
-        control = proxy.ipv6_payload = smoke.IPv6PayloadState()
+        control = proxy.ipv6_payload = SingleControl()
         smoke.start_profile_server(servers, proxy)
         servers.callback(control.close)
         config = {
@@ -597,27 +717,73 @@ def run(directory, seconds, sink, report):
     verify_release(directory)
 
 
-def passes(report):
+def timing(report):
+    phases = report["phase_ms"]
+    seconds = report["seconds"]
+    arm = report["schedule"]
+    deviations = [abs(shift - (1.708984375 if phase_arm(arm, i) == "B" else 0))
+                  for i, shift in enumerate(phases)]
+    confirmed = sum(sum(d <= 0.4 for d in deviations[i:i + 5]) >= 4
+                    for i in range(0, seconds, 5))
+    spacing = report["min_group_ms"]
+    return {
+        "confirmed_blocks": confirmed,
+        "blocks": seconds // 5,
+        "complete": (len(phases) == seconds and report["last_sent_s"] <= seconds
+                     and report["max_sender_lag_ms"] < 1000
+                     and (arm == "burst" or (spacing is not None
+                          and spacing + 0.0001 >= 1000 * BURST / (1.5 * RATE)))),
+    }
+
+
+def review(report):
+    # Keep manual investigation separate from the automated delivery gate.
+    flags = []
+    if report["high_intervals"]:
+        flags.append("peak")
+    if report["longest_high_s"] > 5 or report["rolling_5s_peak"] >= 50:
+        flags.append("sustained")
+    if any(report["zero_5s"].values()):
+        flags.append("zero-worker-time")
+    if report["timing"]["confirmed_blocks"] != report["timing"]["blocks"]:
+        flags.append("phase")
+    if report["full_queue_samples"]:
+        flags.append("full-queue")
+    return flags
+
+
+def delivery_passes(report):
+    if report.get("reader") == "native":
+        seconds = report["seconds"]
+        if (not timing(report)["complete"] or report["planned"] != seconds * RATE
+                or report["sink_bytes"] != report["sink_mib"] * 2**20
+                or any(len(report[k]) != (seconds + 2) * 10 or min(report[k]) < 0 or
+                       sum(report[k]) != report["planned"] for k in ("sent_100ms", "received_100ms"))):
+            return False
     return (
         report["verified"] == report["planned"] == report["sent"] == report["origin_packets"]
-        and not any(report[k] for k in ("corrupt", "duplicates", "reordered"))
+        and report["verified_bytes"] == report["planned"] * SIZE
+        and not any(report[k] for k in ("corrupt", "duplicates", "reordered", "unsent", "sent_missing"))
         and report["tunnel_bytes"] >= report["verified_bytes"]
         and report["same_association"]
         and report["cleanup"]
-        and report["coverage"]
-        and report["mean_cpu"] < 35
-        and report["p99_cpu"] < 50
         and report["max_gap_ms"] < 1000
         and report["mbps"] >= 41.93
     )
 
 
+def passes(report):
+    return (delivery_passes(report) and report["coverage"]
+            and 0 < report["mean_cpu"] < 35 and 0 < report["p99_cpu"] < 50
+            and report.get("peak_cpu", 0) < 300)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True)
-    parser.add_argument("--seconds", type=int, required=True, choices=(180, 3600))
-    parser.add_argument("--reader", choices=("threaded", "inline"), default="threaded")
-    parser.add_argument("--schedule", choices=("paced", "burst", "sweep", "abba"), default="paced")
+    parser.add_argument("--seconds", type=int, required=True, choices=(180, 720, 3600))
+    parser.add_argument("--reader", choices=("native", "threaded", "inline"), default="native")
+    parser.add_argument("--schedule", choices=("paced", "burst", "sweep", "abba"), default="sweep")
     parser.add_argument("--sink", type=int, required=True, choices=(2, 8))
     args = parser.parse_args()
     directory = args.directory.resolve()
@@ -640,9 +806,11 @@ if __name__ == "__main__":
                   reader=args.reader, success=False, tag=published.TAG)
     try:
         run(directory, args.seconds, args.sink, result)
+        result["delivery_success"] = delivery_passes(result)
         result["success"] = passes(result)
     finally:
         (directory / "udp-r2-results.json").write_text(json.dumps(result), encoding="utf-8")
-        print(json.dumps({k: v for k, v in result.items() if k not in ("samples", "phase_ms")}), flush=True)
+        print(json.dumps({k: v for k, v in result.items()
+                          if k not in ("samples", "phase_ms", "received_100ms", "sent_100ms")}), flush=True)
     if not result["success"]:
         raise SystemExit(1)

@@ -11,18 +11,18 @@ on:
       udp_seconds:
         description: Duration of the IPv6 UDP test on the published release
         type: choice
-        options: ['180', '3600']
+        options: ['180', '720', '3600']
         default: '180'
       udp_schedule:
         description: Sender timing, with optional phase sweep or five-second ABBA blocks
         type: choice
         options: [paced, burst, sweep, abba]
-        default: paced
+        default: sweep
       udp_reader:
-        description: Dedicated receiver with Winsock queue telemetry or the original inline control
+        description: Single-slot native UDP endpoint or earlier Python controls
         type: choice
-        options: [threaded, inline]
-        default: threaded
+        options: [native, threaded, inline]
+        default: native
       recovery_transport:
         description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
         type: choice
@@ -504,6 +504,14 @@ jobs:
             throw 'Unexpected existing adapter or route'
           }
           New-Item -ItemType File build/windows-runtime/release-admitted | Out-Null
+      - name: Verify the single-slot Winsock reader on a local socket
+        if: matrix.sink != 'recovery' && inputs.udp_reader == 'native'
+        shell: cmd
+        run: |
+          call tool\windows\build_udp_receiver.cmd
+          if errorlevel 1 exit /b 1
+          python tool\windows\test_native_udp_receiver.py
+          if errorlevel 1 exit /b 1
       - name: Exercise IPv6 UDP through Wintun at 41.93 Mbit/s
         if: matrix.sink != 'recovery'
         shell: pwsh

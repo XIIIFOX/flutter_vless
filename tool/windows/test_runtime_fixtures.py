@@ -22,6 +22,42 @@ def question(name):
 
 
 class RuntimeFixtureTest(unittest.TestCase):
+    def test_running_worker_identity_in_a_managed_consumer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = {"xray.exe": b"core", "tun2socks.exe": b"helper"}
+            hashes = {k: hashlib.sha256(v).hexdigest() for k, v in images.items()}
+            children = []
+            api = SimpleNamespace(NoSuchProcess=ProcessLookupError,
+                                  Process=lambda pid: SimpleNamespace(children=lambda: children))
+            for name, body in images.items():
+                image = root / ("protected.exe" if name == "xray.exe" else name)
+                image.write_bytes(body)
+                child = Mock()
+                child.name.return_value = name
+                child.cmdline.return_value = [name, "run"]
+                child.exe.return_value = str(image)
+                child.ppid.return_value = 90
+                child.is_running.return_value = True
+                children.append(child)
+            verify = lambda expected: runtime.verify_live_images(api, 90, root, expected)
+            self.assertEqual(list(verify(hashes)), list(images))
+            proxy = {"xray.exe": hashes["xray.exe"]}
+            with self.assertRaisesRegex(AssertionError, "Unexpected"):
+                verify(proxy)
+            copy = root / "foreign.exe"
+            copy.write_bytes(images["tun2socks.exe"])
+            children[1].exe.return_value = str(copy)
+            with self.assertRaisesRegex(AssertionError, "path"):
+                verify(hashes)
+            children.pop()
+            with self.assertRaisesRegex(AssertionError, "Missing"):
+                verify(hashes)
+            self.assertEqual(list(verify(proxy)), ["xray.exe"])
+            (root / "protected.exe").write_bytes(b"changed")
+            with self.assertRaisesRegex(AssertionError, "Foreign"):
+                verify(proxy)
+
     def test_imported_tcp_ports_stay_distinct_until_handoff_even_on_exception(self):
         names = ("inbound", "extra", "secondary", "caller_api")
         with self.assertRaisesRegex(RuntimeError, "profile write"):

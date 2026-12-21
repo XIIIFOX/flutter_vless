@@ -144,14 +144,15 @@ def load_profile(address, origin_port, dns_port, transport_outbound=None):
     }
 
 
-def workers_for(psutil, pid):
+def workers_for(psutil, pid, report):
     owner = psutil.Process(pid)
     probe = Path(owner.exe())
     workers = {"runtime_probe": owner}
-    for name, process in release.workers_for(psutil, pid, probe.parent).items():
+    for name, process in release.workers_for(psutil, pid, probe.parent, report["tun_build"]).items():
         role = Path(name).stem
         require_owned_worker(probe, pid, process, role)
         workers[role] = process
+    report["verified_generations"] += 1
     return workers
 
 
@@ -295,7 +296,7 @@ def exercise_stall(probe, process, state, workers, report, name, transfer, psuti
             raise AssertionError("Suspended worker unexpectedly delivered an exact payload")
         record["ready_ms"] = await_protected_recovery(state, process, before["tick"], started,
                                                        record["readiness"])
-        replacements = workers_for(psutil, process.pid)
+        replacements = workers_for(psutil, process.pid, report)
         record["after_pids"] = {role: worker.pid for role, worker in replacements.items()}
         for replaced in ("xray", "tun2socks"):
             assert replacements[replaced].pid != workers[replaced].pid and not workers[replaced].is_running(), \
@@ -353,7 +354,7 @@ def run(probe, directory, report, psutil, load_minutes, transfers_per_second, in
                 guard = subprocess.Popen([str(probe), "guard", str(process.pid), guard_deadline, str(guard_stop)],
                                          cwd=directory, stdout=log, stderr=log)
                 smoke.await_state(state, True, timeout=50)
-                workers = workers_for(psutil, process.pid)
+                workers = workers_for(psutil, process.pid, report)
                 target = (smoke.PROFILE_TUN_TARGET, origin_port)
 
                 probe_sequence = count()
@@ -407,6 +408,7 @@ def main():
     parser.add_argument("--load-minutes", type=int, choices=(3, 10, 45), default=3)
     parser.add_argument("--transfers-per-second", type=int, choices=(4, 5), default=TRANSFERS_PER_SECOND)
     parser.add_argument("--transport", choices=protocols.TRANSPORTS)
+    parser.add_argument("--worker", choices=("published", "guard"), default="published")
     parser.add_argument("--exercise-stalls", action="store_true", help="Suspend each owned worker after the short soak")
     args = parser.parse_args()
     if args.exercise_stalls and args.load_minutes != 3:
@@ -421,15 +423,18 @@ def main():
     import psutil
 
     directory = args.directory.resolve()
+    images = release.worker_hashes(args.worker)
     report = dict(head=os.environ.get("GITHUB_SHA"), load_minutes=args.load_minutes,
+                  tun_build=args.worker, verified_generations=0,
+                  worker_sha256={k: images[k] for k in ("xray.exe", "tun2socks.exe")},
                   transfers_per_second=args.transfers_per_second, payload_bytes=0, samples={}, phases={},
                   recovery=[], planned_worker_stalls=args.exercise_stalls, transport=args.transport, passed=False,
                   cpu_scope="Owned long-lived workers only; one-shot stats queries are separate processes.")
     try:
-        release.verify_release(directory)
+        release.verify_release(directory, args.worker)
         run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes,
             args.transfers_per_second, args.exercise_stalls, args.transport)
-        release.verify_release(directory)
+        release.verify_release(directory, args.worker)
         report["passed"] = True
     finally:
         (directory / "soak-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -274,7 +274,29 @@ int main(int argc, char** argv) {
     assert(config["routing"]["rules"][0]["ip"][0] == "10.0.85.54/32");
     assert(config["routing"]["rules"][0]["ip"][1] == "2001:db8:85::54/128");
     assert(config["routing"]["rules"][0]["inboundTag"][0] == "fixture-tun");
-    assert(config["outbounds"][0]["settings"]["redirect"].get<std::string>().rfind("127.0.0.1:", 0) == 0);
+    const auto redirect = config["outbounds"][0]["settings"]["redirect"].get<std::string>();
+    assert(redirect.rfind("127.0.0.1:", 0) == 0);
+    // Keep the single local responder busy for its 1500 ms exchange
+    // budget. The next open succeeds, but no response is available
+    // at 1250 ms. Exactly one new connection must finish by 2250 ms.
+    const auto port = std::stoul(redirect.substr(redirect.rfind(':') + 1));
+    assert(port > 0 && port <= 65535);
+    sockaddr_in loopback{};
+    loopback.sin_family = AF_INET;
+    loopback.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    loopback.sin_port = htons(static_cast<unsigned short>(port));
+    SOCKET idle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    assert(idle != INVALID_SOCKET);
+    assert(connect(idle, reinterpret_cast<sockaddr*>(&loopback), sizeof(loopback)) == 0);
+    int retries = 0;
+    const bool recovered = probe.Check("127.0.0.1", {}, nullptr,
+        [&](flutter_vless::PacketPathProbe::Silence stage) {
+          ++retries;
+          return stage == flutter_vless::PacketPathProbe::Silence::awaiting_reply;
+        });
+    closesocket(idle);
+    assert(recovered && retries == 1);
+    std::cout << "WINDOWS_PROBE_SILENT_REPLY_RECOVERED=1\n";
     auto collision = flutter_vless::xray_config::Parse(R"({"outbounds":[{"protocol":"blackhole","tag":"flutter-vless-packet-probe"}],"routing":{"rules":[]}})");
     collision["inbounds"] = config["inbounds"];
     assert(probe.Configure(collision, 19000));

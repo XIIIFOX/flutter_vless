@@ -418,6 +418,16 @@ int main() {
     Require(!service.Poll() && kernel.closes == 1 && kernel.now == 2250 && kernel.sent == nonce,
         "partial response replayed");
   });
+  test("periodic-stop-during-retry-close", [&] {
+    flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
+    kernel.connect_pending = true; kernel.next_ready = 10000;
+    kernel.on_close = [&] {
+      kernel.next_ready = kernel.now;
+      if (kernel.closes == 2) service.requested_.store(false);
+    };
+    Require(!service.Poll() && kernel.closes == 2 && kernel.sent == nonce,
+        "Stop during close admitted another monitoring cycle");
+  });
   test("periodic-empty-eof-never-retried", [&] {
     flutter_vless::PeriodicConsumer service; configure(service.candidate.probe);
     kernel.eof = true;
@@ -534,7 +544,7 @@ int main() {
         && kernel.address_creations == 2, "An unsupported optimistic request skipped ordinary DAD");
   });
   std::cout << "WINDOWS_PACKET_PROBE_BUDGET_PURE_PASS=" << passed << " FAIL=" << failed << '\n';
-  if (passed + failed != 43) return 2;
+  if (passed + failed != 44) return 2;
   return failed ? 1 : 0;
 }
 '''

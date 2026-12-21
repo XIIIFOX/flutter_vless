@@ -97,24 +97,8 @@ def verify_guard_manifest(manifest):
 
 
 def workers_for(psutil, pid, directory, tun="published"):
-    found = {}
-    for worker in psutil.Process(pid).children():
-        try:
-            name = worker.name().lower()
-            if name == "xray.exe" and worker.cmdline()[1:2] != ["run"]:
-                continue  # transient statsquery
-            if name in ("tun2socks.exe", "xray.exe"):
-                require(name not in found, "Ambiguous VPN worker")
-                actual = Path(worker.exe())
-                # The service stages a protected copy of Xray.
-                require(worker.ppid() == pid and digest(actual) == worker_hashes(tun)[name], "Foreign VPN worker")
-                if name == "tun2socks.exe":
-                    require(actual.samefile(directory / name), "Unexpected tun2socks path")
-                found[name] = worker
-        except psutil.NoSuchProcess:
-            continue
-    require(set(found) == {"xray.exe", "tun2socks.exe"}, "Missing live release worker")
-    return found
+    images = worker_hashes(tun)
+    return smoke.verify_live_images(psutil, pid, directory, {k: images[k] for k in ("tun2socks.exe", "xray.exe")})
 
 
 def payload(nonce, index):

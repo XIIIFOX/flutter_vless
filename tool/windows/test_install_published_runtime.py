@@ -150,13 +150,29 @@ class PublishedWorkflow(unittest.TestCase):
         self.assertEqual(text.count('os: [windows-2022, windows-2025]'), 3)
         self.assertIn('Copy-Item build/windows-runtime/xray.exe build/windows-runtime/xray-official.exe', text)
 
+    def test_source_bundle_matches_setup_and_the_qualified_candidate(self):
+        import release_ipv6_udp as udp
+        setup = Path(__file__).resolve().parents[2] / 'lib/src/setup'
+        text = (setup / 'windows.dart').read_text(encoding='utf-8')
+        archive = setup / 'windows/tun2socks-windows-amd64.zip'
+        root = setup.parents[2]
+        self.assertIn('!' + archive.relative_to(root).as_posix(),
+                      (root / '.pubignore').read_text(encoding='utf-8').splitlines())
+        self.assertIn(udp.digest(archive), text)
+        with zipfile.ZipFile(archive) as packed:
+            self.assertEqual(packed.namelist(), ['tun2socks.exe', 'LICENSE.tun2socks'])
+            self.assertEqual(hashlib.sha256(packed.read('tun2socks.exe')).hexdigest(), udp.GUARDED_TUN)
+            self.assertIn(hashlib.sha256(packed.read('LICENSE.tun2socks')).hexdigest(), text)
+        self.assertIn(udp.GUARDED_TUN, text)
+        self.assertIn(udp.PINNED['tun2socks.exe'], text)
+
     def test_only_the_explicit_pressure_candidate_can_replace_tun2socks(self):
         text = (Path(__file__).resolve().parents[2]/'.github/workflows/windows-runtime.yml').read_text()
         steps = text.split('\n      - ')
         gate = "if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'"
         self.assertIn('options: [published, pair, candidate, trace, guard]\n        default: published', text)
         guarded = [step for step in steps if gate in step]
-        self.assertEqual(len(guarded), 3)
+        self.assertEqual(len(guarded), 4)
         self.assertIn('uses: actions/setup-go@v6', guarded[0])
         self.assertIn("go-version: '1.27.5'", guarded[0])
         self.assertIn('python third_party/tun2socks-windows/pressure.py', guarded[1])
@@ -166,7 +182,14 @@ class PublishedWorkflow(unittest.TestCase):
                         guarded[1].index(copy))
         self.assertLess(guarded[1].index(copy),
                         guarded[1].index("udp.verify_release(Path('build/windows-runtime'), 'guard')"))
-        self.assertIn('build/windows-runtime/tun2socks.exe windows/xray', guarded[2])
+        self.assertIn('--verify-bundle lib/src/setup/windows/tun2socks-windows-amd64.zip', guarded[1])
+        self.assertIn('build/tun-guard/manifest.json', guarded[2])
+        self.assertIn('archive.Hash -ne $expected.setup_archive_sha256', guarded[3])
+        self.assertNotIn('Copy-Item', guarded[3])
+        self.assertNotIn('build/windows-runtime/tun2socks.exe windows/xray', text)
+        self.assertIn('if (Test-Path "$stage/.custom-runtime")', text)
+        self.assertIn('$expected.notices_sha256', text)
+        self.assertIn("if: inputs.udp_worker != 'guard' && inputs.runtime_source == 'published'", text)
         self.assertEqual(text.count('uses: actions/setup-go@v6'), 3)
 
 

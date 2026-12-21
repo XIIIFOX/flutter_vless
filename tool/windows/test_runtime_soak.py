@@ -10,6 +10,20 @@ import runtime_soak as soak
 
 
 class WintunSoakRecoveryFixtureTest(unittest.TestCase):
+    def test_recheck_selected_image_on_every_restart(self):
+        report = dict(tun_build="guard", verified_generations=0)
+        psutil = Mock()
+        probe = Path("bundle") / "runtime_probe.exe"
+        psutil.Process.return_value.exe.return_value = str(probe)
+        with patch.object(soak.release, "workers_for", return_value={"tun2socks.exe": Mock()}) as verify, \
+                patch.object(soak, "require_owned_worker") as check:
+            soak.workers_for(psutil, 17, report)
+            verify.assert_called_once_with(psutil, 17, probe.parent, "guard")
+            check.side_effect = AssertionError("foreign worker")
+            with self.assertRaisesRegex(AssertionError, "foreign worker"):
+                soak.workers_for(psutil, 17, report)
+        self.assertEqual(report["verified_generations"], 1)
+
     def test_partial_counter_after_restart_requires_entire_payload_within_original_deadline(self):
         baseline = dict(tick=24, running=True, protecting=True, upload=80, download=60,
                         upload_available=True, download_available=True)

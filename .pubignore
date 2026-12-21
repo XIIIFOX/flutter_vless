@@ -103,6 +103,8 @@ ios/XRay.xcframework.zip
 !ios/flutter_vless/Vendor/HevSocks5Tunnel.xcframework/**/*.a
 # **/*.dat
 **/*.zip
+# Keep the exact Windows helper and notices tested by managed VPN setup.
+!lib/src/setup/windows/tun2socks-windows-amd64.zip
 
 # screenshots / big media
 screenshots/*

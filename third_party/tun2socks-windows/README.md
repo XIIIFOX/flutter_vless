@@ -1,12 +1,58 @@
-# Windows UDP read comparison
+# Windows tun2socks build and UDP comparison
 
-This producer is for a controlled comparison in Actions. It builds two
-Windows x64 versions of the standalone tun2socks worker. It never installs
-a driver, starts the VPN, replaces a released binary or publishes a package.
+The source checkout includes a Windows x64 VPN helper. The production
+candidate, the instrumented copies and the read comparison use separate
+producers. Running them does not install a driver, start a VPN or publish a
+package. The released Xray executable and Wintun DLL stay pinned.
 
-## Change under test
+## Rebuild the helper used by setup
 
-The Example worker reports Go 1.23.1 and upstream
+Use Python 3.11+ and Go 1.27.5. Run from the repository root with a fresh
+output directory. The [producer](pressure.py) uses verified upstream Go
+modules, an isolated vendor tree and overlays. The diagnostic markers in
+[trace.py](trace.py) are absent from this build.
+
+```sh
+python -B third_party/tun2socks-windows/pressure.py --output build/tun-guard \
+  --verify-bundle lib/src/setup/windows/tun2socks-windows-amd64.zip
+```
+
+The output includes the executable, the corresponding upstream notices,
+a ZIP and a manifest of input revisions and output hashes. Verification
+compares both uncompressed files byte for byte with the setup archive.
+[Windows setup](../../lib/src/setup/windows.dart) separately checks the
+archive, both member digests and the PE architecture. The package URI
+resolves from the dependency. Only a managed x64 VPN can select this file.
+Setup can upgrade the previous pinned helper and notice. It preserves
+custom runtimes. The [package allowlist](../../.pubignore) keeps this
+specific archive in future packages. This checkout does not change any
+previously published version.
+
+The helper includes the read change below. It also handles pressure on
+the 8 MiB Wintun send ring. [The retry](wait.go.in) applies only to
+`ERROR_BUFFER_OVERFLOW` before an allocation succeeds. The writer
+sleeps between attempts, checks shutdown and tries once after the final
+wake. The first refusal starts one 650 ms budget. A small TCP ACK can
+fit while the next UDP datagram is still blocked. Sharing the deadline
+prevents that ACK from granting another 650 ms. Rearming requires at least
+1,280 bytes of successful progress (the [IPv6 minimum MTU](https://www.rfc-editor.org/rfc/rfc8200.html#section-5)).
+A larger blocked frame raises the remaining requirement to its own size.
+After expiry each write still attempts allocation once. The native writer
+reports an error if that attempt fails. Close signals the reader and
+waits for active session users before ending the session.
+
+The gVisor outbound channel holds up to 4,096 packet references, up from
+1,024. The extra slots cost 24 KiB on x64 plus any queued packet storage.
+At 4,096 datagrams/s a 650 ms stall represents about 2,663 packets. Other
+traffic, scheduling delays and a full channel can still exceed these
+limits. This change provides bounded buffering. UDP delivery remains
+best effort. [Tests with a controlled clock and session](wait_test.go.in)
+exercise the actual overlaid write and close methods, including timeout,
+recovery and partial writes. They also reproduce the original silent drop.
+
+## Isolating the SOCKS read change
+
+The previously shipped worker reports Go 1.23.1 and upstream
 [commit 4127937e](https://github.com/xjasonlyu/tun2socks/tree/4127937ea7c450a5230b273f406c9410acec2be7)
 (v2.6.0). The [UDP pump](https://github.com/xjasonlyu/tun2socks/blob/4127937ea7c450a5230b273f406c9410acec2be7/tunnel/udp.go#L69)
 provides a reusable 65,535-byte slice. After receiving a datagram of
@@ -28,7 +74,7 @@ The same full-buffer call is present in
 and the [14 December source](https://github.com/xjasonlyu/tun2socks/blob/0031bdbd3c003a5af33cff1c627de60355189834/proxy/socks5/socks5.go#L170-L190).
 The experiment only changes the pinned v2.6.0 reader.
 
-## Reproduce
+### Reproduce the read comparison
 
 Use Python 3.11+ and put the Go 1.23.1 compiler in PATH. This older
 toolchain matches the shipped worker solely for the experiment. Consult
@@ -69,20 +115,41 @@ worker hash checks unchanged for release tests.
 The [Windows workflow](../../.github/workflows/windows-runtime.yml)
 requires `validation=ipv6-udp`, `runtime_source=published`,
 `udp_reader=native` and `udp_schedule=sweep`. Keep
-`recovery_transport=default` for the two experimental modes.
+`recovery_transport=default` for diagnostic workers. With `udp_worker=guard`,
+select `recovery_transport=direct` to add an independent VM for two
+protected worker interruptions. Each new pair of running executables
+must match the selected hashes.
 
 | udp_worker | udp_seconds | What runs on each Server version |
 |---|---:|---|
 | published | 3600 | Shipped tun2socks on two hosts with 2 and 8 MiB test receivers |
 | pair | 180 | Control, candidate, candidate, control on one host with a 2 MiB receiver |
 | candidate | 3600 | Patched tun2socks on two hosts with 2 and 8 MiB test receivers |
+| trace | 180 or 720 | Diagnostic workers with 8 and 1 MiB rings, fixed 2 MiB receivers |
+| guard | 180 or 3600 | Uninstrumented helper built from the overlays, 2 and 8 MiB receivers |
+
+Use `udp_scenario=steady` for ordinary load. A separate
+`udp_scenario=delayed-peer` trial interleaves delayed TCP and UDP reads
+while the original UDP flow continues. The trace pilot runs one 180 s
+cycle. The helper also supports a full hour with twenty such cycles.
+
+`udp_worker=trace`, `udp_scenario=deadline-probe` and `udp_seconds=180`
+select a [separate diagnostic](probe.py) built with Go 1.27.5. It
+combines the production changes with a 1 MiB ring, timed retry counters
+and controlled TCP and UDP reads. The [recovery check](../../tool/windows/trace_udp_path.py)
+requires an observed allocation failure after the wait budget, exact
+matching failed and missing IDs, a later successful retry, the same
+association and 30 s at the target rate. A successful recovery job still
+records a failed delivery test. Never include these packets in an
+ordinary release verdict.
 
 Use the paired sessions for same-host comparisons. Each session starts
 a new VPN, checks the running images and must clean up before the next
 session. The long jobs check sustained behavior on different hosts.
 Compare their delivery results directly, but avoid attributing differences
-in absolute CPU to one code change. The release installer, routine Example
-builds and public artifacts continue to use the published worker.
+in absolute CPU to one code change. The guard job builds Example through
+ordinary setup and checks both staged and installed bytes. The published
+control omits this archive to reproduce the previous public installer.
 
 After extracting a measurement artifact, replay the receipt offline with
 `python -B tool/windows/report_udp_events.py path/to/udp-r2-results.json`.

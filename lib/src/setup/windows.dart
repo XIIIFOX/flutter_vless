@@ -33,6 +33,7 @@ void planWindows(
   SetupRequest request,
   SetupPlan plan, {
   WindowsRuntimeDownload download = _download,
+  File? Function() findBundledWorker = _findBundledWorker,
 }) {
   final cmakeFile = File(request.resolve(_cmakePath));
   if (!_isRegularFile(cmakeFile)) {
@@ -102,9 +103,14 @@ void planWindows(
         'The pinned Windows runtime is available for x64. Supply a matching runtime with --runtime-dir, or prepare an x64 build on an x64 Windows host.',
       );
     }
+    final bundle = vpn ? findBundledWorker() : null;
     final sources = [
       _managedCore,
-      if (vpn) ...[_tun2socks, _wintun, _tun2socksLicense],
+      if (vpn) ...[
+        if (bundle == null) _tun2socks else _bundledTun2socks,
+        _wintun,
+        if (bundle == null) _tun2socksLicense,
+      ],
     ];
     for (final pinned in sources) {
       final pending = <String, String?>{};
@@ -124,17 +130,28 @@ void planWindows(
         pending[member.name] = previous;
       }
       if (pending.isEmpty) continue;
-      plan.defer('Download and verify ${pinned.label}', () async {
-        final archive = await download(Uri.parse(pinned.url), pinned.maxBytes);
+      final local = identical(pinned, _bundledTun2socks) ? bundle : null;
+      final action = local == null ? 'Download and verify' : 'Verify bundled';
+      plan.defer('$action ${pinned.label}', () async {
+        if (local != null &&
+            (!_isRegularFile(local) || local.lengthSync() > pinned.maxBytes)) {
+          throw SetupException('Invalid bundled ${pinned.label} archive.');
+        }
+        final archive = local == null
+            ? await download(Uri.parse(pinned.url), pinned.maxBytes)
+            : await local.readAsBytes();
         return _verifyRuntime(
             pinned, archive, pending.keys.toList(), architecture);
       }, (files) {
         for (final entry in files.entries) {
           final destination = File(request.resolve('$stage/${entry.key}'));
           final previous = pending[entry.key];
-          if (_isRegularFile(destination) &&
-              (previous == null || !_matchesDigest(destination, previous)) &&
-              !_matchesDigest(destination, _digest(entry.value))) {
+          if (_isRegularFile(destination)) {
+            if (_matchesDigest(destination, _digest(entry.value))) continue;
+            if (previous == null || !_matchesDigest(destination, previous)) {
+              throw SetupException('${destination.path} changed during setup.');
+            }
+          } else if (previous != null) {
             throw SetupException('${destination.path} changed during setup.');
           }
           plan.writeBytes('$stage/${entry.key}', entry.value);
@@ -142,6 +159,9 @@ void planWindows(
       });
     }
     plan.notes.add('Windows uses pinned x64 Xray 26.11.9-r2.');
+    if (bundle != null) {
+      plan.notes.add('Windows VPN uses the bundled tun2socks UDP update.');
+    }
   }
 
   plan.writeText(
@@ -149,6 +169,15 @@ void planWindows(
   plan.notes.add(
     'Use flutter build windows on a Windows $architecture host with Visual Studio C++ tools.${vpn ? ' VPN mode requires an elevated app process.' : ''}',
   );
+}
+
+// Resolve from the dependency, never from the application's working directory.
+// The release comparison also tests the previous distribution without a ZIP.
+File? _findBundledWorker() {
+  final uri = Isolate.resolvePackageUriSync(Uri.parse(_bundledTun2socks.url));
+  if (uri == null || uri.scheme != 'file') return null;
+  final file = File.fromUri(uri);
+  return _isRegularFile(file) ? file : null;
 }
 
 Future<Map<String, Uint8List>> _verifyRuntime(
@@ -263,7 +292,10 @@ void _planCustomRuntime(
     }
     plan.writeBytes('$stage/$name', bytes);
   }
-  plan.writeText('$stage/.custom-runtime', 'flutter_vless custom runtime\n');
+  final marker = '$stage/.custom-runtime';
+  if (!_isRegularFile(File(request.resolve(marker)))) {
+    plan.writeText(marker, 'flutter_vless custom runtime\n');
+  }
 }
 
 bool _isRegularFile(File file) {
@@ -407,6 +439,28 @@ const _managedCore = _RuntimeSource(
   },
 );
 
+const _publishedTun2socksSha256 =
+    'a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414';
+
+const _bundledTun2socks = _RuntimeSource(
+  'tun2socks 2.6.0 with Wintun queue recovery (Windows x64)',
+  'package:flutter_vless/src/setup/windows/tun2socks-windows-amd64.zip',
+  '3a144add0e28d0f6d4ba5874308e299a74d79489bc8d5d6504ce1d6d2635abd4',
+  8 * 1024 * 1024,
+  {
+    'tun2socks.exe': _RuntimeFile(
+      'tun2socks.exe',
+      '46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda',
+      previousSha256: _publishedTun2socksSha256,
+    ),
+    'LICENSE.tun2socks': _RuntimeFile(
+      'LICENSE.tun2socks',
+      '58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab',
+      previousSha256: _tun2socksLicenseSha256,
+    ),
+  },
+);
+
 const _tun2socks = _RuntimeSource(
   'tun2socks 2.6.0 (Windows x64)',
   'https://github.com/xjasonlyu/tun2socks/releases/download/v2.6.0/tun2socks-windows-amd64.zip',
@@ -415,7 +469,7 @@ const _tun2socks = _RuntimeSource(
   {
     'tun2socks-windows-amd64.exe': _RuntimeFile(
       'tun2socks.exe',
-      'a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414',
+      _publishedTun2socksSha256,
     ),
   },
 );

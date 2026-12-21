@@ -107,10 +107,11 @@ jobs:
         if: >-
           (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace' || inputs.udp_worker == 'guard') &&
           (inputs.validation != 'ipv6-udp' || inputs.udp_reader != 'native' ||
-          inputs.udp_schedule != 'sweep' || inputs.recovery_transport != 'default' ||
+          inputs.udp_schedule != 'sweep' ||
+          (inputs.udp_worker != 'guard' && inputs.recovery_transport != 'default') ||
           (inputs.udp_worker == 'pair' && inputs.udp_seconds != '180'))
         shell: pwsh
-        run: throw 'The worker experiment uses native IPv6 sweep and a separate recovery workflow. The paired test uses 180 s per arm.'
+        run: throw 'Experiments require native IPv6 sweep. Only guard can add a separate recovery job. The paired test uses 180 s per arm.'
       - name: Record toolchain and operating system
         shell: pwsh
         run: |
@@ -151,7 +152,7 @@ jobs:
         if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
         shell: pwsh
         run: |
-          python third_party/tun2socks-windows/pressure.py --output build/tun-guard
+          python third_party/tun2socks-windows/pressure.py --output build/tun-guard --verify-bundle lib/src/setup/windows/tun2socks-windows-amd64.zip
           if ($LASTEXITCODE) { throw 'Wintun candidate build failed' }
           python -c "from pathlib import Path; import sys; sys.path.insert(0,'tool/windows'); import release_ipv6_udp as udp; udp.verify_release(Path('build/windows-runtime'))"
           if ($LASTEXITCODE) { throw 'Unexpected published baseline' }
@@ -160,6 +161,15 @@ jobs:
           python -c "from pathlib import Path; import sys; sys.path.insert(0,'tool/windows'); import release_ipv6_udp as udp; udp.verify_release(Path('build/windows-runtime'), 'guard')"
           if ($LASTEXITCODE) { throw 'Unrecognized worker or core' }
           Get-FileHash build/windows-runtime/tun2socks.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
+      - name: Save independent build and notices for the candidate
+        if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tun-guard-${{ matrix.os }}
+          path: |
+            build/tun-guard/manifest.json
+            build/tun-guard/tun2socks-windows-amd64.zip
+          retention-days: 7
       - uses: actions/setup-go@v6
         if: ${{ inputs.runtime_source != 'published' }}
         with:
@@ -220,6 +230,8 @@ jobs:
           if ($log -notmatch 'WINDOWS_PRIVATE_PORT_AVAILABILITY_PASS=2') { throw 'Occupied TCP listener availability was not tested' }
           if ($log -notmatch 'WINDOWS_PACKET_PROBE_SOURCE_GUARD_PASS=4') { throw 'Actual packet-probe allocation source was not tested' }
           if ($log -notmatch 'WINDOWS_PACKET_PROBE_EXCLUSION_PURE_PASS=8') { throw 'Packet-probe listener exclusion and cleanup were not tested' }
+          if ($log -notmatch 'WINDOWS_PACKET_PROBE_BUDGET_PURE_PASS=44 FAIL=0') { throw 'Periodic packet-probe deadline tests did not pass' }
+          if ($log -notmatch 'WINDOWS_PROBE_SILENT_REPLY_RECOVERED=1') { throw 'The loopback probe did not recover from a silent reply' }
           if ($log -notmatch 'WINDOWS_TRAFFIC_SOURCE_GUARD_PASS=4') { throw 'Actual traffic consumer wiring was not tested' }
           if ($log -notmatch 'WINDOWS_TRAFFIC_WIRE_PASS=11') { throw 'Shared Core counter wire cases were not tested' }
           if ($log -notmatch 'WINDOWS_TRAFFIC_CONSUMER_PASS=13') { throw 'Owned counter selection, elapsed rates and status lifecycle were not tested' }
@@ -362,17 +374,17 @@ jobs:
           foreach ($path in @('example/windows/xray/xray.exe', 'example/windows/.flutter_vless', 'example/windows/flutter_vless_runtime.cmake')) {
             if (Test-Path $path) { throw "Example runtime already prepared at $path" }
           }
-      - name: Bundle the Wintun candidate via the supported custom runtime path
+      - name: Mirror the previous published package without the candidate
+        if: inputs.udp_worker != 'guard' && inputs.runtime_source == 'published'
+        shell: pwsh
+        run: Move-Item lib/src/setup/windows/tun2socks-windows-amd64.zip $env:RUNNER_TEMP -ErrorAction Stop
+      - name: Require the ordinary setup input matched by the independent build
         if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
-        working-directory: example
         shell: pwsh
         run: |
-          dart --packages=.dart_tool/package_config.json ../bin/setup.dart --platform windows --vpn --arch x64 --non-interactive
-          if ($LASTEXITCODE) { throw 'Cannot obtain published runtime and licenses' }
-          $original = Join-Path $env:RUNNER_TEMP 'published-windows-runtime'
-          Move-Item windows/.flutter_vless/runtime/x64 $original -ErrorAction Stop
-          Copy-Item "$original/LICENSE.*" windows/xray -ErrorAction Stop
-          Copy-Item ../build/windows-runtime/xray.exe,../build/windows-runtime/tun2socks.exe windows/xray -Force -ErrorAction Stop
+          $expected = Get-Content build/windows-runtime/guard-results.json -Raw | ConvertFrom-Json
+          $archive = Get-FileHash lib/src/setup/windows/tun2socks-windows-amd64.zip -Algorithm SHA256
+          if ($archive.Hash -ne $expected.setup_archive_sha256) { throw 'Unexpected setup archive' }
       - name: Build example Windows application with MSVC
         working-directory: example
         run: flutter build windows --release
@@ -388,6 +400,17 @@ jobs:
             if ($actual -ne $expected) { throw "Windows Example bundled unexpected $file bytes" }
           }
           if ($env:RUNTIME_SOURCE -eq 'published') {
+            $stage = 'example/windows/.flutter_vless/runtime/x64'
+            if (Test-Path "$stage/.custom-runtime") { throw 'Managed Example used a custom runtime' }
+            if (Test-Path build/windows-runtime/guard-results.json) {
+              $expected = Get-Content build/windows-runtime/guard-results.json -Raw | ConvertFrom-Json
+              foreach ($path in @($stage, "$bundle/xray")) {
+                if ((Get-FileHash "$path/tun2socks.exe").Hash -ne $expected.sha256 -or
+                    (Get-FileHash "$path/LICENSE.tun2socks").Hash -ne $expected.notices_sha256) {
+                  throw 'Managed Example worker or notices differ from the independent build'
+                }
+              }
+            }
             $receipt = Get-Content build/windows-runtime/published-runtime-results.json -Raw | ConvertFrom-Json
             $actual = (Get-FileHash "$bundle/xray/xray.exe").Hash
             if (!$receipt.success -or $receipt.core_sha256 -ne $actual) { throw 'Example differs from approved release' }
@@ -628,7 +651,7 @@ jobs:
           if ($env:RECOVERY_TRANSPORT -notin @('default','direct')) {
             $transport = @('--transport', $env:RECOVERY_TRANSPORT)
           }
-          python tool/windows/runtime_soak.py --directory build/windows-runtime --load-minutes 3 --transfers-per-second 5 --exercise-stalls @transport
+          python tool/windows/runtime_soak.py --directory build/windows-runtime --load-minutes 3 --transfers-per-second 5 --exercise-stalls --worker $env:UDP_WORKER @transport
           if ($LASTEXITCODE) { throw 'Wintun protected worker recovery failed' }
       - name: Check teardown and release the owned policy
         if: always() && hashFiles('build/windows-runtime/release-admitted') != ''
@@ -646,6 +669,7 @@ jobs:
           path: |
             build/windows-runtime/soak-results.json
             build/windows-runtime/soak-service.log
+            build/windows-runtime/guard-results.json
             build/windows-runtime/published-runtime-results.json
           retention-days: 14
       - uses: actions/upload-artifact@v4

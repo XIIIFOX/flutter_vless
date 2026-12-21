@@ -435,6 +435,12 @@ def test_case(bundle, mode, directory, probe, public_ip, underlay, baseline, rev
             )
             during = wait_receipt(active, receipt, process, "live HTTPS and routing", 90)
             assert during["mode"] == mode
+            import psutil
+            runtime = bundle / "xray"
+            images = ["xray.exe", "tun2socks.exe"] if mode == "vpn" else ["xray.exe"]
+            hashes = {name: hashlib.sha256((runtime / name).read_bytes()).hexdigest() for name in images}
+            fixtures.verify_live_images(psutil, process.pid, runtime, hashes)
+            print("WINDOWS_CONSUMER_LIVE_IMAGES", mode, json.dumps(hashes), flush=True)
             owned_runtime = None
             if runtime_before is not None:
                 measured = {

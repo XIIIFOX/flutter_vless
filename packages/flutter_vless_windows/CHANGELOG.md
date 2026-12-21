@@ -1,5 +1,8 @@
 ## 1.1.8+1
 
+* Retry a silent TCP open or a missing first reply once during periodic VPN health checks. Recheck the interface, addresses, processes and traffic protection before the retry. Keep the 2.25-second deadline and the startup checks.
+* Retry temporary sharing violations when removing the protected runtime after worker shutdown. The manager keeps its directory handle during the bounded retry.
+* Use the root package's Windows VPN setup to install the updated tun2socks helper. Its SOCKS reader copies only received UDP data and its Wintun writer can wait for temporary space. Custom runtime owners supply their own helper.
 * Use the managed Xray x64 `26.11.9-r2` release with one-shot leastPing cleanup and cancellation of pending WebSocket/TLS and routed TCP DNS work. The root setup command verifies hashes before upgrading an existing managed executable.
 
 ## 1.1.8

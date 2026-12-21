@@ -245,9 +245,16 @@ class ProjectSetupTest(unittest.TestCase):
                     stage = app / "windows/.flutter_vless/runtime/x64"
                     expected = {"xray.exe", "geoip.dat", "geosite.dat", "LICENSE.xray-core"}
                     helpers = {"tun2socks.exe", "wintun.dll", "LICENSE.tun2socks", "LICENSE.wintun"}
-                    self.assertEqual("Download and verify tun2socks" in first, mode == "vpn")
+                    for report in (preview, pending, first):
+                        self.assertEqual("Verify bundled tun2socks" in report, mode == "vpn")
+                        self.assertNotIn("Download and verify tun2socks", report)
                     if mode == "vpn":
                         expected.update(helpers)
+                        digests = snapshot(stage)
+                        self.assertEqual(digests["tun2socks.exe"],
+                                         "46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda")
+                        self.assertEqual(digests["LICENSE.tun2socks"],
+                                         "58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab")
                     self.assertEqual({entry.name for entry in stage.iterdir()}, expected)
 
                     configured = snapshot(app)
@@ -295,6 +302,18 @@ class ProjectSetupTest(unittest.TestCase):
                                     print(f"  - Pinned Wintun DLL Authenticode: {signature}.", file=file)
                                 timing_summary(file, f"{benchmark}, repeat", repeat_setup_ms, repeat_timing)
                     print(f"{mode}: doctor and dry-run were read-only; repeated setup changed no files.", flush=True)
+
+                    if mode == "vpn" and not compare_wintun:
+                        worker = stage / "tun2socks.exe"
+                        write_test_pe(worker)
+                        unknown = snapshot(app)
+                        run(setup, app, expected=64)
+                        self.assertEqual(snapshot(app), unknown, "Setup overwrote a local runtime")
+                        shutil.copyfile(REPO / "example/windows/xray/tun2socks.exe", worker)
+                        upgrade = run(setup, app)
+                        self.assertIn("Verify bundled tun2socks", upgrade)
+                        self.assertNotIn("Download and verify", upgrade)
+                        self.assertEqual(snapshot(app), configured, "Published-to-bundled upgrade changed unrelated files")
 
                     if live_probe:
                         shutil.copyfile(REPO / "tool/windows/consumer_setup_smoke_test.dart",

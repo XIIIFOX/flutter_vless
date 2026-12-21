@@ -15,11 +15,21 @@ Ordinary profiles without managed-service requirements can also use the
 Official archive SHA-256: `1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d`.
 This is a different artifact from the managed companion.
 
-On Windows x64, building or running this Example downloads and verifies the
-managed Core and VPN helpers during CMake configuration. Later builds reuse
-the verified files. The installer upgrades the previous managed r1 executable.
+On Windows x64, building or running this Example prepares the managed Core
+and VPN helpers during CMake configuration. The first build downloads Xray
+and Wintun. This checkout supplies the [updated tun2socks helper](../../third_party/tun2socks-windows/README.md)
+and notices through the same setup command as a consumer app. Later builds
+reuse verified files. The installer recognizes the previous managed r1
+Core, the previous pinned helper and its license.
+
+The managed helper at `windows/.flutter_vless/runtime/x64/tun2socks.exe`
+and the copy in the built app's `xray` directory have SHA-256
+`46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda`.
+The older standalone file in the source `windows/xray` folder is used by
+the release comparison. Its presence alone does not select a custom build.
+
 If you supply `example/windows/xray/xray.exe`, it preserves your custom
-runtime. In that case, stage the files together.
+runtime. In that case, stage all matching files and notices together.
 
 ```text
 example/windows/xray/

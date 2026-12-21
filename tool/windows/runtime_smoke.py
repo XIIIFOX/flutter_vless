@@ -1195,6 +1195,32 @@ def native(probe, *args):
     return completed.stdout.strip()
 
 
+def verify_live_images(psutil, pid, directory, expected):
+    """Verify the actual child images, including the protected Xray copy."""
+    found = {}
+    for worker in psutil.Process(pid).children():
+        try:
+            name = worker.name().lower()
+            if name not in ("tun2socks.exe", "xray.exe"):
+                continue
+            if name == "xray.exe" and worker.cmdline()[1:2] != ["run"]:
+                continue  # transient statsquery
+            if name not in expected or name in found:
+                raise AssertionError("Unexpected or ambiguous runtime worker")
+            actual = Path(worker.exe())
+            if worker.ppid() != pid or hashlib.sha256(actual.read_bytes()).hexdigest() != expected[name]:
+                raise AssertionError("Foreign runtime worker")
+            if name == "tun2socks.exe" and not actual.samefile(directory / name):
+                raise AssertionError("Unexpected tun2socks path")
+            if worker.is_running():
+                found[name] = worker
+        except psutil.NoSuchProcess:
+            continue
+    if set(found) != set(expected):
+        raise AssertionError("Missing live runtime worker")
+    return found
+
+
 def await_state(path, running, timeout=30):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:

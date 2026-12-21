@@ -31,6 +31,7 @@ void main() {
     String? source,
     String? arch,
     WindowsRuntimeDownload? download,
+    File? Function()? findBundledWorker,
   }) {
     final request = SetupRequest(
       root: root,
@@ -43,6 +44,7 @@ void main() {
     planWindows(
       request,
       plan,
+      findBundledWorker: findBundledWorker ?? () => null,
       download: download ??
           (uri, limit) async {
             calls++;
@@ -70,6 +72,86 @@ void main() {
     expect(calls, 0);
     expect(projectFile('windows/CMakeLists.txt').readAsStringSync(), _cmake);
     expect(projectFile(_fragment).existsSync(), isFalse);
+  });
+
+  test('the source CLI selects the pinned helper from the dependency',
+      () async {
+    // The standalone Dart VM resolves package URIs. The Flutter test engine
+    // does not support that API. Run the same command as the Example build.
+    write('pubspec.yaml',
+        'name: windows_test\ndependencies:\n  flutter_vless: any\n'.codeUnits);
+    final result = await Process.run(
+      'dart',
+      [
+        '--packages=${p.absolute('.dart_tool/package_config.json')}',
+        p.absolute('bin/setup.dart'),
+        '--platform',
+        'windows',
+        '--vpn',
+        '--arch',
+        'x64',
+        '--non-interactive',
+        '--dry-run',
+      ],
+      runInShell: Platform.isWindows,
+      workingDirectory: root.path,
+    );
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    expect(result.stdout, contains('Verify bundled tun2socks '));
+    expect(result.stdout, isNot(contains('Download and verify tun2socks')));
+    expect(projectFile(_fragment).existsSync(), isFalse);
+  });
+
+  test('a missing planned bundle fails closed without a worker download',
+      () async {
+    final urls = <String>[];
+    final plan = inspect(
+      SetupMode.vpn,
+      findBundledWorker: () => projectFile('gone.zip'),
+      download: (uri, limit) async {
+        urls.add(uri.pathSegments.last);
+        return Uint8List(0);
+      },
+    );
+    await expectLater(
+      plan.apply(),
+      throwsA(isA<SetupException>().having(
+        (e) => e.message,
+        'message',
+        contains('Invalid bundled tun2socks'),
+      )),
+    );
+    expect(urls, ['Xray-windows-managed-64.zip', 'wintun-0.14.1.zip']);
+    expect(projectFile('windows/CMakeLists.txt').readAsStringSync(), _cmake);
+    expect(projectFile(_fragment).existsSync(), isFalse);
+  });
+
+  test('proxy and supplied VPN runtimes never look up the bundle', () {
+    File? unexpected() => throw StateError('unexpected helper lookup');
+    final proxy = inspect(SetupMode.proxy, findBundledWorker: unexpected);
+    expect(proxy.pendingActions.single, startsWith('Download and verify Xray'));
+    write('vendor/xray.exe', _pe());
+    write('vendor/tun2socks.exe', _pe());
+    write('vendor/wintun.dll', _pe(dll: true));
+    final custom =
+        inspect(SetupMode.vpn, source: 'vendor', findBundledWorker: unexpected);
+    expect(custom.pendingActions, isEmpty);
+    expect(calls, 0);
+  });
+
+  test('a modified worker is never replaced during a bundled upgrade', () {
+    write('$_stage/tun2socks.exe', _pe());
+    expect(
+      () => inspect(SetupMode.vpn,
+          findBundledWorker: () => projectFile('bundle.zip')),
+      throwsA(isA<SetupException>().having(
+        (e) => e.message,
+        'message',
+        contains('differs from the pinned runtime'),
+      )),
+    );
+    expect(projectFile('$_stage/tun2socks.exe').readAsBytesSync(), _pe());
+    expect(calls, 0);
   });
 
   test('Wintun inspection and opt-in apply use the pinned runtime path',
@@ -218,6 +300,15 @@ void main() {
     );
     expect(projectFile('$_stage/xray.exe').readAsBytesSync(), _pe());
     expect(projectFile('other/xray.exe').readAsBytesSync(), replacement);
+  });
+
+  test('preserves a preexisting custom runtime marker', () async {
+    write('$_stage/xray.exe', _pe());
+    write('$_stage/.custom-runtime', 'managed by this app'.codeUnits);
+    await inspect(SetupMode.proxy).apply();
+    expect(projectFile('$_stage/.custom-runtime').readAsStringSync(),
+        'managed by this app');
+    expect(calls, 0);
   });
 
   test('reports invalid architecture before staging files', () {

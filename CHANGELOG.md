@@ -12,7 +12,9 @@
 * Keep the iOS download and Windows on Xray `26.11.9-r2`. All three r2 builds close one-shot leastPing probes and cancel pending WebSocket/TLS and routed TCP DNS work during shutdown.
 * In the source checkout, use the iOS packet tunnel UDP optimizations from build 161 together with queue recovery from 162. Batch verified loopback replies, resume after temporary pressure and isolate stale sessions. The bundled iOS candidate uses one Go scheduler worker in the extension. The downloaded r2 runtime retains the standard UDP path.
 * Keep the iOS Go soft limit at 30 MiB. Windows setup upgrades the known previous managed executable after verifying its checksum and preserves custom runtimes.
-* Download and bundle the verified Xray and VPN helpers on the first Windows x64 Example build. Subsequent builds reuse matching files without downloading them again.
+* Stage the verified Xray and VPN helpers on the first Windows x64 Example build. Subsequent builds reuse matching files. The source checkout includes a candidate tun2socks helper that bounds SOCKS UDP reads and waits briefly for space in the Wintun send ring. Public downloads remain unchanged.
+* Retry transient Windows file sharing failures during private runtime cleanup while retaining the protected directory handle.
+* Give a silent periodic Windows VPN health check one fresh TCP connection within its existing 2.25-second deadline. Explicit errors and failed challenges still trigger protected recovery.
 * Link Apple extensions directly to the released Core functions for routing and diagnostics. On macOS, verify that both the app and its extension call the real Go memory functions even when CocoaPods and SwiftPM link different parts of the app.
 * Add tests for sustained proxy traffic, forwarding recovery and desktop Go memory pressure.
 * Restrict Android worker settings to their owner before writing credentials. Keep Android on Maven Central `26.11.9-protect1` while the new TCP port reuse worker undergoes separate testing.

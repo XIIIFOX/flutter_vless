@@ -217,7 +217,7 @@ bool PacketPathProbe::Check(const char* destination, const std::function<bool()>
     ok = ok && Send(client, challenge_, budget) &&
          Receive(client, challenge_ + "-ok", budget, may_retry ? &silent_reply : nullptr);
     closesocket(client);
-    if (!may_retry || (opened != OpenResult::silent && !silent_reply)) return ok;
+    if (!may_retry || (opened != OpenResult::silent && !silent_reply)) return ok && budget.CanContinue();
     if (!budget.CanContinue() ||
         !can_retry(silent_reply ? Silence::awaiting_reply : Silence::opening)) return false;
   }

@@ -722,7 +722,7 @@ def run(directory, seconds, sink, report, tun="published"):
             require((seconds == 180 and tun in tun_trace.HASHES and sink == 2)
                     or (tun == "guard" and seconds in (180, 3600) and sink in (2, 8)),
                     "Delayed reads require a separate trace or candidate trial")
-            side = udp_side_flow.SideFlow(servers, address, config)
+            side = udp_side_flow.SideFlow(servers, address, config, mixed=report.get("mixed", False))
         profile.write_text(json.dumps(config), encoding="utf-8")
         with (directory / "udp-r2-service.log").open("x") as log:
             process = subprocess.Popen(
@@ -806,8 +806,11 @@ def review(report):
 
 
 def delivery_passes(report):
+    if report.get("mixed") and (not report.get("delayed_reads") or report.get("tun_build") != "guard"):
+        return False
     if report.get("delayed_reads") and not udp_side_flow.complete(
-            report.get("side_replies", []), report["seconds"], report.get("tun_build")):
+            report.get("side_replies", []), report["seconds"], report.get("tun_build"),
+            mixed=report.get("mixed", False)):
         return False
     if report.get("tun_build") in tun_trace.HASHES and not tun_trace.exact(report):
         return False
@@ -854,9 +857,9 @@ def require_host(directory):
     )
 
 
-def trial(directory, seconds, sink, schedule, reader, tun="published", *, delayed_reads=False):
+def trial(directory, seconds, sink, schedule, reader, tun="published", *, delayed_reads=False, mixed=False):
     result = dict(seconds=seconds, sink_mib=sink, schedule=schedule, tun_build=tun,
-                  reader=reader, success=False, tag=published.TAG, delayed_reads=delayed_reads)
+                  reader=reader, success=False, tag=published.TAG, delayed_reads=delayed_reads, mixed=mixed)
     try:
         run(directory, seconds, sink, result, tun)
         result["delivery_success"] = delivery_passes(result)
@@ -877,11 +880,13 @@ if __name__ == "__main__":
     parser.add_argument("--sink", type=int, required=True, choices=(2, 8))
     parser.add_argument("--worker", choices=("published", "guard"), default="published")
     parser.add_argument("--delayed-reads", action="store_true")
+    parser.add_argument("--mixed", action="store_true")
     args = parser.parse_args()
     directory = args.directory.resolve()
     require_host(directory)
+    require(not args.mixed or args.delayed_reads, "Mixed pressure requires delayed reads")
     require(not args.delayed_reads or (args.worker == "guard" and args.seconds in (180, 3600)),
             "Injected reads require a separate candidate pilot or hour")
     if not trial(directory, args.seconds, args.sink, args.schedule, args.reader, args.worker,
-                 delayed_reads=args.delayed_reads)["success"]:
+                 delayed_reads=args.delayed_reads, mixed=args.mixed)["success"]:
         raise SystemExit(1)

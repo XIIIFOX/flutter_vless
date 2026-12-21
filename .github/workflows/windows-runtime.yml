@@ -31,7 +31,7 @@ on:
       udp_scenario:
         description: Slow peers in a 180 s diagnostic or in a separate candidate pilot or hour
         type: choice
-        options: [steady, delayed-peer, deadline-probe]
+        options: [steady, delayed-peer, mixed, deadline-probe]
         default: steady
       recovery_transport:
         description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
@@ -56,7 +56,7 @@ permissions:
 
 concurrency:
   # Timing and worker comparisons use their own hosted VMs.
-  group: windows-runtime-${{ github.ref }}${{ inputs.udp_scenario == 'delayed-peer' && format('-delayed-peer-{0}', inputs.udp_worker) || inputs.udp_worker == 'guard' && '-worker-guard' || inputs.udp_worker == 'trace' && '-worker-trace' || inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_scenario == 'mixed' && '-mixed' || inputs.udp_scenario == 'delayed-peer' && format('-delayed-peer-{0}', inputs.udp_worker) || inputs.udp_worker == 'guard' && '-worker-guard' || inputs.udp_worker == 'trace' && '-worker-trace' || inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -99,6 +99,10 @@ jobs:
             (inputs.udp_worker == 'guard' && (inputs.udp_seconds == '180' || inputs.udp_seconds == '3600')))
         shell: pwsh
         run: throw 'A slow peer requires a 180 s trace, a 180 s candidate or a 3600 s candidate'
+      - name: Require guarded workers for simultaneous TCP and UDP pressure
+        if: inputs.udp_scenario == 'mixed' && (inputs.udp_worker != 'guard' || (inputs.udp_seconds != '180' && inputs.udp_seconds != '3600'))
+        shell: pwsh
+        run: throw 'Mixed pressure requires a 180 s or 3600 s candidate'
       - name: Isolate the intentional overflow recovery check
         if: inputs.udp_scenario == 'deadline-probe' && (inputs.udp_worker != 'trace' || inputs.udp_seconds != '180')
         shell: pwsh
@@ -607,6 +611,7 @@ jobs:
         run: |
           $options = @()
           if ($env:UDP_SCENARIO -eq 'delayed-peer') { $options += '--delayed-reads' }
+          if ($env:UDP_SCENARIO -eq 'mixed') { $options += '--delayed-reads','--mixed' }
           python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE --reader $env:UDP_READER --worker $env:UDP_WORKER @options
           if ($LASTEXITCODE) { throw 'IPv6 UDP qualification failed' }
       - name: Use the candidate compiler for the timeout probe and the original compiler for controls

@@ -11,6 +11,7 @@ import trace as diagnostic
 GO = "go1.27.5"
 HERE = Path(__file__).resolve().parent
 QUEUE = 4096
+SESSION = "wt.StartSession(0x1000000) // Ring capacity, 16 MiB"
 DEFAULT = "defaultOutQueueLen = 1 << 10"
 ALLOCATE = "packet, err := tun.session.AllocateSendPacket(packetSize)"
 DROP = "continue // Dropping when ring is full."
@@ -22,6 +23,9 @@ def replace(text, old, new):
 
 
 def guard(text):
+    # Slow TCP receives can pin the oldest Wintun buffer while a second
+    # TCP download and unrelated UDP keep consuming the same ring.
+    text = replace(text, "wt.StartSession(0x800000) // Ring capacity, 8 MiB", SESSION)
     # Once Close has signalled the reader, take exclusive ownership before
     # ending the session. A pending queue drain can enter Write again while
     # a WaitGroup.Wait is still returning from the previous call.
@@ -170,7 +174,7 @@ def produce(output, verify=None):
         manifest = dict(success=True, published=False, module=base.MODULE, go_version=GO,
                         source_version=base.VERSION, source_commit=base.COMMIT, module_sum=base.SUM,
                         go_mod_sum=base.MOD_SUM, pins=diagnostic.PINS, overlays=applied,
-                        flags=diagnostic.FLAGS, ring_bytes=8 << 20, queue_slots=QUEUE, sha256=base.sha(worker))
+                        flags=diagnostic.FLAGS, ring_bytes=16 << 20, queue_slots=QUEUE, sha256=base.sha(worker))
         output.mkdir(parents=True)
         shutil.copyfile(worker, output / worker.name)
         base.check(base.sha(output / worker.name) == manifest["sha256"], "Copied image mismatch")

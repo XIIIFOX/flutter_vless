@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vless/src/setup/common.dart';
 import 'package:flutter_vless/src/setup/windows.dart';
@@ -151,6 +152,37 @@ void main() {
       )),
     );
     expect(projectFile('$_stage/tun2socks.exe').readAsBytesSync(), _pe());
+    expect(calls, 0);
+  });
+
+  test('only the two known managed helpers can migrate to the bundle', () {
+    expect(windowsTun2socksUpgradeHashes, {
+      'a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414',
+      '46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda',
+    });
+    final bundle = File('lib/src/setup/windows/tun2socks-windows-amd64.zip');
+    final archive = ZipDecoder().decodeBytes(bundle.readAsBytesSync());
+    final current = archive.findFile('tun2socks.exe')!.content;
+    final previous =
+        File('example/windows/xray/tun2socks.exe').readAsBytesSync();
+    const worker = '$_stage/tun2socks.exe';
+    // Keep the license current so only a worker upgrade can queue the ZIP.
+    write('$_stage/LICENSE.tun2socks',
+        archive.findFile('LICENSE.tun2socks')!.content);
+    SetupPlan planned() =>
+        inspect(SetupMode.vpn, findBundledWorker: () => bundle);
+    final upgrade = contains(startsWith('Verify bundled tun2socks'));
+    write(worker, previous);
+    expect(planned().pendingActions, upgrade);
+    expect(projectFile(worker).readAsBytesSync(), previous);
+
+    write(worker, current);
+    expect(planned().pendingActions, isNot(upgrade));
+    final modified = Uint8List.fromList(current);
+    modified[modified.length - 1] ^= 1;
+    write(worker, modified);
+    expect(planned, throwsA(isA<SetupException>()));
+    expect(projectFile(worker).readAsBytesSync(), modified);
     expect(calls, 0);
   });
 

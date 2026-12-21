@@ -61,7 +61,7 @@ class CompareWorkersTest(unittest.TestCase):
         with patch.object(udp, "GUARDED_TUN", udp.digest(image)):
             data = dict(success=True, published=False, go_version="go1.27.5",
                         source_commit=subject.SOURCE["source_commit"], queue_slots=4096,
-                        ring_bytes=8 * 2**20, sha256=udp.GUARDED_TUN)
+                        ring_bytes=16 * 2**20, sha256=udp.GUARDED_TUN)
             manifest.write_text(json.dumps(data))
             udp.verify_release(self.base, "guard")
             with self.assertRaisesRegex(AssertionError, "worker changed"):

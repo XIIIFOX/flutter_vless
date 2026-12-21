@@ -44,7 +44,8 @@ TEST_WORKERS = {
     "control": "2228fb60b4f40862556bb5bcad10ea481ca1581e19eddc2728b748686d19dd0c",
     "candidate": "e3b08255f9f1b83b16a2746ed09dc29bb39d0fb634f22dacb87d037e46acc057",
 }
-GUARDED_TUN = "46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda"
+GUARDED_RING = 16 << 20
+GUARDED_TUN = "964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330"
 
 
 def require(condition, failure):
@@ -91,7 +92,7 @@ def verify_guard_manifest(manifest):
     require(manifest.get("success") is True and manifest.get("published") is False
             and manifest.get("go_version") == "go1.27.5"
             and manifest.get("source_commit") == "4127937ea7c450a5230b273f406c9410acec2be7"
-            and manifest.get("queue_slots") == 4096 and manifest.get("ring_bytes") == 8 * 2**20
+            and manifest.get("queue_slots") == 4096 and manifest.get("ring_bytes") == GUARDED_RING
             and manifest.get("sha256") == GUARDED_TUN,
             "Unexpected Wintun worker manifest")
 

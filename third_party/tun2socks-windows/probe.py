@@ -16,7 +16,7 @@ def produce(output):
         guarded = pressure.overlays(src, env)
         mapping = json.loads((work / "trace-small.json").read_bytes())["Replace"]
         wg = trace.instrument(trace.WG, (src / guarded[trace.WG]).read_bytes().decode())
-        wg = trace.replace(wg, "wt.StartSession(0x800000) // Ring capacity, 8 MiB",
+        wg = trace.replace(wg, pressure.SESSION,
                            "wt.StartSession(0x100000) // Test-only 1 MiB ring")
         wg = trace.replace(wg, "packet, err = tun.fvWaitForSpace(packetSize)", """before := time.Now()
 			packet, err = tun.fvWaitForSpace(packetSize)

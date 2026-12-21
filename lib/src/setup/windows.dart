@@ -120,14 +120,16 @@ void planWindows(
           pending[member.name] = null;
           continue;
         }
-        if (_matchesDigest(file, member.sha256)) continue;
-        final previous = member.previousSha256;
-        if (previous == null || !_matchesDigest(file, previous)) {
+        final installed = _runtimeDigest(file);
+        if (installed == member.sha256) continue;
+        if (installed == null || !member.previousSha256.contains(installed)) {
           throw SetupException(
             '${file.path} differs from the pinned runtime. Move it aside to reinstall or supply a custom runtime with --runtime-dir.',
           );
         }
-        pending[member.name] = previous;
+        // A second eligible predecessor appearing during setup is still a
+        // change. Only replace the exact image inspected while planning.
+        pending[member.name] = installed;
       }
       if (pending.isEmpty) continue;
       final local = identical(pinned, _bundledTun2socks) ? bundle : null;
@@ -147,8 +149,9 @@ void planWindows(
           final destination = File(request.resolve('$stage/${entry.key}'));
           final previous = pending[entry.key];
           if (_isRegularFile(destination)) {
-            if (_matchesDigest(destination, _digest(entry.value))) continue;
-            if (previous == null || !_matchesDigest(destination, previous)) {
+            final installed = _runtimeDigest(destination);
+            if (installed == _digest(entry.value)) continue;
+            if (previous == null || installed != previous) {
               throw SetupException('${destination.path} changed during setup.');
             }
           } else if (previous != null) {
@@ -285,7 +288,7 @@ void _planCustomRuntime(
     final bytes = file.readAsBytesSync();
     if (required.contains(name)) _checkPe(bytes, architecture, name);
     if (file.path == staged.path) continue;
-    if (_isRegularFile(staged) && !_matchesDigest(staged, _digest(bytes))) {
+    if (_isRegularFile(staged) && _runtimeDigest(staged) != _digest(bytes)) {
       throw SetupException(
         '${staged.path} differs from the supplied runtime. Move it aside before switching runtimes.',
       );
@@ -309,9 +312,9 @@ bool _isRegularFile(File file) {
 
 String _digest(List<int> bytes) => sha256.convert(bytes).toString();
 
-bool _matchesDigest(File file, String expected) =>
-    file.lengthSync() <= 128 * 1024 * 1024 &&
-    _digest(file.readAsBytesSync()) == expected;
+String? _runtimeDigest(File file) => file.lengthSync() <= 128 * 1024 * 1024
+    ? _digest(file.readAsBytesSync())
+    : null;
 
 void _checkPe(Uint8List bytes, String architecture, String name) {
   if (bytes.length >= 64 && bytes[0] == 0x4d && bytes[1] == 0x5a) {
@@ -359,11 +362,11 @@ unset(_flutter_vless_file)
 ''';
 
 class _RuntimeFile {
-  const _RuntimeFile(this.name, this.sha256, {this.previousSha256});
+  const _RuntimeFile(this.name, this.sha256, {this.previousSha256 = const {}});
 
   final String name;
   final String sha256;
-  final String? previousSha256;
+  final Set<String> previousSha256;
 }
 
 class _RuntimeSource {
@@ -421,8 +424,9 @@ const _managedCore = _RuntimeSource(
     'xray.exe': _RuntimeFile(
       'xray.exe',
       '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8',
-      previousSha256:
-          '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e',
+      previousSha256: {
+        '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e',
+      },
     ),
     'geoip.dat': _RuntimeFile(
       'geoip.dat',
@@ -445,21 +449,27 @@ const _publishedTun2socksSha256 =
 const _bundledTun2socks = _RuntimeSource(
   'tun2socks 2.6.0 with Wintun queue recovery (Windows x64)',
   'package:flutter_vless/src/setup/windows/tun2socks-windows-amd64.zip',
-  '3a144add0e28d0f6d4ba5874308e299a74d79489bc8d5d6504ce1d6d2635abd4',
+  'b560206d87aa85b18e02906a543f1a70644833189eb4b7690b81ad445b8c3ead',
   8 * 1024 * 1024,
   {
     'tun2socks.exe': _RuntimeFile(
       'tun2socks.exe',
-      '46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda',
-      previousSha256: _publishedTun2socksSha256,
+      '964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330',
+      previousSha256: windowsTun2socksUpgradeHashes,
     ),
     'LICENSE.tun2socks': _RuntimeFile(
       'LICENSE.tun2socks',
       '58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab',
-      previousSha256: _tun2socksLicenseSha256,
+      previousSha256: {_tun2socksLicenseSha256},
     ),
   },
 );
+
+/// Exact managed x64 images eligible for migration to the bundled helper.
+const windowsTun2socksUpgradeHashes = <String>{
+  _publishedTun2socksSha256,
+  '46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda',
+};
 
 const _tun2socks = _RuntimeSource(
   'tun2socks 2.6.0 (Windows x64)',

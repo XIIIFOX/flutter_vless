@@ -252,7 +252,7 @@ class ProjectSetupTest(unittest.TestCase):
                         expected.update(helpers)
                         digests = snapshot(stage)
                         self.assertEqual(digests["tun2socks.exe"],
-                                         "46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda")
+                                         "964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330")
                         self.assertEqual(digests["LICENSE.tun2socks"],
                                          "58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab")
                     self.assertEqual({entry.name for entry in stage.iterdir()}, expected)

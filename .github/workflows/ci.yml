@@ -20,6 +20,7 @@ on:
           - native-config
           - native-listeners
           - balancer-smoke
+          - proxy-routing
           - preparation-report
           - apple-windows
           - apple-android
@@ -47,10 +48,13 @@ on:
 
 jobs:
   balancer-smoke:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke'
-    name: 34-node balancer smoke (${{ matrix.runner }})
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      ((github.ref == 'refs/heads/main' && inputs.validation == 'balancer-smoke') ||
+       inputs.validation == 'proxy-routing')
+    name: Balancer and proxy routing (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+    timeout-minutes: 22
     permissions:
       contents: read
     strategy:
@@ -119,6 +123,7 @@ jobs:
               env.write(f'XRAY_PROFILE_TEST_NEW_CORE={executable}\n')
           PY
       - name: Test Core inspection, typed profiles and subscription refresh
+        if: inputs.validation == 'balancer-smoke'
         run: >-
           flutter test --reporter expanded
           test/core_inspection_api_test.dart
@@ -128,12 +133,29 @@ jobs:
           test/subscription_download_test.dart
           test/xray_geodata_update_test.dart
       - name: Test typed DNS, Freedom, GeoDAT and balancer routes with Core
+        if: inputs.validation == 'balancer-smoke'
         run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name '26.12.22'
       - name: Test local protocol traffic and timings with the pinned Core
         shell: bash
+        if: inputs.validation == 'balancer-smoke'
         run: python tool/test_protocol_runtime_matrix.py --core "$XRAY_PROFILE_TEST_NEW_CORE" --repetitions 3
+      - name: Resolve packages for the standalone proxy run
+        if: inputs.validation == 'proxy-routing'
+        run: flutter pub get
+      - name: Check four proxy strategies with sustained loopback traffic
+        env:
+          XRAY_PROXY_SOAK_SECONDS: '60'
+        run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name 'sustained proxy routing strategies'
+      - name: Preserve per-strategy traffic, CPU, memory and recovery measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxy-routing-${{ matrix.runner }}-${{ github.run_attempt }}
+          path: build/proxy-routing-results/results.jsonl
+          if-no-files-found: error
+          retention-days: 30
       - name: Test macOS endpoint discovery and DNS lifecycle
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && inputs.validation == 'balancer-smoke'
         run: bash tool/test_macos_tunnel_support.sh --filter TunnelEndpointDiscoveryTests
 
   macos-native-runtime:
@@ -447,6 +469,7 @@ jobs:
           }
           load_core 26.10.31 e4bd9119f50ae7c41658b1abd0679ae06f98bd864a2907ff33f2f2cf7081b214
           load_core 26.12.22 70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e
+          XRAY_PROXY_SOAK_SECONDS=15 \
           XRAY_PROFILE_TEST_OLD_CORE="$RUNNER_TEMP/xray-profile-26.10.31/xray" \
           XRAY_PROFILE_TEST_NEW_CORE="$RUNNER_TEMP/xray-profile-26.12.22/xray" \
             flutter test

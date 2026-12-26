@@ -40,12 +40,9 @@ final class CorePath {
 /// A profile can contain credentials. Keep it out of application logs.
 final class XrayProfile {
   XrayProfile._(this._document,
-      {Map<String, Set<String>> memberTags = const {},
-      Set<String> blockingGroups = const {},
-      int? defaultRuleIndex})
-      : _memberTags = memberTags,
-        _blockingGroups = blockingGroups,
-        _defaultRuleIndex = defaultRuleIndex;
+      {this._memberTags = const {},
+      this._blockingGroups = const {},
+      this._defaultRuleIndex});
 
   /// Imports one JSON or JSONC object, preserving its fields and array order.
   factory XrayProfile.fromJson(String source) {

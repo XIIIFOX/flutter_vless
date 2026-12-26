@@ -1,5 +1,8 @@
 import Foundation
 
+// Model the shipped worker at the same inert boundary as the HEV lifecycle.
+func hev_socks5_tunnel_flutter_vless_udp_recovery() -> UInt32 { 1 }
+
 class NEVPNProtocol { var includeAllNetworks = true, excludeLocalNetworks = false, excludeAPNs = false, excludeCellularServices = false }
 class NETunnelProviderProtocol: NEVPNProtocol {
     var providerBundleIdentifier: String? = "fixture.provider"

@@ -37,8 +37,9 @@ class GeoDataPatchGuards(unittest.TestCase):
             with patch.dict(module.UPSTREAM_SHA256,hashes,clear=True):module.apply(root,replace)
             body=(root/'app/geodata/geodata.go').read_text();download=(root/'app/geodata/download.go').read_text()
             close=body[body.index('func (g *Instance) Close()'):]
-            self.assertLess(close.index('g.cancelDownload()'),close.index('<-g.tasker.Stop().Done()'))
-            self.assertIn('context.WithCancel(ctx)',body);self.assertIn('newDownloader(downloadCtx,',body)
+            self.assertLess(close.index('g.cancel()'),close.index('<-g.tasker.Stop().Done()'))
+            self.assertEqual(close.count('g.downloader.closeIdleConnections()'),2)
+            self.assertLess(close.index('<-g.tasker.Stop().Done()'),close.rindex('g.downloader.closeIdleConnections()'))
             self.assertIn('d.httpsClient.CloseIdleConnections()',download)
             self.assertNotIn('http.DefaultTransport',body+download)
             self.assertNotIn('context.Background()',body+download)

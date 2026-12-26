@@ -6,18 +6,18 @@ import (
 	"os"
 	"runtime"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/xtls/xray-core/app/commander"
 	"github.com/xtls/xray-core/app/dispatcher"
 	"github.com/xtls/xray-core/app/proxyman"
-	"github.com/xtls/xray-core/common"
+	"github.com/xtls/xray-core/app/routing"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
 	"github.com/xtls/xray-core/proxy/socks"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -49,7 +49,7 @@ func (f *nativeConstructorFeature) Close() error {
 	if f.state.owner != nil {
 		// Before revocation this exact key/actual instance would bind. Checking
 		// here makes owner-before-Core cleanup ordering observable.
-		input, err := f.state.owner.BindInput(f.ctx, core.FromContext(f.ctx), f.state.key, new(nativeConstructorHandler))
+		input, err := f.state.owner.BindInput(context.WithoutCancel(f.ctx), core.FromContext(f.ctx), f.state.key, new(nativeConstructorHandler))
 		f.state.revokedBeforeClose = errors.Is(err, routing.ErrNativeRoutingState)
 		if input != nil {
 			_ = input.Close()
@@ -60,47 +60,38 @@ func (f *nativeConstructorFeature) Close() error {
 
 type nativeConstructorHandler struct{}
 
-func (*nativeConstructorHandler) Tag() string { return "managed-constructor" }
+func (*nativeConstructorHandler) NativeRoutingTag() string { return "managed-constructor" }
 
-var nativeConstructorRegistration sync.Once
-var nativeConstructorRegistrationError error
-
-// The wrapper protobuf types are unused by the pinned Core's config registry.
-// Register once, only from the guarded test; every factory requires this test's
-// private context and fixed marker. No constructor runs during package init.
-func registerNativeConstructorFixture() error {
-	nativeConstructorRegistration.Do(func() {
-		nativeConstructorRegistrationError = common.RegisterConfig((*wrapperspb.StringValue)(nil), func(ctx context.Context, value interface{}) (interface{}, error) {
+// Temporary, package-local command factory. The pinned runtime now decodes
+// app types statically and exposes command factories for custom components.
+func registerNativeConstructorFixture(t *testing.T) {
+	t.Helper()
+	name := serial.GetMessageType((*wrapperspb.StringValue)(nil))
+	if _, exists := core.CommandServices[name]; exists {
+		t.Fatal("constructor fixture name already used")
+	}
+	core.CommandServices[name] = core.CommandServiceCreator{
+		NewConfig: func() proto.Message { return new(wrapperspb.StringValue) },
+		Build: func(ctx context.Context, value proto.Message) (commander.Service, error) {
 			state, ok := ctx.Value(nativeConstructorStateKey{}).(*nativeConstructorState)
 			if !ok || state == nil || value.(*wrapperspb.StringValue).Value != "native-routing-constructor-fixture" {
 				return nil, errors.New("invalid constructor fixture")
 			}
 			state.feature = &nativeConstructorFeature{ctx: ctx, state: state}
-			return state.feature, nil
-		})
-		if nativeConstructorRegistrationError != nil {
-			return
-		}
-		nativeConstructorRegistrationError = common.RegisterConfig((*wrapperspb.BoolValue)(nil), func(ctx context.Context, value interface{}) (interface{}, error) {
-			state, ok := ctx.Value(nativeConstructorStateKey{}).(*nativeConstructorState)
-			if !ok || state == nil || !value.(*wrapperspb.BoolValue).Value {
-				return nil, errors.New("invalid constructor fixture")
-			}
+			core.FromContext(ctx).AddComponents(state.feature)
 			return nil, state.failure
-		})
-	})
-	return nativeConstructorRegistrationError
+		},
+	}
+	t.Cleanup(func() { delete(core.CommandServices, name) })
 }
 
-// Actual NewWithContext failure path, deliberately CI-only even though its two
-// app factories are inert. Local default validation only compiles this test.
+// Actual NewWithContext failure path, deliberately CI-only even though its
+// command factory is inert. Local default validation only compiles this test.
 func TestNativeVPNRoutingRuntimeConstruction(t *testing.T) {
 	if !strings.EqualFold(os.Getenv("CI"), "true") || runtime.GOOS == "darwin" && !strings.EqualFold(os.Getenv("GITHUB_ACTIONS"), "true") {
 		t.Fatal("native VPN routing constructor runtime is CI-only")
 	}
-	if err := registerNativeConstructorFixture(); err != nil {
-		t.Fatal(err)
-	}
+	registerNativeConstructorFixture(t)
 	for _, optIn := range []bool{false, true} {
 		name := "legacy-unseeded"
 		if optIn {
@@ -129,30 +120,40 @@ func TestNativeVPNRoutingRuntimeConstruction(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			// Fail before essential features, system-dialer initialization or
-			// inbound construction. This tests the real early-init cleanup seam.
+			// A decode failure precedes partial instance construction.
+			if optIn {
+				early, err := routing.NewNativeRoutingOwner(routing.NativeRoutingPolicy{Key: key, ManagedTag: key.Tag, AuthUser: "private-constructor"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer early.Close()
+				earlyCtx, err := dispatcher.ContextWithNativeVPNRouting(context.Background(), early, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				invalid := &core.Config{App: []*serial.TypedMessage{serial.ToTypedMessage(wrapperspb.Bool(true))}}
+				if partial, err := core.NewWithContext(earlyCtx, invalid); partial != nil || err == nil {
+					t.Fatal("unexpected success for unsupported app")
+				}
+				if _, err := early.BindInput(earlyCtx, new(core.Instance), key, new(nativeConstructorHandler)); !errors.Is(err, routing.ErrNativeRoutingState) {
+					t.Fatalf("early error retained routing owner: %v", err)
+				}
+			}
+			// A factory failure follows partial construction but precedes Start.
 			configuration := &core.Config{App: []*serial.TypedMessage{
-				serial.ToTypedMessage(wrapperspb.String("native-routing-constructor-fixture")),
-				serial.ToTypedMessage(wrapperspb.Bool(true)),
+				serial.ToTypedMessage(&commander.Config{Service: []*serial.TypedMessage{
+					serial.ToTypedMessage(wrapperspb.String("native-routing-constructor-fixture")),
+				}}),
 			}}
 			instance, err := core.NewWithContext(ctx, configuration)
 			if instance != nil {
 				_ = instance.Close()
 			}
-			if instance != nil || err != state.failure || state.feature == nil || state.started.Load() != 0 {
-				t.Fatal("constructor failure, original error or no-Start contract changed")
+			if instance != nil || err == nil || !strings.Contains(err.Error(), state.failure.Error()) || !strings.Contains(err.Error(), state.cleanupFailure.Error()) || state.feature == nil || state.started.Load() != 0 {
+				t.Fatalf("constructor and cleanup errors or no-Start contract changed: %v", err)
 			}
-			if optIn {
-				if state.closed.Load() != 1 || !state.revokedBeforeClose {
-					t.Fatal("partial Core was not closed once after owner revocation")
-				}
-			} else {
-				if state.closed.Load() != 0 {
-					t.Fatal("legacy unseeded constructor behavior changed")
-				}
-				// The legacy constructor returned no instance. Its only resource
-				// here is our retained inert fake, which the fixture retires itself.
-				_ = state.feature.Close()
+			if state.closed.Load() != 1 || optIn && !state.revokedBeforeClose {
+				t.Fatal("partial Core was not closed once after owner revocation")
 			}
 		})
 	}

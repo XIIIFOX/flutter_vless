@@ -36,7 +36,7 @@ void main() {
   // Supply trusted, unpacked Core executables explicitly for real-wire tests.
   for (final (version, variable) in [
     ('26.10.31', 'XRAY_PROFILE_TEST_OLD_CORE'),
-    ('26.11.9', 'XRAY_PROFILE_TEST_NEW_CORE'),
+    ('26.12.22', 'XRAY_PROFILE_TEST_NEW_CORE'),
   ]) {
     final executable = Platform.environment[variable];
     test('explicit new Freedom field has a Core version guard on $version',
@@ -76,7 +76,7 @@ void main() {
         await config.writeAsString(guarded.toCoreJson());
         final tested = await Process.run(
             executable, ['run', '-test', '-config', config.path]);
-        if (version == '26.11.9') {
+        if (version == '26.12.22') {
           expect(tested.exitCode, 0, reason: '${tested.stdout}');
         } else {
           expect(tested.exitCode, isNot(0));
@@ -89,7 +89,7 @@ void main() {
       await _withCore(executable, port, updated, (client) async {
         final request = _query(
             client, Uri.parse('http://127.0.0.1:${target.port}/traffic'));
-        if (version == '26.11.9') {
+        if (version == '26.12.22') {
           expect(await request, isNull, reason: 'delay: 0 closes the flow');
         } else {
           await expectLater(request, throwsA(isA<TimeoutException>()));
@@ -223,7 +223,7 @@ void main() {
         final compatible = await check(base);
         expect(compatible.exitCode, 0, reason: '${compatible.stdout}');
         final guarded = await check(withImmediateBlock);
-        if (version == '26.11.9') {
+        if (version == '26.12.22') {
           expect(guarded.exitCode, 0, reason: '${guarded.stdout}');
         } else {
           expect(guarded.exitCode, isNot(0));
@@ -327,7 +327,7 @@ void main() {
             ? 'Set $variable to run loopback DNS and routing tests'
             : false);
 
-    if (version == '26.11.9') {
+    if (version == '26.12.22') {
       test('34-node round-robin routes on Core $version', () async {
         final peers = <_Peer>[];
         for (var index = 0; index < 34; index++) {

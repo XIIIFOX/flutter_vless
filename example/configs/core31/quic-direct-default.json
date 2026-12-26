@@ -10,7 +10,7 @@
   }],
   "outbounds": [
     {"tag": "direct", "protocol": "freedom"},
-    {"tag": "proxy", "protocol": "socks", "settings": {"servers": [{"address": "127.0.0.1", "port": 10809}]}}
+    {"tag": "proxy", "protocol": "socks", "settings": {"address": "127.0.0.1", "port": 10809}}
   ],
   "routing": {
     "domainStrategy": "AsIs",

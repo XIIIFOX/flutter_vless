@@ -83,18 +83,70 @@ final class TunnelEndpointCollectionScheduleTests: XCTestCase {
     }
 
     func testShortRemainingDeadlineIsNotRenewedAndDoesNotFireEarly() async throws {
-        let capture = Capture()
-        let began = now
+        let capture = Capture(), clock = EndpointDeadlineTestScheduler()
+        let registered = expectation(description: "short collection timer registered")
+        clock.scheduled = { registered.fulfill() }
+        let task = Task {
+            try await TunnelEndpointDNSCollection.collect("schedule.fixture.invalid", path: path,
+                deadline: 0.25, now: clock.now, event: capture.record, schedule: clock.schedule,
+                query: { _, _, queue, receive in
+                    clock.advance(to: 0.05) // Registration consumes the caller's budget.
+                    capture.didRegister(receive, queue: queue)
+                    return { capture.didClose() }
+                })
+        }
+        defer { task.cancel() }
+        await fulfillment(of: [registered], timeout: 2)
+        XCTAssertEqual(clock.snapshot.deadlines, [0.25])
+        clock.advance(to: 0.1)
+        try XCTUnwrap(capture.snapshot.callback)(.init(hostname: "schedule.fixture.invalid",
+            text: "192.0.2.197", interfaceIndex: 0, ttl: 30, added: true))
+        clock.advance(to: 0.249)
+        await clock.drain()
+        XCTAssertEqual(capture.snapshot.closes, 0)
+        clock.advance(to: 0.25)
+        await clock.drain()
+        guard capture.snapshot.closes == 1 else { return XCTFail("Did not close at the caller's deadline") }
+        let answers = try await task.value
+        XCTAssertEqual(answers.count, 1)
+        XCTAssertEqual(answers.first?.receivedAt, 0.1)
+        XCTAssertEqual(clock.snapshot.cancellations, 1)
+    }
+
+    func testOnQueueAnswerSurvivesPendingDeadlineWithoutExtendingTTL() async throws {
+        let capture = Capture(), clock = EndpointDeadlineTestScheduler()
         let answers = try await TunnelEndpointDNSCollection.collect("schedule.fixture.invalid", path: path,
-            deadline: now + 0.25, event: capture.record, query: { host, _, queue, receive in
-                queue.asyncAfter(deadline: .now() + 0.1) {
-                    receive(.init(hostname: host, text: "192.0.2.197", interfaceIndex: 0, ttl: 30, added: true))
+            deadline: 4, now: clock.now, event: capture.record, schedule: clock.fireOnNextTurn,
+            query: { host, _, queue, receive in
+                queue.async {
+                    clock.advance(to: 0.1)
+                    receive(.init(hostname: host, text: "192.0.2.1", interfaceIndex: 0, ttl: 1, added: true))
+                    clock.advance(to: 1.9)
+                    receive(.init(hostname: host, text: "192.0.2.2", interfaceIndex: 0, ttl: 30, added: true))
+                    clock.advance(to: 2)
+                    receive(.init(hostname: host, text: "192.0.2.3", interfaceIndex: 0, ttl: 30, added: true))
+                    XCTAssertEqual(capture.snapshot.closes, 0)
                 }
                 return { capture.didClose() }
             })
-        XCTAssertGreaterThanOrEqual(now - began, 0.24)
-        XCTAssertLessThan(now - began, 1, "A short remaining deadline must not become a fresh two-second wait")
-        XCTAssertEqual(answers.count, 1)
+        XCTAssertEqual(answers.map { $0.address.text }, ["192.0.2.2"])
+        XCTAssertEqual(answers.first?.receivedAt, 1.9)
+        XCTAssertEqual(capture.snapshot.closes, 1)
+    }
+
+    func testExpiredRegistrationClosesOnceWithoutArmingAnotherTimer() async throws {
+        let capture = Capture(), clock = EndpointDeadlineTestScheduler()
+        do {
+            _ = try await TunnelEndpointDNSCollection.collect("schedule.fixture.invalid", path: path,
+                deadline: 0.25, now: clock.now, event: capture.record, schedule: { queue, delay, action in
+                    XCTFail("Registration already consumed the deadline")
+                    return clock.fireOnNextTurn(queue, delay, action)
+                }, query: { _, _, _, _ in
+                    clock.advance(to: 0.4)
+                    return { capture.didClose() }
+                })
+            XCTFail("Accepted an expired registration")
+        } catch { XCTAssertEqual(error as? TunnelEndpointResolver.CandidateFailure, .deadlineExceeded) }
         XCTAssertEqual(capture.snapshot.closes, 1)
     }
 
@@ -124,13 +176,14 @@ final class TunnelEndpointCollectionScheduleTests: XCTestCase {
     }
 
     func testSupersessionBeforeDeadlineCancelsInsteadOfAdoptingAnswer() async throws {
-        let capture = Capture()
+        let capture = Capture(), clock = EndpointDeadlineTestScheduler()
         do {
             _ = try await TunnelEndpointDNSCollection.collect("schedule.fixture.invalid", path: path,
-                deadline: now + 0.1, isCurrent: capture.isCurrent, event: capture.record,
+                deadline: 0.1, now: clock.now, isCurrent: capture.isCurrent, event: capture.record,
+                schedule: clock.fireOnNextTurn,
                 query: { host, _, queue, receive in
                     receive(.init(hostname: host, text: "192.0.2.197", interfaceIndex: 0, ttl: 30, added: true))
-                    queue.asyncAfter(deadline: .now() + 0.03) { capture.revoke() }
+                    queue.async { clock.advance(to: 0.03); capture.revoke() }
                     return { capture.didClose() }
                 })
             XCTFail("Superseded collection adopted an answer")

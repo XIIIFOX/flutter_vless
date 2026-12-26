@@ -60,6 +60,7 @@ private final class DNSControlledProxy: @unchecked Sendable {
     private let lock = NSLock()
     private var response: Response = .answer
     private var queries = 0
+    private var refusals = 0
     private var failure: String?
 
     init(port: Int, proto: String) {
@@ -76,6 +77,7 @@ private final class DNSControlledProxy: @unchecked Sendable {
     func stop() { shutdown(fd, SHUT_RDWR); close(fd) }
     func mode(_ next: Response) { lock.lock(); response = next; lock.unlock() }
     func state() -> (Int, String?) { lock.lock(); defer { lock.unlock() }; return (queries, failure) }
+    func refusalCount() -> Int { lock.lock(); defer { lock.unlock() }; return refusals }
     private func fail(_ message: String) { lock.lock(); failure = message; lock.unlock() }
 
     private func serve(_ client: Int32) {
@@ -93,6 +95,7 @@ private final class DNSControlledProxy: @unchecked Sendable {
             guard text.hasPrefix("CONNECT 1.1.1.1:53 HTTP/1.1"), text.contains("Proxy-Authorization: Basic \(token)") else {
                 return fail("HTTP upstream destination/auth mismatch")
             }
+            if mode == .refuseConnection { lock.lock(); refusals += 1; lock.unlock() }
             let reply = mode == .refuseConnection ? "HTTP/1.1 502 Bad Gateway\r\n\r\n" : "HTTP/1.1 200 Connection Established\r\n\r\n"
             _ = LocalSOCKS5Client.sendAll(fd: client, bytes: Array(reply.utf8))
             if mode == .refuseConnection { return }
@@ -112,6 +115,7 @@ private final class DNSControlledProxy: @unchecked Sendable {
             guard LocalSOCKS5Client.receiveExactly(fd: client, count: 10) == [5, 1, 0, 1, 1, 1, 1, 1, 0, 53] else {
                 return fail("DNS was not TCP CONNECT to upstream resolver")
             }
+            if mode == .refuseConnection { lock.lock(); refusals += 1; lock.unlock() }
             _ = LocalSOCKS5Client.sendAll(fd: client, bytes: [5, mode == .refuseConnection ? 5 : 0, 0, 1, 127, 0, 0, 1, 0, 53])
             if mode == .refuseConnection { return }
         }
@@ -283,14 +287,28 @@ func runDNSRuntimeChecks() throws {
         precondition(XRayStartPrivate(prepared.data, ProbeLogger(), &error))
         upstream.mode(.servfail)
         for udp in [false, true] {
-            let answer = try queryVirtualDNS(proxyPort: managedPort, credentials: credentials, udp: udp, id: udp ? 0x4501 : 0x4500)
-            precondition(answer != nil && answer![3] & 15 == 2, "DNS SERVFAIL must not switch to another resolver")
+            let id: UInt16 = udp ? 0x4501 : 0x4500
+            let answer = try queryVirtualDNS(proxyPort: managedPort, credentials: credentials, udp: udp, id: id)
+            precondition(answer == dnsServfailResponse(id: id), "Upstream SERVFAIL must preserve the question and return no answers")
             precondition(trap.count() == 0, "Core root DNS must not bypass the configured proxy on SERVFAIL")
         }
         upstream.mode(.refuseConnection)
+        // Core 26.12.22 merges DNS transport failures into a SERVFAIL reply.
+        // Earlier SDKs dropped the query. Neither may fall back to a direct resolver.
+        let legacy = XRayGetVersion() == "26.11.9"
         for udp in [false, true] {
-            let answer = try? queryVirtualDNS(proxyPort: managedPort, credentials: credentials, udp: udp, id: udp ? 0x4601 : 0x4600)
-            precondition(answer == nil, "Proxy refusal must not fall back to a direct resolver")
+            let before = upstream.refusalCount()
+            let id: UInt16 = udp ? 0x4601 : 0x4600
+            let answer = try? queryVirtualDNS(proxyPort: managedPort, credentials: credentials, udp: udp, id: id)
+            let expected = legacy ? nil : dnsServfailResponse(id: id)
+            let attempts = upstream.refusalCount() - before
+            guard answer == expected, attempts > 0, trap.count() == 0 else {
+                let code = answer.flatMap { $0.count >= 12 ? Int($0[3] & 15) : nil } ?? -1
+                print("DNS_PROXY_REFUSAL_FAILED=\(proto);UDP=\(udp);attempts=\(attempts);rcode=\(code);direct=\(trap.count())")
+                fflush(stdout)
+                preconditionFailure("Proxy refusal must fail closed with the expected DNS response")
+            }
+            print("DNS_PROXY_REFUSAL_PASS=\(proto);UDP=\(udp);result=\(legacy ? "dropped" : "servfail")")
         }
         XRayStop()
         let (count, failure) = upstream.state()
@@ -304,5 +322,12 @@ private func dnsNoDataResponse(id: UInt16) -> [UInt8] {
     var response = dnsProbeQuery(id: id, type: 28)
     response[2] = 0x85 // response, authoritative, recursion desired
     response[3] = 0x80 // recursion available, NOERROR
+    return response
+}
+
+private func dnsServfailResponse(id: UInt16) -> [UInt8] {
+    var response = dnsProbeQuery(id: id)
+    response[2] = 0x85 // response, authoritative, recursion desired
+    response[3] = 0x82 // recursion available, SERVFAIL, all record counts stay zero
     return response
 }

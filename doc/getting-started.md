@@ -32,10 +32,11 @@ flutter run -d ios
 flutter run -d windows
 ```
 
-Platform caveats still apply: iOS needs a real signed device for VPN mode,
-macOS needs the Packet Tunnel setup and a valid Apple Team on both macOS
-targets, and Windows needs `xray.exe` in place. For macOS, run
-`flutter run -d macos` after the workspace signing is valid.
+iOS VPN mode requires a signed build on a physical device. On macOS, configure
+the Packet Tunnel and select a valid Apple Team for both targets before
+running `flutter run -d macos`. On Windows x64 the first Example build downloads
+and verifies the managed runtime and VPN helpers. For a custom runtime, follow
+the [Windows Example setup guide](../example/windows/README.md).
 
 ## 1. Add The Dependency
 
@@ -43,7 +44,7 @@ Add the dependency to your `pubspec.yaml` and run `flutter pub get`:
 
 ```yaml
 dependencies:
-  flutter_vless: ^1.1.8
+  flutter_vless: ^1.1.8+2
 ```
 
 Prepare the platform and connection mode your app uses:

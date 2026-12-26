@@ -72,9 +72,35 @@ bool CopyImage(const fs::path& source, const fs::path& destination,
   }
   return ok;
 }
+
+// A just-stopped image or a short-lived reader can still deny deletion. Keep
+// the non-delete-shared directory handle throughout the retries. A busy image
+// must not stop us unlinking the private configuration in the same pass.
+void UnlinkSnapshotFiles(const fs::path& directory) {
+  const auto deadline = Clock::now() + std::chrono::milliseconds(300);
+  for (DWORD delay = 10;; delay = delay < 80 ? delay * 2 : 80) {
+    bool busy = false;
+    std::error_code error;
+    for (fs::directory_iterator file(directory, error), end;
+         !error && file != end; file.increment(error)) {
+      if (DeleteFileW(file->path().c_str())) continue;
+      const DWORD status = GetLastError();
+      if (status == ERROR_SHARING_VIOLATION || status == ERROR_LOCK_VIOLATION ||
+          status == ERROR_ACCESS_DENIED) {
+        busy = true;
+      }
+    }
+    if (!busy || Clock::now() + std::chrono::milliseconds(delay) > deadline) return;
+    Sleep(delay);
+  }
+}
 }
 ProtectedRuntime::~ProtectedRuntime() {
-  if (directory_handle_ != INVALID_HANDLE_VALUE) CloseHandle(directory_handle_);
+  if (directory_handle_ != INVALID_HANDLE_VALUE) {
+    UnlinkSnapshotFiles(directory_);
+    CloseHandle(directory_handle_);
+  }
+  // One final pass for the directory itself and partial creation failures.
   if (!directory_.empty()) { std::error_code error; fs::remove_all(directory_, error); }
 }
 bool ProtectedRuntime::Create(const fs::path& bundled_xray, bool copy_geo_assets,

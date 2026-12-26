@@ -1,0 +1,445 @@
+"""Measure protected Wintun forwarding on a disposable GitHub Windows runner."""
+
+import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+import hashlib
+import http.client
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import count
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import statistics
+import subprocess
+import threading
+import time
+
+import runtime_smoke as smoke
+import release_ipv6_udp as release
+import runtime_transport_fixture as protocols
+
+
+HOST = "steady-load.invalid"
+CHUNK = bytes(range(256)) * 256
+CHUNKS_PER_TRANSFER = 16
+TRANSFERS_PER_SECOND = 4
+PAYLOAD_SIZE = len(CHUNK) * CHUNKS_PER_TRANSFER
+SAMPLE_SECONDS = 5
+RECOVERY_SECONDS = 50
+
+
+class PayloadServer(ThreadingHTTPServer):
+    def __init__(self, address):
+        self.token = os.urandom(16).hex()
+        self.receipts = deque(maxlen=128)
+        self.receipts_lock = threading.Lock()
+        super().__init__(address, PayloadOrigin)
+
+    def transfer_observations(self, request_ids):
+        with self.receipts_lock:
+            return [dict(row) for row in self.receipts if row["request_id"] in request_ids]
+
+
+class TlsPayloadServer(PayloadServer):
+    def __init__(self, address, tls):
+        self.tls = tls
+        super().__init__(address)
+
+    def finish_request(self, request, client_address):
+        request.settimeout(5)
+        try:
+            with self.tls.wrap_socket(request, server_side=True) as secured:
+                super().finish_request(secured, client_address)
+        except OSError:
+            # This was an incomplete TLS exchange; it cannot produce a receipt.
+            pass
+
+
+class PayloadOrigin(BaseHTTPRequestHandler):
+    timeout = 5
+
+    def do_GET(self):
+        request_id = self.headers.get("X-Fixture-Request", "")
+        if self.path != "/payload" or self.headers.get("Host") != HOST or not re.fullmatch(r"[a-z0-9-]{1,60}", request_id):
+            self.send_error(404)
+            return
+        receipt = dict(request_id=request_id, accepted_at=time.monotonic(), written_bytes=0)
+        with self.server.receipts_lock:
+            self.server.receipts.append(receipt)
+        written = 0
+        try:
+            self.send_response(200)
+            self.send_header("Content-Length", str(PAYLOAD_SIZE))
+            self.send_header("X-Fixture-Token", self.server.token)
+            self.end_headers()
+            for chunk in range(CHUNKS_PER_TRANSFER):
+                written += self.wfile.write(CHUNK)
+                with self.server.receipts_lock:
+                    if chunk == 0:
+                        receipt["started_body_at"] = time.monotonic()
+                    receipt.update(written_bytes=written, last_write_at=time.monotonic())
+        except (BrokenPipeError, ConnectionResetError, TimeoutError) as error:
+            with self.server.receipts_lock:
+                receipt["error"] = type(error).__name__
+        finally:
+            with self.server.receipts_lock:
+                receipt.update(written_bytes=written, completed_at=time.monotonic())
+
+    def log_message(self, *_):
+        pass
+
+
+def fetch_payload(target, source, token, request_id, receipt, *, timeout=5, origin_tls=None):
+    with ExitStack() as owned:
+        connection = owned.enter_context(socket.create_connection(target, timeout=timeout))
+        assert connection.getsockname()[0] == source, "Payload connection bypassed Wintun"
+        receipt["connected_at"] = time.monotonic()
+        if origin_tls is not None:
+            connection = owned.enter_context(origin_tls.wrap_socket(connection, server_hostname=protocols.SERVER_NAME))
+            receipt["tls_validated_at"] = time.monotonic()
+        connection.sendall(f"GET /payload HTTP/1.1\r\nHost: {HOST}\r\nX-Fixture-Request: {request_id}\r\n"
+                           "Connection: close\r\n\r\n".encode("ascii"))
+        with http.client.HTTPResponse(connection) as response:
+            response.begin()
+            assert response.status == 200 and response.length == PAYLOAD_SIZE, "Unexpected fixture payload"
+            assert response.getheader("X-Fixture-Token") == token, "Response came from an unexpected origin"
+            receipt["validated_headers_at"] = time.monotonic()
+            for _ in range(CHUNKS_PER_TRANSFER):
+                chunk = response.read(len(CHUNK))
+                receipt["received_bytes"] += len(chunk)
+                receipt["last_read_at"] = time.monotonic()
+                assert chunk == CHUNK, "Fixture payload was truncated or corrupt"
+    return PAYLOAD_SIZE
+
+
+def measure_transfer(transfer, request_id):
+    receipt = dict(request_id=request_id, started_at=time.monotonic(), received_bytes=0, verified_bytes=0)
+    try:
+        receipt["verified_bytes"] = transfer(request_id, receipt=receipt)
+    except (OSError, http.client.HTTPException, AssertionError) as error:
+        receipt["error"] = type(error).__name__
+    finally:
+        receipt["finished_at"] = time.monotonic()
+    return receipt
+
+
+def load_profile(address, origin_port, dns_port, transport_outbound=None):
+    payload = (transport_outbound if transport_outbound is not None else
+               {"protocol": "freedom", "tag": "payload", "settings": {"redirect": f"{address}:{origin_port}"}})
+    destination = {"domain": [f"full:{HOST}"]} if transport_outbound is None else {
+        "domain": [f"full:{protocols.SERVER_NAME}"]}
+    return {
+        "dns": {"servers": [f"tcp://{address}:{dns_port}"]},
+        "outbounds": [
+            {"protocol": "freedom", "tag": "runner-direct"},
+            payload,
+        ],
+        "routing": {"domainStrategy": "AsIs", "rules": [
+            {"type": "field", **destination, "outboundTag": "payload"},
+        ]},
+    }
+
+
+def workers_for(psutil, pid, report):
+    owner = psutil.Process(pid)
+    probe = Path(owner.exe())
+    workers = {"runtime_probe": owner}
+    for name, process in release.workers_for(psutil, pid, probe.parent, report["tun_build"]).items():
+        role = Path(name).stem
+        require_owned_worker(probe, pid, process, role)
+        workers[role] = process
+    report["verified_generations"] += 1
+    return workers
+
+
+def sample(workers, start, payload_bytes, *, cpu_split=False):
+    row = {"seconds": time.monotonic() - start, "payload_bytes": payload_bytes, "processes": {}}
+    for name, process in workers.items():
+        assert process.is_running(), f"{name} exited or restarted during measurement"
+        with process.oneshot():
+            times = process.cpu_times()
+            memory = process.memory_info()
+            row["processes"][name] = dict(pid=process.pid, cpu_seconds=times.user + times.system,
+                rss_bytes=memory.rss, private_bytes=memory.private,
+                handles=process.num_handles(), threads=process.num_threads())
+            if cpu_split and name in ("xray", "tun2socks"):
+                row["processes"][name].update(user_seconds=times.user, kernel_seconds=times.system)
+    return row
+
+
+def summarize(samples):
+    first, last = samples[0], samples[-1]
+    elapsed = last["seconds"] - first["seconds"]
+    payload_bytes = last["payload_bytes"] - first["payload_bytes"]
+    processes = {}
+    for name, initial in first["processes"].items():
+        rows = [row["processes"][name] for row in samples]
+        final = rows[-1]
+        window_cpu = [
+            100 * (after["processes"][name]["cpu_seconds"] - before["processes"][name]["cpu_seconds"])
+            / (after["seconds"] - before["seconds"])
+            for before, after in zip(samples, samples[1:])
+        ]
+        metrics = {
+            "one_core_cpu_percent": round(100 * (final["cpu_seconds"] - initial["cpu_seconds"]) / elapsed, 2),
+            "peak_window_one_core_cpu_percent": round(max(window_cpu), 2),
+        }
+        for field in ("rss_bytes", "private_bytes", "handles", "threads"):
+            values = [row[field] for row in rows]
+            metrics[field] = dict(first=initial[field], last=final[field],
+                                  median=statistics.median(values), peak=max(values))
+        processes[name] = metrics
+    return dict(seconds=round(elapsed, 2), payload_bytes=payload_bytes,
+                payload_mbps=round(8 * payload_bytes / elapsed / 1_000_000, 2), processes=processes)
+
+
+def run_phase(report, label, duration, workers, start, transfer=None, *, transfers_per_second=TRANSFERS_PER_SECOND,
+              readiness=None, origins=None):
+    baseline = report["payload_bytes"]
+    samples = report["samples"][label] = [sample(workers, start, baseline)]
+    phase_start = time.monotonic()
+    if transfer is None:
+        for offset in range(SAMPLE_SECONDS, duration + 1, SAMPLE_SECONDS):
+            time.sleep(max(0, phase_start + offset - time.monotonic()))
+            samples.append(sample(workers, start, report["payload_bytes"]))
+    else:
+        with ThreadPoolExecutor(max_workers=transfers_per_second) as pool:
+            for offset in range(duration):
+                time.sleep(max(0, phase_start + offset - time.monotonic()))
+                assert time.monotonic() < phase_start + duration, "Payload phase missed its deadline"
+                snapshot = readiness()
+                started_at = time.monotonic()
+                request_ids = [f"{label.replace('_', '-')}-{offset}-{lane}" for lane in range(transfers_per_second)]
+                receipts = list(pool.map(lambda request_id: measure_transfer(transfer, request_id), request_ids))
+                report["payload_bytes"] += sum(row["verified_bytes"] for row in receipts)
+                if any("error" in row for row in receipts):
+                    report["transfer_failure"] = dict(
+                        phase=label, offered_second=offset,
+                        before=dict(time=started_at, state=snapshot),
+                        after=dict(time=time.monotonic(), state=readiness()),
+                        client=receipts, origin=origins(set(request_ids)))
+                    raise AssertionError("A scheduled Wintun payload failed; see transfer_failure in soak-results.json")
+                if (offset + 1) % SAMPLE_SECONDS == 0:
+                    time.sleep(max(0, phase_start + offset + 1 - time.monotonic()))
+                    samples.append(sample(workers, start, report["payload_bytes"]))
+        assert report["payload_bytes"] - baseline == duration * transfers_per_second * PAYLOAD_SIZE
+        assert all(after["payload_bytes"] > before["payload_bytes"] for before, after in zip(samples, samples[1:]))
+        actual_rate = 8 * (report["payload_bytes"] - baseline) / (samples[-1]["seconds"] - samples[0]["seconds"])
+        target_rate = 8 * transfers_per_second * PAYLOAD_SIZE
+        assert actual_rate >= 0.99 * target_rate, "Protected payload throughput missed its offered rate"
+    report["phases"][label] = summarize(samples)
+    print(label + " " + json.dumps(report["phases"][label]), flush=True)
+
+
+def await_protected_recovery(state, process, after_tick, started, evidence, *, timeout=RECOVERY_SECONDS):
+    deadline = started + timeout
+    stopped = False
+    while time.monotonic() < deadline:
+        assert process.poll() is None, "Runtime probe exited during recovery"
+        snapshot = smoke.read_traffic_state(state)
+        if snapshot is not None and snapshot["tick"] > after_tick:
+            after_tick = snapshot["tick"]
+            elapsed_ms = round(1000 * (time.monotonic() - started))
+            evidence.append(dict(at_ms=elapsed_ms, tick=after_tick,
+                                 running=snapshot["running"], protecting=snapshot["protecting"]))
+            assert snapshot["protecting"], "Windows released WFP while forwarding was unavailable"
+            if not snapshot["running"]:
+                stopped = True
+            elif stopped:
+                return elapsed_ms
+        time.sleep(0.05)
+    raise AssertionError("Windows did not report protected recovery after the worker stalled")
+
+
+def require_owned_worker(probe, parent_pid, worker, name):
+    assert worker.ppid() == parent_pid, "Worker does not belong to this probe"
+    actual = Path(worker.exe())
+    expected = probe.with_name(name + ".exe")
+    if name == "tun2socks":
+        assert expected.samefile(actual), "Unexpected tun2socks image"
+        return
+    assert name == "xray" and actual.name.lower() == expected.name
+    # VpnService executes an administrator-owned copy in the Windows Temp
+    # directory. Its inode is intentionally different from the bundled input.
+    windows_temp = Path(os.environ["SystemRoot"]) / "Temp"
+    assert re.fullmatch(r"flutter-vless-protected-[0-9a-f]{64}", actual.parent.name)
+    assert windows_temp.samefile(actual.parent.parent), "Xray is outside the private runtime directory"
+    assert hashlib.sha256(actual.read_bytes()).digest() == hashlib.sha256(expected.read_bytes()).digest(), \
+        "The private Xray image differs from this probe's bundled input"
+
+
+def exercise_stall(probe, process, state, workers, report, name, transfer, psutil):
+    stalled = workers[name]
+    require_owned_worker(probe, process.pid, stalled, name)
+    before = smoke.await_traffic_baseline(state, True)
+    record = {
+        "worker": name, "before_pids": {role: worker.pid for role, worker in workers.items()},
+        "readiness": [], "verified_bytes_before_stall": transfer(timeout=5),
+    }
+    report["recovery"].append(record)
+    started = time.monotonic()
+    stalled.suspend()
+    try:
+        # The Windows process and the other worker are still alive. The failed
+        # transfer uses only the owned Wintun profile and its local HTTP origin.
+        assert all(worker.is_running() for worker in workers.values()), "Worker exited before the stall"
+        record["workers_alive_at_stall"] = True
+        try:
+            transfer(timeout=0.5)
+        except (OSError, http.client.HTTPException):
+            record["stalled_transfer_ms"] = round(1000 * (time.monotonic() - started))
+        else:
+            raise AssertionError("Suspended worker unexpectedly delivered an exact payload")
+        record["ready_ms"] = await_protected_recovery(state, process, before["tick"], started,
+                                                       record["readiness"])
+        replacements = workers_for(psutil, process.pid, report)
+        record["after_pids"] = {role: worker.pid for role, worker in replacements.items()}
+        for replaced in ("xray", "tun2socks"):
+            assert replacements[replaced].pid != workers[replaced].pid and not workers[replaced].is_running(), \
+                "Recovery did not replace both native workers"
+        counter_baseline = smoke.await_traffic_baseline(state, True)
+        record["recovery_counters"] = [counter_baseline]
+        record["verified_bytes_after_restart"] = transfer(timeout=5)
+        record["first_verified_after_ms"] = round(1000 * (time.monotonic() - started))
+        counters = smoke.await_traffic_counters(state, counter_baseline, True, True,
+            minimum_download=PAYLOAD_SIZE, observations=record["recovery_counters"])
+        assert all(tick["protecting"] and tick["running"] for tick in record["recovery_counters"])
+        assert counters["download"] - counter_baseline["download"] >= PAYLOAD_SIZE
+        return replacements
+    finally:
+        if stalled.is_running():
+            try:
+                stalled.resume()
+            except psutil.NoSuchProcess:
+                pass
+
+
+def run(probe, directory, report, psutil, load_minutes, transfers_per_second, inject_stalls, transport):
+    # Select the same underlay as the native fixture without sending a packet.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+        route.connect(("192.0.2.1", 9))
+        address = route.getsockname()[0]
+    assert smoke.native(probe, "policy-count") == "0", "Unexpected pre-existing protection policy"
+    profile, stop, state, guard_stop = [directory / ("soak" + suffix) for suffix in
+                                       (".json", ".stop", ".state.json", ".guard-stop")]
+    assert not any(path.exists() for path in (profile, stop, state, guard_stop)), "Soak requires fresh outputs"
+    # Preserve the disposable runner's ordinary DNS through the existing relay.
+    smoke.REAL_DNS = True
+    with ExitStack() as servers:
+        if transport is None:
+            origin = smoke.start_profile_server(servers, PayloadServer((address, 0)))
+            origin_tls, transport_outbound = None, None
+        else:
+            origin, origin_tls, transport_outbound = servers.enter_context(
+                protocols.start(probe.with_name("xray.exe"), address, transport, TlsPayloadServer))
+        dns = smoke.Server((address, 0), smoke.DirectDns)
+        dns.questions, dns.questions_lock = [], threading.Lock()
+        smoke.start_profile_server(servers, dns)
+        origin.verify_request = lambda request, source: source[0] == (address if transport is None else "127.0.0.1")
+        origin_port, dns_port = origin.server_address[1], dns.server_address[1]
+        profile.write_text(json.dumps(load_profile(address, origin_port, dns_port, transport_outbound)),
+                           encoding="utf-8")
+        load_seconds = load_minutes * 60
+        worker_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 45)
+        guard_deadline = str(load_seconds + 3 * RECOVERY_SECONDS + 90)
+        with (directory / "soak-service.log").open("w") as log:
+            process = subprocess.Popen([str(probe), "run-vpn", str(profile), worker_deadline, str(stop), str(state)],
+                                       cwd=directory, stdout=log, stderr=log)
+            guard = None
+            try:
+                guard = subprocess.Popen([str(probe), "guard", str(process.pid), guard_deadline, str(guard_stop)],
+                                         cwd=directory, stdout=log, stderr=log)
+                smoke.await_state(state, True, timeout=50)
+                workers = workers_for(psutil, process.pid, report)
+                target = (smoke.PROFILE_TUN_TARGET, origin_port)
+
+                probe_sequence = count()
+
+                def transfer(request_id=None, *, timeout=5, receipt=None):
+                    request_id = request_id if request_id is not None else f"check-{next(probe_sequence)}"
+                    receipt = receipt if receipt is not None else {"received_bytes": 0}
+                    return fetch_payload(target, "10.0.85.2", origin.token, request_id, receipt,
+                                         timeout=timeout, origin_tls=origin_tls)
+
+                traffic_options = dict(
+                    transfers_per_second=transfers_per_second,
+                    readiness=lambda: smoke.read_traffic_state(state), origins=origin.transfer_observations)
+
+                # Qualify the exact path and counters before starting the timed workload.
+                transfer()
+                smoke.await_traffic_baseline(state, True)
+                start = time.monotonic()
+                run_phase(report, "idle", 10, workers, start)
+                before = smoke.await_traffic_baseline(state, True)
+                for label in ("early_load", "middle_load", "late_load"):
+                    run_phase(report, label, load_seconds // 3, workers, start, transfer, **traffic_options)
+                run_phase(report, "post_load_idle", 15, workers, start)
+                after = smoke.await_traffic_counters(state, before, True, True,
+                                                    minimum_download=report["payload_bytes"])
+                report["tunnel_downlink_bytes"] = after["download"] - before["download"]
+                report["tunnel_uplink_bytes"] = after["upload"] - before["upload"]
+                assert report["tunnel_downlink_bytes"] >= report["payload_bytes"], "Owned counters missed the payload"
+                if inject_stalls:
+                    for worker in ("tun2socks", "xray"):
+                        workers = exercise_stall(probe, process, state, workers, report, worker, transfer, psutil)
+                    # Prove byte integrity and sustained progress after both generations changed.
+                    run_phase(report, "after_recovery", 15, workers, start, transfer, **traffic_options)
+                stop.touch()
+                assert process.wait(timeout=18) == 0, "VPN Stop failed"
+                report["cleanup"] = dict(policy_filters=int(smoke.native(probe, "policy-count")),
+                    workers_remaining=[name for name, worker in workers.items() if worker.is_running()])
+                assert report["cleanup"] == dict(policy_filters=0, workers_remaining=[]), "VPN cleanup incomplete"
+            finally:
+                try:
+                    release.stop(process, stop, 18)
+                    smoke.native(probe, "release-protection")
+                finally:
+                    if guard is not None:
+                        release.stop(guard, guard_stop, 10)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", required=True, type=Path)
+    parser.add_argument("--load-minutes", type=int, choices=(3, 10, 45), default=3)
+    parser.add_argument("--transfers-per-second", type=int, choices=(4, 5), default=TRANSFERS_PER_SECOND)
+    parser.add_argument("--transport", choices=protocols.TRANSPORTS)
+    parser.add_argument("--worker", choices=("published", "guard"), default="published")
+    parser.add_argument("--exercise-stalls", action="store_true", help="Suspend each owned worker after the short soak")
+    args = parser.parse_args()
+    if args.exercise_stalls and args.load_minutes != 3:
+        parser.error("--exercise-stalls requires the short 3-minute soak")
+    expected = dict(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="workflow_dispatch",
+                    RUNNER_ENVIRONMENT="github-hosted", RUNNER_ARCH="X64", RUNNER_OS="Windows",
+                    VLESS_FIXTURE_RUNTIME_SOURCE="published")
+    if (os.name != "nt" or not __debug__ or any(os.getenv(k) != v for k, v in expected.items())
+            or not (args.directory / "release-admitted").is_file()):
+        raise SystemExit("The sustained VPN test requires a disposable GitHub Windows runner")
+
+    import psutil
+
+    directory = args.directory.resolve()
+    images = release.worker_hashes(args.worker)
+    report = dict(head=os.environ.get("GITHUB_SHA"), load_minutes=args.load_minutes,
+                  tun_build=args.worker, verified_generations=0,
+                  worker_sha256={k: images[k] for k in ("xray.exe", "tun2socks.exe")},
+                  transfers_per_second=args.transfers_per_second, payload_bytes=0, samples={}, phases={},
+                  recovery=[], planned_worker_stalls=args.exercise_stalls, transport=args.transport, passed=False,
+                  cpu_scope="Owned long-lived workers only; one-shot stats queries are separate processes.")
+    try:
+        release.verify_release(directory, args.worker)
+        run(directory / "runtime_probe.exe", directory, report, psutil, args.load_minutes,
+            args.transfers_per_second, args.exercise_stalls, args.transport)
+        release.verify_release(directory, args.worker)
+        report["passed"] = True
+    finally:
+        (directory / "soak-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print("WINDOWS_WINTUN_SOAK_PASS=1", flush=True)
+
+
+if __name__ == "__main__":
+    main()

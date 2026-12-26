@@ -6,8 +6,38 @@ on:
       validation:
         description: Validation scope
         type: choice
-        options: [all, numeric-ipv6, typed-profile]
+        options: [all, numeric-ipv6, typed-profile, ipv6-udp, wintun-recovery]
         default: all
+      udp_seconds:
+        description: Duration of the IPv6 UDP test on the published release
+        type: choice
+        options: ['180', '720', '3600']
+        default: '180'
+      udp_schedule:
+        description: Sender timing, with optional phase sweep or five-second ABBA blocks
+        type: choice
+        options: [paced, burst, sweep, abba]
+        default: sweep
+      udp_reader:
+        description: Single-slot native UDP endpoint or earlier Python controls
+        type: choice
+        options: [native, threaded, inline]
+        default: native
+      udp_worker:
+        description: Shipped tun2socks, read comparison, diagnostic trace or Wintun pressure candidate
+        type: choice
+        options: [published, pair, candidate, trace, guard]
+        default: published
+      udp_scenario:
+        description: Slow peers in a 180 s diagnostic or in a separate candidate pilot or hour
+        type: choice
+        options: [steady, delayed-peer, mixed, deadline-probe]
+        default: steady
+      recovery_transport:
+        description: Add a protected worker recovery job to IPv6 UDP, or select the recovery-only transport
+        type: choice
+        options: [default, direct, vless-raw-reality-vision, vless-websocket-tls, vless-xhttp-h2-tls]
+        default: default
       runtime_source:
         description: Build a candidate or test the fixed public native release
         type: choice
@@ -25,7 +55,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-runtime-${{ github.ref }}
+  # Timing and worker comparisons use their own hosted VMs.
+  group: windows-runtime-${{ github.ref }}${{ inputs.udp_scenario == 'mixed' && '-mixed' || inputs.udp_scenario == 'delayed-peer' && format('-delayed-peer-{0}', inputs.udp_worker) || inputs.udp_worker == 'guard' && '-worker-guard' || inputs.udp_worker == 'trace' && '-worker-trace' || inputs.udp_worker == 'pair' && '-worker-pair' || inputs.udp_worker == 'candidate' && '-worker-candidate' || inputs.validation == 'ipv6-udp' && inputs.udp_schedule == 'abba' && inputs.udp_seconds == '180' && '-phase-control' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -46,9 +77,45 @@ jobs:
         shell: bash
         run: |
           python tool/windows/test_runtime_fixtures.py
+          python tool/windows/test_release_ipv6_udp.py
+          python tool/windows/test_compare_udp_workers.py
+          python tool/windows/test_report_udp_events.py
+          python tool/windows/test_tun_trace.py
+          python tool/windows/test_udp_side_flow.py
+          python tool/windows/test_runtime_soak.py
+          python tool/windows/test_report_release_peaks.py
+          python tool/windows/test_udp_queue.py
           python tool/windows/test_package_managed_runtime.py
           python tool/windows/test_install_published_runtime.py
           python third_party/xray-native-dns/test_xhttp_listener_lifetime_patch.py
+      - name: Require published workers for Wintun load tests
+        if: ${{ (inputs.validation == 'ipv6-udp' || inputs.validation == 'wintun-recovery') && inputs.runtime_source != 'published' }}
+        shell: pwsh
+        run: throw 'Select published to exercise the exact release'
+      - name: Keep slow-reader injection out of all release tests
+        if: >-
+          inputs.udp_scenario == 'delayed-peer' &&
+          !((inputs.udp_worker == 'trace' && inputs.udp_seconds == '180') ||
+            (inputs.udp_worker == 'guard' && (inputs.udp_seconds == '180' || inputs.udp_seconds == '3600')))
+        shell: pwsh
+        run: throw 'A slow peer requires a 180 s trace, a 180 s candidate or a 3600 s candidate'
+      - name: Require guarded workers for simultaneous TCP and UDP pressure
+        if: inputs.udp_scenario == 'mixed' && (inputs.udp_worker != 'guard' || (inputs.udp_seconds != '180' && inputs.udp_seconds != '3600'))
+        shell: pwsh
+        run: throw 'Mixed pressure requires a 180 s or 3600 s candidate'
+      - name: Isolate the intentional overflow recovery check
+        if: inputs.udp_scenario == 'deadline-probe' && (inputs.udp_worker != 'trace' || inputs.udp_seconds != '180')
+        shell: pwsh
+        run: throw 'The timeout probe requires a dedicated 180 s diagnostic'
+      - name: Keep the tun2socks experiment separate from release checks
+        if: >-
+          (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace' || inputs.udp_worker == 'guard') &&
+          (inputs.validation != 'ipv6-udp' || inputs.udp_reader != 'native' ||
+          inputs.udp_schedule != 'sweep' ||
+          (inputs.udp_worker != 'guard' && inputs.recovery_transport != 'default') ||
+          (inputs.udp_worker == 'pair' && inputs.udp_seconds != '180'))
+        shell: pwsh
+        run: throw 'Experiments require native IPv6 sweep. Only guard can add a separate recovery job. The paired test uses 180 s per arm.'
       - name: Record toolchain and operating system
         shell: pwsh
         run: |
@@ -58,9 +125,9 @@ jobs:
       - name: Download and verify the pinned Windows runtime
         shell: pwsh
         run: |
-          $url = 'https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip'
+          $url = 'https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-windows-64.zip'
           Invoke-WebRequest $url -OutFile build/xray-windows.zip
-          if ((Get-FileHash build/xray-windows.zip -Algorithm SHA256).Hash.ToLower() -ne '1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d') { throw 'Xray checksum mismatch' }
+          if ((Get-FileHash build/xray-windows.zip -Algorithm SHA256).Hash.ToLower() -ne '911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d') { throw 'Xray checksum mismatch' }
           Expand-Archive build/xray-windows.zip build/windows-runtime -Force
           # Runtime-only update: retain the project's full GeoDAT, not the upstream lite bundle.
           Copy-Item android_runtime/xray_android/src/main/assets/geoip.dat,android_runtime/xray_android/src/main/assets/geosite.dat build/windows-runtime -Force
@@ -71,7 +138,7 @@ jobs:
           $version = @(& build/windows-runtime/xray.exe version)
           if ($LASTEXITCODE) { throw 'Xray version failed' }
           $version | Tee-Object -FilePath build/windows-runtime/official-version.log
-          if ($version.Count -lt 1 -or $version[0] -notmatch '^Xray 26\.11\.9(?:\s|$)') { throw 'Unexpected pinned Xray version' }
+          if ($version.Count -lt 1 -or $version[0] -notmatch '^Xray 26\.12\.22(?:\s|$)') { throw 'Unexpected pinned Xray version' }
       - name: Install the checksum-pinned published managed runtime
         if: ${{ inputs.runtime_source == 'published' }}
         shell: pwsh
@@ -79,10 +146,38 @@ jobs:
           python tool/windows/install_published_runtime.py --directory build/windows-runtime 2>&1 | Tee-Object -FilePath build/windows-runtime/published-runtime.log
           if ($LASTEXITCODE) { throw 'Published runtime verification failed' }
           Get-FileHash build/windows-runtime/xray.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
+      - name: Select the compiler for the Wintun candidate only
+        if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Stage the uninstrumented Wintun candidate on this disposable runner
+        if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
+        shell: pwsh
+        run: |
+          python third_party/tun2socks-windows/pressure.py --output build/tun-guard --verify-bundle lib/src/setup/windows/tun2socks-windows-amd64.zip
+          if ($LASTEXITCODE) { throw 'Wintun candidate build failed' }
+          python -c "from pathlib import Path; import sys; sys.path.insert(0,'tool/windows'); import release_ipv6_udp as udp; udp.verify_release(Path('build/windows-runtime'))"
+          if ($LASTEXITCODE) { throw 'Unexpected published baseline' }
+          Copy-Item build/tun-guard/tun2socks.exe build/windows-runtime/tun2socks.exe -Force
+          Copy-Item build/tun-guard/manifest.json build/windows-runtime/guard-results.json
+          python -c "from pathlib import Path; import sys; sys.path.insert(0,'tool/windows'); import release_ipv6_udp as udp; udp.verify_release(Path('build/windows-runtime'), 'guard')"
+          if ($LASTEXITCODE) { throw 'Unrecognized worker or core' }
+          Get-FileHash build/windows-runtime/tun2socks.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
+      - name: Save independent build and notices for the candidate
+        if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tun-guard-${{ matrix.os }}
+          path: |
+            build/tun-guard/manifest.json
+            build/tun-guard/tun2socks-windows-amd64.zip
+          retention-days: 7
       - uses: actions/setup-go@v6
         if: ${{ inputs.runtime_source != 'published' }}
         with:
-          go-version-file: third_party/xray-mobile/go.mod
+          go-version: '1.27.5'
           cache-dependency-path: third_party/xray-mobile/go.sum
       - name: Build unpublished routing runtime for this validation
         if: ${{ inputs.runtime_source != 'published' }}
@@ -91,21 +186,24 @@ jobs:
           python tool/build_native_routing_cli.py --balancer-diagnostics --output build/windows-routing-preview
           if ($LASTEXITCODE) { throw 'Optional routing runtime build failed' }
           Copy-Item build/windows-routing-preview/xray.exe build/windows-runtime/xray.exe -Force
+          $version = @(& build/windows-runtime/xray.exe version)
+          if ($LASTEXITCODE -or $version.Count -lt 1 -or $version[0] -notmatch '^Xray 26\.12\.22 \(') { throw 'Unexpected managed Xray version' }
+          $version | Tee-Object -FilePath build/windows-runtime/managed-version.log
           Copy-Item build/windows-routing-preview/result.json build/windows-runtime/native-routing-build-results.json
           Get-FileHash build/windows-runtime/xray.exe | Format-Table | Out-File -Append build/windows-runtime/binary-checksums.log
-      - name: Check WebSocket and TCP DNS cancellation in the candidate source
+      - name: Check WebSocket, TCP DNS and leastPing connection lifetimes
         if: ${{ inputs.runtime_source != 'published' }}
         shell: pwsh
         run: |
           $log = Join-Path $PWD 'build/windows-runtime/transport-lifetime.log'
           Push-Location build/windows-routing-preview/Core
           try {
-            go test -mod=readonly -count=1 -timeout=20s -v -run '^TestNative(WebSocketHandshakeLifetime|RoutedTCPDNSLifetime)$' ./transport/internet/websocket ./app/dns 2>&1 | Tee-Object -FilePath $log
+            go test -mod=readonly -count=1 -timeout=20s -v -run '^TestNative(WebSocketHandshakeLifetime|RoutedTCPDNSLifetime|ObservatoryProbeClosesConnectionAfterResponse)$' ./transport/internet/websocket ./app/dns ./app/observatory 2>&1 | Tee-Object -FilePath $log
             if ($LASTEXITCODE) { throw 'Transport lifetime tests failed' }
           } finally {
             Pop-Location
           }
-          foreach ($test in @('TestNativeWebSocketHandshakeLifetime', 'TestNativeRoutedTCPDNSLifetime')) {
+          foreach ($test in @('TestNativeWebSocketHandshakeLifetime', 'TestNativeRoutedTCPDNSLifetime', 'TestNativeObservatoryProbeClosesConnectionAfterResponse')) {
             if (-not (Select-String -Path $log -Pattern "^--- PASS: $test ")) {
               throw "Transport lifetime test was omitted: $test"
             }
@@ -127,6 +225,7 @@ jobs:
           if ($log -notmatch 'deny filtered same-user') { throw 'Filtered-token boundary was not tested' }
           if ($log -notmatch 'PASS pinned Core preflight') { throw 'Pinned Core preflight was not tested' }
           if ($log -notmatch 'PASS administrator-only Core preflight') { throw 'Administrator-only Core preflight was not tested' }
+          if ($log -notmatch 'WINDOWS_PROTECTED_SNAPSHOT_CLEANUP_PASS=1') { throw 'Snapshot cleanup after a sharing violation was not tested' }
           if ($log -notmatch 'WINDOWS_PROFILE_INSPECTION_PASS=10') { throw 'Isolated public profile inspection was not tested' }
           if ($log -notmatch 'WINDOWS_FINAL_CONFIG_PREFLIGHT_PASS=2') { throw 'Exact final VPN configuration preflight was not tested' }
           if ($log -notmatch 'WINDOWS_ROUTING_ADOPTION_PURE_PASS=36') { throw 'Native routing adoption controls were not tested' }
@@ -138,6 +237,8 @@ jobs:
           if ($log -notmatch 'WINDOWS_PRIVATE_PORT_AVAILABILITY_PASS=2') { throw 'Occupied TCP listener availability was not tested' }
           if ($log -notmatch 'WINDOWS_PACKET_PROBE_SOURCE_GUARD_PASS=4') { throw 'Actual packet-probe allocation source was not tested' }
           if ($log -notmatch 'WINDOWS_PACKET_PROBE_EXCLUSION_PURE_PASS=8') { throw 'Packet-probe listener exclusion and cleanup were not tested' }
+          if ($log -notmatch 'WINDOWS_PACKET_PROBE_BUDGET_PURE_PASS=44 FAIL=0') { throw 'Periodic packet-probe deadline tests did not pass' }
+          if ($log -notmatch 'WINDOWS_PROBE_SILENT_REPLY_RECOVERED=1') { throw 'The loopback probe did not recover from a silent reply' }
           if ($log -notmatch 'WINDOWS_TRAFFIC_SOURCE_GUARD_PASS=4') { throw 'Actual traffic consumer wiring was not tested' }
           if ($log -notmatch 'WINDOWS_TRAFFIC_WIRE_PASS=11') { throw 'Shared Core counter wire cases were not tested' }
           if ($log -notmatch 'WINDOWS_TRAFFIC_CONSUMER_PASS=13') { throw 'Owned counter selection, elapsed rates and status lifecycle were not tested' }
@@ -218,9 +319,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/ensure-windows-unzip
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.9'
+          flutter-version: '3.50.0'
           channel: stable
           cache: true
       - uses: actions/download-artifact@v4
@@ -244,7 +346,7 @@ jobs:
           flutter pub get
           if ($LASTEXITCODE) { throw 'Plugin dependencies failed' }
           $env:XRAY_PROFILE_TEST_NEW_CORE = (Resolve-Path build/windows-runtime/xray.exe -ErrorAction Stop).Path
-          flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name 'typed split DNS and combined route conditions work on Core 26.11.9'
+          flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name 'typed split DNS and combined route conditions work on Core 26.12.22'
           if ($LASTEXITCODE) { throw 'Typed split DNS or routing failed' }
       - name: Test example and Windows wrapper
         shell: pwsh
@@ -268,22 +370,68 @@ jobs:
           flutter test
           if ($LASTEXITCODE) { throw 'Wrapper tests failed' }
           Pop-Location
+      - name: Select a custom runtime only for candidate builds
+        if: ${{ inputs.runtime_source != 'published' }}
+        shell: pwsh
+        run: Copy-Item build/windows-runtime/xray.exe example/windows/xray/xray.exe
+      - name: Require a fresh Example for the published runtime
+        if: ${{ inputs.runtime_source == 'published' }}
+        shell: pwsh
+        run: |
+          foreach ($path in @('example/windows/xray/xray.exe', 'example/windows/.flutter_vless', 'example/windows/flutter_vless_runtime.cmake')) {
+            if (Test-Path $path) { throw "Example runtime already prepared at $path" }
+          }
+      - name: Mirror the previous published package without the candidate
+        if: inputs.udp_worker != 'guard' && inputs.runtime_source == 'published'
+        shell: pwsh
+        run: Move-Item lib/src/setup/windows/tun2socks-windows-amd64.zip $env:RUNNER_TEMP -ErrorAction Stop
+      - name: Require the ordinary setup input matched by the independent build
+        if: inputs.udp_worker == 'guard' && inputs.runtime_source == 'published'
+        shell: pwsh
+        run: |
+          $expected = Get-Content build/windows-runtime/guard-results.json -Raw | ConvertFrom-Json
+          $archive = Get-FileHash lib/src/setup/windows/tun2socks-windows-amd64.zip -Algorithm SHA256
+          if ($archive.Hash -ne $expected.setup_archive_sha256) { throw 'Unexpected setup archive' }
       - name: Build example Windows application with MSVC
         working-directory: example
         run: flutter build windows --release
-      - name: Bundle the verified native runtime
+      - name: Verify the runtime bundled by the Example build
         shell: pwsh
+        env:
+          RUNTIME_SOURCE: ${{ inputs.runtime_source }}
         run: |
           $bundle = 'example/build/windows/x64/runner/Release'
-          New-Item -ItemType Directory -Force "$bundle/xray" | Out-Null
-          Copy-Item build/windows-runtime/xray.exe,build/windows-runtime/geoip.dat,build/windows-runtime/geosite.dat,build/windows-runtime/tun2socks.exe,build/windows-runtime/wintun.dll "$bundle/xray"
+          foreach ($file in @('xray.exe', 'geoip.dat', 'geosite.dat', 'tun2socks.exe', 'wintun.dll')) {
+            $actual = (Get-FileHash "$bundle/xray/$file" -Algorithm SHA256 -ErrorAction Stop).Hash
+            $expected = (Get-FileHash "build/windows-runtime/$file" -Algorithm SHA256 -ErrorAction Stop).Hash
+            if ($actual -ne $expected) { throw "Windows Example bundled unexpected $file bytes" }
+          }
+          if ($env:RUNTIME_SOURCE -eq 'published') {
+            $stage = 'example/windows/.flutter_vless/runtime/x64'
+            if (Test-Path "$stage/.custom-runtime") { throw 'Managed Example used a custom runtime' }
+            if (Test-Path build/windows-runtime/guard-results.json) {
+              $expected = Get-Content build/windows-runtime/guard-results.json -Raw | ConvertFrom-Json
+              foreach ($path in @($stage, "$bundle/xray")) {
+                if ((Get-FileHash "$path/tun2socks.exe").Hash -ne $expected.sha256 -or
+                    (Get-FileHash "$path/LICENSE.tun2socks").Hash -ne $expected.notices_sha256) {
+                  throw 'Managed Example worker or notices differ from the independent build'
+                }
+              }
+            }
+            $receipt = Get-Content build/windows-runtime/published-runtime-results.json -Raw | ConvertFrom-Json
+            $actual = (Get-FileHash "$bundle/xray/xray.exe").Hash
+            if (!$receipt.success -or $receipt.core_sha256 -ne $actual) { throw 'Example differs from approved release' }
+            foreach ($file in @('LICENSE.xray-core', 'LICENSE.tun2socks', 'LICENSE.wintun')) {
+              if (!(Test-Path "$bundle/xray/$file" -PathType Leaf)) { throw "Missing $file" }
+            }
+          }
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Sort-Object FullName -Descending | Select-Object -First 1
           if (!$crt) { throw 'MSVC runtime directory unavailable' }
           Copy-Item "$($crt.FullName)/*.dll" $bundle
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-example-${{ matrix.os }}
+          name: windows-example-${{ inputs.udp_worker == 'guard' && 'guard-' || '' }}${{ matrix.os }}
           path: example/build/windows/x64/runner/Release
           retention-days: 7
 
@@ -322,7 +470,7 @@ jobs:
           $log = Get-Content build/windows-runtime/typed-profile-runtime.log -Raw
           if ([regex]::Matches($log, '(?m)^WINDOWS_TYPED_PROFILE_RUNTIME_PASS=3\r?$').Count -ne 1) { throw 'Typed profile routing, DNS failover or cleanup acceptance is incomplete' }
       - name: Exercise private balancer diagnostics, recovery and timed Stop through Wintun
-        if: ${{ inputs.validation != 'numeric-ipv6' && inputs.runtime_source != 'published' }}
+        if: ${{ inputs.validation != 'numeric-ipv6' }}
         shell: pwsh
         run: |
           python tool/windows/runtime_smoke.py --directory build/windows-runtime --vpn --balancer-diagnostics-only 2>&1 | Tee-Object -FilePath build/windows-runtime/balancer-diagnostics-runtime.log
@@ -408,3 +556,158 @@ jobs:
             build/windows-runtime/numeric-ipv6-official/numeric-ipv6-*/peer.log
             build/windows-runtime/numeric-ipv6-official/numeric-ipv6-*/service.log
           retention-days: 7
+
+
+  release-wintun:
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.validation == 'ipv6-udp' || inputs.validation == 'wintun-recovery') && inputs.runtime_source == 'published' }}
+    name: ${{ matrix.sink == 'recovery' && 'wintun-recovery' || inputs.udp_worker == 'pair' && 'ipv6-udp-pair' || inputs.udp_worker == 'candidate' && 'ipv6-udp-candidate' || inputs.udp_worker == 'guard' && 'ipv6-udp-guard' || 'ipv6-udp' }} (${{ matrix.os }}, ${{ matrix.sink }})
+    needs: build-and-proxy
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.runner == 'windows-2022' && '["windows-2022"]' || inputs.runner == 'windows-2025' && '["windows-2025"]' || '["windows-2022","windows-2025"]') }}
+        sink: ${{ fromJSON(inputs.validation == 'wintun-recovery' && '["recovery"]' || inputs.udp_scenario == 'deadline-probe' && '["probe"]' || inputs.udp_worker == 'trace' && '["trace","trace-small"]' || inputs.udp_worker == 'pair' && '["2"]' || inputs.recovery_transport == 'default' && '["2","8"]' || '["2","8","recovery"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.sink == 'recovery' && 15 || 80 }}
+    env:
+      VLESS_FIXTURE_RUNTIME_SOURCE: ${{ inputs.runtime_source }}
+      UDP_SECONDS: ${{ inputs.udp_seconds }}
+      UDP_SCHEDULE: ${{ inputs.udp_schedule }}
+      UDP_READER: ${{ inputs.udp_reader }}
+      UDP_WORKER: ${{ inputs.udp_worker }}
+      UDP_SCENARIO: ${{ inputs.udp_scenario }}
+      RECOVERY_TRANSPORT: ${{ inputs.recovery_transport }}
+      SINK_MIB: ${{ matrix.sink }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-runtime-${{ matrix.os }}
+          path: build/windows-runtime
+      - name: Verify the disposable host and the published workers
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_ARCH -ne 'X64') { throw 'Disposable x64 runner required' }
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'Cannot install the process sampler' }
+          $count = & build/windows-runtime/runtime_probe.exe policy-count
+          if ($LASTEXITCODE -or "$count" -ne '0') { throw 'Unexpected WFP policy' }
+          if (@(Get-NetAdapter -Name flutter_vless_tun -IncludeHidden -ErrorAction SilentlyContinue).Count -or
+              @(Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue).Count) {
+            throw 'Unexpected existing adapter or route'
+          }
+          New-Item -ItemType File build/windows-runtime/release-admitted | Out-Null
+      - name: Verify the single-slot Winsock reader on a local socket
+        if: matrix.sink != 'recovery' && inputs.udp_reader == 'native'
+        shell: cmd
+        run: |
+          call tool\windows\build_udp_receiver.cmd
+          if not "%ERRORLEVEL%"=="0" exit /b 1
+          python tool\windows\test_native_udp_receiver.py
+          if not "%ERRORLEVEL%"=="0" exit /b 1
+      - name: Exercise IPv6 UDP through Wintun at 41.93 Mbit/s
+        if: matrix.sink != 'recovery' && (inputs.udp_worker == 'published' || inputs.udp_worker == 'guard')
+        shell: pwsh
+        run: |
+          $options = @()
+          if ($env:UDP_SCENARIO -eq 'delayed-peer') { $options += '--delayed-reads' }
+          if ($env:UDP_SCENARIO -eq 'mixed') { $options += '--delayed-reads','--mixed' }
+          python tool/windows/release_ipv6_udp.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --schedule $env:UDP_SCHEDULE --reader $env:UDP_READER --worker $env:UDP_WORKER @options
+          if ($LASTEXITCODE) { throw 'IPv6 UDP qualification failed' }
+      - name: Use the candidate compiler for the timeout probe and the original compiler for controls
+        if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate' || inputs.udp_worker == 'trace'
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.sink == 'probe' && '1.27.5' || '1.23.1' }}
+          cache: false
+      - name: Check both builds and measure the socket read change
+        if: inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate'
+        shell: pwsh
+        run: |
+          python third_party/tun2socks-windows/build.py --output build/tun-udp-pair
+          if ($LASTEXITCODE) { throw 'Worker comparison build failed' }
+          python tool/windows/compare_udp_workers.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --sink $env:SINK_MIB --worker $env:UDP_WORKER
+          if ($LASTEXITCODE) { throw 'Worker comparison qualification failed' }
+      - name: Verify recovery after a deliberate timeout on a 1 MiB diagnostic ring
+        if: matrix.sink == 'probe'
+        shell: pwsh
+        run: |
+          python third_party/tun2socks-windows/probe.py --output build/tun-udp-trace
+          if ($LASTEXITCODE) { throw 'Diagnostic probe build failed' }
+          python tool/windows/trace_udp_path.py --directory build/windows-runtime --seconds 180 --worker probe --delayed-reads
+          if ($LASTEXITCODE) { throw 'The stalled-ring recovery control failed' }
+      - name: Locate UDP loss between SOCKS, gVisor and Wintun
+        if: inputs.udp_worker == 'trace' && matrix.sink != 'probe'
+        shell: pwsh
+        run: |
+          python third_party/tun2socks-windows/test_trace.py
+          if ($LASTEXITCODE) { throw 'Trace overlay tests failed' }
+          python third_party/tun2socks-windows/trace.py --output build/tun-udp-trace
+          if ($LASTEXITCODE) { throw 'Trace build failed' }
+          $options = @()
+          if ($env:UDP_SCENARIO -eq 'delayed-peer') { $options += '--delayed-reads' }
+          python tool/windows/trace_udp_path.py --directory build/windows-runtime --seconds $env:UDP_SECONDS --worker $env:SINK_MIB @options
+          if ($LASTEXITCODE) { throw 'Instrumented path did not pass' }
+      - name: Verify protected recovery after each owned worker stalls
+        if: matrix.sink == 'recovery'
+        shell: pwsh
+        run: |
+          $transport = @()
+          if ($env:RECOVERY_TRANSPORT -notin @('default','direct')) {
+            $transport = @('--transport', $env:RECOVERY_TRANSPORT)
+          }
+          python tool/windows/runtime_soak.py --directory build/windows-runtime --load-minutes 3 --transfers-per-second 5 --exercise-stalls --worker $env:UDP_WORKER @transport
+          if ($LASTEXITCODE) { throw 'Wintun protected worker recovery failed' }
+      - name: Check teardown and release the owned policy
+        if: always() && hashFiles('build/windows-runtime/release-admitted') != ''
+        shell: pwsh
+        run: |
+          & build/windows-runtime/runtime_probe.exe release-protection
+          if ($LASTEXITCODE) { throw 'Failed to release test WFP policy' }
+          $count = & build/windows-runtime/runtime_probe.exe policy-count
+          if ($LASTEXITCODE -or "$count" -ne '0') { throw 'WFP policy leaked' }
+          if (@(Get-NetRoute -InterfaceAlias flutter_vless_tun -ErrorAction SilentlyContinue).Count) { throw 'Wintun route leaked' }
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.sink == 'recovery'
+        with:
+          name: windows-wintun-recovery-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            build/windows-runtime/soak-results.json
+            build/windows-runtime/soak-service.log
+            build/windows-runtime/guard-results.json
+            build/windows-runtime/published-runtime-results.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.sink != 'recovery' && (inputs.udp_worker == 'published' || inputs.udp_worker == 'guard')
+        with:
+          name: windows-${{ inputs.udp_worker == 'guard' && 'udp-guard' || 'ipv6-udp' }}-${{ matrix.os }}-${{ matrix.sink }}MiB-${{ github.run_attempt }}
+          path: |
+            build/windows-runtime/udp-r2-results.json
+            build/windows-runtime/udp-r2-service.log
+            build/windows-runtime/guard-results.json
+            build/windows-runtime/published-runtime-results.json
+            build/windows-runtime/published-runtime-manifest-results.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && (inputs.udp_worker == 'pair' || inputs.udp_worker == 'candidate')
+        with:
+          name: windows-udp-${{ inputs.udp_worker }}-${{ matrix.os }}-${{ matrix.sink }}MiB-${{ github.run_attempt }}
+          path: |
+            build/tun-udp-pair/manifest.json
+            build/tun-udp-pair/trial-*/udp-r2-results.json
+            build/tun-udp-pair/trial-*/udp-r2-service.log
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.udp_worker == 'trace'
+        with:
+          name: windows-udp-${{ matrix.sink }}-${{ matrix.os }}-2MiB-${{ github.run_attempt }}
+          path: |
+            build/tun-udp-trace/manifest.json
+            build/tun-udp-trace/trial-*/udp-r2-results.json
+            build/tun-udp-trace/trial-*/pressure-recovery.json
+            build/tun-udp-trace/trial-*/udp-r2-service.log
+            build/tun-udp-trace/trial-*/tun-trace.jsonl
+          retention-days: 14

@@ -13,15 +13,24 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-UPSTREAM = ('app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/dns/nameserver_tcp.go', 'transport/internet/udp/dispatcher.go',
+UPSTREAM = ('app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/dns/nameserver_tcp.go', 'app/routing/udp.go',
             'transport/internet/splithttp/dialer.go', 'transport/internet/splithttp/hub.go',
             'transport/internet/websocket/dialer.go', 'transport/internet/sockopt_darwin.go',
             'app/observatory/observer.go',
             'core/xray.go', 'transport/internet/xdrive/xdrive.go', 'transport/internet/xdrive/client.go',
             'transport/internet/xdrive/drive.go', 'transport/internet/xdrive/s3.go',
-            'transport/internet/xdrive/storage.go', 'app/geodata/geodata.go', 'app/geodata/download.go')
+            'transport/internet/xdrive/storage.go', 'transport/internet/xdrive/template.go',
+            'app/geodata/geodata.go', 'app/geodata/download.go')
 HELPERS = ('native_classic_lifetime.go', 'native_classic_lifetime_test.go')
 LIFETIME_SCOPE = ['classic_dns', 'xhttp_h3_dial', 'xdrive_services', 'geodata_updater', 'xhttp_h2_listener_cleanup']
+IOS_UDP_INPUTS = (
+    'third_party/xray-ios-udp/apply.py',
+    'third_party/xray-ios-udp/channel.c',
+    'third_party/xray-ios-udp/flv_udp_receiver.h',
+    'third_party/xray-ios-udp/channel.go',
+    'third_party/xray-ios-udp/group.go',
+    'third_party/xray-mobile/packet_tunnel_ios.go',
+)
 BALANCER_DIAGNOSTICS_INPUTS = (
     'third_party/xray-balancer-diagnostics/apply.py',
     'third_party/xray-balancer-diagnostics/overlay/app/dispatcher/balancer_diagnostics.go',
@@ -105,7 +114,7 @@ def reference_hashes(source, parent, routing=False):
         return {relative: digest(reference / relative) for relative in UPSTREAM}
 
 
-def prepare(mobile, destination, go, *, routing=False, balancer_diagnostics=False):
+def prepare(mobile, destination, go, *, routing=False, balancer_diagnostics=False, ios_udp=False):
     mobile, destination = mobile.resolve(), destination.resolve()
     if mobile == ROOT / 'third_party/xray-mobile' or not (mobile / 'go.mod').is_file():
         raise ValueError('A copied build module is required')
@@ -131,6 +140,12 @@ def prepare(mobile, destination, go, *, routing=False, balancer_diagnostics=Fals
         inputs += sorted((ROOT / 'third_party/xray-vpn-routing/overlay').rglob('*.go'))
     if balancer_diagnostics:
         inputs += [ROOT / path for path in BALANCER_DIAGNOSTICS_INPUTS]
+    if ios_udp:
+        if not routing:
+            raise ValueError('iOS UDP requires the routing release Core')
+        inputs += [ROOT / path for path in IOS_UDP_INPUTS]
+        if digest(mobile / 'packet_tunnel_ios.go') != digest(ROOT / IOS_UDP_INPUTS[-1]):
+            raise ValueError('Unexpected packet tunnel entry point')
     input_hashes = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     replacement = selected.get('Replace')
     if replacement is not None:
@@ -165,6 +180,8 @@ def prepare(mobile, destination, go, *, routing=False, balancer_diagnostics=Fals
                      else copier.copy_and_apply_lifetimes(source, destination, go=go))
         if balancer_diagnostics:
             load(ROOT / BALANCER_DIAGNOSTICS_INPUTS[0], 'apple_balancer_diagnostics').apply(source, effective, routing=routing)
+        if ios_udp:
+            load(ROOT / IOS_UDP_INPUTS[0], 'ios_tunnel_udp').apply(source, effective, go=go)
         existing = tree(effective)
         run(go, ['mod', 'edit', '-replace=' + module + '=' + str(effective)], mobile, 30)
         mode = 'new-lifetime-copy'
@@ -198,6 +215,8 @@ def prepare(mobile, destination, go, *, routing=False, balancer_diagnostics=Fals
               'core_copy_sha256': existing, 'runtime_executed': False}
     if balancer_diagnostics:
         report['balancer_diagnostics_capability_expected'] = 1
+    if ios_udp:
+        report['ios_udp_capability_expected'] = 1
     (mobile.parent / 'classic-core-inputs.json').write_text(json.dumps(report, indent=2) + '\n')
     return report
 
@@ -219,6 +238,9 @@ def verify(mobile, go):
             or tree(Path(report['replacement'])) != report['core_copy_sha256'] \
             or any(digest(ROOT / name) != checksum for name, checksum in report['source_sha256'].items()):
         raise ValueError('Core source or patch inputs changed during build')
+    if 'ios_udp_capability_expected' in report and (
+            digest(mobile / 'packet_tunnel_ios.go') != report['source_sha256'][IOS_UDP_INPUTS[-1]]):
+        raise ValueError('Packet tunnel entry point changed during build')
     version = run(go, ['env', 'GOVERSION'], mobile, 30).strip()
     import re
     match = re.fullmatch(r'go(\d+)\.(\d+)\.(\d+)', version)
@@ -242,6 +264,7 @@ def main():
     parser.add_argument('--destination', type=Path)
     parser.add_argument('--go', default='go')
     parser.add_argument('--vpn-routing', action='store_true')
+    parser.add_argument('--ios-udp', action='store_true')
     parser.add_argument('--balancer-diagnostics', action='store_true')
     parser.add_argument('--verify', action='store_true')
     arguments = parser.parse_args()
@@ -252,7 +275,7 @@ def main():
             if arguments.destination is None:
                 parser.error('--destination is required for preparation')
             prepare(arguments.mobile, arguments.destination, arguments.go, routing=arguments.vpn_routing,
-                    balancer_diagnostics=arguments.balancer_diagnostics)
+                    balancer_diagnostics=arguments.balancer_diagnostics, ios_udp=arguments.ios_udp)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         raise SystemExit('Classic DNS/XHTTP H3 build preparation failed')
     print('APPLE_CLASSIC_DNS_PREPARED=1')

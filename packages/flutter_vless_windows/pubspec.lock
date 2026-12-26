@@ -70,9 +70,10 @@ packages:
   flutter_vless_platform_interface:
     dependency: "direct main"
     description:
-      path: "../flutter_vless_platform_interface"
-      relative: true
-    source: path
+      name: flutter_vless_platform_interface
+      sha256: fd27d9590c387fc07beadde3fa0b757059f6da3fcd64353df14535771ea102b9
+      url: "https://pub.dev"
+    source: hosted
     version: "1.1.8"
   leak_tracker:
     dependency: transitive

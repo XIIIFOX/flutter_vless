@@ -1,0 +1,8 @@
+trial,transport,wave,base_port,offered_per_s,fresh_ok,reuse_ok,reuse_expected,reuse_min_ms,reuse_max_ms,reuse_connect_max_ms,connect_timeouts,max_start_lag_ms,verified_upload_bytes,verified_download_bytes,verified_eof,complete_cpu_intervals,xray_mean_pct,tun_mean_pct,mean_pct,p99_pct,peak_pct,xray_peak_rss_mib,tun_peak_rss_mib,peak_combined_rss_mib,pairs_during_bulk,bulk_verified_bytes,bulk_seconds,bulk_mbit_s,bulk_first_to_last_block_mbit_s,max_gap_ms,bulk_timing_pass
+stock,vless-websocket-tls,all,21000,10,180,0,20,9993,10001,,20,9,921600,1474560,180,20,2.478,1.487,3.964,6.0,6.0,57.75,29.625,87.375,,,,,,,
+fixed,vless-websocket-tls,all,21000,10,540,60,60,9996,10004,13,0,11,3072000,4915200,600,62,2.974,1.487,4.461,6.931,6.931,58.875,34.0,92.875,,,,,,,
+mixed,vless-websocket-tls,all,24000,10,540,60,60,9996,10005,4,0,40,3072000,4915200,600,62,6.201,5.256,11.456,23.762,23.762,59.875,51.5,111.375,60,314572800,60.06286,41.8991,41.9512,462.496,False
+fixed,vless-raw-reality-vision,all,22000,10,540,60,60,9996,10004,2,0,9,3072000,4915200,600,65,2.335,1.358,3.693,6.0,6.0,53.25,28.625,81.875,,,,,,,
+mixed,vless-raw-reality-vision,all,25000,10,540,60,60,9991,10008,3,0,13,3072000,4915200,600,65,4.998,4.968,9.966,14.0,14.0,55.875,44.5,100.375,60,314572800,60.053437,41.9057,41.967,287.574,False
+fixed,vless-xhttp-h2-tls,all,23000,10,540,60,60,9994,10005,2,0,32,3072000,4915200,600,65,1.526,1.343,2.869,11.0,11.0,55.75,24.125,79.875,,,,,,,
+mixed,vless-xhttp-h2-tls,all,26000,10,540,60,60,9997,10007,6,0,11,3072000,4915200,600,65,5.548,4.02,9.567,13.0,13.0,60.875,34.0,94.875,60,314572800,60.063003,41.899,41.9492,271.825,False

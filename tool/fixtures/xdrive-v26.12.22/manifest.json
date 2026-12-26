@@ -1,0 +1,12 @@
+{
+  "core_commit": "cb0b20ee851d7fd68a903756b0c6ae3cd6486349",
+  "upstream_sha256": {
+    "core/xray.go": "a6e45a1914c4480de40931e440762cc459e6ad7ea1681ae100c7d9d376d32ec2",
+    "transport/internet/xdrive/xdrive.go": "8e3749f86afc44334042d5a36526f7d9072bfd443e568f471fce12bb4819e228",
+    "transport/internet/xdrive/client.go": "ad0e42dd6997cf7863e0d2dc0f66939d6490f45c8931f3c5e34d1d7c9a2f2db9",
+    "transport/internet/xdrive/drive.go": "7fb85a9aae8d016133e647e73035952a5a71a66b85bfed03b85e7ddfd9f6fe02",
+    "transport/internet/xdrive/template.go": "d6372134d97ef089b296d54923658faf54593f940a7d74a7f890d5c02a7c9c7c",
+    "transport/internet/xdrive/s3.go": "c0d83c11b356f49ed1f925810e2a9c38f9bf6106a98f428e67930368e3317bc5",
+    "transport/internet/xdrive/storage.go": "e51f709dd0810ea30d873556a7607764f6dbe7d179be0aadd014aae8112263d5"
+  }
+}

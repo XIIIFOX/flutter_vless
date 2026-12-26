@@ -5,7 +5,7 @@ import (
 
 	"github.com/xtls/xray-core/app/router"
 	"github.com/xtls/xray-core/common/net"
-	"github.com/xtls/xray-core/features/routing"
+	"github.com/xtls/xray-core/app/routing"
 )
 
 // Ordinary Core deliberately excludes empty inbound tags from matching. An

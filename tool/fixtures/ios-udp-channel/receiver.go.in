@@ -1,0 +1,69 @@
+// Host-only HEV endpoint for the real Xray send path.
+package socks
+
+/*
+#include <stdint.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+extern void fv_test_fail_send(int, unsigned int);
+#include "flv_udp_receiver.h"
+static uint64_t attach(int fd) { return flv_udp_receiver_v1()->attach(fd); }
+static void retire(uint64_t id) { flv_udp_receiver_v1()->retire(id); }
+extern unsigned long long fv_udp_stat(int);
+extern void fv_ios_pressure_stats(unsigned long long*);
+static int take(uint64_t id, unsigned char *p, size_t n, int seen) {
+    struct iovec vec = {p, n};
+    struct msghdr m = {0};
+    m.msg_iov = &vec;
+    m.msg_iovlen = 1;
+    if (seen < 0) { flv_udp_receiver_v1()->finish(id, NULL, 0); return 0; }
+    if (seen) { flv_udp_receiver_v1()->finish(id, &m, n); return 0; }
+    return flv_udp_receiver_v1()->pop(id, &m);
+}
+*/
+import "C"
+import (
+	"net"
+	"syscall"
+	"unsafe"
+)
+
+func registerReceiver(u *net.UDPConn) (uint64, error) {
+	pc, err := u.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var token uint64
+	err = pc.Control(func(fd uintptr) { token = uint64(C.attach(C.int(fd))) })
+	return token, err
+}
+
+func closeReceiver(t uint64) { C.retire(C.uint64_t(t)) }
+func consume(t uint64, b []byte, seen int) int {
+	return int(C.take(C.uint64_t(t), (*C.uchar)(unsafe.Pointer(&b[0])), C.size_t(len(b)), C.int(seen)))
+}
+
+func pressure() (uint64, uint64, uint64, uint64, uint64) {
+	var p [5]C.ulonglong
+	C.fv_ios_pressure_stats(&p[0])
+	return uint64(p[0]), uint64(p[1]), uint64(p[2]), uint64(p[3]), uint64(p[4])
+}
+
+func queueStat(index int) uint64 { return uint64(C.fv_udp_stat(C.int(index))) }
+
+const (
+	headsStat = iota
+	queuedStat
+	poppedStat
+	fallbackStat
+	emptyStat
+	staleStat
+	activeStat
+	peakStat
+	discardStat
+	groupsStat
+	sendErrorsStat
+	lostHeadsStat
+)
+
+func failSend(err syscall.Errno, count uint) { C.fv_test_fail_send(C.int(err), C.uint(count)) }

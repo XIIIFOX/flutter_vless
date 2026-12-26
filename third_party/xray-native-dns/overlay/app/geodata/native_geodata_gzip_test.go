@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
-	"github.com/xtls/xray-core/core"
+	"github.com/xtls/xray-core/app/routing"
 	"golang.org/x/net/http2"
 )
 
@@ -357,13 +357,8 @@ func TestNativeGeoDataGzipCloseCancelsActiveCompressedDownload(t *testing.T) {
 	})
 	parent, cancelParent := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancelParent()
-	instance, err := core.New(&core.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer instance.Close()
-	ctx := context.WithValue(parent, core.XrayKey(1), instance)
-	g, err := New(ctx, &Config{Cron: "@every 1m", Assets: []*Asset{{Url: server.URL + "/no-extension", File: "custom.dat"}}})
+	dispatcher := struct{ routing.Dispatcher }{} // Replaced by a loopback HTTP client below.
+	g, err := New(parent, &Config{Cron: "@every 1m", Assets: []*Asset{{Url: server.URL + "/no-extension", File: "custom.dat"}}}, dispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}

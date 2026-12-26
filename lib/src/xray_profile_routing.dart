@@ -49,9 +49,7 @@ enum _RouteTargetKind { node, group, direct, block }
 
 /// A destination for a typed routing rule.
 final class RouteTarget {
-  const RouteTarget._(this._kind, {NodeRef? node, GroupRef? group})
-      : _node = node,
-        _group = group;
+  const RouteTarget._(this._kind, {this._node, this._group});
 
   /// Sends matching traffic to a specific outbound.
   const RouteTarget.node(NodeRef node)
@@ -295,11 +293,11 @@ final class BalanceStrategy {
       throw ArgumentError('Failure tolerance must be between zero and one');
     }
     final settings = <String, dynamic>{
-      if (expected != null) 'expected': expected,
+      'expected': ?expected,
       if (maxRtt != null) 'maxRTT': _profileDuration(maxRtt, allowZero: true),
       if (baselines.isNotEmpty)
         'baselines': [for (final value in baselines) _profileDuration(value)],
-      if (tolerance != null) 'tolerance': tolerance,
+      'tolerance': ?tolerance,
     };
     return BalanceStrategy._(
       'leastLoad',
@@ -363,7 +361,7 @@ final class HealthProbe {
       'destination': _probeUrl(url),
       if (interval != null) 'interval': _profileDuration(interval),
       if (timeout != null) 'timeout': _profileDuration(timeout),
-      if (sampling != null) 'sampling': sampling,
+      'sampling': ?sampling,
     });
   }
 

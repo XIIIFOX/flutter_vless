@@ -1,0 +1,62 @@
+{
+  "actions": {
+    "ios-arm64/XRay.framework/XRay": "59dbf4685225c450e9d5284d44c9a9bef66093298453deb8524007c19def3e7c",
+    "ios-arm64_x86_64-simulator/XRay.framework/XRay": "d1feb5a28a225b9aac4980e59d121e5dc0f1c0b21067d0c47d7581b67f662492"
+  },
+  "actions_run": 50657307347,
+  "actions_sdk": "26.5",
+  "actions_xcode": "26.6",
+  "architectures": {
+    "ios-arm64": [
+      "arm64"
+    ],
+    "ios-arm64_x86_64-simulator": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  "build_sources_compared": 88,
+  "core_commit": "676eaf66f8f05d4d558ee7a74b4736623d3feeb9",
+  "core_version": "v1.260327.1-0.20261109052709-676eaf66f8f0",
+  "extension_sha256": "775c2152fa26c86f700df8704ad3116686a2eaf667c84ec6f138736a6e721189",
+  "go_text": {
+    "ios-arm64-arm64": {
+      "build_id_from": 16,
+      "build_id_to": 99,
+      "section_bytes": 12426740,
+      "sha256_without_build_id": "0e1dcfd35bb76f2f00a1a22394468ded524e8869cdf49f7de329d1c98c9c90ab"
+    },
+    "ios-arm64_x86_64-simulator-arm64": {
+      "build_id_from": 16,
+      "build_id_to": 99,
+      "section_bytes": 12426740,
+      "sha256_without_build_id": "0e1dcfd35bb76f2f00a1a22394468ded524e8869cdf49f7de329d1c98c9c90ab"
+    },
+    "ios-arm64_x86_64-simulator-x86_64": {
+      "build_id_from": 16,
+      "build_id_to": 99,
+      "section_bytes": 14316689,
+      "sha256_without_build_id": "4a2b3d57ca426dc89e47e29b022687953f405b86f4a2b66cddd752da2f0c5d19"
+    }
+  },
+  "go_version": "go1.27.3",
+  "h2buf_cap_kib": 128,
+  "head": "66f3042fdb71fb9adf29086fc0fad827f880f113",
+  "hev": {
+    "ios-arm64": "a255df7755b977b73f595995b484594e4e5bfa386fe7096dcd486415c51a4bd6",
+    "ios-arm64_x86_64-simulator": "3ea264fd7c96d65545b083c784d1f36f03598fc78f60ac6eff22a522680a4644"
+  },
+  "interface_hashes_match": true,
+  "ios_udp_capability_expected": 1,
+  "local_sdk": "27.3",
+  "local_xcode": "27.3",
+  "platform": "ios",
+  "published": false,
+  "release_version": "26.11.9",
+  "repository": {
+    "ios-arm64/XRay.framework/XRay": "253329328265a15bf24f6fba118e69ff4d3ce0148575d790f1fb6798bd55e19a",
+    "ios-arm64_x86_64-simulator/XRay.framework/XRay": "6314b086834595bdd9813529cbf6f21796838cb8298e5cf5395973da7050a2f7"
+  },
+  "required_exports_match": true,
+  "runtime_revision": "r3-candidate"
+}

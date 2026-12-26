@@ -14,6 +14,45 @@ import install_published_apple_runtime as subject
 
 
 class PublishedApple(unittest.TestCase):
+    def test_only_the_pinned_ios_candidate_can_precede_a_published_replay(self):
+        destination = self.root/subject.PATHS['ios']['framework']
+        destination.mkdir(parents=True)
+        binary = destination/'XRay'
+        binary.write_bytes(b'checked-in candidate')
+        expected = hashlib.sha256(json.dumps(
+            {'XRay': subject.digest(binary)}, sort_keys=True, separators=(',', ':')
+        ).encode()).hexdigest()
+        with patch.object(subject, 'IOS_CANDIDATE_TREE_SHA256', expected):
+            with self.assertRaises(ValueError):
+                subject.verify_checkout(self.root, 'ios', self.document)
+            subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
+            with self.assertRaises(ValueError):
+                subject.verify_installed(self.root, 'ios', self.document)
+            binary.write_bytes(b'unexpected local edit')
+            with self.assertRaisesRegex(ValueError, 'candidate'):
+                subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
+            binary.write_bytes(b'checked-in candidate')
+            preferred = (self.root/subject.PATHS['ios']['package']).parent/'XRay.xcframework'
+            preferred.mkdir()
+            (preferred/'stale').write_bytes(b'foreign')
+            with self.assertRaisesRegex(ValueError, 'cached'):
+                subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
+
+    def test_candidate_replay_never_accepts_a_different_macos_sdk(self):
+        destination = self.root/subject.PATHS['macos']['framework']
+        destination.mkdir(parents=True)
+        (destination/'XRay').write_bytes(b'other SDK')
+        with self.assertRaisesRegex(ValueError, 'published bytes'):
+            subject.verify_checkout(self.root, 'macos', self.document, replace_ios_candidate=True)
+
+    def test_replay_flag_cannot_be_used_for_post_test_verification(self):
+        with patch.object(subject.sys, 'platform', 'darwin'), \
+                patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}):
+            for args in (['--platform', 'macos'], ['--verify-installed']):
+                with patch.object(subject.sys, 'argv', ['installer', '--replace-ios-candidate', *args]), \
+                        self.assertRaises(SystemExit):
+                    subject.main()
+
     def test_verify_installed_main_calls_only_the_selected_platform(self):
         with patch.object(subject.sys, 'argv', ['installer', '--verify-installed', '--platform', 'macos']), \
                 patch.object(subject.sys, 'platform', 'darwin'), \
@@ -43,9 +82,11 @@ class PublishedApple(unittest.TestCase):
         self.document = dict(success=True, platform='ios', head=subject.HEAD, release_version=subject.CORE_VERSION, runtime_revision=subject.REVISION,
                              core_commit=subject.CORE_COMMIT, archive='XRay.xcframework.zip', archive_sha256=subject.digest(self.archive),
                              routing_capability_expected=1, darwin_interface_binding_capability_expected=1,
+                             balancer_diagnostics_capability_expected=1,
                              framework_sha256={name: hashlib.sha256(data).hexdigest() for name, data in self.files.items()},
                              source_sha256={name: 'a'*64 for name in
-                                            ['synthetic-source.go', *subject.LIFETIME_SOURCE_SCOPES.values(), subject.DARWIN_BINDING_PATCH]},
+                                            ['synthetic-source.go', *subject.LIFETIME_SOURCE_SCOPES.values(),
+                                             subject.DARWIN_BINDING_PATCH, *subject.RELEASE_INPUTS]},
                              xhttp_listener_cleanup_applied=True,
                              xhttp_listener_cleanup_patch_sha256='a'*64,
                              xhttp_listener_cleanup_source_sha256=subject.XHTTP_LISTENER_SOURCE_SHA256,
@@ -66,7 +107,8 @@ class PublishedApple(unittest.TestCase):
 
     def test_signed_metadata_identity_and_binary_map_remain_required(self):
         for change in [{'head': 'b'*40}, {'platform': 'macos'}, {'release_version': '26.10.29'},
-                       {'runtime_revision': 'r2'}, {'framework_sha256': {}}, {'routing_capability_expected': True},
+                       {'runtime_revision': 'r1'}, {'framework_sha256': {}}, {'routing_capability_expected': True},
+                       {'balancer_diagnostics_capability_expected': 0},
                        {'xhttp_listener_cleanup_applied': False}, {'xhttp_listener_cleanup_applied': 1},
                        {'xhttp_listener_cleanup_patch_sha256': 'b'*64},
                        {'xhttp_listener_cleanup_source_sha256': 'a651b04643dde70653955a55501f4607d7ed6bb647ea3d39596fb63f7d734aaa'},
@@ -77,7 +119,7 @@ class PublishedApple(unittest.TestCase):
                 subject.verify_archive('ios', self.archive, self.manifest)
 
     def test_all_qualified_lifetime_sources_and_separate_darwin_binding_remain_required(self):
-        for missing in [*subject.LIFETIME_SOURCE_SCOPES.values(), subject.DARWIN_BINDING_PATCH]:
+        for missing in [*subject.LIFETIME_SOURCE_SCOPES.values(), subject.DARWIN_BINDING_PATCH, *subject.RELEASE_INPUTS]:
             sources = dict(self.document['source_sha256']); del sources[missing]
             self.manifest.write_text(json.dumps(dict(self.document, source_sha256=sources)))
             with patch.dict(self.pins, {'manifest': subject.digest(self.manifest)}), self.assertRaises(ValueError):
@@ -128,7 +170,8 @@ class PublishedApple(unittest.TestCase):
         log = self.root/'build/ios_privacy_runtime_probe/runtime.log'; log.parent.mkdir()
         valid = '\n'.join(['RUNTIME='+subject.CORE_VERSION, 'APPLE_GEODATA_LIFETIME_CAPABILITY_PASS=1', 'APPLE_XDRIVE_LIFETIME_CAPABILITY_PASS=2',
                            'APPLE_DARWIN_INTERFACE_BIND_CAPABILITY_PASS=1', 'APPLE_FAKEDNS_SDK_PASS=2', 'APPLE_DNS_DATA_MAPS_SDK_PASS=2',
-                           'NATIVE_ROUTING_RUNTIME_PASS=0', 'NATIVE_ROUTING_RUNTIME_PASS=1', 'NATIVE_ROUTING_RUNTIME_DRAIN_PASS'])+'\n'
+                           'NATIVE_ROUTING_RUNTIME_PASS=0', 'NATIVE_ROUTING_RUNTIME_PASS=1', 'NATIVE_ROUTING_RUNTIME_DRAIN_PASS',
+                           'APPLE_BALANCER_DIAGNOSTICS_SDK_PASS=3'])+'\n'
         for wrong in ['', valid.replace(subject.CORE_VERSION, '26.10.29'), valid.replace('CAPABILITY_PASS=2', 'CAPABILITY_PASS=1'),
                       valid+'RUNTIME='+subject.CORE_VERSION+'\n']:
             log.write_text(wrong)
@@ -163,6 +206,8 @@ class Workflow(unittest.TestCase):
             self.assertIn("REQUIRE_MANAGED_SERVICE_LIFETIMES: ${{ inputs.apple_runtime_source == 'published' && '1' || '0' }}", step)
         self.assertIn('REQUIRE_MANAGED_SERVICE_LIFETIMES:', ios)
         self.assertIn('tool/install_published_apple_runtime.py --verify-installed', ios)
+        self.assertIn('tool/install_published_apple_runtime.py --replace-ios-candidate', ios)
+        self.assertEqual(ios.count('--replace-ios-candidate'), 1)
         self.assertIn('build/published_apple_runtime/**/*.json', ios)
         worker = (workflows/'macos-validation-worker.yml').read_text()
         for job in [ios, worker]:

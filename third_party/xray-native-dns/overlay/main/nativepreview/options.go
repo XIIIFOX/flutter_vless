@@ -14,7 +14,7 @@ import (
 const (
 	launcherSchema     = 1
 	launcherCapability = "native-instance-preview-1"
-	coreCommit         = "676eaf66f8f05d4d558ee7a74b4736623d3feeb9"
+	coreCommit         = "cb0b20ee851d7fd68a903756b0c6ae3cd6486349"
 	maxDocumentBytes   = 4 << 20
 )
 

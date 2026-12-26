@@ -139,7 +139,7 @@ func TestCoreControllersFailBeforeTCPConnectAndUDPUse(t *testing.T) {
 	if err := internet.RegisterListenerController(func(_, _ string, c syscall.RawConn) error { return protect(path, 'P', c) }); err != nil {
 		t.Fatal(err)
 	}
-	conn, err := internet.ListenSystemPacket(context.Background(), &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}, nil)
+	conn, err := internet.ListenSystemUDP(context.Background(), &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}, nil)
 	if conn != nil {
 		conn.Close()
 		t.Fatal("unprotected UDP listener returned")

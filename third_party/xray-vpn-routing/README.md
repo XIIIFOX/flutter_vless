@@ -89,3 +89,19 @@ runner compiles both artifacts and selects pure tests explicitly; its separate
 actual Start/Stop/restart fixture requires an explicit runtime flag in GitHub
 Actions. Neither this preview nor a passing Core fixture qualifies native
 device/system VPN support.
+
+## Outbound settings on 26.12.22
+
+The managed Core also accepts previously saved single-endpoint VLESS,
+VMess, SOCKS, HTTP, Trojan and Shadowsocks profiles. Conversion is limited
+to outbound settings at load time. It preserves the authored JSON, DNS
+servers, inbound accounts and HTTP headers. Upstream validation, including
+transport security, runs on the converted settings. Ambiguous credentials,
+mixed endpoint forms, multiple endpoints and multiple accounts fail closed.
+
+For VLESS and VMess, enabled legacy mux with TCP concurrency from 0 to 128
+uses the previous effective limit of 128. Positive XUDP limits stay separate.
+Use explicit `settings.multiplex` for current profiles. A negative XUDP limit
+cannot be translated to a shared pool without changing policy, and conflicts
+between the two formats require an explicit choice. The compatibility tests
+compare compiled handler messages and include negative cases.

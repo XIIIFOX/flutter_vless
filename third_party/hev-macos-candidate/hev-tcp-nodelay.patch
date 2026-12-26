@@ -1,0 +1,9 @@
+diff --git a/src/hev-socks5-session-tcp.c b/src/hev-socks5-session-tcp.c
+--- a/src/hev-socks5-session-tcp.c
++++ b/src/hev-socks5-session-tcp.c
+@@ -284,3 +284,4 @@ hev_socks5_session_tcp_construct (HevSocks5SessionTCP *self,
+-    tcp_arg (pcb, self);
++    tcp_nagle_disable (pcb);
++    tcp_arg (pcb, self);
+     tcp_recv (pcb, tcp_recv_handler);
+     tcp_sent (pcb, tcp_sent_handler);

@@ -13,6 +13,7 @@
 #include <iterator>
 #include <set>
 #include <chrono>
+#include <thread>
 
 int main(int argc, char** argv) {
   using namespace flutter_vless::native;
@@ -273,7 +274,29 @@ int main(int argc, char** argv) {
     assert(config["routing"]["rules"][0]["ip"][0] == "10.0.85.54/32");
     assert(config["routing"]["rules"][0]["ip"][1] == "2001:db8:85::54/128");
     assert(config["routing"]["rules"][0]["inboundTag"][0] == "fixture-tun");
-    assert(config["outbounds"][0]["settings"]["redirect"].get<std::string>().rfind("127.0.0.1:", 0) == 0);
+    const auto redirect = config["outbounds"][0]["settings"]["redirect"].get<std::string>();
+    assert(redirect.rfind("127.0.0.1:", 0) == 0);
+    // Keep the single local responder busy for its 1500 ms exchange
+    // budget. The next open succeeds, but no response is available
+    // at 1250 ms. Exactly one new connection must finish by 2250 ms.
+    const auto port = std::stoul(redirect.substr(redirect.rfind(':') + 1));
+    assert(port > 0 && port <= 65535);
+    sockaddr_in loopback{};
+    loopback.sin_family = AF_INET;
+    loopback.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    loopback.sin_port = htons(static_cast<unsigned short>(port));
+    SOCKET idle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    assert(idle != INVALID_SOCKET);
+    assert(connect(idle, reinterpret_cast<sockaddr*>(&loopback), sizeof(loopback)) == 0);
+    int retries = 0;
+    const bool recovered = probe.Check("127.0.0.1", {}, nullptr,
+        [&](flutter_vless::PacketPathProbe::Silence stage) {
+          ++retries;
+          return stage == flutter_vless::PacketPathProbe::Silence::awaiting_reply;
+        });
+    closesocket(idle);
+    assert(recovered && retries == 1);
+    std::cout << "WINDOWS_PROBE_SILENT_REPLY_RECOVERED=1\n";
     auto collision = flutter_vless::xray_config::Parse(R"({"outbounds":[{"protocol":"blackhole","tag":"flutter-vless-packet-probe"}],"routing":{"rules":[]}})");
     collision["inbounds"] = config["inbounds"];
     assert(probe.Configure(collision, 19000));
@@ -335,7 +358,7 @@ int main(int argc, char** argv) {
     const auto configuration = std::string("{\"inbounds\":[{\"listen\":\"127.0.0.1\",\"protocol\":\"socks\",\"port\":")
         + std::to_string(ntohs(address.sin_port)) + "}],\"outbounds\":[{\"protocol\":\"freedom\"}]}";
     const auto capabilities = InspectBundledCore();
-    assert(capabilities.version == "26.11.9" && capabilities.profile_validation);
+    assert(capabilities.version == "26.12.22" && capabilities.profile_validation);
     using ProfileStatus = ProfileCheckStatus;
     using ProfileStage = flutter_vless::preparation::Stage;
     const auto profile_check = ValidateBundledProfile(configuration);
@@ -386,6 +409,26 @@ int main(int argc, char** argv) {
       assert(!CheckConfig("{\"outbounds\":[{\"protocol\":\"private-preflight-canary\"}]}", *trusted, administrator));
       assert(protected_directories() == directories_before);
       std::cout << "PASS administrator-only Core preflight and private directory cleanup\n";
+      {
+        // Model a reader retaining the private image past process exit.
+        fs::path folder, document;
+        std::thread release;
+        {
+          ProtectedRuntime staged;
+          assert(staged.Create(self, false) && staged.WriteConfig("{}", document));
+          folder = staged.Directory();
+          const auto image = staged.Executable();
+          HANDLE reader = CreateFileW(image.c_str(), GENERIC_READ, FILE_SHARE_READ,
+              nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+          assert(reader != INVALID_HANDLE_VALUE);
+          assert(!DeleteFileW(image.c_str()) && GetLastError() == ERROR_SHARING_VIOLATION);
+          release = std::thread([reader] { Sleep(50); CloseHandle(reader); });
+        }
+        release.join();
+        assert(!fs::exists(document) && !fs::exists(folder));
+        assert(protected_directories() == directories_before);
+        std::cout << "WINDOWS_PROTECTED_SNAPSHOT_CLEANUP_PASS=1\n";
+      }
       {
         ProtectedRuntime owned;
         assert(owned.Create(*trusted));

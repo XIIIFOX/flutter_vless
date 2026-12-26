@@ -8,99 +8,98 @@ Core execution, module-cache edits or protobuf changes happen in this helper.
 PATHS = (
     'core/xray.go', 'transport/internet/xdrive/xdrive.go',
     'transport/internet/xdrive/client.go', 'transport/internet/xdrive/drive.go',
+    'transport/internet/xdrive/template.go',
     'transport/internet/xdrive/s3.go', 'transport/internet/xdrive/storage.go',
 )
 
 
 UPSTREAM_SHA256 = {
-    'core/xray.go': '66edf1a9ed6b9683b4f668612e6c6e876830cffb07521517f03a21e630f7ef15',
-    'transport/internet/xdrive/xdrive.go': '5a4f0abb61b9a5388dc200454fae8c5f544ab407031d5542e8fd93537f5876c1',
-    'transport/internet/xdrive/client.go': '190b7a703bdae2d5cd83b2c71c72c49ca7579057004bb4e6a9d7dea6305bf838',
-    'transport/internet/xdrive/drive.go': 'bdb7e5608a2d3d933c0d7d8b070203fffcf7f04d144fdbfd06d8c239d76f9014',
-    'transport/internet/xdrive/s3.go': '607e95246f885f784e172551ef70c8645ec775e0d00840f3daac2b852a1f1a18',
-    'transport/internet/xdrive/storage.go': '80873c5b071a2142c761a32cd2b6aed94c4decf42da1685f8a6eb72f4ddd38b7',
+    'core/xray.go': 'a6e45a1914c4480de40931e440762cc459e6ad7ea1681ae100c7d9d376d32ec2',
+    'transport/internet/xdrive/xdrive.go': '8e3749f86afc44334042d5a36526f7d9072bfd443e568f471fce12bb4819e228',
+    'transport/internet/xdrive/client.go': 'ad0e42dd6997cf7863e0d2dc0f66939d6490f45c8931f3c5e34d1d7c9a2f2db9',
+    'transport/internet/xdrive/drive.go': '7fb85a9aae8d016133e647e73035952a5a71a66b85bfed03b85e7ddfd9f6fe02',
+    'transport/internet/xdrive/template.go': 'd6372134d97ef089b296d54923658faf54593f940a7d74a7f890d5c02a7c9c7c',
+    'transport/internet/xdrive/s3.go': 'c0d83c11b356f49ed1f925810e2a9c38f9bf6106a98f428e67930368e3317bc5',
+    'transport/internet/xdrive/storage.go': 'e51f709dd0810ea30d873556a7607764f6dbe7d179be0aadd014aae8112263d5',
 }
 
 
 def replacements():
     base = 'transport/internet/xdrive/'
-    return [
-        ('core/xray.go', '\tctx context.Context\n', '\tnativeXdriveLifetime *internet.NativeServiceLifetime\n\tctx context.Context\n'),
-        ('core/xray.go', 'func initInstanceWithConfig(config *Config, server *Instance) (bool, error) {',
-         '''func initInstanceWithConfig(config *Config, server *Instance) (done bool, initErr error) {
-	server.ctx, server.nativeXdriveLifetime = internet.ContextWithNativeServiceLifetime(server.ctx)
-	defer func() { if done { server.nativeXdriveLifetime.Close() } }()'''),
-        ('core/xray.go', '\ts.running = false\n', '\ts.running = false\n\ts.nativeXdriveLifetime.Close()\n'),
-        (base+'xdrive.go', 'func init() {', 'func NativeLifetimeCapability() int64 { return 2 }\n\nfunc init() {'),
-        (base+'xdrive.go', 'storage, err = newStorage(streamSettings)', 'storage, err = newNativeStorage(ctx, streamSettings)'),
-        (base+'xdrive.go', '\tstorage, err := newStorage(streamSettings)\n\tif err != nil {\n\t\treturn nil, err\n\t}', '\tstorage, err := newNativeStorage(ctx, streamSettings)\n\tif err != nil {\n\t\treturn nil, err\n\t}'),
-        (base+'xdrive.go', '\tspare, warm := takeSpare(config, p)', '''\t// The upstream spare pool is process-wide and schedules detached workers.
-\t// Managed Core instances use cold allocation until spares have a Core owner.
-\t_, owned := internet.NativeServiceLifetimeFromContext(ctx)
-\tvar spare spareRing
-\tvar warm bool
-\tif !owned {
-\t\tspare, warm = takeSpare(config, p)
-\t}'''),
-        (base+'xdrive.go', '\t\twarmSpares(streamSettings, config, p)', '\t\tif !owned {\n\t\t\twarmSpares(streamSettings, config, p)\n\t\t}'),
-        (base+'xdrive.go', 'case <-time.After(25 * time.Millisecond):', 'case <-time.After(25 * time.Millisecond):\n\t\t\tcase <-writer.ctx.Done():\n\t\t\t\treturn'),
-        (base+'xdrive.go', 'storage.Put(context.Background(), announceName(session, time.Now()), announce)', 'storage.Put(writer.ctx, announceName(session, time.Now()), announce)'),
-        (base+'xdrive.go', 'newSlotConn(context.Background(), slots,', 'newNativeSlotConn(ctx, slots,'),
-        (base+'xdrive.go', 'newConn(context.Background(), storage,', 'newNativeConn(ctx, storage,'),
-        (base+'xdrive.go', 'listenerCtx, cancel := context.WithCancel(context.Background())', 'listenerCtx, cancel := nativeWorkerContext(ctx)'),
-        (base+'drive.go', 'func newDriveStorage(streamSettings *internet.MemoryStreamConfig, config *Config) (*driveStorage, error) {',
-         'func newDriveStorage(streamSettings *internet.MemoryStreamConfig, config *Config, lifetime ...context.Context) (*driveStorage, error) {\n\townerContext := nativeLifetimeContext(lifetime)'),
-        (base+'drive.go', 'newServiceClient(context.Background(), h1Hosts, streamSettings, driveTimeout, driveMaxInflight)', 'newServiceClient(ownerContext, h1Hosts, streamSettings, driveTimeout, driveMaxInflight)'),
-        (base+'drive.go', 'type driveShared struct {', 'type driveShared struct {\n\tnativeContext context.Context'),
-        (base+'drive.go', 'driveShared: &driveShared{', 'driveShared: &driveShared{\n\t\t\tnativeContext: ownerContext,'),
-        (base+'drive.go', 'func (s *driveStorage) accessToken(ctx context.Context) (string, error) {',
-         'func (s *driveStorage) accessToken(ctx context.Context) (string, error) {\n\tctx, release := nativeOperationContext(ctx, s.nativeContext); defer release()\n\tif err := ctx.Err(); err != nil { return "", err }'),
-        (base+'drive.go', 'fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)',
-         '''ownerCtx, releaseFetch := nativeOperationContext(context.WithoutCancel(ctx), s.nativeContext)
-\tdefer releaseFetch()
-\tfetchCtx, cancel := context.WithTimeout(ownerCtx, 30*time.Second)'''),
-        (base+'drive.go', 'ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)',
-         'ctx, cancel := context.WithTimeout(nativeLifetimeContext([]context.Context{s.nativeContext}), 30*time.Second)'),
-        (base+'drive.go', 'func (s *driveStorage) do(ctx context.Context, method, target, contentType string, body []byte) (int, []byte, error) {',
-         'func (s *driveStorage) do(ctx context.Context, method, target, contentType string, body []byte) (int, []byte, error) {\n\tctx, release := nativeOperationContext(ctx, s.nativeContext); defer release()\n\tif err := ctx.Err(); err != nil { return 0, nil, err }'),
-        (base+'drive.go', '''return newServiceClient(connCtx, h1Hosts, streamSettings, driveTimeout, driveMaxInflight)
-			}),''', '''return newServiceClient(connCtx, h1Hosts, streamSettings, driveTimeout, driveMaxInflight)
-			}, ownerContext),'''),
-        (base+'s3.go', 'func newS3Storage(streamSettings *internet.MemoryStreamConfig, c *Config) (*s3Storage, error) {',
-         'func newS3Storage(streamSettings *internet.MemoryStreamConfig, c *Config, lifetime ...context.Context) (*s3Storage, error) {\n\townerContext := nativeLifetimeContext(lifetime)'),
-        (base+'s3.go', 'newConnPool(c.Xmux, newClient)', 'newConnPool(c.Xmux, newClient, ownerContext)'),
-        (base+'s3.go', 'newClient(context.Background())', 'newClient(ownerContext)'),
-        (base+'s3.go', 'type s3Shared struct {', 'type s3Shared struct {\n\tnativeContext context.Context'),
-        (base+'s3.go', 's3Shared: &s3Shared{', 's3Shared: &s3Shared{\n\t\t\tnativeContext: ownerContext,'),
-        (base+'s3.go', 'func (s *s3Storage) do(ctx context.Context, method, key string, query url.Values, body []byte) (int, []byte, error) {',
-         'func (s *s3Storage) do(ctx context.Context, method, key string, query url.Values, body []byte) (int, []byte, error) {\n\tctx, release := nativeOperationContext(ctx, s.nativeContext); defer release()\n\tif err := ctx.Err(); err != nil { return 0, nil, err }'),
-        (base+'client.go', 'type serviceTransport struct {', 'type serviceTransport struct {\n\towner context.Context'),
-        (base+'client.go', '\tctx, cancel := context.WithCancelCause(r.Context())', '''	if t.owner != nil && t.owner.Err() != nil { return nil, t.owner.Err() }
-	ctx, cancel := context.WithCancelCause(r.Context())
-	stopOwner := func() bool { return false }
-	if t.owner != nil { stopOwner = context.AfterFunc(t.owner, func() { cancel(context.Cause(t.owner)) }) }'''),
-        (base+'client.go', '\tend := func() {\n\t\ttimer.Stop()', '\tend := func() {\n\t\tstopOwner()\n\t\ttimer.Stop()'),
-        (base+'client.go', '\t\tTransport: &serviceTransport{', '\t\tTransport: &serviceTransport{\n\t\t\towner: connCtx,'),
-        (base+'client.go', 'func newConnPool(config *splithttp.XmuxConfig, newClient func(connCtx context.Context) *http.Client) *connPool {',
-         'func newConnPool(config *splithttp.XmuxConfig, newClient func(connCtx context.Context) *http.Client, lifetime ...context.Context) *connPool {'),
+    # v26.12 owns the per-session leases, joins the listener, closes QUIC's
+    # packet socket before the transport and cancels Instance.Ctx on failure.
+    # Scope long-lived pools to that instance, retaining those upstream paths.
+    edits = [
+        ('core/xray.go', 's := xruntime.NewInstance(ctx)', """s := xruntime.NewInstance(ctx)
+	var services *internet.NativeServiceLifetime
+	s.Ctx, services = internet.ContextWithNativeServiceLifetime(s.Ctx)
+	s.AddComponents(services)"""),
+        (base+'xdrive.go', 'func Dial(ctx context.Context,', 'func NativeLifetimeCapability() int64 { return 2 }\n\nfunc Dial(ctx context.Context,'),
+        # Native VPN bootstrap pins the cloud service URL(s), or an explicit
+        # streamSettings.address front. The logical VLESS endpoint is neither.
+        (base+'xdrive.go', """// Template requests use the host from each URL unless a front is configured.
+	if config.Service != "template" && streamSettings.Destination == nil && dest.Address != nil {
+		streamSettings = new(*streamSettings)
+		streamSettings.Destination = new(net.TCPDestination(dest.Address, dest.Port))
+	}""", """// S3 and Google Drive use each request URL unless a physical front
+	// was explicitly configured. Never substitute a logical VLESS target."""),
+        (base+'xdrive.go', 'root, err := newStorage(streamSettings, config)', 'root, err := newNativeStorage(ctx, streamSettings, config)'),
+        (base+'xdrive.go', 'storage, err := newStorage(streamSettings, config)', 'storage, err := newNativeStorage(ctx, streamSettings, config)'),
+        (base+'xdrive.go', 'connCtx, cancelConn := xctx.ContextWithParents(context.WithoutCancel(ctx), streamSettings.FinalMask.OwnerCtx)',
+         """maskCtx, releaseMask := xctx.ContextWithParents(context.WithoutCancel(ctx), streamSettings.FinalMask.OwnerCtx)
+	connCtx, releaseOwner := nativeWorkerContext(maskCtx)
+	cancelConn := func() { releaseOwner(); releaseMask() }""", 2),
+        (base+'xdrive.go', 'listenerCtx, cancel := context.WithCancel(ctx)', 'listenerCtx, cancel := nativeWorkerContext(ctx)'),
+        (base+'storage.go', 'if config.Service != "local" &&', 'if len(lifetime) == 0 && config.Service != "local" &&'),
+        (base+'client.go', 'newClient func(context.Context) *http.Client) *connPool {',
+         'newClient func(context.Context) *http.Client, lifetime ...context.Context) *connPool {'),
         (base+'client.go', 'ctx, cancel := context.WithCancel(context.Background())', 'ctx, cancel := context.WithCancel(nativeLifetimeContext(lifetime))'),
-        (base+'client.go', '''				qconn, err := tr.Dial(ctx, udpAddr, gotlsConfig, cfg)
-				if err != nil {
-					tr.Close()
-					pktConn.Close()
-					return nil, err
-				}
-				stop := context.AfterFunc(connCtx, func() { qconn.CloseWithError(quic.ApplicationErrorCode(http3.ErrCodeNoError), "") })
-				context.AfterFunc(qconn.Context(), func() { stop(); tr.Close(); pktConn.Close() })''', '''				closeOwnedTransport := sync.OnceFunc(func() {
-					// Close the supplied read source before joining QUIC's listener.
-					_ = pktConn.Close()
-					_ = tr.Close()
-				})
-				qconn, err := tr.Dial(ctx, udpAddr, gotlsConfig, cfg)
-				if err != nil { closeOwnedTransport(); return nil, err }
-				stop := context.AfterFunc(connCtx, func() { qconn.CloseWithError(quic.ApplicationErrorCode(http3.ErrCodeNoError), "") })
-				context.AfterFunc(qconn.Context(), func() { stop(); closeOwnedTransport() })'''),
+        (base+'client.go', 'alive := t.watch(ctx, cancel)', """if t.ctx != nil && t.ctx.Err() != nil {
+		cancel(t.ctx.Err())
+		release()
+		if r.Body != nil { _ = r.Body.Close() }
+		return nil, t.ctx.Err()
+	}
+	stop := func() bool { return false }
+	if t.ctx != nil { stop = context.AfterFunc(t.ctx, func() { cancel(t.ctx.Err()) }) }
+	alive := t.watch(ctx, cancel)"""),
+        (base+'client.go', 'defer cancel(nil)', 'defer cancel(nil)\n\t\tdefer stop()'),
+        (base+'drive.go', 'newConnPool(config.Xmux, [laneCount]int32{0, 0, mediaConns}[i], client)',
+         'newConnPool(config.Xmux, [laneCount]int32{0, 0, mediaConns}[i], client, lifetime...)'),
+        (base+'drive.go', 'type driveShared struct {', 'type driveShared struct {\n\tnativeContext context.Context'),
+        (base+'drive.go', 's := &driveStorage{driveShared: &driveShared{', 's := &driveStorage{driveShared: &driveShared{\n\t\tnativeContext: nativeLifetimeContext(lifetime),'),
+        (base+'drive.go', 'if err := s.refreshToken(ctx, &token); err != nil {', """refresh := ctx
+	if s.nativeContext != nil && s.nativeContext.Done() != nil {
+		// OAuth is shared by all session leases. A single waiter cannot
+		// cancel the refresh for the others; Core shutdown still can.
+		refresh = s.nativeContext
+	}
+	if err := s.refreshToken(refresh, &token); err != nil {"""),
+        (base+'s3.go', 'newConnPool(c.Xmux, 0, newClient)', 'newConnPool(c.Xmux, 0, newClient, lifetime...)'),
+        (base+'s3.go', 'newClient(context.Background())', 'newClient(nativeLifetimeContext(lifetime))'),
+        (base+'template.go', 'newServiceClient(context.Background(), h1Hosts', 'newServiceClient(nativeLifetimeContext(lifetime), h1Hosts'),
+        (base+'template.go', '}),\n\t\t\ttmpl:', '}, lifetime...),\n\t\t\ttmpl:'),
     ]
+    for file, method, args, result in (
+        ('storage', 'newStorage', 'streamSettings *internet.MemoryStreamConfig, config *Config', 'storageOwner'),
+        ('drive', 'newDriveStorage', 'settings *internet.MemoryStreamConfig, config *Config', 'driveStorage'),
+        ('s3', 'newS3Storage', 'streamSettings *internet.MemoryStreamConfig, c *Config', 's3Storage'),
+        ('template', 'newTemplateStorage', 'streamSettings *internet.MemoryStreamConfig, config *Config', 'templateStorage'),
+    ):
+        before = f'func {method}({args}) (*{result}, error) {{'
+        edits.append((base + file + '.go', before, before.replace(args, args + ', lifetime ...context.Context')))
+        if file != 'storage':
+            edits.append((base+'storage.go', method + '(streamSettings, config)', method + '(streamSettings, config, lifetime...)'))
+    for file, method in [('drive', 'accessToken'), ('drive', 'requestAttempts'), ('s3', 'do'), ('template', 'do')]:
+        owner = {'drive': 's.nativeContext', 's3': 's.conns.ctx', 'template': 's.conns.ctx'}[file]
+        before = {
+            'accessToken': 'func (s *driveStorage) accessToken(ctx context.Context) (*driveToken, error) {',
+            'requestAttempts': 'func (s *driveStorage) requestAttempts(ctx context.Context, lane driveLane, method, target, contentType string, body []byte, limit int64, clock *driveClock, attempts int) (data []byte, err error) {',
+            'do': ('func (s *s3Storage) do(ctx context.Context, method, key string, query url.Values, body []byte) (int, []byte, error) {' if file == 's3' else
+                   'func (s *templateStorage) do(ctx context.Context, op *opTemplate, vars map[string]string, body []byte) (int, []byte, error) {'),
+        }[method]
+        edits.append((base+file+'.go', before, before + f'\n\tctx, releaseOwner := nativeOperationContext(ctx, {owner})\n\tdefer releaseOwner()'))
+    return edits
 
 
 def apply(root, replace):

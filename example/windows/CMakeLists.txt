@@ -107,3 +107,25 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# Prepare the Example with the same verified installer used by downstream apps.
+# Use Flutter's embedded Dart directly; a nested pub invocation could contend
+# with the Flutter build already in progress.
+get_directory_property(_flutter_root DIRECTORY "${FLUTTER_MANAGED_DIR}" DEFINITION FLUTTER_ROOT)
+get_directory_property(_target DIRECTORY "${FLUTTER_MANAGED_DIR}" DEFINITION FLUTTER_TARGET_PLATFORM)
+if(NOT _target MATCHES "^windows-(x64|arm64)$")
+  message(FATAL_ERROR "Unsupported Windows Example target: ${_target}")
+endif()
+set(_runtime_arch "${CMAKE_MATCH_1}")
+set(_example "${CMAKE_CURRENT_LIST_DIR}/..")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_example}/../lib/src/setup/windows.dart")
+execute_process(
+  COMMAND "${_flutter_root}/bin/cache/dart-sdk/bin/dart.exe"
+    "--packages=${_example}/.dart_tool/package_config.json"
+    "${_example}/../bin/setup.dart" --platform windows --vpn --arch "${_runtime_arch}" --non-interactive
+  WORKING_DIRECTORY "${_example}"
+  RESULT_VARIABLE _setup_status)
+if(NOT "${_setup_status}" STREQUAL "0")
+  message(FATAL_ERROR "Windows Example runtime setup failed (${_setup_status}). See the setup output above.")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/flutter_vless_runtime.cmake")

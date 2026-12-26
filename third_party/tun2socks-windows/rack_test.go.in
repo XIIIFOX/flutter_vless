@@ -1,0 +1,67 @@
+package tcp
+
+import (
+	"testing"
+	"time"
+
+	"gvisor.dev/gvisor/pkg/buffer"
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/seqnum"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
+)
+
+func fvRackPacket(when time.Duration, first seqnum.Value, n int) *segment {
+	p := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(make([]byte, n))})
+	return &segment{pkt: p, sequenceNumber: first, xmitTime: tcpip.MonotonicTime{}.Add(when), xmitCount: 1}
+}
+
+// RFC 8985 section 7.2, step 5: only an older unacknowledged
+// segment can be marked lost. Use the actual sender's loss detector,
+// including both sides of the 32-bit sequence number wrap.
+func TestFVRACKOrdering(t *testing.T) {
+	t.Run("first_tick", func(t *testing.T) {
+		for _, iss := range []seqnum.Value{10, 0x90000000, 0xfffffffe} {
+			s := sender{ep: &Endpoint{scoreboard: NewSACKScoreboard(1000, iss)}}
+			s.writeList.set = make(map[*segment]struct{})
+			s.rc.init(&s, iss)
+			s.rc.RTT = time.Millisecond
+			p := fvRackPacket(0, iss.Add(1), 1000)
+			defer p.pkt.DecRef()
+			s.writeList.PushBack(p)
+			if n := s.rc.detectLoss(tcpip.MonotonicTime{}.Add(3 * time.Millisecond)); n != 0 || p.lost {
+				t.Errorf("initial sequence %d: first segment lost without a later delivery", iss)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name  string
+		seg   seqnum.Value
+		ack   seqnum.Value
+		delta time.Duration
+		lost  bool
+	}{
+		{"earlier_timestamp", 5001, 2001, -1, true},
+		{"later_timestamp", 101, 2001, 1, false},
+		{"same_ts_above_ack", 2001, 2001, 0, false},
+		{"same_ts_below_ack", 1, 2001, 0, true},
+		{"same_ts_same_seq", 1001, 2001, 0, false},
+		{"same_ts_above_ack_wrap", 0xfffffffe, 0xfffffffe, 0, false},
+		{"same_ts_below_ack_wrap", 0xfffffb00, 100, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := sender{ep: &Endpoint{scoreboard: NewSACKScoreboard(1000, 0)}}
+			s.writeList.set = make(map[*segment]struct{})
+			s.rc.init(&s, 0)
+			s.rc.RTT = time.Millisecond
+			s.rc.XmitTime = tcpip.MonotonicTime{}.Add(time.Second)
+			s.rc.EndSequence = tc.ack
+			p := fvRackPacket(time.Second+tc.delta, tc.seg, 1000)
+			defer p.pkt.DecRef()
+			s.writeList.PushBack(p)
+			n := s.rc.detectLoss(s.rc.XmitTime.Add(3 * time.Millisecond))
+			if p.lost != tc.lost || n != map[bool]int{false: 0, true: 1}[tc.lost] {
+				t.Errorf("detected lost=%v (count=%d) want=%v", p.lost, n, tc.lost)
+			}
+		})
+	}
+}

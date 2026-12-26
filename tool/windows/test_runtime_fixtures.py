@@ -22,6 +22,143 @@ def question(name):
 
 
 class RuntimeFixtureTest(unittest.TestCase):
+    def test_running_worker_identity_in_a_managed_consumer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = {"xray.exe": b"core", "tun2socks.exe": b"helper"}
+            hashes = {k: hashlib.sha256(v).hexdigest() for k, v in images.items()}
+            children = []
+            api = SimpleNamespace(NoSuchProcess=ProcessLookupError,
+                                  Process=lambda pid: SimpleNamespace(children=lambda: children))
+            for name, body in images.items():
+                image = root / ("protected.exe" if name == "xray.exe" else name)
+                image.write_bytes(body)
+                child = Mock()
+                child.name.return_value = name
+                child.cmdline.return_value = [name, "run"]
+                child.exe.return_value = str(image)
+                child.ppid.return_value = 90
+                child.is_running.return_value = True
+                children.append(child)
+            verify = lambda expected: runtime.verify_live_images(api, 90, root, expected)
+            self.assertEqual(list(verify(hashes)), list(images))
+            proxy = {"xray.exe": hashes["xray.exe"]}
+            with self.assertRaisesRegex(AssertionError, "Unexpected"):
+                verify(proxy)
+            copy = root / "foreign.exe"
+            copy.write_bytes(images["tun2socks.exe"])
+            children[1].exe.return_value = str(copy)
+            with self.assertRaisesRegex(AssertionError, "path"):
+                verify(hashes)
+            children.pop()
+            with self.assertRaisesRegex(AssertionError, "Missing"):
+                verify(hashes)
+            self.assertEqual(list(verify(proxy)), ["xray.exe"])
+            (root / "protected.exe").write_bytes(b"changed")
+            with self.assertRaisesRegex(AssertionError, "Foreign"):
+                verify(proxy)
+
+    def test_imported_tcp_ports_stay_distinct_until_handoff_even_on_exception(self):
+        names = ("inbound", "extra", "secondary", "caller_api")
+        with self.assertRaisesRegex(RuntimeError, "profile write"):
+            with runtime.fixture_tcp_ports(*names) as roles:
+                self.assertEqual(set(roles), set(names))
+                self.assertEqual(len(set(roles.values())), len(names))
+                self.assertTrue(all(10839 < port < 49152 for port in roles.values()))
+                for port in roles.values():
+                    with self.assertRaises(OSError), runtime.exclusive_loopback_tcp(port):
+                        self.fail("Another socket acquired a reserved profile listener")
+                with runtime.fixture_tcp_ports(*names) as other:
+                    self.assertTrue(set(roles.values()).isdisjoint(other.values()))
+                raise RuntimeError("profile write")
+        # A failed profile write and a normal handoff must release all owners.
+        with runtime.ExitStack() as stack:
+            for port in (*roles.values(), *other.values()):
+                stack.enter_context(runtime.exclusive_loopback_tcp(port))
+
+    def test_fixture_port_retries_only_bind_conflicts_and_releases_partial_set(self):
+        failures = [OSError(runtime.errno.EACCES, "reserved"), OSError(runtime.errno.EADDRINUSE, "busy")]
+        failures[0].winerror = 10013
+        fatal = OSError(runtime.errno.EMFILE, "socket capacity")
+        handles = []
+        for error in (*failures, None, fatal):
+            owner = Mock()
+            owner.__enter__ = Mock(return_value=owner)
+            owner.__exit__ = Mock(return_value=False)
+            owner.bind.side_effect = error
+            handles.append(owner)
+        with patch.object(runtime.socket, "socket", side_effect=handles), \
+             patch.object(runtime.socket, "SO_EXCLUSIVEADDRUSE", 123, create=True):
+            with self.assertRaises(OSError) as raised, runtime.fixture_tcp_ports("inbound", "caller_api"):
+                self.fail("Unexpected socket errors must stop setup")
+        self.assertIs(fatal, raised.exception)
+        for handle in handles:
+            handle.setsockopt.assert_called_once_with(runtime.socket.SOL_SOCKET, 123, 1)
+            handle.__exit__.assert_called_once()
+
+    def test_proxy_hands_off_held_ports_only_after_writing_the_profile(self):
+        bound = []
+        write = Path.write_text
+
+        def watch_write(path, data, *args, **kwargs):
+            if path.name == "proxy.json":
+                profile = json.loads(data)
+                self.assertEqual("127.0.0.1:+10085", profile["Metric\u017f"]["Li\u017ften"])
+                bound.extend(entry["port"] for entry in profile["inbounds"])
+                self.assertEqual(2, len(set(bound)))
+                for port in bound:
+                    with self.assertRaises(OSError), runtime.exclusive_loopback_tcp(port):
+                        self.fail("Profile was written after releasing the port")
+            return write(path, data, *args, **kwargs)
+
+        def launch(command, **kwargs):
+            self.assertEqual("run-proxy", command[1])
+            self.assertEqual(bound, [i["port"] for i in json.loads(Path(command[2]).read_text())["inbounds"]])
+            with runtime.ExitStack() as owners:
+                for port in bound:
+                    owners.enter_context(runtime.exclusive_loopback_tcp(port))
+            raise RuntimeError("inert launch")
+
+        def server(*args):
+            return SimpleNamespace(server_address=("127.0.0.1", 19001), serve_forever=Mock(),
+                                   shutdown=Mock(), server_close=Mock())
+        with tempfile.TemporaryDirectory() as temp, patch.dict(runtime.PORTS), \
+             patch.object(runtime, "PROBE", None), patch.object(runtime, "REAL_DNS", False), \
+             patch.object(runtime.sys, "argv", ["runtime_smoke.py", "--directory", temp]), \
+             patch.object(runtime, "DirectOrigin", server), patch.object(runtime, "Server", server), \
+             patch.object(runtime.threading, "Thread"), patch.object(Path, "write_text", watch_write), \
+             patch.object(runtime.subprocess, "Popen", side_effect=launch) as child:
+            with self.assertRaisesRegex(RuntimeError, "inert launch"):
+                runtime.main()
+            child.assert_called_once()
+            self.assertEqual(2, len(bound))
+
+    def test_startup_diagnostics_require_confirmed_xray_exit_and_hide_log_text(self):
+        event = "[vpn] Authenticated Xray listener unavailable, process code="
+        probe, log = Mock(), Mock()
+        for status, marker in ((None, "4294967295"), (0, "4294967295"), (3, "259"),
+                               (3, "0"), (3, "4294967296"), (3, "unknown")):
+            with self.subTest(status=status, marker=marker), patch.object(runtime, "exclusive_loopback_tcp") as bind:
+                probe.poll.return_value = status
+                log.read_text.return_value = "START_RETURN=0\n" + event + marker
+                results = []
+                runtime.record_start_failure(probe, log, "vpn", {"metrics": 10807}, results)
+                self.assertEqual([], results)
+                bind.assert_not_called()
+        results = []
+        probe.poll.return_value = 3
+        log.read_text.return_value = "sensitive fixture detail\nSTART_RETURN=0\n" + event + "4294967295\n"
+        busy = OSError(runtime.errno.EACCES, "sensitive socket detail")
+        busy.winerror = 10048
+        ports = {"inbound": 24204, "caller_api": 24205, "metrics": 10086}
+        with patch.object(runtime, "exclusive_loopback_tcp") as bind:
+            bind.side_effect = [runtime.ExitStack(), busy, runtime.ExitStack()]
+            runtime.record_start_failure(probe, log, "vpn-reverse", ports, results)
+        self.assertEqual([call.args[0] for call in bind.call_args_list], list(ports.values()))
+        self.assertEqual([dict(mode="vpn-reverse", check="Xray startup failed", passed=False,
+                               probe_exit=3, xray_exit=4294967295,
+                               tcp_rebind_after_exit=dict(inbound=0, caller_api=10048, metrics=0))], results)
+
     def test_socks_datagram_pair_keeps_both_protocols_at_one_endpoint(self):
         tcp, udp = runtime.socks_datagram_pair("127.0.0.1", runtime.IPv6PayloadDatagram)
         with tcp, udp:
@@ -29,29 +166,44 @@ class RuntimeFixtureTest(unittest.TestCase):
             self.assertEqual(tcp.socket.getsockname(), udp.socket.getsockname())
             self.assertFalse(tcp.allow_reuse_address)
 
-    def test_socks_datagram_pair_retries_reserved_tcp_port_and_closes_both_sockets(self):
+    def test_socks_datagram_pair_retries_reserved_udp_port_and_closes_both_sockets(self):
         failure = PermissionError(runtime.errno.EACCES, "reserved fixture port")
         failure.winerror = 10013
-        rejected_tcp, closed_udp = [], []
-        bind = runtime.Server.server_bind
-        udp_close = runtime.DatagramServer.server_close
+        tcp_attempts, rejected_udp = [], []
+        tcp_bind = runtime.Server.server_bind
+        udp_bind = runtime.DatagramServer.server_bind
 
-        def start(server):
-            if not rejected_tcp:
-                rejected_tcp.append(server.socket)
+        def bind_tcp(server):
+            tcp_attempts.append((server.server_address[1], server.socket))
+            tcp_bind(server)
+
+        def bind_udp(server):
+            if tcp_attempts[-1][0] == 0:
+                rejected_udp.append(server.socket)
                 raise failure
-            return bind(server)
+            udp_bind(server)
 
-        def close(server):
-            udp_close(server)
-            closed_udp.append(server.socket.fileno())
-
-        with patch.object(runtime.Server, "server_bind", start), patch.object(runtime.DatagramServer, "server_close", close):
+        with patch.object(runtime.Server, "server_bind", bind_tcp), patch.object(runtime.DatagramServer, "server_bind", bind_udp):
             tcp, udp = runtime.socks_datagram_pair("127.0.0.1", runtime.FakeDnsPayloadDatagram)
             with tcp, udp:
-                self.assertEqual(rejected_tcp[0].fileno(), -1)
-                self.assertEqual(closed_udp, [-1])
+                self.assertEqual(len(rejected_udp), 8)
+                self.assertTrue(all(sock.fileno() == -1 for sock in rejected_udp))
+                self.assertTrue(all(sock.fileno() == -1 for _, sock in tcp_attempts[:-1]))
+                self.assertEqual(tcp.server_address[1], tcp_attempts[-1][0])
+                self.assertGreater(tcp.server_address[1], 0)
                 self.assertEqual(tcp.server_address, udp.server_address)
+
+    def test_socks_outbounds_are_flat_even_when_an_imported_fixture_has_servers(self):
+        address = "192.0.2.10"
+        peers = [24007, 24008]
+        for reverse in (False, True):
+            ordinary = runtime.config(reverse, direct_address=address)
+            self.assertEqual({"address": address, "port": runtime.PORTS["proxy"]},
+                             ordinary["outbounds"][0]["settings"])
+        for rr in (False, True):
+            profile = runtime.profile_balancer_config(address, 15353, peers, round_robin=rr)
+            self.assertEqual([{"address": address, "port": port} for port in peers],
+                             [node["settings"] for node in profile["outbounds"][:2]])
 
     def test_typed_profile_fixture_preserves_a_catch_all_after_scoped_controls(self):
         profile = runtime.profile_balancer_config("192.0.2.10", 15353, [24007, 24008])
@@ -153,6 +305,16 @@ class RuntimeFixtureTest(unittest.TestCase):
         config = executable.rsplit("\\", 1)[0] + r"\private config.json"
         return dict(ProcessId=pid, ParentProcessId=parent, ExecutablePath=executable,
                     CommandLine=f'"{executable}" {mode} "{config}"')
+
+    def test_numeric_ipv6_profile_uses_flat_socks_authentication(self):
+        specs = [("wrong_address", "fd00:85:2::3", 18443, 6), ("wrong_port", "fd00:85:2::2", 18444, 6),
+                 ("udp", "fd00:85:2::2", 18443, 17)]
+        profile = runtime.numeric_ipv6_profile(specs)
+        proxy = profile["outbounds"][0]
+        self.assertEqual("socks", proxy["protocol"])
+        self.assertEqual({"address": "fd00:85:2::2", "port": 18443,
+                          "user": "scope-user", "pass": "scope-password"}, proxy["settings"])
+        self.assertEqual("fixture-block", profile["routing"]["rules"][-1]["outboundTag"])
 
     def test_numeric_ipv6_core_identity_selects_run_worker_beside_same_image_api(self):
         main = self.core_process()
@@ -403,7 +565,7 @@ class RuntimeFixtureTest(unittest.TestCase):
         self.assertEqual("UseIPv4", profile["dns"]["queryStrategy"])
         self.assertEqual({"address": "fakedns", "domains": ["full:" + runtime.FAKEDNS_NAME], "skipFallback": True}, profile["dns"]["servers"][0])
         self.assertEqual("tcp://192.0.2.10:15353", profile["dns"]["servers"][1])
-        self.assertEqual({"address": "192.0.2.10", "port": 19422}, profile["outbounds"][1]["settings"]["servers"][0])
+        self.assertEqual({"address": "192.0.2.10", "port": 19422}, profile["outbounds"][1]["settings"])
         self.assertEqual(["full:" + runtime.FAKEDNS_NAME], profile["routing"]["rules"][0]["domain"])
         self.assertEqual({"enabled": True, "routeOnly": False, "destOverride": ["tls"]}, profile["inbounds"][0]["sniffing"])
 
@@ -813,7 +975,7 @@ class RuntimeFixtureTest(unittest.TestCase):
         previous = SimpleNamespace(ipv6_payload=state, server_address=("192.0.2.10", runtime.PORTS["proxy"]))
         separate_port = runtime.PORTS.get("routing_proxy", runtime.PORTS["proxy"] + 1)
         separate = SimpleNamespace(server_address=("192.0.2.10", separate_port))
-        selected = runtime.native_routing_config("192.0.2.10", 15353)["outbounds"][2]["settings"]["servers"][0]["port"]
+        selected = runtime.native_routing_config("192.0.2.10", 15353)["outbounds"][2]["settings"]["port"]
         server = {previous.server_address[1]: previous, separate_port: separate}[selected]
         runtime.Socks(client, ("192.0.2.10", 50000), server)
         state.close(); state.require_clean()
@@ -828,7 +990,7 @@ class RuntimeFixtureTest(unittest.TestCase):
             self.assertFalse(owner.daemon_threads)
             self.assertFalse(hasattr(owner, "ipv6_payload"))
             actual = runtime.native_routing_config("192.0.2.10", 15353)
-            self.assertEqual(19422, actual["outbounds"][2]["settings"]["servers"][0]["port"])
+            self.assertEqual(19422, actual["outbounds"][2]["settings"]["port"])
             self.assertNotEqual(runtime.PORTS["proxy"], runtime.PORTS["routing_proxy"])
 
     def test_native_routing_profile_requires_source_alias_and_non_first_default(self):
@@ -845,10 +1007,16 @@ class RuntimeFixtureTest(unittest.TestCase):
         self.assertFalse(any(rule.get("outboundTag") == "selected-default" for rule in rules))
 
     def test_native_routing_gate_proves_payload_rejection_recovery_and_drains(self):
-        for defect in (None, "alias", "fallback", "exit", "cleanup"):
+        after_kill = {
+            "wrong_route": ("PROXY-FIXTURE", "proxy", False),
+            "headers_only": ("", "empty", False),
+            "short_body": ("DIRE", "other", True),
+            "unknown": ("synthetic-private-body", "other", False),
+        }
+        for defect in (None, "alias", "fallback", "exit", "cleanup", *after_kill):
             with self.subTest(defect=defect), tempfile.TemporaryDirectory() as temporary:
                 directory = Path(temporary); children = []; payloads = []
-                origin = SimpleNamespace(direct_only_lock=runtime.threading.Lock(), direct_only_active="prior")
+                origin = SimpleNamespace(direct_only_lock=runtime.threading.Lock(), direct_only_active="prior", direct_only_evidence={})
                 def launch(command, **kwargs):
                     child = Mock(pid=400 + len(children)); child.poll.return_value = None
                     def wait(timeout):
@@ -858,9 +1026,16 @@ class RuntimeFixtureTest(unittest.TestCase):
                     if command[1] == "run-vpn-routing":
                         kwargs["stdout"].write("START_RETURN=1\nREJECTED_ROUTING_PRESERVED=1\n")
                         kwargs["stdout"].flush()
+                        Path(command[5]).write_text('{"running":true,"protecting":true,"ignored":"private-state"}')
                     return child
-                def request(host, vpn):
+                def request(host, vpn, diagnostic):
                     self.assertTrue(vpn); payloads.append(host)
+                    if defect in after_kill and len(payloads) == 5:
+                        body = after_kill[defect][0]
+                        diagnostic.update(response_bytes=50 + len(body), header_present=True, read_end="eof")
+                        if defect in ("headers_only", "short_body"):
+                            origin.direct_only_evidence[origin.direct_only_active].update(get_other=1, body_bytes=14)
+                        return body
                     if defect == "alias" and host == "alias.invalid": return "PROXY-FIXTURE"
                     if defect == "fallback" and host == "fallback.invalid": return "DIRECT-FIXTURE"
                     return "DIRECT-FIXTURE" if host == "alias.invalid" else "PROXY-FIXTURE"
@@ -891,8 +1066,24 @@ class RuntimeFixtureTest(unittest.TestCase):
                         self.assertTrue((directory / "vpn-native-routing-0.state.json.reject-routing").exists())
                         printed.assert_called_once_with("WINDOWS_NATIVE_ROUTING_TRAFFIC_PASS=2", flush=True)
                     else:
-                        with self.assertRaises(AssertionError): runtime.native_routing_gate(*args)
+                        with self.assertRaises(AssertionError) as raised: runtime.native_routing_gate(*args)
                         printed.assert_not_called()
+                        if defect in after_kill:
+                            self.assertEqual(5, len(payloads))
+                            log = directory / "vpn-native-routing-0-recovered-alias.evidence.log"
+                            record = json.loads(log.read_text())
+                            body, kind, prefix = after_kill[defect]
+                            detail, = record["requests"]
+                            self.assertEqual((kind, len(body), prefix), (detail["body_kind"], detail["body_bytes"], detail["expected_prefix"]))
+                            self.assertTrue(detail["header_present"])
+                            self.assertEqual(14 if defect in ("headers_only", "short_body") else 0, record["origin"]["body_bytes"])
+                            self.assertEqual("recovered", record["stage"])
+                            self.assertTrue(record["before_stop"])
+                            self.assertIsNone(record["process_exit"])
+                            self.assertEqual({"running": True, "protecting": True}, record["state"])
+                            self.assertNotIn("private", json.dumps(record))
+                            if hasattr(raised.exception, "add_note"):
+                                self.assertIn("NATIVE_ROUTING_EVIDENCE", raised.exception.__notes__[0])
                     self.assertIsNone(origin.direct_only_active)
                     self.assertEqual(4 if defect is None else 2, len(children))
                     for child in children: child.wait.assert_called(); child.kill.assert_not_called()
@@ -901,7 +1092,7 @@ class RuntimeFixtureTest(unittest.TestCase):
     def test_native_routing_gate_failure_preserves_error_and_reaps_forced_children(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary); children = []
-            origin = SimpleNamespace(direct_only_lock=runtime.threading.Lock(), direct_only_active=None)
+            origin = SimpleNamespace(direct_only_lock=runtime.threading.Lock(), direct_only_active=None, direct_only_evidence={})
             failure = RuntimeError("synthetic payload failure")
             def launch(command, **kwargs):
                 child = Mock(pid=500 + len(children)); child.poll.return_value = None
@@ -1135,7 +1326,7 @@ class RuntimeFixtureTest(unittest.TestCase):
         ordinary = runtime.config(False, "203.0.113.1", "192.0.2.10")
         profile = runtime.config(False, "203.0.113.1", "192.0.2.10", ipv6_payload=True)
         self.assertEqual(ordinary["outbounds"], profile["outbounds"])
-        self.assertEqual("192.0.2.10", profile["outbounds"][0]["settings"]["servers"][0]["address"])
+        self.assertEqual("192.0.2.10", profile["outbounds"][0]["settings"]["address"])
         self.assertEqual(ordinary["routing"]["rules"][0], profile["routing"]["rules"][0])
         self.assertEqual({"type": "field", "ip": [runtime.IPV6_PAYLOAD_TARGET + "/128"],
                           "network": "tcp,udp", "outboundTag": "proxy"}, profile["routing"]["rules"][1])

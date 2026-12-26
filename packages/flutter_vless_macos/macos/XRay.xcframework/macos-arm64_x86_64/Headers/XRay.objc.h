@@ -18,6 +18,8 @@
 - (void)logInput:(NSString* _Nullable)s;
 @end
 
+FOUNDATION_EXPORT int64_t XRayBalancerDiagnosticsCapability(void);
+
 /**
  * CheckPrivate performs Core's decode/build stages without creating a runtime,
 opening listeners, replacing coreInstance, or changing process environment.
@@ -42,9 +44,28 @@ FOUNDATION_EXPORT int64_t XRayCheckRoutingPrivate(NSData* _Nullable config, NSDa
 FOUNDATION_EXPORT int64_t XRayDarwinInterfaceBindingCapability(void);
 
 /**
+ * DisableBalancerDiagnostics clears the active history permanently for this
+Core instance, including the sink still held by the dispatcher.
+ */
+FOUNDATION_EXPORT void XRayDisableBalancerDiagnostics(void);
+
+/**
  * These symbols exist only after both exact-source ownership patches apply.
  */
 FOUNDATION_EXPORT int64_t XRayGeodataLifetimeCapability(void);
+
+/**
+ * GetDesktopVPNRuntimeMetrics returns numeric Go runtime diagnostics as JSON.
+CPU estimates are comparable only with other Go CPU classes. The heap-live
+gauge is from the last collection and the allocation and CPU totals are
+cumulative for this process. This call does not trigger a collection.
+ */
+FOUNDATION_EXPORT NSString* _Nonnull XRayGetDesktopVPNRuntimeMetrics(void);
+
+/**
+ * GetRuntimeMemoryPolicy reads the effective Go runtime values for diagnostics.
+ */
+FOUNDATION_EXPORT NSString* _Nonnull XRayGetRuntimeMemoryPolicy(void);
 
 FOUNDATION_EXPORT NSString* _Nonnull XRayGetVersion(void);
 
@@ -58,6 +79,19 @@ Uses VisitCounters which is available in xray-core features/stats.Manager.
 Caller parses "uplink" and "downlink" from counter names.
  */
 FOUNDATION_EXPORT NSString* _Nonnull XRayQueryStats(NSString* _Nullable tag);
+
+/**
+ * ReadBalancerDiagnostics returns recent sequence,group,node rows, oldest
+first, newline-delimited. The numeric aliases are 1-based config positions.
+There are no rows outside the active, observed runtime.
+ */
+FOUNDATION_EXPORT NSString* _Nonnull XRayReadBalancerDiagnostics(void);
+
+/**
+ * RefreshDesktopMemoryLimit samples the heap at existing host polling points.
+The runtime does not run an additional timer for this policy.
+ */
+FOUNDATION_EXPORT void XRayRefreshDesktopMemoryLimit(void);
 
 /**
  * Only builds using the separately pinned optional Core overlay can compile
@@ -76,9 +110,30 @@ Xray's default executable-directory lookup.
  */
 FOUNDATION_EXPORT BOOL XRaySetAssetLocation(NSString* _Nullable directory, NSError* _Nullable* _Nullable error);
 
+/**
+ * SetDesktopVPNMemoryLimit installs the desktop policy. A core restart in the
+same process can reuse an already adapted limit. SetMemoryLimit is the mobile
+policy and can change the runtime independently.
+ */
+FOUNDATION_EXPORT void XRaySetDesktopVPNMemoryLimit(void);
+
 FOUNDATION_EXPORT void XRaySetMemoryLimit(void);
 
 FOUNDATION_EXPORT BOOL XRayStart(NSData* _Nullable config, id<XRayLogger> _Nullable logger, NSError* _Nullable* _Nullable error);
+
+/**
+ * StartBalancerDiagnosticsPrivate starts the same private runtime with an
+in-memory selection history scoped to the provider-owned SOCKS inbound.
+An empty specification selects the ordinary private startup path.
+ */
+FOUNDATION_EXPORT BOOL XRayStartBalancerDiagnosticsPrivate(NSData* _Nullable config, NSData* _Nullable spec, NSString* _Nullable managedInbound, int64_t maxLines, id<XRayLogger> _Nullable logger, NSError* _Nullable* _Nullable error);
+
+/**
+ * StartCLIBalancerDiagnosticsPrivate accepts the unique generated private
+inbound wherever the native launcher inserted it. Android may append it
+after the caller's inbounds.
+ */
+FOUNDATION_EXPORT BOOL XRayStartCLIBalancerDiagnosticsPrivate(NSData* _Nullable config, NSData* _Nullable spec, NSString* _Nullable managedInbound, int64_t maxLines, id<XRayLogger> _Nullable logger, NSError* _Nullable* _Nullable error);
 
 /**
  * StartPrivate is an additive capability symbol. Swift entry points require it

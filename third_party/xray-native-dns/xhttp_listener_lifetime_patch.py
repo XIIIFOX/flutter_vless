@@ -9,18 +9,23 @@ from pathlib import Path
 
 PATH = 'transport/internet/splithttp/hub.go'
 UPSTREAM_SHA256 = {
-    PATH: 'a651b04643dde70653955a55501f4607d7ed6bb647ea3d39596fb63f7d734aaa',
+    PATH: '3c2b3343dd81c209a158efc4b1da4a5dd2b848f33d39751ea93f7e0b1979bfef',
 }
 PATHS = tuple(UPSTREAM_SHA256)
 
-BEFORE = '''\t\t\tif err := json.Unmarshal(l.config.H2Params, http2Config); err != nil {
-\t\t\t\treturn nil, errors.New("failed to parse HTTP2Config").Base(err)
-\t\t\t}'''
+BEFORE = '''		http2Config, err := l.config.parseH2Params()
+		if err != nil {
+			_ = l.listener.Close()
+			return nil, err
+		}'''
 
-AFTER = '''\t\t\tif err := json.Unmarshal(l.config.H2Params, http2Config); err != nil {
-\t\t\t\t_ = l.listener.Close()
-\t\t\t\treturn nil, errors.New("failed to parse HTTP2Config").Base(err)
-\t\t\t}'''
+# The pinned release already closes the listener. Keep close failures
+# visible alongside the parse error, without a second Close.
+AFTER = '''		http2Config, err := l.config.parseH2Params()
+		if err != nil {
+			closeErr := l.listener.Close()
+			return nil, errors.Combine(err, closeErr)
+		}'''
 
 
 def replacements():

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """File-only packaging controls; no Windows or Core executable is run."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -34,7 +35,11 @@ class Packaging(unittest.TestCase):
                            core_copy_unchanged=True, mobile_copy_unchanged=True, xdrive_lifetime_applied=True,
                            geodata_lifetime_applied=True, tags='flutter_vless_vpn_routing_cli,flutter_vless_vpn_routing,flutter_vless_managed_service_lifetimes',
                            goos='windows', goarch='amd64', artifact_sha256=subject.digest(self.runtime/'xray.exe'),
-                           core_commit='676eaf66f8f05d4d558ee7a74b4736623d3feeb9',
+                           core_module='github.com/xtls/xray-core',
+                           core_commit='cb0b20ee851d7fd68a903756b0c6ae3cd6486349',
+                           core_version='v1.260327.1-0.20261222153708-cb0b20ee851d',
+                           module_sum='h1:fKiNm8MvviHMyYHbkBGort9bV0C5zzbIeDYP7h1Inaw=',
+                           go_version='go1.27.5', cgo_enabled=False,
                            input_sha256={'fixture.py':'a'*64})
         self.cache, self.copied = self.root/'cache/Core', self.root/'copied/Core'
         bind_xhttp_cleanup(self.root, self.cache, self.copied, self.report,
@@ -61,8 +66,8 @@ class Packaging(unittest.TestCase):
     def test_exact_core_and_full_geodata_archive(self):
         value = self.package()
         self.assertTrue(value['success']); self.assertFalse(value['published'])
-        self.assertEqual(value['runtime_revision'], '26.11.9-r1')
-        self.assertEqual(value['core'], '26.11.9')
+        self.assertEqual(value['runtime_revision'], '26.12.22-preview')
+        self.assertEqual(value['core'], '26.12.22')
         self.assertEqual(value['core_commit'], self.report['core_commit'])
         with zipfile.ZipFile(self.output/value['archive']) as packed:
             self.assertEqual(set(packed.namelist()), {'xray.exe','geoip.dat','geosite.dat','LICENSE.xray-core'})
@@ -74,18 +79,30 @@ class Packaging(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_old_core_producer_cannot_be_relabelled(self):
-        self.report['core_commit'] = 'a4a3dff5b20c2faae567b742c172c7b95e75c083'
+        self.report['core_commit'] = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
         with self.assertRaisesRegex(ValueError, 'release Core commit'):
             self.package()
         self.assertFalse(self.output.exists())
 
-    def test_balancer_candidate_has_separate_revision_and_verified_capability(self):
+    def test_wrong_module_or_compiler_cannot_be_packaged(self):
+        for key in ('core_module', 'core_version', 'module_sum', 'go_version', 'cgo_enabled'):
+            with self.subTest(key=key), patch.dict(self.report, {key: None}):
+                with self.assertRaisesRegex(ValueError, 'module or toolchain'):
+                    self.package()
+                self.assertFalse(self.output.exists())
+
+    def test_balancer_candidate_has_release_revision_and_verified_capability(self):
         self.report.update(tags=subject.BALANCER_TAGS, balancer_diagnostics_capability_expected=1)
         self.report['input_sha256'].update(dict.fromkeys(subject.BALANCER_INPUTS, 'b'*64))
         value = self.package()
-        self.assertEqual(value['runtime_revision'], '26.11.9-r2')
+        self.assertEqual(value['runtime_revision'], '26.12.22-r1')
+        for key in ('core_version', 'module_sum', 'go_version'):
+            self.assertEqual(value[key], self.report[key])
         self.assertEqual(value['balancer_diagnostics_capabilities'], self.balancer_capability)
         self.assertFalse(value['published'])
+        self.output = self.root/'second'
+        os.utime(self.runtime/'xray.exe', (1700000000, 1700000000))
+        self.assertEqual(self.package()['archive_sha256'], value['archive_sha256'])
 
     def test_balancer_candidate_requires_provenance_and_exact_claim(self):
         self.report['balancer_diagnostics_capability_expected'] = 1

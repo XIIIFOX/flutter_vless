@@ -1,0 +1,35 @@
+{
+  "archive_sha256": "3a144add0e28d0f6d4ba5874308e299a74d79489bc8d5d6504ce1d6d2635abd4",
+  "changed": [
+    "LICENSE.tun2socks",
+    "tun2socks.exe",
+    "xray.exe"
+  ],
+  "distribution": "offline rehearsal of candidate packages via a loopback registry",
+  "doctor_and_repeat_clean": true,
+  "files": {
+    "candidate_1_1_8_plus_2": {
+      "LICENSE.tun2socks": "58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab",
+      "LICENSE.wintun": "183adac21e7d96c508c8fd34d394b7b6708bc81564ad1bad61ab66143a008cd2",
+      "LICENSE.xray-core": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+      "geoip.dat": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+      "geosite.dat": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+      "tun2socks.exe": "46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "xray.exe": "09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8"
+    },
+    "public_1_1_8_plus_1": {
+      "LICENSE.tun2socks": "796abbf6d0258a01321f88f72c1d712417acdd75342510f0796f7c567b6f05e5",
+      "LICENSE.wintun": "183adac21e7d96c508c8fd34d394b7b6708bc81564ad1bad61ab66143a008cd2",
+      "LICENSE.xray-core": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+      "geoip.dat": "010bfc2e353c5e34e23156004944444ca260bae999e73171bdd7974056557959",
+      "geosite.dat": "8474140bc89940897ee2b629be8fc92f34a496bd32e45829605d17715f4340d6",
+      "tun2socks.exe": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+      "wintun.dll": "e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+      "xray.exe": "8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e"
+    }
+  },
+  "overrides": false,
+  "published": false,
+  "upgrade_matches_fresh": true
+}

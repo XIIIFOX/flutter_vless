@@ -1,0 +1,443 @@
+// Offline test for bounded backpressure. Use the actual Go sender and registry.
+package socks
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/xtls/xray-core/common/buf"
+	"github.com/xtls/xray-core/common/protocol"
+	"github.com/xtls/xray-core/transport/internet/stat"
+)
+
+func waitPressure(t *testing.T, before uint64) {
+	t.Helper()
+	until := time.Now().Add(time.Second)
+	for {
+		waits, _, _, _, _ := pressure()
+		if waits == before+1 {
+			return
+		}
+		if time.Now().After(until) {
+			t.Fatal("no pressure wait")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestIOSPressure(t *testing.T) {
+
+	defer tunnelUDPEnabled.Store(false)
+	open := func(t *testing.T) *groupHost {
+		h := openGroupHost(t, true, true)
+		h.send(groupSeries(1), 0)
+		return h
+	}
+	t.Run("startupPressure", func(t *testing.T) {
+		h := openGroupHost(t, true, true)
+		if err := h.client.SetReadBuffer(4096); err != nil {
+			t.Fatal(err)
+		}
+		heads, queued := queueStat(headsStat), queueStat(queuedStat)
+		wire := func(id int) []byte {
+			size := [...]int{1536, 8, 1290, 1535}[id%4]
+			return bytes.Repeat([]byte{byte(id)}, size)
+		}
+		for i := 0; i <= groupLimit; i++ {
+			p := wire(i)
+			if n, err := h.server.Write(p); err != nil || n != len(p) {
+				t.Fatalf("startup packet %d: %v", i, err)
+			}
+		}
+		if a, b := queueStat(headsStat), queueStat(queuedStat); a-heads != 1 || b-queued != groupLimit {
+			t.Fatalf("startup sent %d native heads and queued %d", a-heads, b-queued)
+		}
+		data := make([]byte, 4096)
+		if consume(h.token, data, 0) != 0 {
+			t.Fatal("data exposed before native proof")
+		}
+		n, err := h.client.Read(data)
+		if err != nil || !bytes.Equal(data[:n], wire(0)) {
+			t.Fatal("missing initial proof")
+		}
+		consume(h.token, data[:n], 1)
+		for i := 1; i <= groupLimit; i++ {
+			if n := consume(h.token, data, 0); n <= 0 || !bytes.Equal(data[:n], wire(i)) {
+				t.Fatalf("invalid startup tail at %d", i)
+			}
+		}
+		h.empty()
+		before := queueStat(groupsStat)
+		h.send(groupSeries(8), 7)
+		if queueStat(groupsStat) != before+1 {
+			t.Fatal("grouping did not resume")
+		}
+	})
+	t.Run("invalidStartupProof", func(t *testing.T) {
+		h := openGroupHost(t, true, true)
+		fallbacks, dropped := queueStat(fallbackStat), queueStat(discardStat)
+		for _, data := range [][]byte{[]byte("proof"), []byte("withheld")} {
+			if n, err := h.server.Write(data); err != nil || n != len(data) {
+				t.Fatal(err)
+			}
+		}
+		frame := make([]byte, 4096)
+		n, err := h.client.Read(frame)
+		if err != nil || n != 5 {
+			t.Fatal("missing initial datagram")
+		}
+		frame[0] ^= 1
+		consume(h.token, frame[:n], 1)
+		h.empty()
+		if f, d := queueStat(fallbackStat), queueStat(discardStat); f != fallbacks+1 || d != dropped+1 {
+			t.Fatal("failed proof did not discard and report its withheld tail")
+		}
+	})
+	// A full final group has one free slot and seven scalar tail writes.
+	// Start reading only after the actual sender has blocked on the first.
+	t.Run("partialGroup", func(t *testing.T) {
+		h := open(t)
+		fallback := queueStat(fallbackStat)
+		waits, resumed, expired, cancelled, rejected := pressure()
+		ctx := protocol.ContextWithRequestHeader(context.Background(), groupRequest)
+		cb := tunnelResponseGroup(&stat.CounterConnection{Connection: h.server, WriteCounter: h.count})
+		var mb buf.MultiBuffer
+		var wire [][]byte
+		for i := 0; i < groupLimit+8; i++ {
+			b := buf.FromBytes(bytes.Repeat([]byte{byte(i)}, 1280))
+			mb = append(mb, b)
+			frame, err := EncodeUDPPacket(groupRequest, b.Bytes())
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire = append(wire, bytes.Clone(frame.Bytes()))
+			frame.Release()
+		}
+		base := h.count.Value()
+
+		done := make(chan bool, 1)
+		go func() { done <- cb(ctx, mb) }()
+		waitPressure(t, waits)
+		time.Sleep(350 * time.Millisecond)
+		data := make([]byte, 4096)
+		for i, want := range wire {
+			n := consume(h.token, data, 0)
+			if n <= 0 {
+				if n == -2 {
+					t.Fatal("obsolete live pair")
+				}
+				var err error
+				n, err = h.client.Read(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				consume(h.token, data[:n], 1)
+			}
+			if !bytes.Equal(data[:n], want) {
+				t.Fatalf("mismatch at %d", i)
+			}
+		}
+		if !<-done || h.count.Value()-base != int64(len(wire)*1290) {
+			t.Fatal("wrong accepted byte count")
+		}
+		h.empty()
+		w, r, e, c, d := pressure()
+		if w <= waits || w-waits != r-resumed || e != expired || c != cancelled || d != rejected {
+			t.Fatalf("incorrect wait accounting %d/%d/%d/%d/%d", w, r, e, c, d)
+		}
+		if errCount := queueStat(fallbackStat); errCount != fallback {
+			t.Fatal("permanent fallback after temporary queue pressure")
+		}
+		before := queueStat(groupsStat)
+		h.send(groupSeries(8), 7)
+		if queueStat(groupsStat) != before+1 {
+			t.Fatal("grouping did not resume")
+		}
+	})
+	t.Run("sharedCapacity", func(t *testing.T) {
+		a, b, c := open(t), open(t), open(t)
+		for _, h := range []*groupHost{a, b, c} {
+			// One native head on every channel, two full local queues.
+			n := groupLimit
+			if h == c {
+				n = 0
+			}
+			for i := 0; i <= n; i++ {
+				if got, err := h.server.Write([]byte{byte(i)}); got != 1 || err != nil {
+					t.Fatalf("fill %d: %v", i, err)
+				}
+			}
+		}
+		waits, resumed, _, _, _ := pressure()
+		done := make(chan error, 1)
+		go func() {
+			_, err := c.server.Write([]byte{1})
+			done <- err
+		}()
+		waitPressure(t, waits)
+		head := func(h *groupHost) {
+			data := make([]byte, 4096)
+			n, err := h.client.Read(data)
+			if err != nil || n != 1 || data[0] != 0 {
+				t.Fatal("damaged native head")
+			}
+			consume(h.token, data[:n], 1)
+		}
+		head(a)
+		data := make([]byte, 4096)
+		if consume(a.token, data, 0) != 1 || data[0] != 1 {
+			t.Fatal("could not release a shared slot")
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if _, r, _, _, _ := pressure(); r != resumed+1 {
+			t.Fatal("different association failed to wake blocked writer")
+		}
+		head(b)
+		head(c)
+		for _, h := range []*groupHost{a, b, c} {
+			n, first := groupLimit, 1
+			if h == a {
+				first = 2
+			}
+			if h == c {
+				n = 1
+			}
+			for i := first; i <= n; i++ {
+				if consume(h.token, data, 0) != 1 || data[0] != byte(i) {
+					t.Fatalf("unexpected payload at %d", i)
+				}
+			}
+			h.empty()
+			before := queueStat(groupsStat)
+			h.send(groupSeries(8), 7)
+			if queueStat(groupsStat) != before+1 {
+				t.Fatal("grouping did not resume")
+			}
+		}
+	})
+	for _, mode := range []string{"deadline", "txClose", "rxClose"} {
+		t.Run(mode, func(t *testing.T) {
+			h := open(t)
+			for i := 0; i <= groupLimit; i++ {
+				if n, err := h.server.Write([]byte{byte(i)}); n != 1 || err != nil {
+					t.Fatalf("fill %d: %v", i, err)
+				}
+			}
+
+			waits, resumed, expired, cancelled, rejected := pressure()
+			done := make(chan error, 1)
+			go func() {
+				n, err := h.server.Write([]byte("must not be credited"))
+				if n != 0 {
+					err = errors.New("unexpected write credit")
+				}
+				done <- err
+			}()
+			waitPressure(t, waits)
+			if mode == "txClose" {
+				h.server.Close()
+			} else if mode == "rxClose" {
+				closeReceiver(h.token)
+			}
+			err := <-done
+			if mode == "deadline" {
+				if !errors.Is(err, syscall.ENOBUFS) {
+					t.Fatalf("deadline: %v", err)
+				}
+				if n, err := h.server.Write([]byte("still full")); n != 0 || !errors.Is(err, syscall.ENOBUFS) {
+					t.Fatalf("second refusal: %v", err)
+				}
+				expired++
+				rejected += 2
+			} else {
+				if !errors.Is(err, net.ErrClosed) {
+					t.Fatalf("close: %v", err)
+				}
+				cancelled++
+			}
+			w, r, e, c, d := pressure()
+			if w != waits+1 || r != resumed || e != expired || c != cancelled || d != rejected {
+				t.Fatalf("incorrect wait accounting %d/%d/%d/%d/%d", w, r, e, c, d)
+			}
+			if mode == "deadline" {
+				data := make([]byte, 4096)
+				n, err := h.client.Read(data)
+				if err != nil || n != 1 || data[0] != 0 {
+					t.Fatal("lost native head")
+				}
+				consume(h.token, data[:n], 1)
+				for i := 1; i <= groupLimit; i++ {
+					if consume(h.token, data, 0) != 1 || data[0] != byte(i) {
+						t.Fatalf("damaged prefix at %d", i)
+					}
+				}
+				h.empty()
+				before := queueStat(groupsStat)
+				h.send(groupSeries(8), 7)
+				if queueStat(groupsStat) != before+1 {
+					t.Fatal("grouping did not resume")
+				}
+			}
+		})
+	}
+}
+
+// A reader pause may leave a perfectly good wakeup pending. A wakeup
+// consumed without an acknowledgement, on the other hand, must not keep
+// accepting data into a queue that HEV will never drain.
+func TestLostHeadAndSlowReader(t *testing.T) {
+	defer tunnelUDPEnabled.Store(false)
+	lost := queueStat(lostHeadsStat)
+	first, later, slow := openGroupHost(t, true, true), openGroupHost(t, true, true), openGroupHost(t, true, true)
+	later.send(groupSeries(1), 0)
+	// An empty nonblocking poll cannot leave loss detection masked.
+	empty := make([]byte, 64)
+	if consume(first.token, empty, 0) != 0 {
+		t.Fatal("missing startup read")
+	}
+	consume(first.token, empty, -1)
+	frame := make([]byte, 64)
+	for _, h := range []*groupHost{first, later, slow} {
+		if n, err := h.server.Write([]byte("head")); err != nil || n != 4 {
+			t.Fatal(n, err)
+		}
+		if h != slow {
+			// Simulate a lost packet by consuming it outside the HEV shim.
+			if n, err := h.client.Read(frame); err != nil || n != 4 {
+				t.Fatal(n, err)
+			}
+		}
+	}
+	time.Sleep(2100 * time.Millisecond)
+	for _, h := range []*groupHost{first, later} {
+		if n, err := h.server.Write([]byte("tail")); n != 0 || !errors.Is(err, net.ErrClosed) {
+			t.Fatalf("uncredited orphan: %v, %v", n, err)
+		}
+		h.empty()
+	}
+	if n, err := slow.server.Write([]byte("tail")); n != 4 || err != nil {
+		t.Fatalf("slow reader: %v, %v", n, err)
+	}
+	// Enter HEV's real native-read window, including a deschedule between
+	// receiving the datagram and acknowledging its contents.
+	if consume(slow.token, frame, 0) != 0 {
+		t.Fatal("missing native read")
+	}
+	n, err := slow.client.Read(frame)
+	if err != nil || string(frame[:n]) != "head" {
+		t.Fatal(n, err)
+	}
+	if n, err := slow.server.Write([]byte("next")); n != 4 || err != nil {
+		t.Fatalf("live read misclassified as loss: %v, %v", n, err)
+	}
+	consume(slow.token, frame[:n], 1)
+	if consume(slow.token, frame, 0) != 4 || string(frame[:4]) != "tail" {
+		t.Fatal("missing queued tail")
+	}
+	if consume(slow.token, frame, 0) != 4 || string(frame[:4]) != "next" {
+		t.Fatal("missing concurrent tail")
+	}
+	slow.empty()
+	closeReceiver(first.token)
+	fresh := openGroupHost(t, true, true)
+	if first.token == fresh.token {
+		t.Fatal("reused old generation")
+	}
+	if n, err := first.server.Write([]byte("stale")); n != 0 || !errors.Is(err, net.ErrClosed) {
+		t.Fatal(n, err)
+	}
+	closeReceiver(first.token)
+	fresh.send(groupSeries(8), 7)
+	slow.send(groupSeries(8), 7)
+	if queueStat(lostHeadsStat) != lost+2 {
+		t.Fatal("lost-head accounting")
+	}
+}
+
+func TestNativeSocketPressure(t *testing.T) {
+	defer tunnelUDPEnabled.Store(false)
+	defer failSend(0, 0)
+	h := openGroupHost(t, true, true)
+	before := queueStat(sendErrorsStat)
+	failSend(syscall.EINTR, 1)
+	h.send(groupSeries(1), 0)
+	if queueStat(sendErrorsStat) != before {
+		t.Fatal("EINTR committed a reply")
+	}
+	// Reject the group head, then one scalar attempt. The wire must still
+	// contain precisely one head followed by every accepted queue element.
+	failSend(syscall.ENOBUFS, 2)
+	h.send(groupSeries(8), 7)
+	if queueStat(sendErrorsStat) != before+2 {
+		t.Fatal("group head retry")
+	}
+	failSend(syscall.EAGAIN, 2)
+	h.send([]groupFrame{{nil, 1527}, {nil, 90}}, 0)
+	if queueStat(sendErrorsStat) != before+4 {
+		t.Fatal("oversized retry")
+	}
+	// Re-establish proof on a fresh native head after the oversize tail.
+	h.send(groupSeries(1), 0)
+	batches := queueStat(groupsStat)
+	h.send(groupSeries(8), 7)
+	if queueStat(groupsStat) != batches+1 {
+		t.Fatal("oversized packet permanently disabled grouping")
+	}
+	failSend(syscall.ENOBUFS, 100)
+	if n, err := h.server.Write([]byte("reject")); n != 0 || !errors.Is(err, syscall.ENOBUFS) {
+		t.Fatal(n, err)
+	}
+	failSend(0, 0)
+	if queueStat(sendErrorsStat) != before+10 {
+		t.Fatal("socket pressure was not bounded")
+	}
+	h.empty()
+	failSend(syscall.EIO, 1)
+	if n, err := h.server.Write([]byte("reject")); n != 0 || !errors.Is(err, syscall.EIO) {
+		t.Fatal(n, err)
+	}
+	h.empty()
+	h.send(groupSeries(8), 7)
+}
+
+func TestReceiverPortReuse(t *testing.T) {
+	defer tunnelUDPEnabled.Store(false)
+	for _, size := range []int{1535, 1536, 1537, 4234} {
+		h := openGroupHost(t, true, true)
+		h.send(groupSeries(1), 0)
+		addr := h.client.LocalAddr().(*net.UDPAddr)
+		closeReceiver(h.token)
+		if err := h.client.Close(); err != nil {
+			t.Fatal(err)
+		}
+		replacement, err := net.ListenUDP("udp4", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := h.server.Write(make([]byte, size)); n != 0 || !errors.Is(err, net.ErrClosed) {
+			t.Fatal(n, err)
+		}
+		ctx := protocol.ContextWithRequestHeader(context.Background(), groupRequest)
+		cb := tunnelResponseGroup(&stat.CounterConnection{Connection: h.server, WriteCounter: h.count})
+		mb := buf.MultiBuffer{buf.FromBytes([]byte("one")), buf.FromBytes([]byte("two"))}
+		base := h.count.Value()
+		if !cb(ctx, mb) || h.count.Value() != base {
+			t.Fatal("group credited after RX teardown")
+		}
+		if err := replacement.SetReadDeadline(time.Now().Add(25 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		if n, _, err := replacement.ReadFromUDP(make([]byte, 8192)); err == nil || !err.(net.Error).Timeout() {
+			t.Fatalf("stale packet on reused port: %d %v", n, err)
+		}
+		replacement.Close()
+		h.server.Close()
+	}
+}

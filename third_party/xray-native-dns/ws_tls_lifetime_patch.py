@@ -6,13 +6,14 @@ import hashlib
 from pathlib import Path
 
 PATH = 'transport/internet/websocket/dialer.go'
-UPSTREAM_SHA256 = {PATH: '247b1512b2c868f7766a7f40dca88ab69ce248ddc5a58bd9ae57d06deaa01c56'}
+UPSTREAM_SHA256 = {PATH: '135f2f450f11ff9f0fdc7c49bc73a209c4a1b87f281f86b57a17b492a4e1484d'}
 PATHS = (PATH,)
 
 _EDITS = (
     ('''	_ "embed"
 	"encoding/base64"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -20,11 +21,12 @@ _EDITS = (
 	"encoding/base64"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 '''),
-    ('''	common.Must(internet.RegisterTransportDialer(protocolName, Dial))
+    ('''	return stat.Connection(conn), nil
 }
 
 func dialWebSocket(ctx context.Context, dest net.Destination, streamSettings *internet.MemoryStreamConfig, ed []byte) (net.Conn, error) {
@@ -32,7 +34,8 @@ func dialWebSocket(ctx context.Context, dest net.Destination, streamSettings *in
 
 	dialer := &websocket.Dialer{
 		NetDial: func(network, addr string) (net.Conn, error) {
-''', '''	common.Must(internet.RegisterTransportDialer(protocolName, Dial))
+			conn, err := streamSettings.FinalMask.DialTCP(ctx, dest)
+''', '''	return stat.Connection(conn), nil
 }
 
 const wsHandshakeTimeout = 8 * time.Second
@@ -56,7 +59,8 @@ func dialWebSocket(ctx context.Context, dest net.Destination, streamSettings *in
 	ownPendingConn := func(c net.Conn) net.Conn { return c }
 
 	dialer := &websocket.Dialer{
-		NetDial: func(network, addr string) (net.Conn, error) {
+		NetDialContext: func(handshakeCtx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := streamSettings.FinalMask.DialTCP(handshakeCtx, dest)
 '''),
     ('''			if err != nil {
 				return nil, errors.New("failed to dial to dest").Base(err)
@@ -86,13 +90,7 @@ func dialWebSocket(ctx context.Context, dest net.Destination, streamSettings *in
 		if fingerprint := tls.GetFingerprint(tConfig.Fingerprint); fingerprint != nil {
 			dialer.NetDialTLSContext = func(_ context.Context, _, addr string) (net.Conn, error) {
 				// Like the NetDial in the dialer
-				var pconn net.Conn
-				var err error
-				if streamSettings.FinalMask != nil {
-					pconn, err = streamSettings.FinalMask.DialTCP(ctx, dest)
-				} else {
-					pconn, err = internet.DialSystem(ctx, dest, streamSettings.SocketSettings)
-				}
+				pconn, err := streamSettings.FinalMask.DialTCP(ctx, dest)
 				if err != nil {
 					return nil, errors.New("failed to dial to dest").Base(err)
 				}
@@ -113,13 +111,7 @@ func dialWebSocket(ctx context.Context, dest net.Destination, streamSettings *in
 		if fingerprint := tls.GetFingerprint(tConfig.Fingerprint); fingerprint != nil {
 			dialer.NetDialTLSContext = func(handshakeCtx context.Context, _, addr string) (net.Conn, error) {
 				// Like the NetDial in the dialer
-				var pconn net.Conn
-				var err error
-				if streamSettings.FinalMask != nil {
-					pconn, err = streamSettings.FinalMask.DialTCP(handshakeCtx, dest)
-				} else {
-					pconn, err = internet.DialSystem(handshakeCtx, dest, streamSettings.SocketSettings)
-				}
+				pconn, err := streamSettings.FinalMask.DialTCP(handshakeCtx, dest)
 				if err != nil {
 					return nil, errors.New("failed to dial to dest").Base(err)
 				}

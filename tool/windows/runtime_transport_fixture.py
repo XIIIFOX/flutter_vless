@@ -1,0 +1,68 @@
+"""Owned VLESS peers for the disposable Windows Wintun exact-byte test."""
+from contextlib import contextmanager, ExitStack
+from pathlib import Path
+import socket
+import ssl
+import sys
+from tempfile import TemporaryDirectory
+
+# The shared protocol generator also serves as the desktop proxy control.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import test_protocol_runtime_matrix as protocol
+import runtime_smoke as smoke
+
+
+VISION = 'vless-raw-reality-vision'
+TRANSPORTS = (VISION, 'vless-websocket-tls', 'vless-xhttp-h2-tls')
+SERVER_NAME = protocol.SNI
+
+
+def port_on(address):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind((address, 0))
+        return listener.getsockname()[1]
+
+
+def tls_contexts(directory, cert):
+    cert_pem = '\n'.join(cert['certificate']) + '\n'
+    cert_path = directory / 'origin-cert.pem'
+    key_path = directory / 'origin-key.pem'
+    cert_path.write_text(cert_pem, encoding='ascii')
+    # The pinned `xray tls cert` gives this PKCS#8 key an RSA PEM label.
+    key_path.write_text('\n'.join(cert['key']).replace('RSA PRIVATE KEY', 'PRIVATE KEY') + '\n', encoding='ascii')
+    server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.minimum_version = ssl.TLSVersion.TLSv1_3
+    server.load_cert_chain(cert_path, key_path)
+    client = ssl.create_default_context(cadata=cert_pem)
+    client.minimum_version = ssl.TLSVersion.TLSv1_3
+    return server, client
+
+
+@contextmanager
+def start(core, underlay, transport, payload_server):
+    case = next(case for case in protocol.CASES if case.name == transport and case.name in TRANSPORTS)
+    with TemporaryDirectory(prefix='wintun-fixture-') as name, ExitStack() as owned:
+        directory = Path(name)
+        cert, pin = protocol.certificate(core)
+        server_tls, client_tls = tls_contexts(directory, cert)
+        origin = smoke.start_profile_server(owned, payload_server((protocol.LOOPBACK, 0), server_tls))
+        origin_port = origin.server_address[1]
+        reality_port = None
+        if transport == VISION:
+            reality_port = port_on(protocol.LOOPBACK)
+            target = {'log': {'loglevel': 'warning'}, 'inbounds': [{
+                'listen': protocol.LOOPBACK, 'port': reality_port, 'protocol': 'http',
+                'streamSettings': protocol.transport('raw', {}, {'certificates': [cert]}, ['h2'])}],
+                'outbounds': [{'protocol': 'blackhole'}]}
+            owned.enter_context(protocol.core_process(core, directory, 'tls-decoy', target))
+        peer_port = port_on(underlay)
+        peer, client = protocol.peers(core, case, peer_port, 0, origin_port, cert, pin, reality_port)
+        # Windows binds the candidate outbound to its checked underlay; the
+        # local VLESS peer listens on that address. Its restricted Freedom
+        # inbound path still forwards solely to the private loopback origin.
+        peer['inbounds'][0]['listen'] = underlay
+        outbound = client['outbounds'][0]
+        outbound['settings']['address'] = underlay
+        outbound['tag'] = 'payload'
+        owned.enter_context(protocol.core_process(core, directory, 'vless-peer', peer))
+        yield origin, client_tls, outbound

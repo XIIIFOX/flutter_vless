@@ -33,6 +33,7 @@ void planWindows(
   SetupRequest request,
   SetupPlan plan, {
   WindowsRuntimeDownload download = _download,
+  File? Function() findBundledWorker = _findBundledWorker,
 }) {
   final cmakeFile = File(request.resolve(_cmakePath));
   if (!_isRegularFile(cmakeFile)) {
@@ -102,40 +103,68 @@ void planWindows(
         'The pinned Windows runtime is available for x64. Supply a matching runtime with --runtime-dir, or prepare an x64 build on an x64 Windows host.',
       );
     }
+    final bundle = vpn ? findBundledWorker() : null;
     final sources = [
       _managedCore,
-      if (vpn) ...[_tun2socks, _wintun, _tun2socksLicense],
+      if (vpn) ...[
+        if (bundle == null) _tun2socks else _bundledTun2socks,
+        _wintun,
+        if (bundle == null) _tun2socksLicense,
+      ],
     ];
     for (final pinned in sources) {
-      final missing = <String>[];
+      final pending = <String, String?>{};
       for (final member in pinned.members.values) {
         final file = File(request.resolve('$stage/${member.name}'));
         if (!_isRegularFile(file)) {
-          missing.add(member.name);
+          pending[member.name] = null;
           continue;
         }
-        if (!_matchesDigest(file, member.sha256)) {
+        final installed = _runtimeDigest(file);
+        if (installed == member.sha256) continue;
+        if (installed == null || !member.previousSha256.contains(installed)) {
           throw SetupException(
             '${file.path} differs from the pinned runtime. Move it aside to reinstall or supply a custom runtime with --runtime-dir.',
           );
         }
+        // A second eligible predecessor appearing during setup is still a
+        // change. Only replace the exact image inspected while planning.
+        pending[member.name] = installed;
       }
-      if (missing.isEmpty) continue;
-      plan.defer('Download and verify ${pinned.label}', () async {
-        final archive = await download(Uri.parse(pinned.url), pinned.maxBytes);
-        return _verifyRuntime(pinned, archive, missing, architecture);
+      if (pending.isEmpty) continue;
+      final local = identical(pinned, _bundledTun2socks) ? bundle : null;
+      final action = local == null ? 'Download and verify' : 'Verify bundled';
+      plan.defer('$action ${pinned.label}', () async {
+        if (local != null &&
+            (!_isRegularFile(local) || local.lengthSync() > pinned.maxBytes)) {
+          throw SetupException('Invalid bundled ${pinned.label} archive.');
+        }
+        final archive = local == null
+            ? await download(Uri.parse(pinned.url), pinned.maxBytes)
+            : await local.readAsBytes();
+        return _verifyRuntime(
+            pinned, archive, pending.keys.toList(), architecture);
       }, (files) {
         for (final entry in files.entries) {
           final destination = File(request.resolve('$stage/${entry.key}'));
-          if (_isRegularFile(destination) &&
-              !_matchesDigest(destination, _digest(entry.value))) {
+          final previous = pending[entry.key];
+          if (_isRegularFile(destination)) {
+            final installed = _runtimeDigest(destination);
+            if (installed == _digest(entry.value)) continue;
+            if (previous == null || installed != previous) {
+              throw SetupException('${destination.path} changed during setup.');
+            }
+          } else if (previous != null) {
             throw SetupException('${destination.path} changed during setup.');
           }
           plan.writeBytes('$stage/${entry.key}', entry.value);
         }
       });
     }
-    plan.notes.add('Windows uses pinned x64 Xray 26.11.9-r1.');
+    plan.notes.add('Windows uses pinned x64 Xray 26.11.9-r2.');
+    if (bundle != null) {
+      plan.notes.add('Windows VPN uses the bundled tun2socks UDP update.');
+    }
   }
 
   plan.writeText(
@@ -143,6 +172,15 @@ void planWindows(
   plan.notes.add(
     'Use flutter build windows on a Windows $architecture host with Visual Studio C++ tools.${vpn ? ' VPN mode requires an elevated app process.' : ''}',
   );
+}
+
+// Resolve from the dependency, never from the application's working directory.
+// The release comparison also tests the previous distribution without a ZIP.
+File? _findBundledWorker() {
+  final uri = Isolate.resolvePackageUriSync(Uri.parse(_bundledTun2socks.url));
+  if (uri == null || uri.scheme != 'file') return null;
+  final file = File.fromUri(uri);
+  return _isRegularFile(file) ? file : null;
 }
 
 Future<Map<String, Uint8List>> _verifyRuntime(
@@ -250,14 +288,17 @@ void _planCustomRuntime(
     final bytes = file.readAsBytesSync();
     if (required.contains(name)) _checkPe(bytes, architecture, name);
     if (file.path == staged.path) continue;
-    if (_isRegularFile(staged) && !_matchesDigest(staged, _digest(bytes))) {
+    if (_isRegularFile(staged) && _runtimeDigest(staged) != _digest(bytes)) {
       throw SetupException(
         '${staged.path} differs from the supplied runtime. Move it aside before switching runtimes.',
       );
     }
     plan.writeBytes('$stage/$name', bytes);
   }
-  plan.writeText('$stage/.custom-runtime', 'flutter_vless custom runtime\n');
+  final marker = '$stage/.custom-runtime';
+  if (!_isRegularFile(File(request.resolve(marker)))) {
+    plan.writeText(marker, 'flutter_vless custom runtime\n');
+  }
 }
 
 bool _isRegularFile(File file) {
@@ -271,9 +312,9 @@ bool _isRegularFile(File file) {
 
 String _digest(List<int> bytes) => sha256.convert(bytes).toString();
 
-bool _matchesDigest(File file, String expected) =>
-    file.lengthSync() <= 128 * 1024 * 1024 &&
-    _digest(file.readAsBytesSync()) == expected;
+String? _runtimeDigest(File file) => file.lengthSync() <= 128 * 1024 * 1024
+    ? _digest(file.readAsBytesSync())
+    : null;
 
 void _checkPe(Uint8List bytes, String architecture, String name) {
   if (bytes.length >= 64 && bytes[0] == 0x4d && bytes[1] == 0x5a) {
@@ -321,10 +362,11 @@ unset(_flutter_vless_file)
 ''';
 
 class _RuntimeFile {
-  const _RuntimeFile(this.name, this.sha256);
+  const _RuntimeFile(this.name, this.sha256, {this.previousSha256 = const {}});
 
   final String name;
   final String sha256;
+  final Set<String> previousSha256;
 }
 
 class _RuntimeSource {
@@ -374,14 +416,17 @@ class _RuntimeSource {
 }
 
 const _managedCore = _RuntimeSource(
-  'Xray 26.11.9-r1 (Windows x64)',
-  'https://github.com/XIIIFOX/flutter_vless/releases/download/xray-windows-v26.11.9-r1/Xray-windows-managed-64.zip',
-  '81df36b77068fa7cf49f07311879a02d23e5d6bde9606c7d6cd024a5a01b6264',
+  'Xray 26.11.9-r2 (Windows x64)',
+  'https://github.com/XIIIFOX/flutter_vless/releases/download/xray-windows-v26.11.9-r2/Xray-windows-managed-64.zip',
+  '925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12',
   32 * 1024 * 1024,
   {
     'xray.exe': _RuntimeFile(
       'xray.exe',
-      '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e',
+      '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8',
+      previousSha256: {
+        '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e',
+      },
     ),
     'geoip.dat': _RuntimeFile(
       'geoip.dat',
@@ -398,6 +443,35 @@ const _managedCore = _RuntimeSource(
   },
 );
 
+const _publishedTun2socksSha256 =
+    'a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414';
+
+const _bundledTun2socks = _RuntimeSource(
+  'tun2socks 2.6.0 with Wintun queue recovery (Windows x64)',
+  'package:flutter_vless/src/setup/windows/tun2socks-windows-amd64.zip',
+  '21d4a7013e0f1f8734e480c3162e9b6fbb61b47657810665e82dbcf7869b2d98',
+  8 * 1024 * 1024,
+  {
+    'tun2socks.exe': _RuntimeFile(
+      'tun2socks.exe',
+      '751fe98cc544fb0db5501533240f376e4b0a38304ed195f7d78f3968a646a4a7',
+      previousSha256: windowsTun2socksUpgradeHashes,
+    ),
+    'LICENSE.tun2socks': _RuntimeFile(
+      'LICENSE.tun2socks',
+      '58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab',
+      previousSha256: {_tun2socksLicenseSha256},
+    ),
+  },
+);
+
+/// Exact managed x64 images eligible for migration to the bundled helper.
+const windowsTun2socksUpgradeHashes = <String>{
+  _publishedTun2socksSha256,
+  '46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda',
+  '964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330',
+};
+
 const _tun2socks = _RuntimeSource(
   'tun2socks 2.6.0 (Windows x64)',
   'https://github.com/xjasonlyu/tun2socks/releases/download/v2.6.0/tun2socks-windows-amd64.zip',
@@ -406,7 +480,7 @@ const _tun2socks = _RuntimeSource(
   {
     'tun2socks-windows-amd64.exe': _RuntimeFile(
       'tun2socks.exe',
-      'a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414',
+      _publishedTun2socksSha256,
     ),
   },
 );

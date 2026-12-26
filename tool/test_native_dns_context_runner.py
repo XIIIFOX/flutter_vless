@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Runner guards and harmless subprocess lifecycle only; never starts Core."""
+import hashlib
 import importlib.util
 import io
 import json
@@ -354,6 +355,33 @@ class RunnerGuards(unittest.TestCase):
 
 
 class ManagedNegativeControlTests(unittest.TestCase):
+    def test_pinned_geodata_control_only_removes_instance_cancel(self):
+        head = b'func (g *Instance) Close() error {\n'
+        cancel = b'\tif g.cancel != nil {\n\t\tg.cancel()\n\t}\n'
+        tail = b'\t<-g.tasker.Stop().Done()\n}\n'
+        data = head + cancel + tail
+        field = 'app/geodata/geodata.go'
+        with mock.patch.dict(runner.MANIFEST['upstream_sha256'], {field: hashlib.sha256(data).hexdigest()}):
+            red = runner.geodata_without_cancel(data)
+            self.assertTrue(red.startswith(head) and red.endswith(tail))
+            self.assertNotIn(b'g.cancel()', red)
+            with self.assertRaisesRegex(RuntimeError, 'source mismatch'):
+                runner.geodata_without_cancel(data + b' ')
+        for malformed in (head + tail, head + cancel * 2 + tail, cancel + head + tail):
+            with mock.patch.dict(runner.MANIFEST['upstream_sha256'], {field: hashlib.sha256(malformed).hexdigest()}):
+                with self.assertRaisesRegex(RuntimeError, 'boundary changed'):
+                    runner.geodata_without_cancel(malformed)
+
+    def test_geodata_requires_both_close_and_exact_ownership_evidence(self):
+        success = '--- PASS: ' + runner.GEODATA_TEST + ' (1.00s)\n'
+        marker = '    native_geodata_lifetime_test.go:100: GEODATA_IDLE_POOL_CLOSES='
+        for expected in (1, 2):
+            valid = marker + str(expected) + '\n'
+            runner.require_geodata_pass(valid + success, expected)
+            for bad in (success, valid, valid * 2 + success, marker + str(3 - expected) + '\n' + success):
+                with self.assertRaises(RuntimeError):
+                    runner.require_geodata_pass(bad, expected)
+
     def invoke(self, changes=None, output='--- FAIL: TestExpected (1.00s)\nexpected ownership failure\n', green=False):
         with tempfile.TemporaryDirectory() as temporary:
             evidence = Path(temporary)

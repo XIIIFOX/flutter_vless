@@ -6,9 +6,9 @@ import (
 	"context"
 
 	"github.com/xtls/xray-core/app/dispatcher"
+	"github.com/xtls/xray-core/app/routing"
 	xlog "github.com/xtls/xray-core/common/log"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
 )
 
 // Only builds using the separately pinned optional Core overlay can compile

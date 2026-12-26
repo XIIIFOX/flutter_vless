@@ -23,6 +23,8 @@ doc/xray-*-compatibility.md
 doc/android-emulator-host-vpn.md
 doc/release/*-validation.md
 doc/release/*-plugin-followups.md
+doc/release/evidence/
+tool/fixtures/ios-udp-channel/device/
 doc/assets/flutter-vless-hero-1.1.6.png
 doc/api/
 doc/video_assets/
@@ -98,8 +100,11 @@ ios/XRay.xcframework.zip
 # common big file types
 # **/*.so
 **/*.a
+!ios/flutter_vless/Vendor/HevSocks5Tunnel.xcframework/**/*.a
 # **/*.dat
 **/*.zip
+# Keep the exact Windows helper and notices tested by managed VPN setup.
+!lib/src/setup/windows/tun2socks-windows-amd64.zip
 
 # screenshots / big media
 screenshots/*

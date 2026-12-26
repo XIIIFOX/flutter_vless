@@ -16,10 +16,11 @@ import test_native_dns_context_runtime as supervisor
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tool/fixtures/xdrive_idle_core_runtime_test.go'
+EXPORT = ROOT / 'tool/fixtures/xdrive_idle_export_test.go'
 COPIER = ROOT / 'third_party/xray-vpn-routing/apply.py'
 MANIFEST = json.loads((ROOT / 'third_party/xray-native-dns/pin-manifest.json').read_text())
 TEST = 'TestAcceptanceXdriveActualCoreCloseDrainsIdleWorker'
-ASSERTION = 'idle WAL worker survived actual Core.Close; caller/feature contexts preserved'
+ASSERTION = 'idle WAL worker survived actual Core.Close; caller preserved, instance cancelled'
 
 
 def runtime_authorized(environment):
@@ -57,7 +58,7 @@ def main(argv=None):
     evidence.mkdir(parents=True)
     supervisor.EVIDENCE = evidence
     environment = dict(os.environ, GOTOOLCHAIN='local', GOWORK='off')
-    source_inputs = sorted(set([Path(__file__).resolve(), FIXTURE, COPIER,
+    source_inputs = sorted(set([Path(__file__).resolve(), FIXTURE, EXPORT, COPIER,
                                ROOT / 'third_party/xray-vpn-routing/pin-manifest.json',
                                ROOT / 'tool/test_native_dns_context_runtime.py']
                               + list((ROOT / 'third_party/xray-native-dns').glob('*.py'))
@@ -85,6 +86,7 @@ def main(argv=None):
         copied = copier.copy_and_apply(source, evidence / 'Core', go=args.go, routing=True)
         target = copied / 'transport/internet/xdrive/native_idle_core_runtime_test.go'
         shutil.copyfile(FIXTURE, target)
+        shutil.copyfile(EXPORT, target.with_name(EXPORT.name))
         report['copied_production_source_sha256'] = {
             str(p.relative_to(copied)).replace(os.sep, '/'): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(copied.rglob('*.go')) if not p.name.endswith('_test.go')}

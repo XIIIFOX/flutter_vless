@@ -2,49 +2,67 @@ package core
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 
+	"github.com/xtls/xray-core/app/geodata"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/transport/internet"
 )
 
-// CI runtime fixture, deliberately outside the pure TestNative selection.
+// Track the child registered by xruntime.NewInstance on its caller.
+type nativeServiceParent struct {
+	context.Context
+	done   chan struct{}
+	active atomic.Int32
+}
+
+func (p *nativeServiceParent) Done() <-chan struct{} { return p.done }
+func (p *nativeServiceParent) AfterFunc(func()) func() bool {
+	p.active.Add(1)
+	return func() bool { p.active.Add(-1); return true }
+}
+
 func TestAcceptanceManagedCoreCloseAndFailedConstruction(t *testing.T) {
-	parent, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	firstContext, firstOwner := internet.ContextWithNativeServiceLifetime(parent)
-	secondContext, secondOwner := internet.ContextWithNativeServiceLifetime(parent)
-	first := &Instance{ctx: firstContext, nativeXdriveLifetime: firstOwner}
-	second := &Instance{ctx: secondContext, nativeXdriveLifetime: secondOwner}
-	defer first.Close()
-	defer second.Close()
+	parent := &nativeServiceParent{Context: context.Background(), done: make(chan struct{})}
+	open := func() (*Instance, *internet.NativeServiceLifetime) {
+		s, err := NewWithContext(parent, &Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.Close() })
+		owner, ok := internet.NativeServiceLifetimeFromContext(s.Ctx)
+		if !ok {
+			t.Fatal("missing instance service lifetime")
+		}
+		return s, owner
+	}
+	first, firstOwner := open()
+	second, secondOwner := open()
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case <-first.nativeXdriveLifetime.Done():
+	case <-firstOwner.Done():
 	default:
 		t.Fatal("Core.Close did not cancel its service lifetime")
 	}
 	select {
-	case <-second.nativeXdriveLifetime.Done():
+	case <-secondOwner.Done():
 		t.Fatal("another Core was cancelled")
 	default:
 	}
-	if parent.Err() != nil || first.ctx.Err() != nil || second.ctx.Err() != nil {
-		t.Fatal("Core.Close cancelled a caller or feature context")
+	if parent.Err() != nil || first.Ctx.Err() == nil || second.Ctx.Err() != nil {
+		t.Fatal("Core.Close did not isolate the instance cancellation")
 	}
-	failed := &Instance{ctx: parent}
-	done, err := initInstanceWithConfig(&Config{App: []*serial.TypedMessage{{Type: "unregistered.synthetic.app"}}}, failed)
-	if !done || err == nil || failed.nativeXdriveLifetime == nil {
-		t.Fatal("invalid construction did not exercise owner admission")
+	if err := second.Close(); err != nil || parent.active.Load() != 0 {
+		t.Fatal("Core retained its parent subscription", err)
 	}
-	select {
-	case <-failed.nativeXdriveLifetime.Done():
-	default:
-		t.Fatal("failed construction retained its service lifetime")
+	bad := &Config{App: []*serial.TypedMessage{serial.ToTypedMessage(&geodata.Config{Cron: "invalid-schedule"})}}
+	if failed, err := NewWithContext(parent, bad); err == nil || failed != nil {
+		t.Fatal("invalid construction succeeded")
 	}
-	if failed.ctx.Err() != nil || parent.Err() != nil {
-		t.Fatal("failed construction cancelled a caller or feature context")
+	if parent.active.Load() != 0 || parent.Err() != nil {
+		t.Fatal("failed construction retained its lifetime or cancelled its caller")
 	}
 }

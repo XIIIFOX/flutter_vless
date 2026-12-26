@@ -78,10 +78,13 @@ dart run flutter_vless:doctor --platform windows --vpn --arch x64
 flutter build windows
 ```
 
-Setup verifies the pinned x64 Xray runtime and GeoDAT files, and includes
-Wintun and tun2socks for VPN mode. CMake places the files in the app bundle's
-`xray/` directory. Rerun setup after a fresh checkout to populate the local
-runtime cache. Supply an existing runtime with `--runtime-dir`; a matching
+Setup verifies the pinned x64 Xray runtime and GeoDAT files. VPN mode also
+prepares Wintun and extracts tun2socks and its notices from the dependency's
+verified archive. CMake places the files in the app bundle's `xray/`
+directory. Rerun setup after a fresh checkout or a package upgrade. The
+installer recognizes the previous managed helper and license. It stops
+when a staged file has an unknown digest. To keep your own versions,
+supply a complete runtime with `--runtime-dir`. A matching
 user-supplied runtime is required for `--arch arm64`. Flutter builds for the
 Windows host architecture. Use Visual Studio C++ tools and run the app with
 administrator rights for VPN.

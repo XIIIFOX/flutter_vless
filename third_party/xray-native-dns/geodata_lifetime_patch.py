@@ -7,36 +7,37 @@ network requests, module-cache access or global transport/context edits occur.
 import hashlib
 
 UPSTREAM_SHA256 = {
-    'app/geodata/geodata.go': '61b6b4eb9382294ea944393dc7e58a9220c0dc2c3565d6a993ac80aef896125b',
-    'app/geodata/download.go': 'dc0d012390d3876298f1647e0f039f43a28ad4242b27dcc4b17136123d0b38ec',
+    'app/geodata/geodata.go': '115715e1ee87bd0d2d92da036cf4ed8cfa5d21426cd34fe6f117c9504cbb16d4',
+    'app/geodata/download.go': 'e249c1974ba8ddb63541c4c46bdcba2c0cd6ada9e83f83581a0d5df40ade6098',
 }
 PATHS = tuple(UPSTREAM_SHA256)
 
 
 def replacements():
+    # The pinned Core owns a private download context and cancels it
+    # before waiting for cron. Keep that order and drain newly idle
+    # HTTP/2 streams after the last scheduled download has returned.
     return [
-        ('app/geodata/geodata.go', '\ttasker     *cron.Cron\n',
-         '\ttasker     *cron.Cron\n\tcancelDownload context.CancelFunc\n'),
-        ('app/geodata/geodata.go', '\tif len(g.assets) > 0 {\n\t\tvar dispatcher routing.Dispatcher',
-         '\tif len(g.assets) > 0 {\n\t\tdownloadCtx, cancel := context.WithCancel(ctx)\n\t\tg.cancelDownload = cancel\n\t\tvar dispatcher routing.Dispatcher'),
-        ('app/geodata/geodata.go', '\t\t\treturn nil, errors.New("failed to get dispatcher for geodata downloader").Base(err)',
-         '\t\t\tcancel()\n\t\t\treturn nil, errors.New("failed to get dispatcher for geodata downloader").Base(err)'),
-        ('app/geodata/geodata.go', '\t\tg.downloader = newDownloader(ctx, dispatcher, config.Outbound)',
-         '\t\tg.downloader = newDownloader(downloadCtx, dispatcher, config.Outbound)'),
         ('app/geodata/geodata.go', '''func (g *Instance) Close() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	if !g.running {''', '''func (g *Instance) Close() error {
+	if g.cancel != nil {
+		g.cancel()
+	}
+	if g.downloader != nil {
+		g.downloader.httpsClient.CloseIdleConnections()
+	}''', '''// NativeLifetimeCapability reports cancellation and idle-pool ownership.
+func NativeLifetimeCapability() int64 { return 1 }
+
+func (g *Instance) Close() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	// Cancel the owned request/body before cron waits for active jobs. A
-	// non-idle peer can otherwise keep a scheduled download alive indefinitely.
-	if g.cancelDownload != nil { g.cancelDownload() }
-	g.downloader.closeIdleConnections()
-
-	if !g.running {'''),
+	if g.cancel != nil {
+		g.cancel()
+	}
+	g.downloader.closeIdleConnections()'''),
         ('app/geodata/geodata.go', '\t\t<-g.tasker.Stop().Done()\n\t}\n\n\tg.running = false',
          '\t\t<-g.tasker.Stop().Done()\n\t}\n\t// A cancelled active HTTP/2 stream may enter the pool after the first close.\n\tg.downloader.closeIdleConnections()\n\n\tg.running = false'),
         ('app/geodata/download.go', 'func (d *downloader) download(assets []*Asset) ([]stage, error) {',
@@ -46,11 +47,6 @@ func (d *downloader) closeIdleConnections() {
 }
 
 func (d *downloader) download(assets []*Asset) ([]stage, error) {'''),
-        ('app/geodata/geodata.go', 'func init() {',
-         '''// NativeLifetimeCapability exists only with this guarded ownership patch.
-func NativeLifetimeCapability() int64 { return 1 }
-
-func init() {'''),
     ]
 
 

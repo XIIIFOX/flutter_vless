@@ -1,0 +1,27 @@
+{
+  "published": {
+    "sha256": "a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414",
+    "data_virtual_size": 654720,
+    "raw_size": 330752,
+    "zero_filled": 323968
+  },
+  "guard": {
+    "sha256": "964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330",
+    "data_virtual_size": 34336784,
+    "raw_size": 420864,
+    "zero_filled": 33915920
+  },
+  "delta_zero_filled": 33591952,
+  "largest_symbols_go_1_27_5_unstripped": {
+    "test-guard": {
+      "name": "crypto/internal/fips140/drbg.memory",
+      "bytes": 33554432,
+      "section": "B"
+    },
+    "test-unmodified": {
+      "name": "crypto/internal/fips140/drbg.memory",
+      "bytes": 33554432,
+      "section": "B"
+    }
+  }
+}

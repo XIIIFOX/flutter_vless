@@ -30,6 +30,7 @@ import (
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/core"
 	_ "github.com/xtls/xray-core/main/distro/all"
+	vlessout "github.com/xtls/xray-core/proxy/vless/outbound"
 )
 
 const relayUser = "00000000-0000-4000-8000-000000000071"
@@ -65,33 +66,59 @@ func TestAcceptanceXdriveExampleContracts(t *testing.T) {
 			if strings.Contains(rendered, "${") {
 				t.Fatal("unrecognized example placeholder")
 			}
-			if _, err := core.LoadConfig("json", strings.NewReader(rendered)); err != nil {
-				t.Fatal("documented XDRIVE template rejected by actual Core", err)
+			checkMultiplex := func(t *testing.T, data []byte, udp int32, policy string) {
+				t.Helper()
+				config, err := core.LoadConfig("json", bytes.NewReader(data))
+				if err != nil {
+					t.Fatal("documented XDRIVE template rejected by actual Core", err)
+				}
+				raw, err := config.Outbound[0].ProxySettings.GetInstance()
+				if err != nil {
+					t.Fatal(err)
+				}
+				client, ok := raw.(*vlessout.Config)
+				if !ok || client.Multiplex == nil || client.Multiplex.MaxInnerConns != 128 ||
+					client.Multiplex.XudpMaxInnerConns != udp || client.Multiplex.XudpProxyUDP443 != policy {
+					t.Fatal("XDRIVE multiplex policy did not survive Core validation")
+				}
 			}
-			for _, invalid := range []string{"missing-encryption", "missing-mux", "vision-flow", "negative-mux"} {
-				t.Run(invalid, func(t *testing.T) {
+			checkMultiplex(t, []byte(rendered), 8, "allow")
+			for _, variant := range []string{"missing-encryption", "default-multiplex", "vision-flow", "negative-multiplex", "skip-udp443"} {
+				t.Run(variant, func(t *testing.T) {
 					var document map[string]any
 					if err := json.Unmarshal([]byte(rendered), &document); err != nil {
 						t.Fatal(err)
 					}
 					outbound := document["outbounds"].([]any)[0].(map[string]any)
 					settings := outbound["settings"].(map[string]any)
-					want := "\"mux\""
-					switch invalid {
+					multiplex := settings["multiplex"].(map[string]any)
+					component, field := "xdrive transport", ""
+					switch variant {
 					case "missing-encryption":
 						settings["encryption"] = "none"
-						want = "\"encryption\""
-					case "missing-mux":
-						delete(outbound, "mux")
+						field = "\"encryption\""
+					case "default-multiplex":
+						delete(settings, "multiplex")
 					case "vision-flow":
 						settings["flow"] = "xtls-rprx-vision"
-						want = "\"flow\""
-					case "negative-mux":
-						outbound["mux"].(map[string]any)["concurrency"] = -1
+						field = "\"flow\""
+					case "negative-multiplex":
+						multiplex["maxInnerConns"] = -1
+						component, field = "multiplex", "\"maxInnerConns\""
+					case "skip-udp443":
+						multiplex["xudpProxyUDP443"] = "skip"
+						field = "\"xudpProxyUDP443\""
 					}
-					encoded, _ := json.Marshal(document)
-					if _, err := core.LoadConfig("json", bytes.NewReader(encoded)); err == nil || !strings.Contains(err.Error(), "xdrive transport") || !strings.Contains(err.Error(), want) {
-						t.Fatal("invalid XDRIVE example escaped its specific Core constraint", invalid, err)
+					encoded, err := json.Marshal(document)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if variant == "default-multiplex" {
+						checkMultiplex(t, encoded, 0, "")
+						return
+					}
+					if _, err := core.LoadConfig("json", bytes.NewReader(encoded)); err == nil || !strings.Contains(err.Error(), component) || !strings.Contains(err.Error(), field) {
+						t.Fatal("invalid XDRIVE example escaped its specific Core constraint", variant, err)
 					}
 				})
 			}
@@ -191,8 +218,8 @@ func TestAcceptanceXdriveS3FullCoreRelay(t *testing.T) {
 			_ = server
 			client, closeClient := startCore(map[string]any{"log": map[string]any{"loglevel": "none"},
 				"outbounds": []any{map[string]any{"protocol": "vless", "tag": "cloud-client", "settings": map[string]any{
-					"vnext": []any{map[string]any{"address": "127.0.0.1", "port": 18771, "users": []any{map[string]any{"id": relayUser, "encryption": encryption}}}}},
-					"mux": map[string]any{"enabled": true, "concurrency": 1, "xudpConcurrency": 1, "xudpProxyUDP443": "allow"}, "streamSettings": stream}}})
+					"address": "127.0.0.1", "port": 18771, "id": relayUser, "encryption": encryption,
+					"multiplex": map[string]any{"maxInnerConns": 1, "xudpMaxInnerConns": 1, "xudpProxyUDP443": "allow"}}, "streamSettings": stream}}})
 			transport := &http.Transport{Proxy: nil, DisableKeepAlives: true, DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
 				host, portText, err := net.SplitHostPort(address)
 				if err != nil {

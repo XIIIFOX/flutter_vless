@@ -1,0 +1,33 @@
+{
+  "afterBodyMs": 1002.2699166729581,
+  "bodySpan": 9.991523874996346,
+  "disconnected": true,
+  "estimatedBodyMbps": 41.97862160442001,
+  "extension_sha256": "d05dbd88511b9661a89687d21d026a62075d9dea876916cf2ad249c70ffe5dc0",
+  "lastBytes": 52428800,
+  "lastFirstBodyMs": 70.10841666487977,
+  "lastGapMs": 15.590291666740086,
+  "lastMbps": 37.90980723637024,
+  "lastSeconds": 11.063902208334184,
+  "restored": true,
+  "thermal": [
+    {
+      "end_ns": 9337855815,
+      "start_ns": 0,
+      "state": "Nominal"
+    }
+  ],
+  "trace": {
+    "ge50": 0,
+    "mean": 29.732197238361376,
+    "n": 8,
+    "p99": 32.47845490229047,
+    "peak": 32.47845490229047,
+    "peakFootMiB": 13.720344543457031,
+    "peakRssMiB": 40.015625,
+    "seconds": 8.246345917
+  },
+  "transport": "ws-tls",
+  "untilLastByte": 10.061632291661226,
+  "verifiedBytes": 52428800
+}

@@ -19,7 +19,7 @@ import (
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/infra/conf"
 	configserial "github.com/xtls/xray-core/infra/conf/serial"
-	"github.com/xtls/xray-core/transport"
+	"github.com/xtls/xray-core/common/buf"
 )
 
 type selectorCase struct {
@@ -54,7 +54,7 @@ func (*selectorHandler) Close() error                         { return nil }
 func (h *selectorHandler) Tag() string                        { return h.tag }
 func (*selectorHandler) SenderSettings() *serial.TypedMessage { return nil }
 func (*selectorHandler) ProxySettings() *serial.TypedMessage  { return nil }
-func (*selectorHandler) Dispatch(context.Context, *transport.Link) {
+func (*selectorHandler) Dispatch(context.Context, *buf.Link) {
 	panic("selector fixture must not dispatch")
 }
 

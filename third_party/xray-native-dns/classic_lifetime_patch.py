@@ -19,8 +19,8 @@ def apply(root, replace):
 	common.Must(s.requestsCleanup.Start())
 }''',
             '''func (s *ClassicNameServer) addPendingRequest(req *udpDnsRequest) bool {
-	// Periodic.Start immediately calls RequestsCleanup. Use a distinct lifetime
-	// mutex, never the request-map mutex, across admission plus Start.
+	// Serialize admission plus timer Start against Close. RequestsCleanup
+	// can run immediately after Start and takes the request-map mutex.
 	s.nativeLifetime.mu.Lock()
 	defer s.nativeLifetime.mu.Unlock()
 	if s.nativeLifetime.closed { return false }
@@ -42,28 +42,13 @@ def apply(root, replace):
 			continue
 		}
 ''')
-    # Works with ordinary Core or after local_resolver_patch's existing local
-    # cleanup insertion; it does not replace either script/local cleanup.
-    replace('app/dns/dns.go',
-            'func (s *DNS) Close() error {',
-            'func (s *DNS) Close() error {\n\tcloseNativeClassicServers(s.clients)')
-
-    # managed_input_patch already fixes this exact terminal ownership branch.
-    # Admit exactly its known patched state or the original pinned state.
-    path = 'transport/internet/udp/dispatcher.go'
-    before = '''conn, err := v.getInboundRay(ctx, destination)
-	if err != nil {
-		errors.LogInfoInner(ctx, err, "failed to get inbound")
-		return
-	}'''
-    after = '''conn, err := v.getInboundRay(ctx, destination)
-	if err != nil {
-		payload.Release()
-		errors.LogInfoInner(ctx, err, "failed to get inbound")
-		return
-	}'''
-    source = (root / path).read_text()
-    if source.count(before) == 1 and source.count(after) == 0:
-        replace(path, before, after)
-    elif source.count(before) != 0 or source.count(after) != 1:
+    # Upstream now closes the individual servers and releases failed UDP
+    # payloads. Keep both checks, then fence late registrations at server Close.
+    if (root / 'app/dns/dns.go').read_text().count('_ = common.Close(client.server)') != 1:
+        raise ValueError('Pinned Classic DNS shutdown mismatch')
+    udp = (root / 'app/routing/udp.go').read_text()
+    if udp.count('conn, err := v.getLink(ctx, destination)\n\tif err != nil {\n\t\tpayload.Release()') != 1:
         raise ValueError('Pinned Classic DNS payload ownership branch mismatch')
+    replace('app/dns/nameserver_udp.go',
+            'return errors.Combine(s.udpServer.Close(), s.requestsCleanup.Close(), s.cacheController.Close())',
+            'return s.closeNativeClassicLifetime()')

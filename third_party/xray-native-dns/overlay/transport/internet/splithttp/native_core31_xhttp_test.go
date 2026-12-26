@@ -125,12 +125,14 @@ func (r *core31XHTTPObservedTransport) RoundTrip(req *http.Request) (*http.Respo
 	return response, nil
 }
 
-func core31CloseXHTTPClient(t *testing.T, destination xnet.Destination, settings *internet.MemoryStreamConfig, client *DefaultDialerClient, observed *core31XHTTPObservedTransport) {
+func core31CloseXHTTPClient(t *testing.T, owner *dialer, observed *core31XHTTPObservedTransport) {
 	t.Helper()
 	if transport, ok := observed.inner.(interface{ CloseIdleConnections() }); ok {
 		transport.CloseIdleConnections()
 	}
-	_ = client.Close()
+	if err := owner.Close(); err != nil {
+		t.Error(err)
+	}
 	deadline := time.Now().Add(time.Second)
 	for observed.active.Load() != 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
@@ -138,10 +140,6 @@ func core31CloseXHTTPClient(t *testing.T, destination xnet.Destination, settings
 	if observed.active.Load() != 0 {
 		t.Error("owned XHTTP response bodies did not drain")
 	}
-	// Own exactly the entry allocated for this unique test stream settings.
-	globalDialerAccess.Lock()
-	delete(globalDialerMap, dialerConf{destination, settings})
-	globalDialerAccess.Unlock()
 }
 
 func TestCore31XHTTPOptions(t *testing.T) {
@@ -163,7 +161,7 @@ func TestCore31XHTTPOptions(t *testing.T) {
 				listener, err := ListenXH(ctx, xnet.LocalHostIP, port, &internet.MemoryStreamConfig{
 					ProtocolName: "splithttp", ProtocolSettings: &Config{Path: "/core31", Mode: mode},
 					SecurityType: "tls", SecuritySettings: serverTLS,
-				}, func(conn stat.Connection) {
+				}, func(_ context.Context, conn stat.Connection) {
 					active.Add(1)
 					go func() {
 						defer active.Add(-1)
@@ -201,15 +199,24 @@ func TestCore31XHTTPOptions(t *testing.T) {
 						Xmux: &XmuxConfig{MaxConnections: &RangeConfig{From: 1, To: 1}}},
 					SecurityType: "tls", SecuritySettings: clientTLS}
 				destination := xnet.TCPDestination(xnet.LocalHostIP, port)
-				httpClient, _ := getHTTPClient(ctx, destination, settings)
+				transport, err := NewDialer(ctx, settings)
+				if err != nil {
+					t.Fatal(err)
+				}
+				owner := transport.(*dialer)
+				observed := &core31XHTTPObservedTransport{method: method}
+				t.Cleanup(func() { _ = ln.server.Close(); core31CloseXHTTPClient(t, owner, observed) })
+				httpClient, _, err := owner.getHTTPClient(ctx, destination, settings)
+				if err != nil {
+					t.Fatal(err)
+				}
 				direct := httpClient.(*DefaultDialerClient)
-				observed := &core31XHTTPObservedTransport{inner: direct.client.Transport, method: method}
+				observed.inner = direct.client.Transport
 				direct.client.Transport = observed
 				// splitConn deadline methods are intentionally no-ops upstream.
 				// Bound the real HTTP operations, not a cosmetic net.Conn deadline.
 				direct.client.Timeout = 3 * time.Second
-				t.Cleanup(func() { _ = ln.server.Close(); core31CloseXHTTPClient(t, destination, settings, direct, observed) })
-				conn, err := Dial(ctx, destination, settings)
+				conn, err := owner.Dial(ctx, destination)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -315,7 +322,7 @@ func TestCore31XHTTPH2ParamsWire(t *testing.T) {
 			var dispatched atomic.Int32
 			listener, err := ListenXH(context.Background(), xnet.LocalHostIP, core31XHTTPPort(t),
 				&internet.MemoryStreamConfig{ProtocolName: "splithttp", ProtocolSettings: config},
-				func(conn stat.Connection) { dispatched.Add(1); _ = conn.Close() })
+				func(_ context.Context, conn stat.Connection) { dispatched.Add(1); _ = conn.Close() })
 			if err != nil {
 				t.Fatal(err)
 			}

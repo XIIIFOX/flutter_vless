@@ -1,0 +1,140 @@
+name: macOS Intel Release and UDP recovery
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fr/vpn-runtime-r2]
+    paths:
+      - '.github/workflows/macos-release-intel.yml'
+      - 'packages/flutter_vless_macos/**'
+      - 'example/macos/**'
+      - 'example/pubspec.yaml'
+      - 'tool/check_macos_xray_bindings.py'
+      - 'tool/test_runtime_version_pins.py'
+      - 'tool/test_macos_*.sh'
+      - 'tool/fixtures/hev-udp/ordinary-queue.*'
+      - 'tool/fixtures/macos_*probe.swift'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-intel-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Intel Release Example, Xray r2, HEV recovery and MTU 4000
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    env:
+      PLUGIN: packages/flutter_vless_macos/macos
+      OUTPUT: ${{ github.workspace }}/build/intel-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Verify native inputs on Intel
+        id: native
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          mkdir -p "$OUTPUT"
+          { git rev-parse HEAD; uname -m; sw_vers; xcodebuild -version; } | tee "$OUTPUT/build-id.txt"
+          (cd "$PLUGIN/flutter_vless_macos/Vendor" && shasum -a 256 -c HEV-SHA256SUMS)
+          python3 tool/test_runtime_version_pins.py
+          python3 tool/test_check_macos_xray_bindings.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, sys, zipfile
+          sys.path.insert(0, "tool")
+          from install_published_apple_runtime import PINS, digest
+          plugin = Path(os.environ["PLUGIN"])
+          archive = plugin / "XRay.xcframework.zip"
+          assert digest(archive) == PINS["macos"]["zip"]
+          with zipfile.ZipFile(archive) as z:
+              for name in z.namelist():
+                  assert (plugin / name).read_bytes() == z.read(name), name
+          assert not (plugin / "flutter_vless_macos/XRay.xcframework").exists()
+          PY
+      - name: Exercise HEV pressure on the original SOCKS associations
+        shell: bash
+        run: |
+          hev="$PLUGIN/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework/macos-arm64_x86_64"
+          for scenario in control lossless lossless lossless recover; do
+            echo "HEV pressure scenario=$scenario" | tee -a "$OUTPUT/pressure.log"
+            bash tool/fixtures/hev-udp/ordinary-queue.sh "$hev/libhev-socks5-tunnel.a" "$scenario" 4000 \
+              2>&1 | tee -a "$OUTPUT/pressure.log"
+          done
+      - name: Exercise Xray and HEV with full-size UDP packets
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        run: bash tool/test_macos_combined_udp.sh 2>&1 | tee "$OUTPUT/udp.log"
+        shell: bash
+      - name: Preserve UDP measurements before building Flutter
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel-udp-${{ github.sha }}
+          path: |
+            build/intel-release/pressure.log
+            build/intel-release/udp.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Exercise the hardened packet bridge
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        run: |
+          bash tool/test_macos_packet_bridge.sh "$PLUGIN/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework/macos-arm64_x86_64" --hardened
+      - uses: subosito/flutter-action@v2
+        id: flutter
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        with:
+          channel: stable
+          architecture: x64
+          cache: true
+      - name: Build unsigned Release Example and inspect the app and extension
+        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
+        working-directory: example
+        env:
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build macos --release --config-only
+          xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'platform=macOS,arch=x86_64' -derivedDataPath "$OUTPUT/DerivedData" \
+            ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO \
+            build > "$OUTPUT/xcodebuild.log" 2>&1 || { tail -100 "$OUTPUT/xcodebuild.log"; exit 1; }
+          products="$OUTPUT/DerivedData/Build/Products/Release"
+          cd "$GITHUB_WORKSPACE"
+          cmp "$products/libhev-socks5-tunnel.a" "$PLUGIN/flutter_vless_macos/Vendor/HevSocks5Tunnel.xcframework/macos-arm64_x86_64/libhev-socks5-tunnel.a"
+          cmp "$products/libXRay.a" "$PLUGIN/XRay.xcframework/macos-arm64_x86_64/libXRay.a"
+          shasum -a 256 "$products/libhev-socks5-tunnel.a" "$products/libXRay.a" | tee "$OUTPUT/inputs.sha256"
+          python3 tool/check_macos_xray_bindings.py "$products" | tee "$OUTPUT/bindings.json"
+      - name: Check tunnel policy and embedded Xray capabilities
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        env:
+          EXPECTED_XRAY_CORE_VERSION: '26.11.9'
+          REQUIRE_CORE_PREFLIGHT: '1'
+          REQUIRE_VPN_ROUTING: '1'
+          REQUIRE_DARWIN_INTERFACE_BINDING: '1'
+          REQUIRE_MANAGED_SERVICE_LIFETIMES: '1'
+          REQUIRE_BALANCER_DIAGNOSTICS: '1'
+        run: |
+          bash tool/test_macos_tunnel_support.sh
+          bash tool/test_macos_privacy_runtime.sh
+      - name: Preserve verification receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel-release-${{ github.sha }}
+          path: |
+            build/intel-release/build-id.txt
+            build/intel-release/inputs.sha256
+            build/intel-release/bindings.json
+            build/macos_packet_bridge_probe/runtime.log
+            build/macos_privacy_runtime_probe/runtime.log
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,83 @@
+name: Windows published VPN and SOCKS hour
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  peak-replay:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fr/vpn-runtime-r2'
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the local HTTP and SOCKS5 controls
+        run: python tool/windows/test_runtime_release_hour.py -v
+      - name: Replay measured idle traffic and synthetic CPU failures
+        run: python tool/windows/test_report_release_peaks.py -v
+
+  release-hour:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fr/vpn-runtime-r2'
+    needs: peak-replay
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        mode: [vpn, proxy]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      MODE: ${{ matrix.mode }}
+      MACHINE: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the published managed Xray and install the sampler
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'psutil setup failed' }
+          python tool/windows/install_published_runtime.py --directory build/windows-hour
+          if ($LASTEXITCODE) { throw 'Published runtime verification failed' }
+      - name: Compile the native manager with Release optimization
+        shell: cmd
+        env:
+          CL: /O2 /DNDEBUG /MD
+        run: call tool\windows\build_runtime_probe.cmd build\windows-hour
+      - name: Verify setup ZIP, HTTP and SOCKS5 controls
+        run: python tool/windows/test_runtime_release_hour.py
+      - name: Deliver and check 41.930 Mbit per second for 3600 seconds, idle and repeat
+        run: python -u tool/windows/runtime_release_hour.py --directory build/windows-hour --mode $env:MODE
+      - name: Check CPU cadence, sustained peaks and verified delivery
+        shell: pwsh
+        run: |
+          python tool/windows/report_release_peaks.py build/windows-hour/hour-results.json |
+            Tee-Object -FilePath build/windows-hour/peaks.log
+          if ($LASTEXITCODE) { throw 'Windows hour failed performance acceptance' }
+      - name: Release owned VPN filters if the test failed
+        if: failure() && matrix.mode == 'vpn'
+        shell: pwsh
+        run: |
+          if (Test-Path build/windows-hour/runtime_probe.exe) {
+            & build/windows-hour/runtime_probe.exe release-protection
+            if ($LASTEXITCODE) { throw 'Failed to release test policy' }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hour-${{ matrix.os }}-${{ matrix.mode }}
+          path: |
+            build/windows-hour/hour-results.json
+            build/windows-hour/published-runtime-results.json
+            build/windows-hour/peaks.log
+          if-no-files-found: error
+          retention-days: 30

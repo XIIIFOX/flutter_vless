@@ -1,6 +1,8 @@
 flutter/ephemeral/
 
 xray/xray.exe
+/.flutter_vless/
+/flutter_vless_runtime.cmake
 
 # Visual Studio user-specific files.
 *.suo

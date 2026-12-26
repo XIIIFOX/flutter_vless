@@ -1,0 +1,30 @@
+// fvWaitForSpace is called only after AllocateSendPacket failed with
+// ERROR_BUFFER_OVERFLOW. No packet has been reserved at this point. Never
+// retry a successful allocation or SendPacket. Write holds running until
+// the resulting packet is committed or this bounded wait fails. Share one
+// budget until at least an IPv6 minimum MTU has been submitted. This applies
+// even if a small TCP ACK was the first blocked packet and just made it
+// through. Do not fetch the clock on uncontended writes.
+func (tun *NativeTun) fvWaitForSpace(size int) ([]byte, error) {
+	budget := 650 * time.Millisecond
+	if tun.fvRearmBytes == 0 {
+		tun.fvWaitStart = time.Now()
+		tun.fvRearmBytes = 1280
+	}
+	tun.fvRearmBytes = max(tun.fvRearmBytes, size)
+	if time.Since(tun.fvWaitStart) >= budget {
+		return nil, windows.ERROR_BUFFER_OVERFLOW
+	}
+	for !tun.close.Load() {
+		time.Sleep(time.Millisecond)
+		if tun.close.Load() {
+			break
+		}
+		// Check once after the last wake even if the timer ran late.
+		packet, err := tun.session.AllocateSendPacket(size)
+		if err != windows.ERROR_BUFFER_OVERFLOW || time.Since(tun.fvWaitStart) >= budget {
+			return packet, err
+		}
+	}
+	return nil, windows.ERROR_HANDLE_EOF
+}

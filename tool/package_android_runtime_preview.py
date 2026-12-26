@@ -56,8 +56,9 @@ def signed_artifacts(repo, version):
     return result
 
 
-def validate(preview, head, repository=ROOT, *, release=False):
-    version = builder.RELEASE_VERSION if release else builder.preview_version(head)
+def validate(preview, head, repository=ROOT, *, release=False, routing_preview=False):
+    version = builder.runtime_version(head, release=release, routing_preview=routing_preview)
+    routing = release or routing_preview
     if git_head(repository) != head:
         raise ValueError('Checkout head differs')
     if preview.is_symlink() or (repository / 'build').resolve() not in preview.resolve().parents:
@@ -72,7 +73,7 @@ def validate(preview, head, repository=ROOT, *, release=False):
         raise ValueError('Preview producer evidence is incomplete')
     if not re.fullmatch(r'go version ' + re.escape(builder.GO_VERSION) + r' linux/(amd64|arm64)',
                         result.get('Go_toolchain_version', '')):
-        raise ValueError('Go 1.27.3 security toolchain proof required')
+        raise ValueError('Go 1.27.5 security toolchain proof required')
     sources = result['source_sha256']
     ordinary_names = set(builder.ordinary_inputs(repository))
     if set(sources) != set(builder.WRAPPER_INPUTS) | ordinary_names:
@@ -89,7 +90,7 @@ def validate(preview, head, repository=ROOT, *, release=False):
     receipt = json.loads(receipt_path.read_text())
     if any(receipt.get(k) is not True for k in ('success', 'source_unchanged', 'module_cache_source_unchanged',
                                                'copies_unchanged', 'classic_dns_lifetime_applied', 'h3_lifetime_applied', 'xdrive_lifetime_applied', 'geodata_lifetime_applied', 'xhttp_listener_cleanup_applied', 'darwin_interface_binding_source_applied')) \
-            or type(receipt.get('routing_capability_expected')) is not int or receipt['routing_capability_expected'] != int(release) \
+            or type(receipt.get('routing_capability_expected')) is not int or receipt['routing_capability_expected'] != int(routing) \
             or receipt.get('lifetime_patch_scope') != ['classic_dns', 'xhttp_h3_dial', 'xdrive_services', 'geodata_updater', 'xhttp_h2_listener_cleanup'] \
             or receipt.get('selected_abis') != list(builder.ABIS) \
             or any(receipt.get(k) is not False for k in ('runtime_executed', 'published')):
@@ -105,10 +106,10 @@ def validate(preview, head, repository=ROOT, *, release=False):
     if any(receipt.get(key) != pin[field] for key, field in [('core_module', 'module'), ('core', 'module_version'),
                                                            ('core_sum', 'module_sum'), ('core_commit', 'core_commit')]):
         raise ValueError('Core pin differs')
-    copied = builder.core_copy(receipt_name.name, repository, routing=release)
+    copied = builder.core_copy(receipt_name.name, repository, routing=routing)
     if tree(copied) != receipt['core_copy_sha256']:
         raise ValueError('Ordinary copied source changed')
-    if release:
+    if routing:
         mobile = copied.parent / 'mobile'
         if result.get('copied_mobile_source_unchanged') is not True \
                 or receipt.get('routing_tags') != ['flutter_vless_vpn_routing_cli', 'flutter_vless_vpn_routing', 'flutter_vless_managed_service_lifetimes'] \
@@ -219,7 +220,7 @@ def validate(preview, head, repository=ROOT, *, release=False):
                 abi = item.filename.split('/')[1]
                 alignments[abi] = elf_alignment(output, abi)
     return {'selected_abis': list(builder.ABIS), 'version': version, 'aar_relative': aar_name,
-            'release_candidate': release, 'routing_capability_expected': int(release),
+            'release_candidate': release, 'routing_capability_expected': int(routing),
             'Go_toolchain_version': result['Go_toolchain_version'], 'signed_artifacts_sha256': signed,
             'Core_build_tag_marker': builder.CORE_TAG,
             'aar_sha256': digest(aar), 'AAR_members_sha256': members, 'ELF_LOAD_alignments': alignments,
@@ -264,12 +265,12 @@ def verify_bundle(path, expected):
         raise ValueError('Central bundle bytes differ')
 
 
-def package(preview, output, head, repository=ROOT, *, release=False):
+def package(preview, output, head, repository=ROOT, *, release=False, routing_preview=False):
     if output.exists() or output.is_symlink() or preview.resolve() == output.resolve() \
             or preview.resolve() in output.resolve().parents or (repository / 'build').resolve() not in output.resolve().parents \
             or any(p.is_symlink() for p in output.parents if p.exists()):
         raise ValueError('Artifact output must be new and outside preview inputs')
-    checked = validate(preview, head, repository, release=release)
+    checked = validate(preview, head, repository, release=release, routing_preview=routing_preview)
     result = json.loads((preview / 'preview.json').read_text())
     members = {'maven/' + name: value for name, value in checked['maven_files_sha256'].items()}
     members.update(checked['producer_receipts_sha256'])
@@ -295,7 +296,7 @@ def package(preview, output, head, repository=ROOT, *, release=False):
                 for block in iter(lambda: source.read(1024 * 1024), b''):
                     value.update(block)
             found[item.name] = value.hexdigest()
-    if found != members or validate(preview, head, repository, release=release) != checked:
+    if found != members or validate(preview, head, repository, release=release, routing_preview=routing_preview) != checked:
         raise ValueError('Artifact/source changed during packaging')
     central = {}
     if release:
@@ -367,7 +368,9 @@ def main():
     parser.add_argument('--preview', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--head', required=True)
-    parser.add_argument('--release', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--release', action='store_true')
+    mode.add_argument('--routing-preview', action='store_true')
     parser.add_argument('--verify-only', action='store_true', help='Recheck exact signed release before upload')
     args = parser.parse_args()
     try:
@@ -376,7 +379,7 @@ def main():
                 raise ValueError('Verify-only requires final release mode')
             result = verify_release(args.preview, args.output, args.head)
         else:
-            result = package(args.preview, args.output, args.head, release=args.release)
+            result = package(args.preview, args.output, args.head, release=args.release, routing_preview=args.routing_preview)
     except (OSError, ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile, tarfile.TarError) as error:
         parser.exit(1, 'Unpublished Android runtime packaging failed: ' + str(error) + '\n')
     print('ANDROID_RUNTIME_PREVIEW_PACKAGED=' + result['archive_sha256'])

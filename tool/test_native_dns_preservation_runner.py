@@ -18,6 +18,61 @@ spec.loader.exec_module(runner)
 
 
 class PreservationRunnerGuards(unittest.TestCase):
+    def test_outbound_loader_exact_source_without_other_routing_patches(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source, copy, routing = root / 'source', root / 'copy', root / 'routing'
+            for folder in (source, copy, routing / 'overlay'):
+                (folder / 'infra/conf').mkdir(parents=True)
+            for folder in (source, copy):
+                (folder / runner.OUTBOUND_LOADER).write_text('before')
+            (routing / 'overlay' / runner.OUTBOUND_HELPER).write_text('helper')
+            manifest = dict(core_commit='commit', module='example.org/core', module_version='v1', module_sum='sum',
+                            upstream_sha256={runner.OUTBOUND_LOADER: runner.digest(source / runner.OUTBOUND_LOADER)})
+            (routing / 'pin-manifest.json').write_text(json.dumps(manifest))
+            (routing / 'apply.py').write_text('MANIFEST = ' + repr(manifest) +
+                '\ndef patches(): return [("unrelated", "before", "wrong"), ("infra/conf/xray.go", "before", "after")]\n')
+            with self.assertRaisesRegex(ValueError, 'pins differ'):
+                runner.apply_outbound_loader(source, copy, dict(manifest, module_sum='mismatch'), routing)
+            with self.assertRaisesRegex(ValueError, 'copy mismatch'):
+                runner.apply_outbound_loader(source, source, manifest, routing)
+            report = runner.apply_outbound_loader(source, copy, manifest, routing)
+            self.assertEqual((source / runner.OUTBOUND_LOADER).read_text(), 'before')
+            self.assertEqual((copy / runner.OUTBOUND_LOADER).read_text(), 'after')
+            self.assertEqual((copy / runner.OUTBOUND_HELPER).read_text(), 'helper')
+            self.assertEqual(set(report['copied_sha256']), {runner.OUTBOUND_LOADER, runner.OUTBOUND_HELPER})
+            self.assertTrue(runner.verify_outbound_copy(copy, report))
+            self.assertFalse(runner.verify_outbound_copy(copy, {'copied_sha256': {}}))
+            (copy / runner.OUTBOUND_LOADER).write_text('before')
+            self.assertFalse(runner.verify_outbound_copy(copy, report))
+            with self.assertRaisesRegex(ValueError, 'colliding'):
+                runner.apply_outbound_loader(source, copy, manifest, routing)
+
+    def test_module_selection_without_cached_source_and_changed_download(self):
+        manifest = dict(module='example.org/core', module_version='v1.2.3', module_sum='h1:pinned')
+        selected = dict(Path=manifest['module'], Version='v1.2.3', Sum='h1:pinned')
+        with tempfile.TemporaryDirectory() as work, mock.patch.object(runner, 'EVIDENCE', Path(work)):
+            downloaded = dict(selected, Dir=work)
+
+            def checked(phase, command, seconds, cwd):
+                self.assertEqual(cwd, runner.MOBILE)
+                if phase == 'core-pin':
+                    self.assertIn('-mod=readonly', command)
+                    result = selected
+                else:
+                    self.assertEqual(command, ['go', 'mod', 'download', '-json', 'example.org/core@v1.2.3'])
+                    result = downloaded
+                (Path(work) / (phase + '.log')).write_text(json.dumps(result))
+
+            self.assertEqual(runner.fetch_pinned_source(checked, 'go', manifest), Path(work).resolve())
+            for record in (selected, downloaded):
+                for change in (dict(Version='v1.0.0'), dict(Sum='wrong'), dict(Replace={'Path': '/other'})):
+                    with mock.patch.dict(record, change), self.assertRaisesRegex(RuntimeError, 'pin/checksum'):
+                        runner.fetch_pinned_source(checked, 'go', manifest)
+            del downloaded['Dir']
+            with self.assertRaisesRegex(RuntimeError, 'source directory missing'):
+                runner.fetch_pinned_source(checked, 'go', manifest)
+
     def test_dns_carriers_hold_independent_control_and_advertised_udp_ports(self):
         fixtures = [('dns_ipv6_servers_test.go', 'ipv6DNSCarrier'),
                     ('fakedns_runtime_test.go', 'fakeDNSSOCKSUpstream')]
@@ -35,22 +90,77 @@ class PreservationRunnerGuards(unittest.TestCase):
                 self.assertNotIn('networkListener(t, "tcp4", fmt.Sprintf(', body)
 
     def test_udp_bound_port_can_already_be_occupied_in_tcp(self):
+        self.check_owned_port_collision()
+
+    def test_reserved_windows_udp_candidates_release_both_sockets(self):
+        blocked = []
+        opened = []
+
+        class ReservedRange(socket.socket):
+            def __init__(self, *args):
+                super().__init__(*args)
+                opened.append(self)
+
+            def bind(self, address):
+                # Both choices of the first protocol can produce a range
+                # in which the other protocol cannot reserve a socket.
+                if address[1] and len(blocked) < 8:
+                    blocked.append(address)
+                    failure = PermissionError(errno.EACCES, 'protocol-specific reservation')
+                    failure.winerror = 10013
+                    raise failure
+                return super().bind(address)
+
+        with mock.patch.object(socket, 'socket', ReservedRange):
+            self.check_owned_port_collision()
+        self.assertEqual(len(blocked), 8)
+        self.assertTrue(all(sock.fileno() == -1 for sock in opened))
+
+    def test_owned_port_collision_never_ignores_persistent_or_unrelated_errors(self):
+        for code, expected in ((10013, 24), (10048, 24), (None, 1), (10022, 1)):
+            with self.subTest(winerror=code):
+                denied = PermissionError(errno.EACCES, 'refused port')
+                if code is not None:
+                    denied.winerror = code
+                attempts = []
+
+                class Unavailable(socket.socket):
+                    def bind(self, address):
+                        if address[1]:
+                            attempts.append(address)
+                            raise denied
+                        return super().bind(address)
+
+                with mock.patch.object(socket, 'socket', Unavailable):
+                    with self.assertRaises(PermissionError) as raised:
+                        self.check_owned_port_collision()
+                self.assertIs(raised.exception, denied)
+                self.assertEqual(len(attempts), expected)
+
+    def check_owned_port_collision(self):
         # Independent real OS control for the old setup assumption. Binding UDP
-        # says nothing about TCP availability; no Core, resolver or route API.
-        # Reserve both sockets ourselves before asserting the collision. Only
-        # candidate allocation can repeat; no traffic or Core/client is retried.
-        for _ in range(8):
+        # says nothing about TCP availability. Winsock can also reject
+        # TCP-selected numbers for UDP with WSAEACCES and vice versa.
+        # Use the same bounded fallback as windows/runtime_smoke.py.
+        # Never retry a listen, a negative control or actual traffic.
+        candidates = [0] * 8 + list(range(24000, 24016))
+        for attempt, port in enumerate(candidates):
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker, \
                     socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-                blocker.bind(('127.0.0.1', 0))
-                blocker.listen(1)
-                address = blocker.getsockname()
+                if port == 0:
+                    blocker.bind(('127.0.0.1', 0))
                 try:
+                    if port:
+                        blocker.bind(('127.0.0.1', port))
+                    address = blocker.getsockname()
                     udp.bind(address)
                 except OSError as error:
-                    if error.errno == errno.EADDRINUSE:
+                    conflict = (error.errno == errno.EADDRINUSE or
+                                getattr(error, 'winerror', None) in (10013, 10048))
+                    if conflict and attempt + 1 < len(candidates):
                         continue
                     raise
+                blocker.listen(1)
                 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as old_selection:
                     with self.assertRaises(OSError) as rejected:
                         old_selection.bind(address)
@@ -61,7 +171,6 @@ class PreservationRunnerGuards(unittest.TestCase):
                     self.assertNotEqual(control.getsockname()[1], address[1])
                     self.assertEqual(udp.getsockname(), address)
                 return
-        self.fail('Could not reserve an owned cross-protocol negative control in eight candidates')
 
     def test_h3_read_failure_is_observed_before_input_close_and_fatal(self):
         source = (runner.ROOT / 'third_party/xray-mobile/native_dns_preservation/xhttp_h3_lifetime_test.go').read_text()
@@ -361,7 +470,7 @@ class PreservationRunnerGuards(unittest.TestCase):
             source, overlay = base / 'upstream', base / 'overlay'
             overlay.mkdir()
             required = ('app/dns/dns.go', 'app/dns/nameserver_udp.go',
-                        'transport/internet/udp/dispatcher.go')
+                        'app/routing/udp.go')
             for name in required:
                 path = source / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -406,7 +515,7 @@ class PreservationRunnerGuards(unittest.TestCase):
             source, overlay = base / 'upstream', base / 'overlay'
             overlay.mkdir()
             required = ('app/dns/dns.go', 'app/dns/nameserver_udp.go',
-                        'transport/internet/udp/dispatcher.go')
+                        'app/routing/udp.go')
             for name in required:
                 path = source / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -439,7 +548,7 @@ class PreservationRunnerGuards(unittest.TestCase):
         spec.loader.exec_module(patch)
         files = {'app/dns/dns.go': 'original dns',
                  'app/dns/nameserver_udp.go': 'original nameserver',
-                 'transport/internet/udp/dispatcher.go': 'original dispatcher',
+                 'app/routing/udp.go': 'original dispatcher',
                  runner.H3_DIALER: 'package splithttp\n' + patch.BEFORE + '\n',
                  'unrelated.go': 'original unrelated'}
         for name, text in files.items():
@@ -598,7 +707,14 @@ class PreservationRunnerGuards(unittest.TestCase):
                 binding = destination / runner.BINDING_SOURCE
                 binding.parent.mkdir(parents=True,exist_ok=True)
                 binding.write_text('prepared Darwin mandatory binding')
+                copies = {}
+                for name in (runner.OUTBOUND_LOADER, runner.OUTBOUND_HELPER):
+                    target = destination / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text('fixture ' + name)
+                    copies[name] = runner.digest(target)
                 return {'darwin_interface_binding': {'source_applied': True, 'changed_upstream': {runner.BINDING_SOURCE: runner.digest(binding)}},
+                        'outbound_loader': {'copied_sha256': copies},
                         'classic_lifetime_patch': {'kind': 'classic-udp-lifetime-only'},
                         'h3_lifetime_patch': {'kind': 'xhttp-h3-dial-lifetime-only',
                                               'changed_upstream': {runner.H3_DIALER: runner.digest(path)}},
@@ -612,9 +728,9 @@ class PreservationRunnerGuards(unittest.TestCase):
                     'timed_out': False, 'output_closed': True, 'output_eof': True, 'output_errors': []})
                 if '-o' in command:
                     Path(command[command.index('-o') + 1]).write_text('compiled')
-                if name == 'core-pin':
-                    (evidence / 'core-pin.log').write_text(json.dumps(
-                        {'Version': 'v1.0.0', 'Sum': 'synthetic', 'Dir': str(source)}))
+                if name in ('core-pin', 'core-source'):
+                    (evidence / (name + '.log')).write_text(json.dumps(
+                        {'Path': manifest['module'], 'Version': 'v1.0.0', 'Sum': 'synthetic', 'Dir': str(source)}))
                 if name == 'protocol-preparation-pure':
                     selection = command[command.index('-test.run') + 1][2:-2]
                     (evidence / 'protocol-preparation-pure.log').write_text(''.join(
@@ -719,13 +835,24 @@ class PreservationRunnerGuards(unittest.TestCase):
                         'upstream_sha256': {'guarded.go': runner.digest(core / 'guarded.go')}}
             commands = []
 
+            def prepare_copy(source, destination, manifest):
+                copies = {}
+                for name in (runner.H3_DIALER, runner.BINDING_SOURCE, runner.OUTBOUND_LOADER, runner.OUTBOUND_HELPER):
+                    target = destination / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text('fixture ' + name)
+                    copies[name] = runner.digest(target)
+                return {'darwin_interface_binding': {'changed_upstream': {runner.BINDING_SOURCE: copies[runner.BINDING_SOURCE]}},
+                        'h3_lifetime_patch': {'changed_upstream': {runner.H3_DIALER: copies[runner.H3_DIALER]}},
+                        'outbound_loader': {'copied_sha256': {name: copies[name] for name in (runner.OUTBOUND_LOADER, runner.OUTBOUND_HELPER)}}}
+
             def fake_checked(name, command, **kwargs):
                 commands.append(command)
                 kwargs['results'].append({'name': name, 'exit_code': 0})
                 if '-o' in command:
                     Path(command[command.index('-o') + 1]).write_text('synthetic compiled output')
-                if name == 'core-pin':
-                    (evidence / 'core-pin.log').write_text(json.dumps({'Version': 'v1.0.0', 'Sum': 'synthetic', 'Dir': str(core)}))
+                if name in ('core-pin', 'core-source'):
+                    (evidence / (name + '.log')).write_text(json.dumps({'Path': manifest['module'], 'Version': 'v1.0.0', 'Sum': 'synthetic', 'Dir': str(core)}))
                 if name == 'protocol-preparation-pure':
                     (evidence / 'protocol-preparation-pure.log').write_text(
                         '--- PASS: TestNativeProtocolPreparation (0.01s)\n--- PASS: TestProtocolCorpusBuilds (0.01s)\n--- PASS: TestNativeDoHMaterialOnly (0.01s)\n--- PASS: TestNativeSelectorPrefixAllocation (0.01s)\n'
@@ -741,6 +868,7 @@ class PreservationRunnerGuards(unittest.TestCase):
                     mock.patch.object(runner, 'os', SimpleNamespace(name='posix', environ=os.environ, sep=os.sep)), \
                     mock.patch.object(runner.common, 'MANIFEST', manifest), \
                     mock.patch.object(runner, 'source_snapshot', return_value={'synthetic': 'hash'}), \
+                    mock.patch.object(runner, 'prepare_protected_core', side_effect=prepare_copy), \
                     mock.patch.object(runner.common, 'checked', side_effect=fake_checked):
                 self.assertEqual(runner.main(), 0)
             self.assertTrue(any('test' in command and '-c' in command for command in commands))
@@ -752,7 +880,9 @@ class PreservationRunnerGuards(unittest.TestCase):
             self.assertFalse(any(runner.SELECTED_TEST in selection for selection in selections))
             report = json.loads((evidence / 'result.json').read_text())
             self.assertFalse(report['runtime_requested'])
-            self.assertFalse(report['core_overlay_applied'])
+            self.assertTrue(report['core_overlay_applied'])
+            self.assertFalse(report['native_dns_context_overlay_applied'])
+            self.assertTrue(report['outbound_loader_copy_unchanged'])
             self.assertTrue(report['success'])
 
 

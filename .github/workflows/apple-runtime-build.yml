@@ -15,7 +15,7 @@ permissions:
 jobs:
   hev:
     if: inputs.runtime == 'hev'
-    name: Build and verify macOS HEV (${{ matrix.arch }})
+    name: Build and verify macOS HEV 2.15.0-r2 (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
@@ -37,8 +37,10 @@ jobs:
           test "$(uname -m)" = "${{ matrix.arch }}"
           mkdir -p build
           bash tool/build_macos_hev_candidate.sh build/hev third_party/hev-macos-candidate
+          bash tool/check_macos_hev_stack.sh build/hev | tee build/hev/stack.log
           python3 tool/test_macos_hev_atomic_stats.py --source build/hev/source/src/hev-socks5-tunnel.c --output build/stats
-          bash tool/test_macos_packet_bridge.sh build/hev/slice
+          cp build/stats/tsan.log build/hev/stats.log
+          bash tool/test_macos_packet_bridge.sh build/hev/slice --hardened | tee build/hev/packets.log
       - uses: actions/upload-artifact@v4
         with:
           name: hev-slice-${{ matrix.arch }}
@@ -46,11 +48,14 @@ jobs:
             build/hev/slice/
             build/hev/build-info.txt
             build/hev/THIRD_PARTY_NOTICES.txt
+            build/hev/stack.log
+            build/hev/stats.log
+            build/hev/packets.log
           if-no-files-found: error
           retention-days: 14
   hev-universal:
     needs: hev
-    name: Package universal macOS HEV
+    name: Package universal macOS HEV 2.15.0-r2
     runs-on: macos-26
     timeout-minutes: 10
     steps:
@@ -61,16 +66,23 @@ jobs:
         with:
           pattern: hev-slice-*
           path: build/hev-slices
-      - run: python3 tool/package_macos_hev.py --inputs build/hev-slices --output build/hev-release --head "$GITHUB_SHA"
+      - name: Verify native checks and package both tested slices
+        run: |
+          set -euo pipefail
+          python3 tool/test_package_macos_hev.py
+          python3 tool/package_macos_hev.py --inputs build/hev-slices --output build/hev-release --head "$GITHUB_SHA"
+          cd build/hev-release
+          shasum -a 256 --check SHA256SUMS
+          test "$(swift package compute-checksum HevSocks5Tunnel.xcframework.zip)" = "$(jq -er .archive_sha256 manifest.json)"
       - uses: actions/upload-artifact@v4
         with:
-          name: hev-macos-${{ github.sha }}-${{ github.run_id }}
+          name: hev-macos-v2.15.0-r2-${{ github.sha }}-${{ github.run_id }}
           path: build/hev-release/
           if-no-files-found: error
           retention-days: 14
   runtime:
     if: inputs.runtime == 'xray'
-    name: Canonical ${{ matrix.platform }} Xray 26.11.9
+    name: Canonical ${{ matrix.platform }} Xray 26.12.22-r1
     runs-on: macos-latest
     timeout-minutes: 45
     strategy:
@@ -79,23 +91,26 @@ jobs:
         platform: [ios, macos]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.3'
+          go-version: '1.27.5'
           cache-dependency-path: third_party/xray-mobile/go.sum
       - name: Check file-only producer and packaging guards
         run: |
           python3 tool/test_build_native_routing_cli.py
           python3 tool/test_apple_classic_core.py
           python3 tool/test_package_apple_runtime_release.py
+          python3 tool/test_managed_service_probe_gates.py
           python3 third_party/xray-native-dns/test_xhttp_listener_lifetime_patch.py
       - name: Build canonical routing-enabled runtime with private H2BUF toolchain
         env:
           PLATFORM: ${{ matrix.platform }}
-          GOTOOLCHAIN: go1.27.3
+          GOTOOLCHAIN: go1.27.5
           H2BUF_CAP_KB: '128'
           XRAY_BALANCER_DIAGNOSTICS: '1'
         run: |
@@ -105,6 +120,7 @@ jobs:
           mkdir -p "$(dirname "$OUTPUT_XCFRAMEWORK")"
           if [[ "$PLATFORM" == ios ]]; then
             bash ios/build_xray_ios.sh
+            bash tool/fixtures/ios-udp-channel/test-core.sh "$BUILD_DIR/Core-classic"
           else
             bash packages/flutter_vless_macos/macos/build_xray_macos.sh
           fi
@@ -112,7 +128,7 @@ jobs:
       - name: Exercise the exact iOS simulator runtime and capabilities
         if: matrix.platform == 'ios'
         env:
-          EXPECTED_XRAY_CORE_VERSION: '26.11.9'
+          EXPECTED_XRAY_CORE_VERSION: '26.12.22'
         run: |
           set -euo pipefail
           export XRAY_RUNTIME_FRAMEWORK="$GITHUB_WORKSPACE/build/apple-runtime/ios/XRay.xcframework"
@@ -121,11 +137,12 @@ jobs:
           trap 'xcrun simctl shutdown "$SIMULATOR_UDID" || true; xcrun simctl delete "$SIMULATOR_UDID" || true' EXIT
           xcrun simctl boot "$SIMULATOR_UDID"
           xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+          bash tool/fixtures/ios-udp-channel/test-link.sh "$XRAY_RUNTIME_FRAMEWORK"
           REQUIRE_CORE_PREFLIGHT=1 REQUIRE_VPN_ROUTING=1 REQUIRE_DARWIN_INTERFACE_BINDING=1 REQUIRE_MANAGED_SERVICE_LIFETIMES=1 REQUIRE_BALANCER_DIAGNOSTICS=1 tool/test_ios_privacy_runtime.sh
       - name: Exercise the exact macOS runtime and capabilities
         if: matrix.platform == 'macos'
         env:
-          EXPECTED_XRAY_CORE_VERSION: '26.11.9'
+          EXPECTED_XRAY_CORE_VERSION: '26.12.22'
         run: |
           set -euo pipefail
           export XRAY_RUNTIME_FRAMEWORK="$GITHUB_WORKSPACE/build/apple-runtime/macos/XRay.xcframework"
@@ -138,9 +155,12 @@ jobs:
             --framework "build/apple-runtime/$PLATFORM/XRay.xcframework" \
             --preparation "build/apple-runtime/$PLATFORM/producer.json" \
             --output "build/apple-runtime-artifact/$PLATFORM" --head "$GITHUB_SHA"
+          cd "build/apple-runtime-artifact/$PLATFORM"
+          shasum -a 256 --check SHA256SUMS
+          test "$(swift package compute-checksum XRay.xcframework.zip)" = "$(jq -er .archive_sha256 manifest.json)"
       - uses: actions/upload-artifact@v4
         with:
-          name: xray-${{ matrix.platform }}-v26.11.9-${{ github.sha }}-${{ github.run_id }}
+          name: xray-${{ matrix.platform }}-v26.12.22-r1-${{ github.sha }}-${{ github.run_id }}
           path: |
             build/apple-runtime-artifact/${{ matrix.platform }}/XRay.xcframework.zip
             build/apple-runtime-artifact/${{ matrix.platform }}/manifest.json

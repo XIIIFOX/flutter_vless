@@ -101,12 +101,12 @@ func core31ExampleFiles(t *testing.T, directory string) map[string][32]byte {
 
 func core31ExampleXHTTP(t *testing.T, stream *internet.StreamConfig) (*splithttp.Config, *xtls.Config) {
 	t.Helper()
-	if stream == nil || stream.ProtocolName != "splithttp" {
+	if stream == nil || stream.ProtocolName != "xhttp" {
 		t.Fatal("xhttp transport was not compiled")
 	}
 	var transport *splithttp.Config
 	for _, setting := range stream.TransportSettings {
-		if setting.ProtocolName != "splithttp" {
+		if setting.ProtocolName != "xhttp" {
 			continue
 		}
 		message, err := setting.Settings.GetInstance()

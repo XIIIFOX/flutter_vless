@@ -20,6 +20,9 @@ EVIDENCE = ROOT / 'build/native_dns_preservation'
 WINDOWS = ROOT / 'packages/flutter_vless_windows/windows'
 MOBILE = ROOT / 'third_party/xray-mobile'
 CAPABILITY = ROOT / 'third_party/xray-native-dns'
+ROUTING = ROOT / 'third_party/xray-vpn-routing'
+OUTBOUND_LOADER = 'infra/conf/xray.go'
+OUTBOUND_HELPER = 'infra/conf/native_outbound.go'
 CLASSIC_PATCH = CAPABILITY / 'classic_lifetime_patch.py'
 CLASSIC_OVERLAY = CAPABILITY / 'overlay/app/dns'
 H3_PATCH = CAPABILITY / 'h3_lifetime_patch.py'
@@ -65,7 +68,7 @@ def prepare_classic_core(source, destination, manifest, *, patch_apply=None, ove
         raise ValueError('Classic DNS patch destination must be outside source and module caches')
     if any(path.is_symlink() for path in source.rglob('*')):
         raise ValueError('Core source symlinks are unsupported')
-    allowed = {'app/dns/dns.go', 'app/dns/nameserver_udp.go', 'transport/internet/udp/dispatcher.go'}
+    allowed = {'app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/routing/udp.go'}
     expected = manifest['upstream_sha256']
     if not allowed.issubset(expected) or any(
             Path(name).is_absolute() or '..' in Path(name).parts for name in expected):
@@ -164,6 +167,45 @@ def prepare_lifetime_core(source, destination, manifest, *, classic_apply=None, 
             'lifetime_patch_scope': ['classic_dns', 'xhttp_h3_dial']}
 
 
+def apply_outbound_loader(source, destination, manifest, routing=ROUTING):
+    """Use only the shipping config loader. Preserve every legacy input byte in the corpus."""
+    for path in (routing / 'apply.py', routing / 'pin-manifest.json'):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError('Outbound loader inputs must be regular files')
+    spec = importlib.util.spec_from_file_location('preservation_outbound_loader', routing / 'apply.py')
+    production = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(production)
+    expected = manifest['upstream_sha256'].get(OUTBOUND_LOADER)
+    if not expected or production.MANIFEST['upstream_sha256'].get(OUTBOUND_LOADER) != expected or any(
+            production.MANIFEST[key] != manifest[key] for key in ('module', 'module_version', 'module_sum', 'core_commit')):
+        raise ValueError('Outbound loader and DNS pins differ')
+    target, helper = destination / OUTBOUND_LOADER, destination / OUTBOUND_HELPER
+    overlay = routing / 'overlay' / OUTBOUND_HELPER
+    if source.resolve() == destination.resolve() or source.resolve() in destination.resolve().parents or \
+            target.is_symlink() or target.resolve().parent != destination.resolve() / 'infra/conf' or \
+            target.samefile(source / OUTBOUND_LOADER) or digest(source / OUTBOUND_LOADER) != expected or digest(target) != expected:
+        raise ValueError('Pinned outbound loader copy mismatch')
+    if not overlay.is_file() or overlay.is_symlink() or helper.exists() or helper.is_symlink():
+        raise ValueError('Missing or colliding outbound helper')
+    patches = [(old, new) for path, old, new in production.patches() if path == OUTBOUND_LOADER]
+    text = target.read_text()
+    if len(patches) != 1 or text.count(patches[0][0]) != 1 or patches[0][0] == patches[0][1]:
+        raise ValueError('Outbound loader boundary changed')
+    target.write_text(text.replace(*patches[0]))
+    shutil.copyfile(overlay, helper)
+    if digest(source / OUTBOUND_LOADER) != expected or digest(helper) != digest(overlay):
+        raise ValueError('Outbound loader source or copy changed')
+    return {'scope': 'production outbound compatibility loader only, no dispatcher or strict DNS overlay',
+            'upstream_sha256': expected, 'copied_sha256': {OUTBOUND_LOADER: digest(target), OUTBOUND_HELPER: digest(helper)}}
+
+
+def verify_outbound_copy(core, receipt):
+    files = receipt['copied_sha256']
+    return set(files) == {OUTBOUND_LOADER, OUTBOUND_HELPER} and all(
+        not (core / path).is_symlink() and digest(core / path) == expected
+        for path, expected in files.items())
+
+
 def prepare_protected_core(source, destination, manifest):
     """Add mandatory Darwin binding without changing either lifetime scope."""
     source, destination = Path(source), Path(destination)
@@ -195,6 +237,7 @@ def prepare_protected_core(source, destination, manifest):
         raise ValueError('Darwin binding source input changed during preparation')
     report['darwin_interface_binding'] = {'source_applied': True, 'patch_sha256': patch_hash,
         'changed_upstream': {BINDING_SOURCE: after[BINDING_SOURCE]}}
+    report['outbound_loader'] = apply_outbound_loader(source, destination, manifest)
     return report
 
 
@@ -205,6 +248,7 @@ def source_snapshot():
              WINDOWS / 'xray_config_test.cpp', WINDOWS / 'asset_location.h', WINDOWS / 'preparation_report.h',
              WINDOWS / 'third_party/nlohmann/json.hpp']
     paths.append(CLASSIC_PATCH)
+    paths.extend([ROUTING / 'pin-manifest.json', ROUTING / 'apply.py', ROUTING / 'overlay' / OUTBOUND_HELPER])
     paths.extend([H3_PATCH, ROOT / 'tool/test_h3_lifetime_patch.py', BINDING_PATCH,
                   ROOT / 'tool/test_darwin_interface_bind_patch.py',
                   ROOT / 'tool/test_darwin_interface_bind_semantics.py',
@@ -380,6 +424,26 @@ def apple_commands(directory):
     return binary, commands
 
 
+def fetch_pinned_source(checked, go, manifest):
+    """Verify module selection independently of the state of the Go cache."""
+    for phase, command in (
+        ('core-pin', ['list', '-mod=readonly', '-m', '-json', manifest['module']]),
+        ('core-source', ['mod', 'download', '-json', manifest['module'] + '@' + manifest['module_version']]),
+    ):
+        checked(phase, [go, *command], 180, MOBILE)
+        metadata = json.loads((EVIDENCE / (phase + '.log')).read_text(encoding='utf-8'))
+        if (metadata.get('Error') or metadata.get('Replace') or
+                metadata.get('Path') != manifest['module'] or
+                metadata.get('Version') != manifest['module_version'] or
+                metadata.get('Sum') != manifest['module_sum']):
+            raise RuntimeError('Ordinary Core module pin/checksum mismatch')
+    # go list -m can return just the cached metadata on a clean runner.
+    # Require an extracted directory from the explicit download above.
+    if not metadata.get('Dir') or not Path(metadata['Dir']).is_dir():
+        raise RuntimeError('Pinned Core source directory missing after download')
+    return Path(metadata['Dir']).resolve()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-runtime', action='store_true')
@@ -430,36 +494,33 @@ def main():
                 checked(name, command, 180)
             runtime_environment['NATIVE_DNS_PREPARER_APPLE'] = str(apple.resolve())
             report['apple_preparer_sha256'] = digest(apple)
-        checked('core-pin', [arguments.go, 'list', '-m', '-json', manifest['module']], 60, MOBILE)
-        metadata = json.loads((EVIDENCE / 'core-pin.log').read_text(encoding='utf-8'))
-        if metadata.get('Version') != manifest['module_version'] or metadata.get('Sum') != manifest['module_sum']:
-            raise RuntimeError('Ordinary Core module pin/checksum mismatch')
-        core_source = Path(metadata['Dir']).resolve()
-        report['core_module_version'] = metadata['Version']
-        report['core_module_sum'] = metadata['Sum']
+        core_source = fetch_pinned_source(checked, arguments.go, manifest)
+        report['core_module_version'] = manifest['module_version']
+        report['core_module_sum'] = manifest['module_sum']
         if any(digest(core_source / path) != expected for path, expected in manifest['upstream_sha256'].items()):
             raise RuntimeError('Ordinary Core source cache does not match pin')
-        module_flags = []
-        if arguments.run_runtime:
-            lifetime_core = EVIDENCE / 'LifetimeCore'
-            report.update(prepare_protected_core(core_source, lifetime_core, manifest))
-            report['darwin_binding_copy_sha256'] = digest(lifetime_core / BINDING_SOURCE)
-            if report['darwin_binding_copy_sha256'] != report['darwin_interface_binding']['changed_upstream'][BINDING_SOURCE]:
-                raise RuntimeError('Prepared Darwin binding copy differs')
-            report['h3_lifetime_copy_sha256'] = digest(lifetime_core / H3_DIALER)
-            if report['h3_lifetime_copy_sha256'] != report['h3_lifetime_patch']['changed_upstream'][H3_DIALER]:
-                raise RuntimeError('Prepared H3 lifetime copy does not match its preparation receipt')
-            report['core_overlay_applied'] = True
-            modfile = EVIDENCE / 'native-lifetime.mod'
-            shutil.copyfile(MOBILE / 'go.mod', modfile)
-            shutil.copyfile(MOBILE / 'go.sum', modfile.with_suffix('.sum'))
-            checked('lifetime-modfile', [arguments.go, 'mod', 'edit', '-modfile=' + str(modfile),
-                    '-replace=' + manifest['module'] + '=' + str(lifetime_core)], 30, MOBILE)
-            if digest(lifetime_core / H3_DIALER) != report['h3_lifetime_copy_sha256']:
-                raise RuntimeError('H3 lifetime prepared copy changed before compilation')
-            if digest(lifetime_core / BINDING_SOURCE) != report['darwin_binding_copy_sha256']:
-                raise RuntimeError('Darwin binding copy changed before compilation')
-            module_flags = ['-modfile=' + str(modfile)]
+        # File-only and live tests must parse the same shipping protocol forms.
+        lifetime_core = EVIDENCE / 'LifetimeCore'
+        report.update(prepare_protected_core(core_source, lifetime_core, manifest))
+        report['darwin_binding_copy_sha256'] = digest(lifetime_core / BINDING_SOURCE)
+        if report['darwin_binding_copy_sha256'] != report['darwin_interface_binding']['changed_upstream'][BINDING_SOURCE]:
+            raise RuntimeError('Prepared Darwin binding copy differs')
+        report['h3_lifetime_copy_sha256'] = digest(lifetime_core / H3_DIALER)
+        if report['h3_lifetime_copy_sha256'] != report['h3_lifetime_patch']['changed_upstream'][H3_DIALER]:
+            raise RuntimeError('Prepared H3 lifetime copy does not match its preparation receipt')
+        report['core_overlay_applied'] = True
+        modfile = EVIDENCE / 'native-lifetime.mod'
+        shutil.copyfile(MOBILE / 'go.mod', modfile)
+        shutil.copyfile(MOBILE / 'go.sum', modfile.with_suffix('.sum'))
+        checked('lifetime-modfile', [arguments.go, 'mod', 'edit', '-modfile=' + str(modfile),
+                '-replace=' + manifest['module'] + '=' + str(lifetime_core)], 30, MOBILE)
+        if digest(lifetime_core / H3_DIALER) != report['h3_lifetime_copy_sha256']:
+            raise RuntimeError('H3 lifetime prepared copy changed before compilation')
+        if digest(lifetime_core / BINDING_SOURCE) != report['darwin_binding_copy_sha256']:
+            raise RuntimeError('Darwin binding copy changed before compilation')
+        if not verify_outbound_copy(lifetime_core, report['outbound_loader']):
+            raise RuntimeError('Outbound loader copy changed before compilation')
+        module_flags = ['-modfile=' + str(modfile)]
         binary = EVIDENCE / ('acceptance.test.exe' if os.name == 'nt' else 'acceptance.test')
         checked('acceptance-compile', [arguments.go, 'test', *module_flags, '-c', '-o', str(binary), './native_dns_preservation'], 300, MOBILE)
         report['acceptance_sha256'] = digest(binary)
@@ -534,6 +595,14 @@ def main():
         report['error'] = str(error)
         print('Native DNS preservation check failed: ' + str(error), file=sys.stderr)
     finally:
+        if lifetime_core is not None and 'outbound_loader' in report:
+            try:
+                report['outbound_loader_copy_unchanged'] = verify_outbound_copy(lifetime_core, report['outbound_loader'])
+            except OSError:
+                report['outbound_loader_copy_unchanged'] = False
+            if not report['outbound_loader_copy_unchanged']:
+                report['success'] = False
+                report['error'] = 'Outbound loader copy changed during verification'
         if lifetime_core is not None and 'darwin_binding_copy_sha256' in report:
             try:
                 report['darwin_binding_copy_unchanged'] = digest(lifetime_core / BINDING_SOURCE) == report['darwin_binding_copy_sha256']

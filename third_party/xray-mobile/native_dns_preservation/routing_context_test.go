@@ -11,13 +11,13 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/xtls/xray-core/app/dns/types"
 	"github.com/xtls/xray-core/app/router"
+	routing_session "github.com/xtls/xray-core/app/router/session"
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/session"
-	"github.com/xtls/xray-core/features/dns"
-	"github.com/xtls/xray-core/features/routing"
-	routing_session "github.com/xtls/xray-core/features/routing/session"
 	"github.com/xtls/xray-core/infra/conf"
 	"github.com/xtls/xray-core/proxy/loopback"
 )
@@ -28,10 +28,7 @@ type routingContextDNS struct {
 	calls []string
 }
 
-func (*routingContextDNS) Type() interface{} { return dns.ClientType() }
-func (*routingContextDNS) Start() error      { panic("inert DNS must not start") }
-func (*routingContextDNS) Close() error      { return nil }
-func (d *routingContextDNS) LookupIP(name string, option dns.IPOption) ([]net.IP, uint32, error) {
+func (d *routingContextDNS) LookupIP(_ context.Context, name string, option dns.IPOption) ([]net.IP, uint32, error) {
 	d.calls = append(d.calls, name)
 	if name != "route.invalid" || !option.IPv4Enable || !option.IPv6Enable || option.FakeEnable {
 		panic("unexpected inert routing DNS request")
@@ -69,9 +66,11 @@ func routingContextRequest(tag string, skipDNS bool) *routing_session.Context {
 	}
 }
 
-func routingContextTag(t *testing.T, r interface {
+type routingPicker interface {
 	PickRoute(routing.Context) (routing.Route, error)
-}, ctx routing.Context) string {
+}
+
+func routingContextTag(t *testing.T, r routingPicker, ctx routing.Context) string {
 	t.Helper()
 	route, err := r.PickRoute(ctx)
 	if err == common.ErrNoClue {
@@ -111,7 +110,8 @@ func TestNativeRoutingContextTailCatchall(t *testing.T) {
 
 // Bind the control to the pinned implementation, without constructing Core just
 // to inject Loopback's unexported dispatcher. Inspect its direct statements:
-// Process sets this flag before attaching Content and calling DispatchLink.
+// Process now copies the incoming flag before attaching Content and calling
+// DispatchLink. A hard-coded true value would suppress ordinary DNS routing.
 func routingContextLoopbackSource(t *testing.T) {
 	t.Helper()
 	fn := runtime.FuncForPC(reflect.ValueOf((*loopback.Loopback).Process).Pointer())
@@ -138,16 +138,18 @@ func routingContextLoopbackSource(t *testing.T) {
 			if !ok || len(assignment.Lhs) != 1 || len(assignment.Rhs) != 1 {
 				continue
 			}
-			if selector, ok := assignment.Lhs[0].(*ast.SelectorExpr); ok {
-				name, _ := selector.X.(*ast.Ident)
-				literal, _ := assignment.Rhs[0].(*ast.Ident)
-				if name != nil && name.Name == "content" && selector.Sel.Name == "SkipDNSResolve" && literal != nil && literal.Name == "true" {
-					flagAt = index
-				}
-			}
 			if call, ok := assignment.Rhs[0].(*ast.CallExpr); ok {
 				if selector, ok := call.Fun.(*ast.SelectorExpr); ok {
-					if selector.Sel.Name == "ContextWithContent" {
+					if selector.Sel.Name == "SkipDNSResolveFromContext" && len(call.Args) == 1 {
+						name, _ := selector.X.(*ast.Ident)
+						arg, _ := call.Args[0].(*ast.Ident)
+						field, _ := assignment.Lhs[0].(*ast.SelectorExpr)
+						if name != nil && name.Name == "session" && arg != nil && arg.Name == "ctx" && field != nil && field.Sel.Name == "SkipDNSResolve" {
+							if obj, ok := field.X.(*ast.Ident); ok && obj.Name == "content" {
+								flagAt = index
+							}
+						}
+					} else if selector.Sel.Name == "ContextWithContent" {
 						attachAt = index
 					} else if selector.Sel.Name == "DispatchLink" {
 						dispatchAt = index
@@ -173,10 +175,14 @@ func TestNativeRoutingContextLoopbackDNS(t *testing.T) {
 		t.Run(strategy, func(t *testing.T) {
 			client := new(routingContextDNS)
 			r := routingContextRouter(t, client, strategy, rule)
-			if got := routingContextTag(t, r, routingContextRequest("caller-input", false)); got != "caller-ip" || len(client.calls) != 1 {
+			loopbackContext := func(skip bool) *routing_session.Context {
+				parent := session.ContextWithContent(context.Background(), &session.Content{SkipDNSResolve: skip})
+				return routingContextRequest("caller-input", session.SkipDNSResolveFromContext(parent))
+			}
+			if got := routingContextTag(t, r, loopbackContext(false)); got != "caller-ip" || len(client.calls) != 1 {
 				t.Fatalf("positive DNS routing control failed: %q/%d", got, len(client.calls))
 			}
-			if got := routingContextTag(t, r, routingContextRequest("caller-input", true)); got != "" || len(client.calls) != 1 {
+			if got := routingContextTag(t, r, loopbackContext(true)); got != "" || len(client.calls) != 1 {
 				t.Fatalf("loopback flag no longer suppresses actual router DNS: %q/%d", got, len(client.calls))
 			}
 			t.Log("actual Router: original=caller-ip DNS=1; loopback flag=ErrNoClue DNS=0 additional")

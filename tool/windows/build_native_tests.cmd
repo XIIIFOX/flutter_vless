@@ -106,7 +106,8 @@ build\windows-runtime\traffic_protection_test.exe
 if errorlevel 1 exit /b 1
 cl /nologo /std:c++17 /EHsc /utf-8 /DNOMINMAX /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN %S%\native_runtime_test.cpp %S%\native_runtime.cpp %S%\native_routing_spec.cpp %S%\protected_runtime.cpp %S%\packet_path_probe.cpp %S%\proxy_service.cpp %S%\diagnostics_log.cpp /Fe:build\windows-runtime\native_runtime_test.exe /Fo:build\windows-runtime\ /link ws2_32.lib wininet.lib shlwapi.lib version.lib ole32.lib shell32.lib uuid.lib iphlpapi.lib advapi32.lib bcrypt.lib
 if errorlevel 1 exit /b 1
+rem A process abort can also set a negative exit code.
 build\windows-runtime\native_runtime_test.exe
-if errorlevel 1 exit /b 1
+if not "%ERRORLEVEL%"=="0" exit /b 1
 call "%~dp0build_runtime_probe.cmd" build\windows-runtime
 exit /b %errorlevel%

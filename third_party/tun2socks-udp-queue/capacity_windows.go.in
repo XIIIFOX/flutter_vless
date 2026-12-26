@@ -1,0 +1,23 @@
+package proxy
+
+import (
+	"net"
+	"syscall"
+)
+
+func fvRequest(bytes int) int { return bytes }
+
+func fvReadCapacity(c *net.UDPConn) (n int, err error) {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var opErr error
+	err = raw.Control(func(fd uintptr) {
+		n, opErr = syscall.GetsockoptInt(syscall.Handle(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, opErr
+}

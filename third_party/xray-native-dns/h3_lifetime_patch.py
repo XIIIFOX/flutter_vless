@@ -7,11 +7,14 @@ ownership block and works after unrelated DNS/routing edits in the same file.
 
 PATH = 'transport/internet/splithttp/dialer.go'
 
-BEFORE = '''\t\t\t\tconn, err := tr.DialEarly(ctx, udpAddr, tlsCfg, cfg)
-\t\t\t\tif err != nil {
-\t\t\t\t\treturn nil, err
-\t\t\t\t}
-\t\t\t\tcontext.AfterFunc(conn.Context(), func() { tr.Close(); pktConn.Close() })'''
+BEFORE = '''				conn, err := tr.DialEarly(ctx, udpAddr, tlsCfg, cfg)
+				if err != nil {
+					// pktConn first: tr.Close() waits for the read from it to return, which with dialerProxy has no deadline
+					pktConn.Close()
+					tr.Close()
+					return nil, err
+				}
+				context.AfterFunc(conn.Context(), func() { pktConn.Close(); tr.Close() })'''
 
 AFTER = '''\t\t\t\tcloseOwnedTransport := sync.OnceFunc(func() {
 \t\t\t\t\t// Supplied cnc sockets do not implement read deadlines. Close

@@ -42,7 +42,7 @@ new = '''\t\tfor _, controller := range controllers {
 \t\treturn c.Control(func(fd uintptr) {
 '''
 replace("transport/internet/system_listener.go", old, new)
-replace("features/dns/localdns/client.go",
+replace("app/dns/localdns/client.go",
         '\t\t\treturn d.DialContext(ctx, network, address)',
         '''\t\t\tif net.DefaultResolver.Dial != nil {
 \t\t\t\treturn net.DefaultResolver.Dial(ctx, network, address)

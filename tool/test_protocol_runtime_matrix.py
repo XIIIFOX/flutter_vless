@@ -22,7 +22,7 @@ import time
 from typing import NamedTuple
 import uuid
 
-VERSION = '26.11.9'
+VERSION = '26.12.22'
 LOOPBACK = '127.0.0.1'
 SNI = 'protocol-fixture.invalid'
 DESTINATION = '198.51.100.17'

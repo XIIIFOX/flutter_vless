@@ -6,7 +6,7 @@ import hashlib
 from pathlib import Path
 
 PATH = 'app/dns/nameserver_tcp.go'
-UPSTREAM_SHA256 = {PATH: '0c6cd445ace96944fe04fcddfdd4e64b9553eb3802c6003504ac7880dcbf7765'}
+UPSTREAM_SHA256 = {PATH: '9f63f9e7f7886c7722dffe301046a04bfff25d0e768a11a318b989482986960e'}
 PATHS = (PATH,)
 
 _EDITS = (
@@ -27,9 +27,8 @@ _EDITS = (
     ('''	clientIP        net.IP
 }
 
-// NewTCPNameServer creates DNS over TCP server object for remote resolving.
-func NewTCPNameServer(
-	url *url.URL,
+// Close implements common.Closable.
+func (s *TCPNameServer) Close() error {
 ''', '''	clientIP        net.IP
 }
 
@@ -49,9 +48,8 @@ func (c *routedTCPDNSConn) Close() error {
 	return c.closeErr
 }
 
-// NewTCPNameServer creates DNS over TCP server object for remote resolving.
-func NewTCPNameServer(
-	url *url.URL,
+// Close implements common.Closable.
+func (s *TCPNameServer) Close() error {
 '''),
     ('''	}
 

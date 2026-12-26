@@ -1,11 +1,11 @@
 #!/bin/bash
 set -euo pipefail
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.3}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.5}"
 
 # Build the pinned source plus the reviewed Android FD-protection overlay.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
-XRAY_VERSION="${XRAY_VERSION:-v26.11.9}"
+XRAY_VERSION="${XRAY_VERSION:-v26.12.22}"
 XRAY_NATIVE_ROUTING="${XRAY_NATIVE_ROUTING:-0}"
 export XRAY_BALANCER_DIAGNOSTICS="${XRAY_BALANCER_DIAGNOSTICS:-0}"
 case "$XRAY_NATIVE_ROUTING" in 0|1) ;; *) echo 'XRAY_NATIVE_ROUTING must be 0 or 1' >&2; exit 2 ;; esac
@@ -22,8 +22,8 @@ TARGET_DIR="${TARGET_DIR:-../../../android_runtime/xray_android/src/main/jniLibs
 # Resolve without creating it in either mode; source/cache and selected-ABI
 # boundaries must pass before build_xray creates any output directory.
 TARGET_DIR="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$TARGET_DIR")"
-if [ "$XRAY_VERSION" != "v26.11.9" ]; then
-    echo "The protection overlay requires Xray v26.11.9; review before changing core versions." >&2
+if [ "$XRAY_VERSION" != "v26.12.22" ]; then
+    echo "The protection overlay requires Xray v26.12.22; review before changing core versions." >&2
     exit 1
 fi
 NDK_PATH="${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/28.2.13676358}"

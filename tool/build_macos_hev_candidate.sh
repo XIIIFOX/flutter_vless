@@ -26,6 +26,10 @@ git -C "$SOURCE" apply --check "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000
 git -C "$SOURCE/src/core" apply --check "$PATCHES/hev-socks5-core.patch"
 git -C "$SOURCE" apply "$PATCHES/hev-tunnel.patch" "$PATCHES/hev-mtu4000-capability.patch" "$PATCHES/hev-stats-atomic.patch"
 git -C "$SOURCE/src/core" apply "$PATCHES/hev-socks5-core.patch"
+git -C "$SOURCE" apply --check "$PATCHES/hev-session-buffers.patch"
+git -C "$SOURCE" apply "$PATCHES/hev-session-buffers.patch"
+git -C "$SOURCE" apply --check "$PATCHES/hev-tcp-nodelay.patch"
+git -C "$SOURCE" apply "$PATCHES/hev-tcp-nodelay.patch"
 
 mkdir -p "$SLICE/Headers"
 make -C "$SOURCE" -j4 PP='xcrun --sdk macosx clang' CC='xcrun --sdk macosx clang' \
@@ -54,6 +58,6 @@ cp "$HEADERS/module.modulemap" "$SLICE/Headers/module.modulemap"
   git -C "$SOURCE" submodule status --recursive
   xcrun --sdk macosx clang --version
   printf '%s\n' "$ARCHIVE_ARCH"
-  (cd "$PATCHES" && shasum -a 256 hev-tunnel.patch hev-socks5-core.patch hev-mtu4000-capability.patch hev-stats-atomic.patch)
+  (cd "$PATCHES" && shasum -a 256 hev-tunnel.patch hev-socks5-core.patch hev-mtu4000-capability.patch hev-stats-atomic.patch hev-session-buffers.patch hev-tcp-nodelay.patch)
   (cd "$OUTPUT" && shasum -a 256 THIRD_PARTY_NOTICES.txt slice/Headers/* slice/libhev-socks5-tunnel.a)
 } > "$OUTPUT/build-info.txt"

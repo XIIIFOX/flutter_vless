@@ -10,15 +10,26 @@ import (
 	"time"
 
 	"github.com/xtls/xray-core/app/proxyman"
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/common/session"
-	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
-	"github.com/xtls/xray-core/proxy/socks"
+	core "github.com/xtls/xray-core/core/configpb"
 	"github.com/xtls/xray-core/transport/internet/stat"
 	"google.golang.org/protobuf/proto"
 )
+
+// An inert decoder avoids importing the SOCKS runtime back into inbound.
+// The same authentication, worker and account checks run as on a real handler.
+type nativeTestSettings struct {
+	*proxyman.ReceiverConfig
+	passwordAuth bool
+	accounts     map[string]string
+}
+
+func (s *nativeTestSettings) NativeRoutingUser() (string, bool) {
+	return routing.NativeRoutingSOCKSUser(s.passwordAuth, s.accounts)
+}
 
 type nativeRoutingFakeProxy struct {
 	process func(context.Context, net.Network, stat.Connection, routing.Dispatcher) error
@@ -61,19 +72,21 @@ func (*nativeRoutingFakeConn) SetWriteDeadline(time.Time) error { return nil }
 func nativeRoutingInboundFixture(t *testing.T) (context.Context, *core.InboundHandlerConfig, *AlwaysOnInboundHandler, *routing.NativeRoutingOwner, *nativeRoutingFakeProxy) {
 	t.Helper()
 	receiver := &proxyman.ReceiverConfig{Listen: net.NewIPOrDomain(net.LocalHostIP), PortList: &net.PortList{Range: []*net.PortRange{{From: 17891, To: 17891}}}}
-	settings := &socks.ServerConfig{AuthType: socks.AuthType_PASSWORD, Accounts: map[string]string{"private-user": "synthetic-password"}, UdpEnabled: true}
-	key := &core.InboundHandlerConfig{Tag: "managed", ReceiverSettings: serial.ToTypedMessage(receiver), ProxySettings: serial.ToTypedMessage(settings)}
+	settings := &nativeTestSettings{ReceiverConfig: receiver, passwordAuth: true, accounts: map[string]string{"private-user": "synthetic-password"}}
+	key := &core.InboundHandlerConfig{Tag: "managed", ReceiverSettings: serial.ToTypedMessage(receiver), ProxySettings: serial.ToTypedMessage(receiver)}
 	owner, err := routing.NewNativeRoutingOwner(routing.NativeRoutingPolicy{Key: key, ManagedTag: "managed", AuthUser: "private-user", AliasEnabled: true, InboundAlias: "caller"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = owner.Close() })
-	// The zero value is only an opaque identity. No Core constructor/features run.
-	ctx := context.WithValue(context.Background(), core.XrayKey(1), &core.Instance{})
-	ctx = routing.ContextWithNativeRoutingOwner(ctx, owner)
+	ctx := routing.ContextWithNativeRoutingOwner(context.Background(), owner)
+	ctx = routing.WithNativeRoutingInstance(ctx, new(int))
+	ctx, cancel := context.WithCancel(ctx)
+	t.Cleanup(cancel)
 	p := &nativeRoutingFakeProxy{process: func(context.Context, net.Network, stat.Connection, routing.Dispatcher) error { return nil }}
-	h := &AlwaysOnInboundHandler{tag: key.Tag, receiverConfig: receiver, proxyConfig: settings, proxy: p}
-	h.workers = []worker{&tcpWorker{address: net.LocalHostIP, port: 17891, tag: key.Tag, proxy: p, ctx: ctx}}
+	h := &AlwaysOnInboundHandler{Tag: key.Tag, Ctx: ctx, cancel: cancel, receiverConfig: receiver, proxyConfig: settings, Proxy: p}
+	h.workers = []*inboundWorker{{gateway: net.TCPDestination(net.LocalHostIP, 17891), handler: h}}
+	h.closeOnce = sync.OnceValue(h.closeResources)
 	return ctx, key, h, owner, p
 }
 
@@ -82,14 +95,14 @@ func TestNativeRoutingInputBinding(t *testing.T) {
 		ctx, key, h, owner, p := nativeRoutingInboundFixture(t)
 		w := h.workers[0]
 		foreign := proto.Clone(key).(*core.InboundHandlerConfig)
-		if err := bindNativeRoutingInput(ctx, foreign, h); err != nil || h.proxy != p || h.workers[0] != w {
+		if err := bindNativeRoutingInput(ctx, foreign, h); err != nil || h.Proxy != p || h.workers[0] != w {
 			t.Fatal("unselected equal-tag handler changed")
 		}
 		_ = owner.Close()
 		if err := bindNativeRoutingInput(ctx, foreign, h); err != nil {
 			t.Fatal("closed selected owner broke ordinary handler construction")
 		}
-		if err := bindNativeRoutingInput(context.Background(), key, h); err != nil || h.proxy != p {
+		if err := bindNativeRoutingInput(context.Background(), key, h); err != nil || h.Proxy != p {
 			t.Fatal("opt-out Core behavior changed")
 		}
 	})
@@ -97,11 +110,12 @@ func TestNativeRoutingInputBinding(t *testing.T) {
 		for name, change := range map[string]func(*AlwaysOnInboundHandler){
 			"public-listen":  func(h *AlwaysOnInboundHandler) { h.receiverConfig.Listen = net.NewIPOrDomain(net.AnyIP) },
 			"multiple-ports": func(h *AlwaysOnInboundHandler) { h.receiverConfig.PortList.Range[0].To++ },
-			"no-auth":        func(h *AlwaysOnInboundHandler) { h.proxyConfig.(*socks.ServerConfig).AuthType = socks.AuthType_NO_AUTH },
-			"empty-password": func(h *AlwaysOnInboundHandler) { h.proxyConfig.(*socks.ServerConfig).Accounts["private-user"] = "" },
+			"no-auth":        func(h *AlwaysOnInboundHandler) { h.proxyConfig.(*nativeTestSettings).passwordAuth = false },
+			"empty-password": func(h *AlwaysOnInboundHandler) { h.proxyConfig.(*nativeTestSettings).accounts["private-user"] = "" },
 			"different-policy-user": func(h *AlwaysOnInboundHandler) {
-				h.proxyConfig.(*socks.ServerConfig).Accounts = map[string]string{"foreign-user": "synthetic-password"}
+				h.proxyConfig.(*nativeTestSettings).accounts = map[string]string{"foreign-user": "synthetic-password"}
 			},
+			"second-account":   func(h *AlwaysOnInboundHandler) { h.proxyConfig.(*nativeTestSettings).accounts["second"] = "unselected" },
 			"multiple-workers": func(h *AlwaysOnInboundHandler) { h.workers = append(h.workers, h.workers[0]) },
 			"wrong-protocol":   func(h *AlwaysOnInboundHandler) { h.proxyConfig = &proxyman.ReceiverConfig{} },
 		} {
@@ -111,7 +125,7 @@ func TestNativeRoutingInputBinding(t *testing.T) {
 				if err := bindNativeRoutingInput(ctx, key, h); err == nil {
 					t.Fatal("unqualified selected handler admitted")
 				}
-				if err := owner.Seal(core.FromContext(ctx)); err == nil {
+				if err := owner.Seal(routing.NativeRoutingInstance(ctx)); err == nil {
 					t.Fatal("failed candidate left a usable routing input")
 				}
 			})
@@ -131,13 +145,13 @@ func TestNativeRoutingInputOwnedControl(t *testing.T) {
 			t.Error("wrapper changed actual control identity")
 		}
 		meta := routing.NativeRoutingMetadata{Conn: conn, Tag: "managed", Name: "socks", User: "private-user"}
-		route, end, err := owner.BeginRoute(bound, core.FromContext(bound), meta)
+		route, end, err := owner.BeginRoute(bound, routing.NativeRoutingInstance(bound), meta)
 		if err != nil {
 			t.Error(err)
 		} else {
 			defer end()
 			activeRoute = route
-			if _, selected, err := owner.Decision(route, core.FromContext(bound), meta); err != nil || !selected {
+			if _, selected, err := owner.Decision(route, routing.NativeRoutingInstance(bound), meta); err != nil || !selected {
 				t.Error("control wrapper did not mint owned capsule")
 			}
 		}
@@ -149,7 +163,7 @@ func TestNativeRoutingInputOwnedControl(t *testing.T) {
 	p.close = func() error {
 		closes.Add(1)
 		meta := routing.NativeRoutingMetadata{Conn: conn, Tag: "managed", User: "private-user"}
-		if _, selected, err := owner.Decision(activeRoute, core.FromContext(ctx), meta); err == nil || selected {
+		if _, selected, err := owner.Decision(activeRoute, routing.NativeRoutingInstance(ctx), meta); err == nil || selected {
 			t.Error("base proxy Close preceded synchronous policy revocation")
 		}
 		return nil
@@ -157,20 +171,20 @@ func TestNativeRoutingInputOwnedControl(t *testing.T) {
 	if err := bindNativeRoutingInput(ctx, key, h); err != nil {
 		t.Fatal(err)
 	}
-	if h.proxy == p || h.workers[0].Proxy() != h.proxy {
+	if h.Proxy == p || h.workers[0].handler.Proxy != h.Proxy {
 		t.Fatal("selected handler/worker proxies not bound together")
 	}
-	if err := owner.Seal(core.FromContext(ctx)); err != nil {
+	if err := owner.Seal(routing.NativeRoutingInstance(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	flowCtx := session.ContextWithInbound(ctx, &session.Inbound{Tag: "managed", Conn: conn})
-	go func() { ended <- h.proxy.Process(flowCtx, net.Network_TCP, conn, nil) }()
+	go func() { ended <- h.Proxy.Process(flowCtx, net.Network_TCP, conn, nil) }()
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
 		t.Fatal("inert process was not entered")
 	}
-	if err := h.workers[0].Close(); err != nil {
+	if err := h.Close(); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -181,11 +195,11 @@ func TestNativeRoutingInputOwnedControl(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("revocation failed to close owned control")
 	}
-	_ = h.proxy.(interface{ Close() error }).Close()
+	_ = h.Proxy.(interface{ Close() error }).Close()
 	if closes.Load() != 1 || conn.count.Load() != 1 {
 		t.Fatal("base proxy/control closed more than once")
 	}
-	if err := h.proxy.Process(flowCtx, net.Network_TCP, conn, nil); err == nil {
+	if err := h.Proxy.Process(flowCtx, net.Network_TCP, conn, nil); err == nil {
 		t.Fatal("closed input readmitted control")
 	}
 }
@@ -200,12 +214,12 @@ func TestNativeRoutingInputRejectsBorrowedConnection(t *testing.T) {
 	if err := bindNativeRoutingInput(ctx, key, h); err != nil {
 		t.Fatal(err)
 	}
-	if err := owner.Seal(core.FromContext(ctx)); err != nil {
+	if err := owner.Seal(routing.NativeRoutingInstance(ctx)); err != nil {
 		t.Fatal(err)
 	}
 	conn, foreign := newNativeRoutingFakeConn(), newNativeRoutingFakeConn()
 	ctx = session.ContextWithInbound(ctx, &session.Inbound{Tag: "managed", Conn: foreign})
-	if err := h.proxy.Process(ctx, net.Network_TCP, conn, nil); err == nil || called || conn.count.Load() != 0 || foreign.count.Load() != 0 {
+	if err := h.Proxy.Process(ctx, net.Network_TCP, conn, nil); err == nil || called || conn.count.Load() != 0 || foreign.count.Load() != 0 {
 		t.Fatal("borrowed metadata reached proxy or closed an unowned connection")
 	}
 }

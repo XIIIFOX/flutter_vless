@@ -173,6 +173,18 @@ import Security
         do { try await provider.startTunnel(options: nil); preconditionFailure("Locked Keychain cannot reach DNS bootstrap or install routes") } catch {}
         precondition(!provider.reachedBootstrap)
         keychain.failure = nil
+        // Keep a valid profile throughout. Only the HEV capability changes.
+        for unsupported: UInt32 in [0, 2] {
+            SDK.udpRecoveryCapability = unsupported
+            do {
+                try await provider.startTunnel(options: nil)
+                preconditionFailure("An unsupported HEV worker must not reach bootstrap")
+            } catch {
+                precondition((error as NSError).domain == "fixture.provider")
+            }
+            precondition(!provider.reachedBootstrap)
+        }
+        SDK.udpRecoveryCapability = 1
         try await provider.startTunnel(options: nil)
         precondition(provider.reachedBootstrap, "Obsolete metadata cannot disable the required OS protection")
         try await verifyStatusNotificationScope(manager)

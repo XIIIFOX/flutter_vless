@@ -120,7 +120,7 @@ func TestAcceptanceXdriveS3SignatureVerifierVector(t *testing.T) {
 }
 
 func TestAcceptanceXdriveGoogleOAuthAndAPIHTTPAuthenticationAndCancellation(t *testing.T) {
-	fake := newFakeDrive(t)
+	fake := new(nativeDriveFixture)
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	const clientID, clientSecret, refresh = "fixture-client+/%", "fixture-secret&=", "fixture-refresh+/%"
@@ -130,8 +130,8 @@ func TestAcceptanceXdriveGoogleOAuthAndAPIHTTPAuthenticationAndCancellation(t *t
 	drained := []chan struct{}{make(chan struct{}), make(chan struct{})}
 	var startedOnce, drainedOnce [2]sync.Once
 	forced := make(chan struct{})
-	delegate := fake.server.Config.Handler
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	delegate := fake
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stage := int(phase.Load())
 		stall := -1
 		if r.URL.Path == "/token" {
@@ -167,33 +167,30 @@ func TestAcceptanceXdriveGoogleOAuthAndAPIHTTPAuthenticationAndCancellation(t *t
 		delegate.ServeHTTP(w, r)
 	}))
 	t.Cleanup(func() { close(forced); server.CloseClientConnections(); server.Close() })
-	// newFakeDrive already owns restoration of these globals. Only numeric
-	// loopback endpoints are substituted; the real Core HTTP client is used.
-	driveTokenURL, driveFilesURL, driveUploadURL = server.URL+"/token", server.URL+"/files", server.URL+"/upload"
 	stream := nativeS3Stream()
+	nativeDriveLoopback(t, stream, server)
 	stream.ProtocolSettings = &Config{Service: "google-drive", RemoteFolder: "synthetic-folder", Secrets: []string{clientID, clientSecret, refresh}}
 	for stage := 0; stage < 2; stage++ {
 		ctx, owner := ContextWithNativeLifetime(parent)
 		defer owner.Close()
-		base, err := newNativeStorage(ctx, stream)
+		base, err := nativeTestStorage(ctx, stream)
 		if err != nil {
 			t.Fatal(err)
 		}
-		storage := sessionStorage(base)
-		defer storage.Close()
+		storage := nativeTestSession(t, base).(*driveStorage)
 		if stage == 1 {
 			phase.Store(1)
-			if err := storage.Put(ctx, "proof/payload", []byte("authenticated-drive-payload")); err != nil {
+			if err := storage.writeFile(ctx, "fixtureID", streamsDir+"/payload", driveFile{}, []byte("authenticated-drive-payload"), nil, nil); err != nil {
 				t.Fatal(err)
 			}
-			body, err := storage.Get(ctx, "proof/payload")
+			body, err := storage.getMedia(ctx, "fixtureID", 1024)
 			if err != nil || string(body) != "authenticated-drive-payload" {
 				t.Fatal("authenticated Drive round trip failed", err)
 			}
 			phase.Store(2)
 		}
 		result := make(chan error, 1)
-		go func() { _, err := storage.Get(context.Background(), "proof/payload"); result <- err }()
+		go func() { _, err := storage.getMedia(context.Background(), "fixtureID", 1024); result <- err }()
 		select {
 		case <-started[stage]:
 		case <-time.After(2 * time.Second):

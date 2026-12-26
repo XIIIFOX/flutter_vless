@@ -1,0 +1,344 @@
+--- a/src/core/src/hev-socks5.h
++++ b/src/core/src/hev-socks5.h
+@@ -14,6 +14,16 @@
+ #include <sys/socket.h>
+
+ #include <hev-object.h>
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#if TARGET_OS_IOS || defined(FV_CHANNEL_UNIT_TEST)
++#include <errno.h>
++#include <stdint.h>
++#include <sys/socket.h>
++#include "flv_udp_receiver.h"
++#define FV_HEV_CHANNELS 1
++#endif
++#endif
+
+ #ifdef __cplusplus
+ extern "C" {
+@@ -52,7 +62,30 @@
+     int udp_associated;
+     HevSocks5Type type;
+     HevSocks5AddrFamily addr_family;
++#if defined(FV_HEV_CHANNELS)
++    const struct fv_udp_receiver_v1 *fv_receiver;
++    uint64_t fv_rx_token;
++    int fv_rx_fd;
++    int fv_authenticated;
++    int fv_drained;
++#endif
+ };
++
++#if defined(FV_HEV_CHANNELS)
++static inline void
++fv_rx_retire (HevSocks5 *s)
++{
++    uint64_t token = s->fv_rx_token;
++    s->fv_rx_token = 0;
++    s->fv_rx_fd = -1;
++    s->fv_authenticated = 0;
++    if (token) {
++        int saved = errno;
++        s->fv_receiver->retire (token);
++        errno = saved;
++    }
++}
++#endif
+
+ struct _HevSocks5Class
+ {
+--- a/src/core/src/hev-socks5.c
++++ b/src/core/src/hev-socks5.c
+@@ -67,6 +67,13 @@
+
+     self->fd = -1;
+     self->timeout = -1;
++#if defined(FV_HEV_CHANNELS)
++    self->fv_receiver = NULL;
++    self->fv_rx_token = 0;
++    self->fv_rx_fd = -1;
++    self->fv_authenticated = 0;
++    self->fv_drained = 0;
++#endif
+     self->type = type;
+     self->addr_family = HEV_SOCKS5_ADDR_FAMILY_UNSPEC;
+
+@@ -107,3 +114,14 @@
+
+     return okptr;
+ }
++
++#if defined(FV_HEV_CHANNELS) && !defined(FV_CHANNEL_UNIT_TEST)
++/* Darwin's static linker needs a definition even for a weak import.
++ * The matching Xray archive supplies a strong implementation in the same
++ * object as the Go sender. A standalone HEV or an older SDK uses SOCKS. */
++__attribute__ ((weak, noinline)) const struct fv_udp_receiver_v1 *
++flv_udp_receiver_v1 (void)
++{
++    return NULL;
++}
++#endif
+--- a/src/core/src/hev-socks5-client.c
++++ b/src/core/src/hev-socks5-client.c
+@@ -200,6 +200,10 @@
+         return -1;
+     }
+
++#if defined(FV_HEV_CHANNELS)
++    HEV_SOCKS5 (self)->fv_authenticated =
++        self->auth.user && *self->auth.user && self->auth.pass && *self->auth.pass;
++#endif
+     LOG_D ("%p socks5 client auth done", self);
+
+     return 0;
+@@ -403,6 +407,9 @@
+     timeout = hev_socks5_get_tcp_timeout ();
+     hev_socks5_set_timeout (HEV_SOCKS5 (self), timeout);
+
++#if defined(FV_HEV_CHANNELS)
++    HEV_SOCKS5 (self)->fv_authenticated = 0;
++#endif
+     if (pipeline)
+         res = hev_socks5_client_handshake_pipeline (self);
+     else
+--- a/src/core/src/hev-socks5-client-udp.c
++++ b/src/core/src/hev-socks5-client-udp.c
+@@ -167,6 +167,9 @@
+
+     LOG_D ("%p socks5 client udp destruct", self);
+
++#if defined(FV_HEV_CHANNELS)
++    fv_rx_retire (HEV_SOCKS5 (self));
++#endif
+     if (self->fd >= 0) {
+         hev_task_del_fd (hev_task_self (), self->fd);
+         close (self->fd);
+--- a/src/core/src/hev-socks5-udp.c
++++ b/src/core/src/hev-socks5-udp.c
+@@ -283,8 +283,54 @@
+         mvec[0].msg_hdr.msg_namelen = sizeof (taddr);
+     }
+
+-    res = hev_task_io_socket_recvmmsg (fd, mvec, num, nonblock, task_io_yielder,
+-                                       self);
++#if defined(FV_HEV_CHANNELS)
++    HevSocks5 *owner = HEV_SOCKS5 (self);
++    uint64_t token = owner->fv_rx_token;
++    int queued = 0;
++    owner->fv_drained = 0;
++    if (token) {
++        /* Only the owning nonblocking drain reads a registered association.
++         * Never switch a live channel to a second fd or a blocking reader. */
++        if (needs_peer || num != 1 || !nonblock || fd != owner->fv_rx_fd ||
++            owner->type != HEV_SOCKS5_TYPE_UDP_IN_UDP) {
++            errno = EIO;
++            return -1;
++        }
++        int saved = errno;
++        queued = owner->fv_receiver->pop (token, &mvec[0].msg_hdr);
++        errno = saved;
++        if (queued < 0) {
++            /* The registry may return synthetic empty only once per drain.
++             * The next native head wakes the same EV_CLEAR descriptor. */
++            owner->fv_drained = queued == -1;
++            errno = queued == -1 ? EAGAIN : EIO;
++            return -1;
++        }
++    }
++    if (queued > 0) {
++        if ((size_t)queued > iov[0].iov_len) {
++            errno = EMSGSIZE;
++            return -1;
++        }
++        mvec[0].msg_len = queued;
++        res = 1;
++    } else {
++#endif
++        res = hev_task_io_socket_recvmmsg (fd, mvec, num, nonblock,
++                                           task_io_yielder, self);
++#if defined(FV_HEV_CHANNELS)
++        if (token) {
++            int saved = errno;
++            /* End the native read even on EAGAIN or an interrupted read.
++             * Xray cannot infer loss between recvmsg and this handoff. */
++            if (res == 1)
++                owner->fv_receiver->finish (token, &mvec[0].msg_hdr, mvec[0].msg_len);
++            else
++                owner->fv_receiver->finish (token, NULL, 0);
++            errno = saved;
++        }
++    }
++#endif
+     if (res <= 0) {
+         if (res != -1 || errno != EAGAIN)
+             LOG_D ("%p socks5 udp read udp", self);
+--- a/src/hev-socks5-session-udp.c
++++ b/src/hev-socks5-session-udp.c
+@@ -29,6 +29,52 @@
+
+ #include "hev-socks5-session-udp.h"
+
++#if defined(FV_HEV_CHANNELS)
++/* HEV creates AF_INET6 sockets for IPv4 addresses too. Only allow the
++ * precise localhost endpoint used by the authenticated tunnel SOCKS. */
++static int
++fv_rx_local (int fd, int peer)
++{
++    struct sockaddr_storage ss = { 0 };
++    struct sockaddr *addr = (struct sockaddr *)&ss;
++    socklen_t len = sizeof (ss);
++    if ((peer ? getpeername (fd, addr, &len) : getsockname (fd, addr, &len)) < 0)
++        return 0;
++    if (ss.ss_family == AF_INET && len == sizeof (struct sockaddr_in)) {
++        const struct sockaddr_in *v4 = (const struct sockaddr_in *)&ss;
++        return v4->sin_port && v4->sin_addr.s_addr == htonl (INADDR_LOOPBACK);
++    }
++    if (ss.ss_family == AF_INET6 && len == sizeof (struct sockaddr_in6)) {
++        const struct sockaddr_in6 *v6 = (const struct sockaddr_in6 *)&ss;
++        static const uint8_t loop[] = {127, 0, 0, 1};
++        return v6->sin6_port && IN6_IS_ADDR_V4MAPPED (&v6->sin6_addr) &&
++               !memcmp (v6->sin6_addr.s6_addr + 12, loop, sizeof (loop));
++    }
++    return 0;
++}
++
++static void
++fv_rx_attach (HevSocks5 *s, int fd)
++{
++    if (s->type != HEV_SOCKS5_TYPE_UDP_IN_UDP || !s->udp_associated ||
++        !s->fv_authenticated || s->fv_rx_token || s->fd < 0 ||
++        fd < 0 || s->fd == fd)
++        return;
++    s->fv_authenticated = 0;
++    s->fv_receiver = flv_udp_receiver_v1 ();
++    if (!s->fv_receiver)
++        return;
++    int saved = errno;
++    if (fv_rx_local (s->fd, 1) && fv_rx_local (s->fd, 0) &&
++        fv_rx_local (fd, 1) && fv_rx_local (fd, 0)) {
++        s->fv_rx_token = s->fv_receiver->attach (fd);
++        if (s->fv_rx_token)
++            s->fv_rx_fd = fd;
++    }
++    errno = saved;
++}
++#endif
++
+ typedef struct _HevSocks5UDPFrame HevSocks5UDPFrame;
+
+ struct _HevSocks5UDPFrame
+@@ -62,6 +108,11 @@
+             hev_socks5_set_timeout (self, 0);
+             return -1;
+         }
++#if defined(FV_HEV_CHANNELS)
++        /* A byte and FIN can share one EV_CLEAR notification. */
++        if (res > 0 && self->fv_rx_token && self->timeout > 0)
++            type = HEV_TASK_YIELD;
++#endif
+     }
+
+     res = hev_socks5_task_io_yielder (type, data);
+@@ -117,8 +168,8 @@
+ }
+
+ static int
+-hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
+-                              char *buf, unsigned int num)
++hev_socks5_session_udp_fwd_b_once (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
++                              char *buf, unsigned int num, int *pressure)
+ {
+     /* Share the retry budget across a batch, even when every packet
+      * is blocked. No allocation, clock read or sleep on the fast path. */
+@@ -180,6 +231,7 @@
+         while (err == ERR_WOULDBLOCK &&
+                retry < sizeof (delays_ms) / sizeof (delays_ms[0])) {
+             unsigned int left = delays_ms[retry++];
++            *pressure = 1;
+             /* HEV returns the unslept interval on early I/O wakes.
+              * Bound extra yields too, even on a continuously busy fd. */
+             while ((left = hev_task_sleep (left)) != 0 &&
+@@ -206,6 +258,33 @@
+     return 1;
+ }
+
++static int
++hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, HevSocks5UDPMsg *msgv,
++                              char *buf, unsigned int num)
++{
++    int pressure = 0;
++#if defined(FV_HEV_CHANNELS)
++    HevSocks5 *base = HEV_SOCKS5 (self);
++    if (base->fv_rx_token) {
++        /* Only drain ready replies. Stop on the first pressured datagram,
++         * even if its bounded utun retry succeeded. This preserves a single
++         * shared retry budget and never replays a committed prefix. */
++        for (unsigned int i = 0; i < num; ++i) {
++            int res = hev_socks5_session_udp_fwd_b_once (
++                self, msgv + i, buf + UDP_SOCKS5_RECV_BUF_SIZE * i, 1, &pressure);
++            if (res < 0)
++                return res;
++            if (!res)
++                return i != 0;
++            if (pressure || !base->timeout)
++                break;
++        }
++        return 1;
++    }
++#endif
++    return hev_socks5_session_udp_fwd_b_once (self, msgv, buf, num, &pressure);
++}
++
+ static void
+ udp_recv_handler (void *arg, struct udp_pcb *pcb, struct pbuf *p,
+                   const ip_addr_t *addr, u16_t port)
+@@ -320,12 +399,22 @@
+     buf = (char *)(msgv + num);
+
+     fd = hev_socks5_udp_get_fd (HEV_SOCKS5_UDP (self));
+-    if (hev_task_mod_fd (task, fd, POLLIN | POLLOUT) < 0)
+-        hev_task_add_fd (task, fd, POLLIN | POLLOUT);
++    int watched = hev_task_mod_fd (task, fd, POLLIN | POLLOUT);
++    if (watched < 0)
++        watched = hev_task_add_fd (task, fd, POLLIN | POLLOUT);
++#if defined(FV_HEV_CHANNELS)
++    HevSocks5 *channel = HEV_SOCKS5 (self);
++    int control_watch = 0;
++    if (watched >= 0 && num > 0)
++        fv_rx_attach (channel, fd);
++#endif
+
+     for (;;) {
+         HevTaskYieldType type;
+
++#if defined(FV_HEV_CHANNELS)
++        channel->fv_drained = 0;
++#endif
+         if (res_f >= 0)
+             res_f = hev_socks5_session_udp_fwd_f (self, msgv, num);
+         if (res_b >= 0)
+@@ -343,9 +432,23 @@
+         else
+             break;
+
++#if defined(FV_HEV_CHANNELS)
++        /* A synthetic empty is delivered only after rearming native RX.
++         * Do not sleep with pending uploads, pressure or a failed watch. */
++        if (res_b > 0 && !res_f && !self->frames && channel->timeout > 0 &&
++            channel->fv_rx_token && channel->fv_drained) {
++            if (!control_watch)
++                control_watch = hev_task_add_fd (task, channel->fd, POLLIN) < 0 ? -1 : 1;
++            if (control_watch > 0)
++                type = HEV_TASK_WAITIO;
++        }
++#endif
+         if (task_io_yielder (type, self))
+             break;
+     }
+
++#if defined(FV_HEV_CHANNELS)
++    fv_rx_retire (HEV_SOCKS5 (self));
++#endif
+     hev_free (msgv);
+ }

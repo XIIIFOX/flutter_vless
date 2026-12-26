@@ -37,7 +37,8 @@ class ManagedRuntimeProbeGates(unittest.TestCase):
     def test_fakedns_shortcut_keeps_the_real_value_probe(self):
         for platform in ('ios', 'macos'):
             source = (ROOT / f'tool/test_{platform}_privacy_runtime.sh').read_text()
-            begin = source.index("harness = harness[:begin] + r'''func runModes() async {")
+            mode = source.index("elif mode == 'fakedns-only':")
+            begin = source.index("harness = harness[:begin] + r'''func runModes() async {", mode)
             end = source.index("''' + harness[end:]", begin)
             self.assertIn('requireManagedServiceLifetimeCapabilities()', source[begin:end])
             self.assertLess(source.index("if os.environ.get('REQUIRE_MANAGED_SERVICE_LIFETIMES')"), source.rindex("if os.environ.get('APPLE_RUNTIME_PROBE_MODE') == 'fakedns-only':"))

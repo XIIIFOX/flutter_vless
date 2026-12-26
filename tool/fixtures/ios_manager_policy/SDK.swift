@@ -56,6 +56,7 @@ enum SDK {
         case onDemandEnabled, disabledManager, rulesWhileDisabled, normalizedEmptyRules
     }
     static var routingCapability: Int64 = 0
+    static var udpRecoveryCapability: UInt32 = 1
     static var profile: NETunnelProviderManager?
     static var failAllLoads = false
     static var failAfterNextSave = false
@@ -88,6 +89,7 @@ enum SDK {
 
     static func reset() {
         profile = nil; routingCapability = 0; failAllLoads = false
+        udpRecoveryCapability = 1
         failAfterNextSave = false; failNextRefresh = false; rearmOnNextRefresh = false
         failNextSave = false; loads = 0; notifyTemporaryConnections = false
         saves = 0; stopCalls = 0; startCalls = 0; startWasDisarmed = []; failNextStart = false
@@ -97,6 +99,7 @@ enum SDK {
     }
 }
 func FLVlessCoreRoutingCapability() -> Int64 { SDK.routingCapability }
+func hev_socks5_tunnel_flutter_vless_udp_recovery() -> UInt32 { SDK.udpRecoveryCapability }
 class NETunnelProviderManager {
     var protocolConfiguration: NEVPNProtocol?
     var localizedDescription: String?

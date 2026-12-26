@@ -1,0 +1,25 @@
+{
+  "boundaries": [
+    "0xfdf00",
+    "0xcdbfb4",
+    "0xcde3cc",
+    "0xd08688"
+  ],
+  "counts": {
+    "channel": 869,
+    "go": 5276,
+    "hev": 1423,
+    "other": 2
+  },
+  "extension_sha256": "775c2152fa26c86f700df8704ad3116686a2eaf667c84ec6f138736a6e721189",
+  "markers": {
+    "flv_udp_v1_rx_pop": 44,
+    "fv_ios_offer": 11,
+    "fv_remove": 3,
+    "fv_transfer": 85,
+    "fv_tx_group": 57
+  },
+  "sample_weight_ns": 1000000,
+  "time_end_s": 42,
+  "time_start_s": 4
+}

@@ -306,7 +306,7 @@ def run_xdrive_full_relay(ordinary, go, environment, results, report):
             if len(re.findall(r'^\s*--- PASS: ' + selected[0] + '/fresh-owner-' + str(generation) + r' \(', output, re.M)) != 1:
                 raise RuntimeError('Full cloud relay owner generation missing')
         for name in ('s3.json', 'google-drive.json'):
-            for suffix in ('', '/missing-encryption', '/missing-mux', '/vision-flow', '/negative-mux'):
+            for suffix in ('', '/missing-encryption', '/default-multiplex', '/vision-flow', '/negative-multiplex', '/skip-udp443'):
                 if len(re.findall(r'^\s*--- PASS: ' + re.escape(selected[1] + '/' + name + suffix) + r' \(', output, re.M)) != 1:
                     raise RuntimeError('Documented XDRIVE example contract check missing')
         results[-1]['selected_tests'] = selected
@@ -322,28 +322,70 @@ def run_xdrive_full_relay(ordinary, go, environment, results, report):
     report['xdrive_relay_sources_unchanged'] = True
 
 
+GEODATA_TEST = 'TestNativeGeoDataCloseCancelsNonIdleScheduledDownload'
+
+
+def geodata_without_cancel(original):
+    """Remove only the owned child cancellation from the pinned upstream Close."""
+    name = 'app/geodata/geodata.go'
+    if hashlib.sha256(original).hexdigest() != MANIFEST['upstream_sha256'][name]:
+        raise RuntimeError('GeoDAT cancellation control source mismatch')
+    anchor = b'\tif g.cancel != nil {\n\t\tg.cancel()\n\t}\n'
+    if original.count(anchor) != 1 or original.index(anchor) < original.index(b'func (g *Instance) Close() error {'):
+        raise RuntimeError('GeoDAT cancellation control boundary changed')
+    return original.replace(anchor, b'\t// Negative control: omit child cancellation before joining cron.\n')
+
+
+def require_geodata_pass(output, closes):
+    require_selected_test_pass(output, GEODATA_TEST)
+    counts = re.findall(r'^\s+native_geodata_lifetime_test\.go:\d+: GEODATA_IDLE_POOL_CLOSES=(\d+)\r?$',
+                        output, re.MULTILINE)
+    if counts != [str(closes)]:
+        raise RuntimeError('Unexpected GeoDAT idle pool close count')
+
+
 def run_managed_service_runtime(source, core, go, environment, results, report):
     """Only called behind the existing CI-only runtime admission boundary."""
-    # Actual old GeoDAT source, same reviewed fixture. Preserve its bounded
-    # failed Close and forced cleanup as evidence, not as a successful test.
-    red = EVIDENCE / 'GeoDataOriginal'
-    shutil.copytree(core, red)
+    # The 26.12.22 upstream already cancels its own request. Prove it passes
+    # unchanged, then break only that cancellation in a separate control.
+    original = EVIDENCE / 'GeoDataOriginal'
+    shutil.copytree(core, original)
     restored = {}
     for name in ('app/geodata/geodata.go', 'app/geodata/download.go'):
-        shutil.copyfile(source / name, red / name)
-        restored[name] = hashlib.sha256((red / name).read_bytes()).hexdigest()
-    report['geodata_red_original_source_sha256'] = restored
+        shutil.copyfile(source / name, original / name)
+        restored[name] = hashlib.sha256((original / name).read_bytes()).hexdigest()
+        if restored[name] != MANIFEST['upstream_sha256'][name]:
+            raise RuntimeError('GeoDAT upstream restoration mismatch: ' + name)
+    report['geodata_original_source_sha256'] = restored
     suffix = '.test.exe' if os.name == 'nt' else '.test'
-    red_binary = EVIDENCE / ('geodata-original' + suffix)
-    checked('geodata-original-compile', [go, 'test', '-c', '-o', str(red_binary), './app/geodata'], cwd=red, environment=environment, seconds=300, results=results)
-    checked_negative_control('geodata-original-close', [str(red_binary), '-test.run', '^TestNativeGeoDataCloseCancelsNonIdleScheduledDownload$', '-test.v', '-test.timeout=15s'],
+    baseline = EVIDENCE / ('geodata-original' + suffix)
+    arguments = ['-test.run', '^' + GEODATA_TEST + '$', '-test.v', '-test.timeout=15s']
+    checked('geodata-original-compile', [go, 'test', '-c', '-o', str(baseline), './app/geodata'],
+            cwd=original, environment=environment, seconds=300, results=results)
+    checked('geodata-original-close', [str(baseline), *arguments], cwd=original,
+            environment=environment, seconds=25, results=results)
+    require_geodata_pass((EVIDENCE / 'geodata-original-close.log').read_text(encoding='utf-8'), 1)
+    results[-1].update(selected_tests=[GEODATA_TEST], idle_pool_closes=1)
+
+    red = EVIDENCE / 'GeoDataNoCancellation'
+    shutil.copytree(original, red)
+    path = red / 'app/geodata/geodata.go'
+    path.write_bytes(geodata_without_cancel(path.read_bytes()))
+    report['geodata_negative_control_sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+    red_binary = EVIDENCE / ('geodata-no-cancellation' + suffix)
+    checked('geodata-negative-compile', [go, 'test', '-c', '-o', str(red_binary), './app/geodata'],
+            cwd=red, environment=environment, seconds=300, results=results)
+    checked_negative_control('geodata-negative-close', [str(red_binary), *arguments],
         cwd=red, environment=environment, seconds=25, results=results,
-        test='TestNativeGeoDataCloseCancelsNonIdleScheduledDownload', message='GeoDAT Close waited on a non-idle download')
+        test=GEODATA_TEST, message='GeoDAT Close waited on a non-idle download')
     geodata_binary = EVIDENCE / ('geodata' + suffix)
     names = ['TestNativeGeoDataCloseCancelsNonIdleScheduledDownload', 'TestNativeGeoDataSwapFailureRestoresEveryOriginalAndCleansBackups', 'TestNativeGeoDataAssetCountAndOversizeMetadataRejectBeforeReplacement']
     checked('geodata-owned-runtime', [str(geodata_binary), '-test.run', '^TestNativeGeoData', '-test.v', '-test.timeout=20s'], cwd=core, environment=environment, seconds=30, results=results)
-    for name in names: require_selected_test_pass((EVIDENCE / 'geodata-owned-runtime.log').read_text(encoding='utf-8'), name)
-    results[-1]['selected_tests'] = names
+    output = (EVIDENCE / 'geodata-owned-runtime.log').read_text(encoding='utf-8')
+    require_geodata_pass(output, 2)
+    for name in names[1:]:
+        require_selected_test_pass(output, name)
+    results[-1].update(selected_tests=names, idle_pool_closes=2)
 
     # XDRIVE's shipped path uses ordinary protected Core, not the stricter
     # separately unpublished native-DNS transport admission prototype.
@@ -358,7 +400,7 @@ def run_managed_service_runtime(source, core, go, environment, results, report):
     tracked = [*MANIFEST['upstream_sha256'], 'transport/internet/native_service_lifetime.go', 'transport/internet/xdrive/native_lifetime.go', 'main/native_services_cli.go', *MANAGED_RUNTIME_FIXTURES]
     report['managed_ordinary_source_sha256'] = {name: hashlib.sha256((ordinary / name).read_bytes()).hexdigest() for name in tracked}
     for label, package, selection, names in [
-        ('xdrive-cloud', 'transport/internet/xdrive', '^TestAcceptanceXdrive', ['TestAcceptanceXdriveS3RequestsSigningFrontingAndClose', 'TestAcceptanceXdriveS3SignatureVerifierVector', 'TestAcceptanceXdriveGoogleDriveRequestsAndFreshOwner', 'TestAcceptanceXdriveGoogleOAuthAndAPIHTTPAuthenticationAndCancellation']),
+        ('xdrive-cloud', 'transport/internet/xdrive', '^TestAcceptanceXdrive', ['TestAcceptanceXdriveServiceDialUsesOnlyExplicitFront', 'TestAcceptanceXdriveS3RequestsSigningFrontingAndClose', 'TestAcceptanceXdriveS3SignatureVerifierVector', 'TestAcceptanceXdriveGoogleDriveRequestsAndFreshOwner', 'TestAcceptanceXdriveGoogleOAuthAndAPIHTTPAuthenticationAndCancellation']),
         ('managed-core', 'core', '^TestAcceptanceManagedCoreCloseAndFailedConstruction$', ['TestAcceptanceManagedCoreCloseAndFailedConstruction']),
     ]:
         binary = EVIDENCE / (label + suffix)

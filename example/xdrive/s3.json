@@ -32,13 +32,12 @@
         "address": "unused-by-xdrive.invalid",
         "port": 443,
         "id": "${XDRIVE_VLESS_UUID}",
-        "encryption": "${XDRIVE_VLESS_ENCRYPTION}"
-      },
-      "mux": {
-        "enabled": true,
-        "concurrency": 128,
-        "xudpConcurrency": 8,
-        "xudpProxyUDP443": "allow"
+        "encryption": "${XDRIVE_VLESS_ENCRYPTION}",
+        "multiplex": {
+          "maxInnerConns": 128,
+          "xudpMaxInnerConns": 8,
+          "xudpProxyUDP443": "allow"
+        }
       },
       "streamSettings": {
         "network": "xdrive",

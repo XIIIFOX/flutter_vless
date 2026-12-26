@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/xtls/xray-core/infra/conf/serial"
-	"github.com/xtls/xray-core/proxy/blackhole"
+	"github.com/xtls/xray-core/proxy/freedom"
 	xdns "github.com/xtls/xray-core/proxy/dns"
 )
 
@@ -43,7 +43,7 @@ func testIPv6PayloadPreparation(t *testing.T, native bool) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, blocked := settings.(*blackhole.Config); blocked {
+				if rules, ok := settings.(*freedom.Config); ok && len(rules.Firewall) > 0 {
 					blockedTags[output.Tag] = true
 				}
 				relay, ok := settings.(*xdns.Config)

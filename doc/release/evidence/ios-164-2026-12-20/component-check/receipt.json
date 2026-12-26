@@ -1,0 +1,41 @@
+{
+  "badPackets": 0,
+  "burst": 8,
+  "disconnected": true,
+  "drainPackets": 0,
+  "duplicates": 0,
+  "exact": true,
+  "extension_sha256": "775c2152fa26c86f700df8704ad3116686a2eaf667c84ec6f138736a6e721189",
+  "loopbackTransport": "ws-tls-udp",
+  "lost": 0,
+  "maxGapMs": 20.121958332310896,
+  "maxSendGapMs": 4.188291670288891,
+  "maxSenderLagMs": 3.500458326016087,
+  "mbps": 41.94378671592017,
+  "missingRanges": 0,
+  "payloadSize": 1280,
+  "planned": 245760,
+  "rate": 4096,
+  "rateOK": true,
+  "received": 245760,
+  "reordered": 0,
+  "restored": true,
+  "seconds": 59.998931833324605,
+  "sent": 245760,
+  "sentAfterHour": 0,
+  "setupRTTMs": 8.945291672716849,
+  "setupTotalMs": 9.704291667731013,
+  "socketReceiveBytes": 524288,
+  "thermal": [
+    {
+      "end_ns": 43027897119,
+      "start_ns": 0,
+      "state": "Nominal"
+    }
+  ],
+  "udpFlows": 1,
+  "udpStep": "verified",
+  "unsent": 0,
+  "verifiedBytes": 314572800,
+  "wrongClient": 0
+}

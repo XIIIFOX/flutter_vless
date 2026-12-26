@@ -1,5 +1,7 @@
 # Package releases
 
+[26.12.22 runtime qualification and hourly comparisons](runtime-26.12.22.md)
+
 Keep the root and federated changelogs aligned with their package metadata.
 Native runtime versions, Dart package versions and example build numbers are
 separate values.
@@ -11,14 +13,15 @@ separate values.
 | Package | Version |
 | --- | --- |
 | `flutter_vless_platform_interface` | `1.1.8` |
-| `flutter_vless_android` | `1.1.8` |
-| `flutter_vless_macos` | `1.1.8` |
-| `flutter_vless_windows` | `1.1.8` |
-| `flutter_vless` | `1.1.8` |
+| `flutter_vless_android` | `1.1.8+1` |
+| `flutter_vless_macos` | `1.1.8+1` |
+| `flutter_vless_windows` | `1.1.8+1` |
+| `flutter_vless` | `1.1.8+2` |
 
-The root requires the implementation packages and platform interface at
-`^1.1.8`. Pub treats the build suffix as part of package version ordering;
-published package versions cannot be overwritten. Native runtime revisions
+The root requires `^1.1.8+1` for the three implementations and `^1.1.8` for
+the platform interface. These minimums also apply when an application has
+locked an older implementation. Pub includes the build suffix in version
+ordering. Each published version is immutable. Native runtime revisions
 and application build numbers follow their own versioning.
 
 ## Native runtimes
@@ -29,14 +32,24 @@ The repository uses Xray-core **26.11.9**, pinned to
 | Platform | Runtime notes |
 | --- | --- |
 | Android | [26.11.9-protect1](xray-android-v26.11.9-protect1.md) · [separate protect3 test](xray-android-v26.11.9-protect3.md) |
-| iOS | [26.11.9-r1](xray-ios-v26.11.9-r1.md) |
-| macOS | [26.11.9-r1](xray-macos-v26.11.9-r1.md) |
-| Windows | [26.11.9-r1](xray-windows-v26.11.9-r1.md) |
+| iOS | [26.11.9-r2](xray-ios-v26.11.9-r2.md) download, [unpublished UDP candidate](../../third_party/xray-ios-udp/README.md) in the checkout, HEV 2.15.0 with recovery |
+| macOS | [26.11.9-r2](xray-macos-v26.11.9-r2.md) with bundled HEV 2.15.0 and UDP recovery |
+| Windows | [26.11.9-r2](xray-windows-v26.11.9-r2.md), Wintun 0.14.1 and the [pinned tun2socks x64 helper](../../third_party/tun2socks-windows/README.md) in managed VPN setup. [Steady and mixed UDP results for 26.11.9-r2](windows-udp-native.md) |
+
+Example resolves the implementation packages in this checkout. Rebuild the app
+and its Apple packet tunnel extension to use the new libraries. Applications
+using previously published Dart packages retain those packages' runtime pins.
 
 Verify public archive/AAR checksums and loaded capabilities before updating
 consumer pins. Update Apple SwiftPM and CocoaPods references together. Keep
 Android device/emulator ABIs and 16 KiB alignment, Apple memory safeguards,
 private startup interfaces and managed-service ownership intact.
+
+See the [integration record](integration-1.1.8-2.md) for branch history,
+[performance criteria](performance-acceptance.md) and device coverage.
+The [signed iPhone comparison](ios-signed-hour-165.md) includes the
+hourly CPU and delivery data, memory breakdown and separate UDP and
+TCP controls on the iOS candidate.
 
 ## Release workflow
 

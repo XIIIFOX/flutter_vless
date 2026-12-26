@@ -1,0 +1,120 @@
+--- a/AppDelegate.swift
++++ b/AppDelegate.swift
+@@ -529,5 +529,5 @@
+         let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+         guard !managers.contains(where: { active($0.connection.status) && !matches($0) }) else { throw Failure.otherProfileActive }
+-        write("preflight", phase: phase, fields: ["wifiIPv4": try wifiAddress(), "ownedProfiles": managers.filter(matches).count,
++        write("preflight", phase: phase, fields: ["ownedProfiles": managers.filter(matches).count,
+           "enabledOrdinaryManagers": managers.filter { !matches($0) && $0.isEnabled }.count])
+         return
+@@ -587,27 +587,40 @@
+       if let peer { startDiagnostics["loopbackTransport"] = peer.session.transport.rawValue }
+ #endif
++      guard phase == .loopbackUDP, let localServer = peer,
++        let original = manager.protocolConfiguration as? NETunnelProviderProtocol,
++        let settings = original.copy() as? NETunnelProviderProtocol,
++        var meta = settings.providerConfiguration, let kc = meta["keychainAccessGroup"] as? String,
++        !manager.isEnabled, !manager.isOnDemandEnabled, matches(manager)
++        else { throw Failure.unverifiedProfile }
++      let oldRef = try TunnelSecretProfile.reference(in: meta)
++      let store = try TunnelSecretStore(accessGroup: kc, providerBundleIdentifier: OwnedPerformanceProfile.provider)
++      let data = try localServer.session.configuration(peer: false, localUDP: ProcessInfo.processInfo.arguments.contains("--trial-local"))
++      let ref = try store.insert(data)
++      meta["xrayConfigReference"] = ref
++      settings.includeAllNetworks = true
++      settings.enforceRoutes = false
++      settings.excludeLocalNetworks = false
++      correctProfileFlags(settings)
++      settings.providerConfiguration = meta
++      guard try TunnelSecretProfile.load(meta, providerBundleIdentifier: OwnedPerformanceProfile.provider) == data else {throw Failure.input}
++      func restore() async throws {
++        guard !manager.isEnabled, !active(manager.connection.status), matches(manager),
++          let current = manager.protocolConfiguration as? NETunnelProviderProtocol,
++          let md = current.providerConfiguration,
++          try TunnelSecretProfile.reference(in: md) == ref else { throw Failure.unverifiedProfile }
++        manager.protocolConfiguration = original
++        try await manager.saveToPreferences()
++        try await manager.loadFromPreferences()
++        guard let check = manager.protocolConfiguration as? NETunnelProviderProtocol,
++          let finalMeta = check.providerConfiguration, try TunnelSecretProfile.reference(in: finalMeta) == oldRef,
++          !check.includeAllNetworks, check.enforceRoutes, !manager.isEnabled else {throw Failure.unverifiedProfile}
++        try store.remove(ref)
++      }
++      manager.protocolConfiguration = settings
+       do {
+         try await setEnabled(true, manager: manager)
+         startDiagnostics["profileFlags"] = profileFlags(manager)
+         let requestedAt = ProcessInfo.processInfo.systemUptime
+-#if FLUTTER_VLESS_IOS_LOOPBACK_FIXTURE
+-        if let peer {
+-          guard let tunnel = manager.connection as? NETunnelProviderSession else { throw Failure.start }
+-#if FLUTTER_VLESS_IOS_UDP_GO_AB
+-          var startOptions = peer.session.override
+-          if let arm = udpArm {
+-            guard phase == .loopbackUDP, peer.session.transport == .webSocketTLSUDP else { throw Failure.input }
+-            startOptions["ownedUDPGoArm"] = arm as NSString
+-          }
+-          try tunnel.startTunnel(options: startOptions)
+-#else
+-          try tunnel.startTunnel(options: peer.session.override)
+-#endif
+-        } else {
+-          try manager.connection.startVPNTunnel()
+-        }
+-#else
+         try manager.connection.startVPNTunnel()
+-#endif
+         let deadline = requestedAt + 40
+         var statuses = [manager.connection.status.rawValue]
+@@ -675,4 +688,5 @@
+           }
+ #else
++          try await Task.sleep(nanoseconds: 2_000_000_000)
+           receipt = try await OwnedPerformanceUDP.run(flows: udpFlows)
+ #endif
+@@ -725,8 +739,10 @@
+         if let peer { receipt["loopbackTransport"] = peer.session.transport.rawValue }
+ #endif
+-        let copied = copyOwnedResources()
+-        let message = await collectFromProvider(manager)
++        let copied = 0
++        let message = false
+         try await stop(manager)
+         try await setEnabled(false, manager: manager)
++        try await restore()
++        receipt["restored"] = true
+         write("complete", phase: phase, fields: receipt.merging(["requestedAt": requestedAt, "connectedAt": readyAt,
+           "disconnected": true, "appGroupFiles": copied, "providerMessageCSV": message]) { value, _ in value })
+@@ -742,4 +758,5 @@
+           startDiagnostics["disconnected"] = !active(manager.connection.status)
+           startDiagnostics["enabledAfterCleanup"] = manager.isEnabled
++          do { try await restore(); startDiagnostics["restored"] = true } catch { startDiagnostics["restored"] = false }
+         }
+         throw (error as? OwnedPerformanceTransfer.Incomplete)?.cause ?? error
+@@ -1144,5 +1161,8 @@
+ private enum OwnedPerformanceUDP {
+   typealias Failure = OwnedPerformanceRunner.Failure
+-  static let size = 1280, rate = 4096, burst = 8, count = seconds * rate
++  static let size = ProcessInfo.processInfo.arguments.contains("--trial-small") ? 640 : 1280
++  static let rate = ProcessInfo.processInfo.arguments.contains("--trial-half") ? 2048 : (ProcessInfo.processInfo.arguments.contains("--trial-small") ? 8192 : 4096)
++  static let burst = ProcessInfo.processInfo.arguments.contains("--trial-batch") ? 32 : 8
++  static let count = seconds * rate
+   static let seconds = duration(ProcessInfo.processInfo.arguments) ?? 0
+   static let binCount = (seconds + 10) * 10
+@@ -1413,5 +1433,5 @@
+     let sender = Sender(), done = DispatchGroup()
+     let start = now + 0.05
+-    var last = start, gap = 0.0, nextProgress = start + 10
++    var last = start, gap = 0.0
+     receipt["udpStep"] = "stream"
+     receipt["transferStartedAt"] = start
+@@ -1428,8 +1448,5 @@
+       }
+       if time >= stop { break }
+-      if time >= nextProgress {
+-        OwnedPerformanceRunner.progress(phase: .loopbackUDP, bytes: received * size)
+-        nextProgress += 10
+-      }
++
+       let ready = events.withUnsafeMutableBufferPointer { poll($0.baseAddress, nfds_t($0.count), 20) }
+       if ready < 0 {

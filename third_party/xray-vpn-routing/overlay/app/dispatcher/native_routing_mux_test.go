@@ -1,22 +1,27 @@
 package dispatcher_test
 
 import (
-	"bytes"
 	"context"
+	"errors"
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common/buf"
-	"github.com/xtls/xray-core/common/mux"
+	"github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/pipe"
+	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
+	"github.com/xtls/xray-core/proxy/vless/multiplex"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type nativeMuxHandler struct{}
 
-func (*nativeMuxHandler) Tag() string { return "managed" }
+func (*nativeMuxHandler) NativeRoutingTag() string { return "managed" }
 
 func TestNativeVPNRoutingMuxSessionRelease(t *testing.T) {
-	// Exercise the actual patched SessionManager publication/Close seam using
-	// inert buffers. No client worker, Core instance or transport is started.
+	// The real multiplex worker reuses a single in-memory carrier. No Core,
+	// external transport, VPN or socket is started.
 	key := &core.InboundHandlerConfig{Tag: "managed"}
 	owner, err := routing.NewNativeRoutingOwner(routing.NativeRoutingPolicy{Key: key, ManagedTag: "managed", AuthUser: "private"})
 	if err != nil {
@@ -38,33 +43,91 @@ func TestNativeVPNRoutingMuxSessionRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer end()
-	ctx, outerRelease, err := owner.BeginRoute(control, instance, meta)
-	if err != nil {
-		t.Fatal(err)
+	route := func() (context.Context, func()) {
+		ctx, release, err := owner.BeginRoute(control, instance, meta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(release)
+		ctx = session.ContextWithOutbounds(ctx, []*session.Outbound{{Target: net.TCPDestination(net.LocalHostIP, 80)}})
+		return ctx, release
 	}
-	defer outerRelease()
-	retained, err := routing.RetainNativeRoutingRoute(ctx)
-	if err != nil {
-		t.Fatal(err)
+	ctx, release := route()
+	want := errors.New("admission rejected")
+	err = multiplex.Dispatch(ctx, &buf.Link{}, func(context.Context, *multiplex.Session) error { return want })
+	release()
+	if err != want || ctx.Err() == nil {
+		t.Fatal("failed admission kept its grant or masked its error")
 	}
-	manager := mux.NewSessionManager()
-	defer manager.Close()
-	s := manager.Allocate(&mux.ClientStrategy{}, buf.NewReader(bytes.NewReader(nil)), buf.Discard, retained)
-	if s == nil {
-		retained()
-		t.Fatal("inert session not allocated")
+
+	carrier, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var opens atomic.Int32
+	pool := multiplex.NewPool(carrier, multiplex.ClientStrategy{MaxInnerConns: 4, MaxReuseTimes: 4}, func(ctx context.Context) (context.Context, *buf.Link, error) {
+		opens.Add(1)
+		reader, writer := pipe.New()
+		t.Cleanup(func() { _ = writer.Close() })
+		return ctx, &buf.Link{Reader: reader, Writer: buf.Discard}, nil
+	})
+	type child struct {
+		ctx     context.Context
+		session *multiplex.Session
+		done    chan error
 	}
-	outerRelease()
-	if _, granted, err := owner.Decision(ctx, instance, meta); err != nil || !granted || ctx.Err() != nil {
-		t.Fatal("async session lost route at dispatch return")
+	start := func() child {
+		t.Helper()
+		ctx, release := route()
+		reader, writer := pipe.New()
+		t.Cleanup(func() { _ = writer.Close() })
+		admitted := make(chan *multiplex.Session, 1)
+		done := make(chan error, 1)
+		go func() {
+			done <- multiplex.Dispatch(ctx, &buf.Link{Reader: reader, Writer: buf.Discard}, func(ctx context.Context, s *multiplex.Session) error {
+				if err := pool.Admit(ctx, s); err != nil {
+					return err
+				}
+				admitted <- s
+				return nil
+			})
+		}()
+		select {
+		case s := <-admitted:
+			release()
+			if _, granted, err := owner.Decision(ctx, instance, meta); err != nil || !granted || ctx.Err() != nil {
+				t.Fatal("multiplex lost grant after dispatch return")
+			}
+			return child{ctx, s, done}
+		case err := <-done:
+			t.Fatal("unexpected admission failure", err)
+		case <-time.After(2 * time.Second):
+			t.Fatal("admission deadline")
+		}
+		return child{}
 	}
-	if err := s.Close(false); err != nil {
-		t.Fatal(err)
+	joined := func(c child) {
+		t.Helper()
+		select {
+		case err := <-c.done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("multiplex did not release its session")
+		}
+		if _, _, err := owner.Decision(c.ctx, instance, meta); err == nil || c.ctx.Err() == nil {
+			t.Fatal("closed route retained authority")
+		}
 	}
-	if ctx.Err() == nil {
-		t.Fatal("actual mux session Close failed to release final route reference")
+	first, second := start(), start()
+	if opens.Load() != 1 {
+		t.Fatal("sibling streams did not reuse one carrier")
 	}
-	if _, _, err := owner.Decision(ctx, instance, meta); err == nil {
-		t.Fatal("closed mux route retained authority")
+	_ = first.session.Close()
+	_ = first.session.Close()
+	joined(first)
+	if second.ctx.Err() != nil {
+		t.Fatal("closing one session revoked a sibling")
 	}
+	_ = owner.Close()
+	joined(second)
 }

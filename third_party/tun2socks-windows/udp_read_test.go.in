@@ -1,0 +1,104 @@
+package proxy
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"net"
+	"net/netip"
+	"testing"
+
+	"github.com/xjasonlyu/tun2socks/v2/buffer"
+)
+
+// Simulate one socket read, including the bytes the OS leaves untouched.
+type fvDatagram struct {
+	net.PacketConn
+	wire []byte
+	err  error
+}
+
+func (d *fvDatagram) ReadFrom(dst []byte) (int, net.Addr, error) {
+	return copy(dst, d.wire), nil, d.err
+}
+
+func fvWire(host string, size int) ([]byte, []byte) {
+	ip := netip.MustParseAddr(host)
+	kind := byte(4)
+	if ip.Is4() {
+		kind = 1
+	}
+	wire := append([]byte{0, 0, 0, kind}, ip.AsSlice()...)
+	wire = binary.BigEndian.AppendUint16(wire, 45678)
+	body := make([]byte, size)
+	for i := range body {
+		body[i] = byte(i*31 + 9)
+	}
+	return append(wire, body...), body
+}
+
+func TestFVReadBoundary(t *testing.T) {
+	wire, body := fvWire("2001:db8:85::7", 1280)
+	conn := socksPacketConn{PacketConn: &fvDatagram{wire: wire}}
+	dst := buffer.Get(buffer.MaxSegmentSize)
+	defer buffer.Put(dst)
+	for i := range dst {
+		dst[i] = byte(i)
+	}
+	snapshot := bytes.Clone(dst)
+	n, addr, err := conn.ReadFrom(dst)
+	if err != nil || n != len(body) || !bytes.Equal(dst[:n], body) || addr.String() != "[2001:db8:85::7]:45678" {
+		t.Fatalf("unexpected payload: n=%d addr=%v err=%v", n, addr, err)
+	}
+	if !bytes.Equal(dst[len(wire):], snapshot[len(wire):]) {
+		t.Fatal("FV_READ_TOUCHED_UNUSED_TAIL")
+	}
+}
+
+func TestFVReadAlternating(t *testing.T) {
+	d := &fvDatagram{}
+	c := socksPacketConn{PacketConn: d}
+	dst := make([]byte, buffer.MaxSegmentSize)
+	for _, host := range []string{"192.0.2.7", "2001:db8:85::7", "192.0.2.8"} {
+		hdr, _ := fvWire(host, 0)
+		for _, size := range []int{len(dst) - len(hdr), 1, 1280, 0, 17} {
+			wire, body := fvWire(host, size)
+			d.wire = wire
+			before := bytes.Clone(dst)
+			n, addr, err := c.ReadFrom(dst)
+			if err != nil || n != size || !bytes.Equal(dst[:n], body) ||
+				addr.String() != net.JoinHostPort(host, "45678") ||
+				!bytes.Equal(before[len(wire):], dst[len(wire):]) {
+				t.Fatalf("bad receive host=%s size=%d n=%d addr=%v error=%v", host, size, n, addr, err)
+			}
+		}
+		// No byte beyond the current datagram belongs to its header.
+		for n := 0; n < len(hdr); n++ {
+			copy(dst, hdr)
+			d.wire = hdr[:n]
+			if size, addr, err := c.ReadFrom(dst); err == nil || size != 0 || addr != nil {
+				t.Fatalf("accepted incomplete %s header of length %d", host, n)
+			}
+		}
+	}
+	d.err = errors.New("receive failed")
+	if n, addr, err := c.ReadFrom(dst); n != 0 || addr != nil || err != d.err {
+		t.Fatal("did not preserve transport error")
+	}
+}
+
+func BenchmarkFVReadIPv6(b *testing.B) {
+	wire, body := fvWire("2001:db8:85::7", 1280)
+	c := socksPacketConn{PacketConn: &fvDatagram{wire: wire}}
+	dst := buffer.Get(buffer.MaxSegmentSize)
+	defer buffer.Put(dst)
+	b.SetBytes(int64(len(body)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		n, _, err := c.ReadFrom(dst)
+		if err != nil || n != len(body) || dst[n-1] != body[n-1] {
+			b.Fatal("invalid datagram")
+		}
+	}
+}

@@ -23,6 +23,14 @@ extern int MockRoutingStartCalls(void);
 extern void FLVlessTestCoreRoutingDiagnostics(int *, int *, int64_t *);
 #endif
 int main(void) { @autoreleasepool {
+#ifdef FLVLESS_COMPLETE_CORE
+    extern void XRaySetDesktopVPNMemoryLimit(void);
+    extern void XRayRefreshDesktopMemoryLimit(void);
+    extern int MockMemoryCalls(void);
+    XRaySetDesktopVPNMemoryLimit();
+    XRayRefreshDesktopMemoryLimit();
+    assert(MockMemoryCalls() == 12);
+#endif
     NSData *data = [@"abc" dataUsingEncoding:NSUTF8StringEncoding];
     assert(XRayStartPrivate(data, nil, NULL));
 #ifdef BINDING_CAP
@@ -119,6 +127,12 @@ BOOL XRayStartBalancerDiagnosticsPrivate(NSData *config, NSData *spec, NSString 
 NSString *XRayReadBalancerDiagnostics(void) { return @"1,1,1\n"; }
 #endif
 static int checkCalls, startCalls;
+#ifdef FLVLESS_COMPLETE_CORE
+static int memoryCalls;
+void XRaySetDesktopVPNMemoryLimit(void) { memoryCalls = memoryCalls * 10 + 1; }
+void XRayRefreshDesktopMemoryLimit(void) { memoryCalls = memoryCalls * 10 + 2; }
+int MockMemoryCalls(void) { return memoryCalls; }
+#endif
 int MockRoutingCheckCalls(void) { return checkCalls; }
 int MockRoutingStartCalls(void) { return startCalls; }
 #ifdef BINDING_CAP
@@ -145,6 +159,35 @@ BOOL XRayStartRoutingPrivate(NSData *configuration, NSData *spec, id<XRayLogger>
 }
 #endif
 OBJC
+python3 - "$ROOT" "$OUT" <<'PY'
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+
+root, out = map(Path, sys.argv[1:])
+env = {k: v for k, v in os.environ.items() if not k.startswith('FLUTTER_VLESS_')}
+for platform, path, slices in [
+    ('ios', 'ios/flutter_vless', ['ios-arm64/XRay.framework', 'ios-arm64_x86_64-simulator/XRay.framework']),
+    ('macos', 'packages/flutter_vless_macos/macos/flutter_vless_macos', ['macos-arm64_x86_64']),
+]:
+    package = out / platform / 'package'
+    package.mkdir(parents=True)
+    shutil.copy(root / path / 'Package.swift', package)
+    def check(complete, desktop):
+        manifest = json.loads(subprocess.check_output(
+            ['swift', 'package', '--package-path', str(package), '--manifest-cache', 'none', 'dump-package'], env=env))
+        compat, = [t for t in manifest['targets'] if t['name'].endswith('_core_compat')]
+        assert ('FLVLESS_COMPLETE_CORE' in json.dumps(compat['settings'])) == complete, compat
+        if platform == 'macos':
+            assert ('DesktopMemoryPolicy.m' in compat['exclude']) == desktop, compat
+    check(True, True)  # Pinned remote runtime
+    # Mirror local framework precedence. Never access the network or SDK.
+    for folder, complete in [(package.parent, True), (package, False)]:
+        for name in slices:
+            header = folder / 'XRay.xcframework' / name / 'Headers/XRay.objc.h'
+            header.parent.mkdir(parents=True)
+            header.write_text((out / 'runtime.m').read_text() if complete else 'void XRaySetDesktopVPNMemoryLimit(void);')
+        check(complete, complete)
+PY
 LINKED=0
 EXECUTED=0
 run_bridge_diagnostics() {
@@ -191,6 +234,19 @@ for suffix in ("Check", "Start"):
     assert entry == anchor + offset, (suffix, anchor, entry, offset)
 PY
     printf 'BRIDGE_ANCHOR_SHAPE arch=%s offset=%s\n' "$ARCH" "$ENTRY_OFFSET"
+    # Reproduce a CocoaPods plugin linked dynamically from a SwiftPM tunnel.
+    # Local weak stubs could mask both the memory policy and the routing ABI.
+    COMPLETE=(-arch "$ARCH" -O2 -fobjc-arc -Wall -Wextra -Werror -framework Foundation
+              -DFLVLESS_COMPLETE_CORE -DWITH_RUNTIME -DWITH_BALANCER_DIAGNOSTICS
+              -DBINDING_CAP=1 -DGEODATA_LIFETIME_CAP=1 -DXDRIVE_LIFETIME_CAP=2
+              -DROUTING_CAP=1 -DROUTING_CHECK -DROUTING_START -DROUTING_AVAILABLE)
+    xcrun clang "${COMPLETE[@]}" -dynamiclib "$OUT/runtime.m" -o "$OUT/$ARCH-runtime.dylib"
+    xcrun clang "${COMPLETE[@]}" -I "$SOURCE/include" "$SOURCE/FlutterVlessCoreCompat.m" \
+        "$OUT/probe.m" "$OUT/$ARCH-runtime.dylib" -Wl,-dead_strip -o "$OUT/$ARCH-provider"
+    xcrun nm -m "$OUT/$ARCH-provider" > "$OUT/$ARCH-provider-symbols"
+    if grep -E 'weak .*_XRay' "$OUT/$ARCH-provider-symbols"; then exit 1; fi
+    if [[ "$CAN_RUN" == 1 ]]; then /usr/bin/arch "-$ARCH" "$OUT/$ARCH-provider"; fi
+    printf 'BRIDGE_COMPLETE_DYNAMIC arch=%s execute=%s\n' "$ARCH" "$CAN_RUN"
 for variant in legacy current routing cap0 unknown missing-cap missing-check missing-start binding binding0 binding-unknown managed-both managed-v1 managed0 managed-unknown geodata-only xdrive-only balancer-diagnostics; do
     FLAGS=(-DLEGACY_RUNTIME)
     case "$variant" in

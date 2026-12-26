@@ -19,6 +19,7 @@ type parentFixtureBackend struct {
 	capability            int64
 	code                  int64
 	started               chan struct{}
+	returnFromStart       <-chan struct{}
 	checks, starts, stops atomic.Int32
 }
 
@@ -27,6 +28,9 @@ func (b *parentFixtureBackend) Check(_, _ []byte) int64 { b.checks.Add(1); retur
 func (b *parentFixtureBackend) Start(_, _ []byte) error {
 	b.starts.Add(1)
 	close(b.started)
+	if b.returnFromStart != nil {
+		<-b.returnFromStart
+	}
 	return nil
 }
 func (b *parentFixtureBackend) Stop() { b.stops.Add(1) }
@@ -53,8 +57,24 @@ func parentFixtureWait(t *testing.T, done <-chan int) int {
 	}
 }
 
+const parentStarted = "{\"stage\":\"started\",\"code\":0}\n"
+const parentStopped = "{\"stage\":\"stopped\",\"code\":0}\n"
+
+type parentFixtureStatus struct {
+	bytes.Buffer
+	published chan struct{}
+}
+
+func (s *parentFixtureStatus) Write(p []byte) (int, error) {
+	n, err := s.Buffer.Write(p)
+	if s.String() == parentStarted {
+		close(s.published)
+	}
+	return n, err
+}
+
 func TestNativeRoutingCLIParentInputLifecycle(t *testing.T) {
-	for _, stop := range []string{"eof", "signal"} {
+	for _, stop := range []string{"eof", "signal", "signal-during-start"} {
 		t.Run(stop, func(t *testing.T) {
 			backend := &parentFixtureBackend{capability: 1, started: make(chan struct{})}
 			reader, writer := io.Pipe()
@@ -62,18 +82,35 @@ func TestNativeRoutingCLIParentInputLifecycle(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			args := parentFixtureArgs(t)
-			var output bytes.Buffer
+			output := parentFixtureStatus{published: make(chan struct{})}
+			// Entering Backend.Start precedes the CLI's cancellation check.
+			// Signal an established run only after its full status was written.
+			ready := output.published
+			want := parentStarted + parentStopped
+			var release chan struct{}
+			if stop == "signal-during-start" {
+				ready = backend.started
+				release = make(chan struct{})
+				backend.returnFromStart = release
+				want = parentStopped
+			}
 			done := make(chan int, 1)
 			go func() { done <- runNativeRoutingCommand(ctx, args, &output, backend, reader) }()
 			select {
-			case <-backend.started:
+			case <-ready:
 			case <-time.After(2 * time.Second):
+				if release != nil {
+					close(release)
+				}
 				t.Fatal("private parent-owned run did not start")
 			}
 			if stop == "eof" {
 				writer.Close()
 			} else {
 				cancel()
+				if release != nil {
+					close(release)
+				}
 			}
 			if code := parentFixtureWait(t, done); code != 0 {
 				t.Fatal("owned run failed", code)
@@ -81,8 +118,8 @@ func TestNativeRoutingCLIParentInputLifecycle(t *testing.T) {
 			if backend.checks.Load() != 1 || backend.starts.Load() != 1 || backend.stops.Load() != 1 {
 				t.Fatal("factory ownership was not exactly once")
 			}
-			if output.String() != "{\"stage\":\"started\",\"code\":0}\n{\"stage\":\"stopped\",\"code\":0}\n" {
-				t.Fatal("private lifecycle status contract changed")
+			if output.String() != want {
+				t.Fatalf("private lifecycle status contract changed for %s", stop)
 			}
 			if _, err := writer.Write([]byte("late")); err == nil {
 				t.Fatal("owned parent read end retained after exit")

@@ -13,9 +13,12 @@ spec.loader.exec_module(patch)
 
 LEGACY = '''\t\t\t\tconn, err := tr.DialEarly(ctx, udpAddr, tlsCfg, cfg)
 \t\t\t\tif err != nil {
+\t\t\t\t\t// pktConn first: tr.Close() waits for the read from it to return, which with dialerProxy has no deadline
+\t\t\t\t\tpktConn.Close()
+\t\t\t\t\ttr.Close()
 \t\t\t\t\treturn nil, err
 \t\t\t\t}
-\t\t\t\tcontext.AfterFunc(conn.Context(), func() { tr.Close(); pktConn.Close() })'''
+\t\t\t\tcontext.AfterFunc(conn.Context(), func() { pktConn.Close(); tr.Close() })'''
 RELATIVE = 'transport/internet/splithttp/dialer.go'
 
 

@@ -11,13 +11,10 @@ import (
 	"testing"
 	"time"
 
+	featuredns "github.com/xtls/xray-core/app/dns/types"
 	"github.com/xtls/xray-core/common/buf"
 	xnet "github.com/xtls/xray-core/common/net"
 	protocoludp "github.com/xtls/xray-core/common/protocol/udp"
-	"github.com/xtls/xray-core/core"
-	featuredns "github.com/xtls/xray-core/features/dns"
-	"github.com/xtls/xray-core/features/routing"
-	"github.com/xtls/xray-core/transport"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -79,18 +76,17 @@ type nativeClassicDispatcher struct {
 	failure     error
 }
 
-func (*nativeClassicDispatcher) Type() any    { return routing.DispatcherType() }
 func (*nativeClassicDispatcher) Start() error { return nil }
 func (*nativeClassicDispatcher) Close() error { return nil }
-func (d *nativeClassicDispatcher) Dispatch(ctx context.Context, destination xnet.Destination) (*transport.Link, error) {
+func (d *nativeClassicDispatcher) Dispatch(ctx context.Context, destination xnet.Destination) (*buf.Link, error) {
 	d.ctx, d.destination = ctx, destination
 	d.calls.Add(1)
 	if d.failure != nil {
 		return nil, d.failure
 	}
-	return &transport.Link{Reader: d.reader, Writer: d.writer}, nil
+	return &buf.Link{Reader: d.reader, Writer: d.writer}, nil
 }
-func (*nativeClassicDispatcher) DispatchLink(context.Context, xnet.Destination, *transport.Link) error {
+func (*nativeClassicDispatcher) DispatchLink(context.Context, xnet.Destination, *buf.Link) error {
 	return errors.New("unexpected memory DispatchLink")
 }
 
@@ -101,12 +97,11 @@ func nativeClassicFixture(t *testing.T, address string, blocked bool) (*ClassicN
 		writer: &nativeClassicWriter{block: blocked, done: make(chan struct{}), entered: make(chan struct{})},
 	}
 	s := NewClassicNameServer(xnet.UDPDestination(xnet.ParseAddress(address), 18053), d, true, false, 0, nil)
-	// Only an identity token for toDnsContext; not core.New/Start/Build.
-	ctx := context.WithValue(context.Background(), core.XrayKey(1), new(core.Instance))
+	ctx := context.Background()
 	t.Cleanup(func() {
 		d.reader.force()
 		d.writer.force()
-		s.udpServer.RemoveRay()
+		_ = s.udpServer.Close()
 		_ = s.requestsCleanup.Close()
 	})
 	return s, d, ctx
@@ -143,7 +138,7 @@ func TestNativeClassicLifetimeClosesBothFamilies(t *testing.T) {
 			if d.ctx.Err() != nil || d.reader.interrupts.Load() != 0 {
 				t.Fatal("caller cancellation control unexpectedly owned detached DNS ray")
 			}
-			owner := &DNS{clients: []*Client{{server: s}}}
+			owner := &DNS{clients: []*Client{{server: s}}, cancel: func() {}}
 			if err := owner.Close(); err != nil {
 				t.Fatal(err)
 			}
@@ -173,7 +168,7 @@ func TestNativeClassicLifetimeClosesBothFamilies(t *testing.T) {
 
 func TestNativeClassicLifetimeClosesBeforeQueryAndConcurrentClose(t *testing.T) {
 	s, d, ctx := nativeClassicFixture(t, "2001:db8::53", false)
-	owner := &DNS{clients: []*Client{{server: s}}}
+	owner := &DNS{clients: []*Client{{server: s}}, cancel: func() {}}
 	var workers sync.WaitGroup
 	for range 4 {
 		workers.Add(1)
@@ -199,7 +194,7 @@ func TestNativeClassicLifetimeInterruptsBlockedDispatch(t *testing.T) {
 			nativeClassicAwait(t, d.writer.entered, "blocked memory writer entry")
 			nativeClassicAwait(t, d.reader.entered, "blocked memory reader entry")
 			closed := make(chan struct{})
-			go func() { _ = (&DNS{clients: []*Client{{server: s}}}).Close(); close(closed) }()
+			go func() { _ = (&DNS{clients: []*Client{{server: s}}, cancel: func() {}}).Close(); close(closed) }()
 			nativeClassicAwait(t, closed, "Close across blocked Dispatch")
 			nativeClassicAwait(t, sent, "blocked Dispatch")
 			nativeClassicAwait(t, d.reader.returned, "blocked ray reader")
@@ -214,15 +209,25 @@ func TestNativeClassicLifetimeRegistrationStartCloseOrder(t *testing.T) {
 	s, d, ctx := nativeClassicFixture(t, "192.0.2.53", false)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var execute atomic.Int64
-	s.requestsCleanup.Execute = func() error { execute.Add(1); close(entered); <-release; return s.RequestsCleanup() }
+	s.requestsCleanup.Interval = time.Millisecond
+	finished := make(chan struct{})
+	s.requestsCleanup.Execute = func() error {
+		if execute.Add(1) == 1 {
+			close(entered)
+			<-release
+			defer close(finished)
+		}
+		return s.RequestsCleanup()
+	}
 	sent := make(chan struct{})
 	go func() { nativeClassicSend(s, ctx); close(sent) }()
-	nativeClassicAwait(t, entered, "Periodic.Start synchronous Execute")
+	nativeClassicAwait(t, entered, "Periodic.Start scheduled Execute")
 	closed := make(chan struct{})
-	go func() { _ = (&DNS{clients: []*Client{{server: s}}}).Close(); close(closed) }()
-	close(release)
+	go func() { _ = (&DNS{clients: []*Client{{server: s}}, cancel: func() {}}).Close(); close(closed) }()
 	nativeClassicAwait(t, sent, "admitted registration")
 	nativeClassicAwait(t, closed, "registration vs Close")
+	close(release)
+	nativeClassicAwait(t, finished, "in-flight cleanup after Close")
 	if failures := nativeClassicSend(s, ctx); len(failures) != 1 || execute.Load() != 1 || d.calls.Load() > 1 {
 		t.Fatal("late registration restarted Periodic or dispatcher")
 	}
@@ -269,7 +274,7 @@ func TestNativeClassicLifetimeEDNSRetryAndLateAdmission(t *testing.T) {
 	if held == nil {
 		t.Fatal("live retry has no pending registration")
 	}
-	_ = (&DNS{clients: []*Client{{server: s}}}).Close()
+	_ = (&DNS{clients: []*Client{{server: s}}, cancel: func() {}}).Close()
 	// A response arriving after Close and a retry already holding its copied
 	// request both share the same final registration fence.
 	s.HandleResponse(ctx, nativeClassicTruncated(t, retried.ID))
@@ -285,7 +290,7 @@ func TestNativeClassicLifetimeClosedDispatcherReleasesPayload(t *testing.T) {
 			if failed {
 				d.failure = errors.New("inert dispatch refusal")
 			} else {
-				s.udpServer.RemoveRay()
+				_ = s.udpServer.Close()
 			}
 			payload := buf.New()
 			_, _ = payload.Write([]byte{1, 2, 3})

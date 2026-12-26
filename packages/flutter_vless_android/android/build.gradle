@@ -1,15 +1,16 @@
 group 'com.github.tfox.flutter_vless'
-version '1.1.7'
+version '1.1.8+1'
 
 buildscript {
-    ext.kotlin_version = '2.2.20'
+    // Flutter applies KGP on behalf of apps that opt out of built-in Kotlin.
+    ext.kotlin_version = '2.4.20'
     repositories {
         google()
         mavenCentral()
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.1.0'
+        classpath 'com.android.tools.build:gradle:9.3.2'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
     }
 }
@@ -26,27 +27,18 @@ rootProject.allprojects {
 }
 
 apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
 
 android {
-    if (project.android.hasProperty("namespace")) {
-        namespace 'com.github.tfox.flutter_vless'
-    }
-
-    compileSdkVersion 34
+    namespace = 'com.github.tfox.flutter_vless'
+    compileSdk = 36
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
-    }
-
-    kotlinOptions {
-        jvmTarget = '1.8'
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     defaultConfig {
-        minSdkVersion 23
-        targetSdkVersion 35
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        minSdk = 23
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
         // 16KB page size support for Android 15+
         ndk {
@@ -61,13 +53,14 @@ android {
 
     dependencies {
         testImplementation 'junit:junit:4.13.2'
-        testImplementation 'org.mockito:mockito-core:5.0.0'
+        testImplementation 'org.mockito:mockito-core:5.25.0'
         testImplementation 'org.json:json:20240303'
         androidTestImplementation 'androidx.test:runner:1.6.2'
         androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     }
 
     testOptions {
+        targetSdk = 35
         unitTests.returnDefaultValues = true
         unitTests.all {
             testLogging {
@@ -81,14 +74,23 @@ android {
     sourceSets {
         test.resources.srcDir '../../../tool/fixtures/compatibility'
         androidTest.assets.srcDir '../../../tool/fixtures/compatibility'
-        main {
-            java.srcDirs += 'src/main/kotlin'
-        }
     }
     packaging {
         jniLibs {
+            // The instrumentation APK starts the packaged workers with ProcessBuilder.
+            useLegacyPackaging = true
+            // These androidTest-only executables must match their build receipts
+            // byte for byte. Even already stripped Go binaries can change on re-strip.
+            keepDebugSymbols += ['**/libxray_routing_preview.so', '**/libxray_dns_preview.so',
+                                 '**/libtun2socks_preview.so']
             pickFirsts += ['lib/**/libc++_shared.so']
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
@@ -122,15 +124,15 @@ if (nativeDnsPreviewInput) {
     def preview = verifyPreview(nativeDnsPreviewInput.toString(), 'tool/verify_android_dns_preview.py', 'Native DNS preview')
     nativePreviewArch = preview.metadata.arch
     android.sourceSets.androidTest.jniLibs.srcDir(new File(preview.directory, 'jniLibs'))
-    android.sourceSets.androidTest.java.srcDir('src/nativeDnsPreviewTest/kotlin')
+    android.sourceSets.androidTest.kotlin.srcDir('src/nativeDnsPreviewTest/kotlin')
     if (nativeTunPreviewInput) {
         def tun = verifyPreview(nativeTunPreviewInput.toString(), 'tool/verify_android_tun_preview.py', 'Native TUN preview')
         if (tun.metadata.arch != preview.metadata.arch) {
             throw new GradleException('Native preview executables require the same ABI')
         }
         android.sourceSets.androidTest.jniLibs.srcDir(new File(tun.directory, 'jniLibs'))
-        android.sourceSets.androidTest.java.srcDir('src/nativeDnsPreviewVpnTest/kotlin')
-        android.sourceSets.debug.java.srcDir('src/nativeDnsPreview/kotlin')
+        android.sourceSets.androidTest.kotlin.srcDir('src/nativeDnsPreviewVpnTest/kotlin')
+        android.sourceSets.debug.kotlin.srcDir('src/nativeDnsPreview/kotlin')
         android.sourceSets.debug.manifest.srcFile('src/nativeDnsPreview/AndroidManifest.xml')
     }
 }
@@ -152,11 +154,10 @@ if (nativeRoutingPreviewInput) {
         throw new GradleException('Native preview executables require the same ABI')
     }
     android.sourceSets.androidTest.jniLibs.srcDir(new File(directory, 'jniLibs'))
-    android.sourceSets.androidTest.java.srcDir('src/nativeRoutingPreviewTest/kotlin')
+    android.sourceSets.androidTest.kotlin.srcDir('src/nativeRoutingPreviewTest/kotlin')
 }
 
 dependencies {
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.code.gson:gson:2.10.1'
     implementation "dev.tfox.fluttervless:xray-android:${findProperty('flutterVlessXrayRuntimeVersion') ?: '26.11.9-protect1'}"

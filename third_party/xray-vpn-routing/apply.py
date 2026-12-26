@@ -113,7 +113,7 @@ def apply_classic_lifetime(root):
     manifest = json.loads((CLASSIC / 'pin-manifest.json').read_text())
     if any(manifest[key] != MANIFEST[key] for key in ('module', 'module_version', 'module_sum', 'core_commit')):
         raise ValueError('Classic lifetime and routing Core pins differ')
-    allowed = {'app/dns/dns.go', 'app/dns/nameserver_udp.go', 'transport/internet/udp/dispatcher.go'}
+    allowed = {'app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/routing/udp.go'}
     for name in allowed:
         if hashlib.sha256((root / name).read_bytes()).hexdigest() != manifest['upstream_sha256'][name]:
             raise ValueError('Pinned Classic lifetime source mismatch: ' + name)
@@ -265,31 +265,36 @@ def copy_and_apply(source, destination, *, go='go', caches=None, routing=True, h
 def patches():
     dispatcher = 'app/dispatcher/default.go'
     return [
-        ('core/xray.go', '''func NewWithContext(ctx context.Context, config *Config) (*Instance, error) {
-	server := &Instance{ctx: ctx}
-
-	done, err := initInstanceWithConfig(config, server)
-	if done {
-		return nil, err
+        ('infra/conf/xray.go', '''	rawConfig, err := outboundConfigLoader.LoadWithID(settings, c.Protocol)
+	if err != nil {
+		return nil, errors.New("failed to load outbound detour config for protocol ", c.Protocol).Base(err)
 	}
-
-	return server, nil
-}''', '''func NewWithContext(ctx context.Context, config *Config) (*Instance, error) {
-	server := &Instance{ctx: ctx}
-
-	done, err := initInstanceWithConfig(config, server)
-	if done {
-		nativeRoutingConstructionFailed(ctx, server)
-		return nil, err
+	if c.LegacyMux != nil {
+		errors.LogWarning(context.Background(), `The legacy "mux" setting is ignored. To enable Multiplex for VLESS or VMess outbounds, use "settings.multiplex". If Multiplex is disabled, Xray will use ordinary outbound connections.`)
 	}
-
-	return server, nil
-}'''),
+''', '''	settings, err := nativeOutboundSettings(c.Protocol, settings, c.LegacyMux)
+	if err != nil { return nil, errors.New("invalid outbound settings").Base(err) }
+	rawConfig, err := outboundConfigLoader.LoadWithID(settings, c.Protocol)
+	if err != nil {
+		return nil, errors.New("failed to load outbound detour config for protocol ", c.Protocol).Base(err)
+	}
+'''),
+        # These failures occur before an instance exists. The optional
+        # routing grant is already live and must not survive a bad config.
+        ('core/xray.go', 'if err := platform.ReloadEnvSettings(); err != nil {',
+         'if err := platform.ReloadEnvSettings(); err != nil {\n\t\tnativeRoutingConstructionFailed(ctx, nil)'),
+        ('core/xray.go', 'apps, err := decodeApps(config)\n\tif err != nil {',
+         'apps, err := decodeApps(config)\n\tif err != nil {\n\t\tnativeRoutingConstructionFailed(ctx, nil)'),
+        ('core/xray.go', 'if err := initInstanceWithConfig(s, apps, config); err != nil {',
+         'if err := initInstanceWithConfig(s, apps, config); err != nil {\n\t\tnativeRoutingConstructionFailed(ctx, nil)'),
+        ('core/runtime/instance.go', 'return context.WithValue(ctx, instanceKey{}, instance)',
+         'return context.WithValue(routing.WithNativeRoutingInstance(ctx, instance), instanceKey{}, instance)'),
+        ('core/xray.go', '\t\tdispatch = new(dispatcher.DefaultDispatcher)\n',
+         '\t\tdispatch = new(dispatcher.DefaultDispatcher)\n\t\tif err := dispatch.BindNativeVPNRouting(ctx); err != nil { return err }\n'),
         (dispatcher, 'type DefaultDispatcher struct {\n', 'type DefaultDispatcher struct {\n\tnativeRouting *nativeRoutingDispatcher\n'),
-        (dispatcher, '\t\td := new(DefaultDispatcher)\n', '\t\td := new(DefaultDispatcher)\n\t\tif err := d.bindNativeVPNRouting(ctx); err != nil { return nil, err }\n'),
         (dispatcher, 'func (*DefaultDispatcher) Start() error {\n\treturn nil\n}', 'func (d *DefaultDispatcher) Start() error {\n\treturn d.nativeStart()\n}'),
         (dispatcher, 'func (*DefaultDispatcher) Close() error { return nil }', 'func (d *DefaultDispatcher) Close() error { return d.nativeClose() }'),
-        (dispatcher, 'func (d *DefaultDispatcher) routedDispatch(ctx context.Context, link *transport.Link, destination net.Destination) {', '''func (d *DefaultDispatcher) routedDispatch(ctx context.Context, link *transport.Link, destination net.Destination) {
+        (dispatcher, 'func (d *DefaultDispatcher) routedDispatch(ctx context.Context, link *buf.Link, destination net.Destination) {', '''func (d *DefaultDispatcher) routedDispatch(ctx context.Context, link *buf.Link, destination net.Destination) {
 	routed, release, nativeErr := d.nativeBeginRoute(ctx, link)
 	if nativeErr != nil { interruptNativeRouting(link); return }
 	defer release()
@@ -308,22 +313,26 @@ def patches():
 	}
 	handler.Dispatch(ctx, link)
 }'''),
-        ('app/proxyman/inbound/inbound.go', '\treturn NewAlwaysOnInboundHandler(ctx, tag, receiverSettings, proxySettings)', '''	h, err := NewAlwaysOnInboundHandler(ctx, tag, receiverSettings, proxySettings)
-	if err != nil { return nil, err }
-	if err := bindNativeRoutingInput(ctx, config, h); err != nil { _ = h.Close(); return nil, err }
-	return h, nil'''),
-        ('common/mux/client.go', '"github.com/xtls/xray-core/proxy"', '"github.com/xtls/xray-core/proxy"\n\t"github.com/xtls/xray-core/features/routing"'),
-        ('common/mux/client.go', '\ts := sm.Allocate(&m.strategy, link.Reader, link.Writer)\n\tif s == nil {\n\t\treturn false\n\t}', '''	release, err := routing.RetainNativeRoutingRoute(ctx)
-	if err != nil { return false }
-	s := sm.Allocate(&m.strategy, link.Reader, link.Writer, release)
-	if s == nil {
-		release()
-		return false
-	}'''),
-        ('common/mux/session.go', 'func (m *SessionManager) Allocate(Strategy *ClientStrategy, input buf.Reader, output buf.Writer) *Session {', 'func (m *SessionManager) Allocate(Strategy *ClientStrategy, input buf.Reader, output buf.Writer, nativeRelease ...func()) *Session {'),
-        ('common/mux/session.go', '\tm.sessions[s.ID] = s\n\treturn s', '\tif len(nativeRelease) == 1 { s.nativeRoutingRelease = nativeRelease[0] }\n\tm.sessions[s.ID] = s\n\treturn s'),
-        ('common/mux/session.go', 'type Session struct {\n', 'type Session struct {\n\tnativeRoutingRelease func()\n'),
-        ('common/mux/session.go', '\ts.closed = true\n\tif s.done != nil {', '\ts.closed = true\n\tif s.nativeRoutingRelease != nil { defer s.nativeRoutingRelease() }\n\tif s.done != nil {'),
+        ('app/proxyman/inbound/inbound.go', 'config.ProxySettings, pm, sm, dispatcher, create)',
+         'config.ProxySettings, pm, sm, dispatcher, create, config)'),
+        ('app/proxyman/inbound/always.go', '"github.com/xtls/xray-core/common/serial"',
+         '"github.com/xtls/xray-core/common/serial"\n\t"github.com/xtls/xray-core/core/configpb"'),
+        ('app/proxyman/inbound/always.go', 'create CreateProxy) (*AlwaysOnInboundHandler, error)',
+         'create CreateProxy, nativeConfig ...*configpb.InboundHandlerConfig) (*AlwaysOnInboundHandler, error)'),
+        ('app/proxyman/inbound/always.go', '\th.closeOnce = sync.OnceValue(h.closeResources)', '''	if len(nativeConfig) == 1 {
+		if err := bindNativeRoutingInput(ctx, nativeConfig[0], h); err != nil { return fail(err) }
+	}
+	h.closeOnce = sync.OnceValue(h.closeResources)'''),
+        ('app/proxyman/inbound/always.go', '\tvar errs []error\n\tfor _, worker := range h.workers {',
+         '\tif proxy, ok := h.Proxy.(*nativeRoutingInboundProxy); ok { _ = proxy.input.Close() }\n\tvar errs []error\n\tfor _, worker := range h.workers {'),
+        ('proxy/vless/multiplex/client.go', '"github.com/xtls/xray-core/proxy"',
+         '"github.com/xtls/xray-core/proxy"\n\t"github.com/xtls/xray-core/app/routing"'),
+        # New Multiplex.Dispatch waits for the child to seal, including
+        # cancellation. Never release a route while holding its parent's lock.
+        ('proxy/vless/multiplex/client.go', '\ts := NewSession(ctx, link)', '''	release, err := routing.RetainNativeRoutingRoute(ctx)
+	if err != nil { return err }
+	defer release()
+	s := NewSession(ctx, link)'''),
     ]
 
 

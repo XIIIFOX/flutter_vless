@@ -58,9 +58,22 @@ final class EndpointDeadlineTestScheduler: @unchecked Sendable {
         return entries.first?.queue
     }
 
+    /// The DNS callback already has a turn on the serial queue. Simulate a
+    /// ready timer immediately behind it, before any work it submits can run.
+    func fireOnNextTurn(_ queue: DispatchQueue, _ delay: TimeInterval, _ action: @escaping () -> Void) -> (() -> Void) {
+        let due = now() + delay
+        let item = DispatchWorkItem {
+            self.advance(to: max(self.now(), due))
+            action()
+        }
+        queue.async(execute: item)
+        return { item.cancel() }
+    }
+
     func drain() async {
         if let queue = registeredQueue() {
-            await withCheckedContinuation { c in queue.async { c.resume() } }
+            // Drain the timer event and the ordered completion it enqueues.
+            await withCheckedContinuation { c in queue.async { queue.async { c.resume() } } }
         }
     }
 

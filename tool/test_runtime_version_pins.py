@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """File-only checks for the active runtime producer and example consumers."""
 import ast
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -18,7 +19,8 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         self.assertRegex(literals['CORE_TAG'], r'^v[0-9]+\.[0-9]+\.[0-9]+$')
         self.core = literals['CORE_TAG'][1:]
         # Keep the consumer on Central while the new producer is under test.
-        self.assertEqual(literals['RELEASE_VERSION'], '26.11.9-protect3')
+        self.candidate = literals['RELEASE_VERSION']
+        self.assertEqual(self.candidate, '26.12.22-protect1')
         self.runtime = '26.11.9-protect1'
         published = self.read_literals('tool/install_published_apple_runtime.py')
         self.apple_core = published['CORE_VERSION']
@@ -48,7 +50,7 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         return (ROOT / name).read_text(encoding='utf-8')
 
     def test_producer_release_version_matches_core_tag(self):
-        self.assertRegex(self.runtime, '^' + re.escape(self.core) + r'-protect[1-9][0-9]*$')
+        self.assertRegex(self.candidate, '^' + re.escape(self.core) + r'-protect[1-9][0-9]*$')
 
     def assert_official_whitelist(self, text):
         allowed = re.findall(r'check\(version == null \|\| version == "([^"]+)"\)', text)
@@ -103,20 +105,23 @@ class RuntimeVersionPinsTest(unittest.TestCase):
 
     def test_android_live_runtime_expectation_matches_core(self):
         text = self.read('example/integration_test/android_xray_runtime_smoke_test.dart')
-        self.assertEqual(re.findall(r"expect\(version, startsWith\('Xray ([^']+) '\)\)", text), [self.core])
-        self.assertEqual(re.findall(r"Android Xray runtime reports v([^']+)'", text), [self.core])
+        self.assertEqual(re.findall(r"expect\(version, startsWith\('Xray ([^']+) '\)\)", text), [self.runtime.partition('-')[0]])
+        self.assertEqual(re.findall(r"Android Xray runtime reports v([^']+)'", text), [self.runtime.partition('-')[0]])
 
     def test_embedded_live_runtime_expectation_matches_core(self):
         text = self.read('example/integration_test/core_version_smoke_test.dart')
-        self.assertEqual(re.findall(r"expect\(version, contains\('([^']+)'\)\)", text), [self.core])
-        self.assertEqual(re.findall(r"Embedded Xray core reports v([^']+)'", text), [self.core])
+        self.assertEqual(re.findall(r"expect\(version, contains\('([^']+)'\)\)", text), [self.runtime.partition('-')[0]])
+        self.assertEqual(re.findall(r"Embedded Xray core reports v([^']+)'", text), [self.runtime.partition('-')[0]])
 
     def test_windows_example_uses_same_official_release_and_checksum(self):
         guide = self.read('example/windows/README.md')
         workflow = self.read('.github/workflows/windows-runtime.yml')
         self.assertEqual(re.findall(r'github.com/XTLS/Xray-core/releases/tag/v([0-9.]+)', guide), [self.core])
         self.assertEqual(re.findall(r'github.com/XTLS/Xray-core/releases/download/v([0-9.]+)/Xray-windows-64.zip', workflow), [self.core])
-        official_sha = re.findall(r"-ne '([0-9a-f]{64})'", workflow)
+        # The managed EXE and the upstream archive have separate checksums.
+        official_sha = re.findall(
+            r"Get-FileHash build/xray-windows\.zip -Algorithm SHA256\)\.Hash\.ToLower\(\) -ne '([0-9a-f]{64})'",
+            workflow)
         self.assertEqual(len(official_sha), 1)
         self.assertEqual(re.findall(r'archive SHA-256: `([0-9a-f]{64})`', guide), official_sha)
 
@@ -128,23 +133,20 @@ class RuntimeVersionPinsTest(unittest.TestCase):
             self.assertIn(installer[field], setup)
 
     def test_apple_producer_release_matches_shared_core(self):
-        self.assertEqual(self.apple_core, self.core)
+        self.assertEqual(self.apple_core, self.runtime.partition('-')[0])
         manifest = self.apple_manifest_fields()
-        self.assertEqual(ast.literal_eval(manifest['release_version']), self.apple_core)
+        self.assertEqual(ast.literal_eval(manifest['release_version']), self.core)
 
-    def test_apple_producer_default_revision_matches_published_runtime(self):
+    def test_apple_release_workflow_builds_the_first_revision(self):
         revision = self.apple_manifest_fields()['runtime_revision']
-        self.assertIsInstance(revision, ast.IfExp)
-        self.assertIsInstance(revision.test, ast.Name)
-        self.assertEqual(revision.test.id, 'diagnostics')
-        self.assertEqual(ast.literal_eval(revision.orelse), self.apple_revision)
-        diagnostics_revision = ast.literal_eval(revision.body)
-        self.assertRegex(diagnostics_revision, r'^r[1-9][0-9]*$')
-        self.assertGreater(int(diagnostics_revision[1:]), int(self.apple_revision[1:]))
+        self.assertEqual(ast.literal_eval(revision), 'r1')
+        workflow = self.read('.github/workflows/apple-runtime-build.yml')
+        self.assertIn("XRAY_BALANCER_DIAGNOSTICS: '1'", workflow)
+        self.assertIn('bash tool/fixtures/ios-udp-channel/test-core.sh', workflow)
 
     def assert_apple_pins(self, platform, package, podspec):
         """Check declared default consumers; public archive bytes are a separate gate."""
-        tag = f'xray-{platform}-v{self.core}-{self.apple_revision}'
+        tag = f'xray-{platform}-v{self.apple_core}-{self.apple_revision}'
         url = f'https://github.com/XIIIFOX/flutter_vless/releases/download/{tag}/XRay.xcframework.zip'
         self.assertEqual(re.findall(r'let xrayReleaseTag = "([^"]+)"', package), [tag])
         checksums = re.findall(r'let xrayChecksum = "([0-9a-f]{64})"', package)
@@ -155,7 +157,7 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         self.assertRegex(package, r'xrayBinaryChecksum = [^\n]+\?\? xrayChecksum')
         self.assertRegex(package, r'\.binaryTarget\(name: "XRay", url: xrayBinaryURL, checksum: xrayBinaryChecksum\)')
         if platform == 'ios':
-            self.assertEqual(re.findall(r"xray_version = ENV\['FLUTTER_VLESS_XRAY_VERSION'\] \|\| '([^']+)'", podspec), ['v' + self.core])
+            self.assertEqual(re.findall(r"xray_version = ENV\['FLUTTER_VLESS_XRAY_VERSION'\] \|\| '([^']+)'", podspec), ['v' + self.apple_core])
             self.assertEqual(re.findall(r"xray_release_tag = ENV\['FLUTTER_VLESS_XRAY_RELEASE_TAG'\] \|\| '([^']+)'", podspec), [tag])
             self.assertEqual(re.findall(r'xray_url = [^\n]+\|\| "([^"]+)"', podspec),
                              ['https://github.com/XIIIFOX/flutter_vless/releases/download/#{xray_release_tag}/XRay.xcframework.zip'])
@@ -165,7 +167,7 @@ class RuntimeVersionPinsTest(unittest.TestCase):
             pod_checksums = re.findall(r'FRAMEWORK_SHA256="\$\{FLUTTER_VLESS_MACOS_FRAMEWORK_SHA256:-([0-9a-f]{64})\}"', podspec)
         self.assertEqual(pod_checksums, checksums, 'SwiftPM and CocoaPods default archive checksums differ')
 
-    def test_apple_default_consumers_match_producer_and_each_other(self):
+    def test_apple_default_consumers_match_published_installer_and_each_other(self):
         for platform, package, podspec in [
             ('ios', 'ios/flutter_vless/Package.swift', 'ios/flutter_vless.podspec'),
             ('macos', 'packages/flutter_vless_macos/macos/flutter_vless_macos/Package.swift',
@@ -174,16 +176,43 @@ class RuntimeVersionPinsTest(unittest.TestCase):
             with self.subTest(platform=platform):
                 self.assert_apple_pins(platform, self.read(package), self.read(podspec))
 
+    def test_macos_vendored_hev(self):
+        package = ROOT / 'packages/flutter_vless_macos/macos/flutter_vless_macos'
+        manifest = (package / 'Package.swift').read_text()
+        self.assertIn('.binaryTarget(name: "HevSocks5Tunnel", path: "Vendor/HevSocks5Tunnel.xcframework")', manifest)
+        self.assertIn('.define("FLUTTER_VLESS_MACOS_HEV_UDP_RECOVERY")', manifest)
+        vendor = package / "Vendor"
+        files = {path.relative_to(vendor).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                 for path in vendor.rglob("*") if path.is_file() and path.name != "HEV-SHA256SUMS"}
+        expected = {name: digest for digest, name in (line.split("  ", 1) for line in
+                    (vendor / "HEV-SHA256SUMS").read_text().splitlines())}
+        self.assertEqual(expected, files)
+        self.assertEqual(files["HevSocks5Tunnel.xcframework/macos-arm64_x86_64/libhev-socks5-tunnel.a"],
+                         "fd786daa195f99a000051c0b327fce72de72a1cec5b954a40c866988f6ebb50b")
+
+    def test_release_notes_name_the_runtime_selected_by_each_default(self):
+        hev = '2.15.0'
+        catalog = self.read('doc/release/README.md')
+        apple_windows = self.apple_core + '-' + self.apple_revision
+        root_notes = self.read('CHANGELOG.md').split('\n## ', 1)[0]
+        for revision in (self.runtime, apple_windows, hev):
+            self.assertIn(revision, root_notes)
+            self.assertIn(revision, catalog)
+        for platform, expected in [('android', self.runtime), ('macos', hev),
+                                    ('windows', apple_windows)]:
+            notes = self.read(f'packages/flutter_vless_{platform}/CHANGELOG.md').split('\n## ', 1)[0]
+            self.assertIn(expected, notes)
+
     def test_apple_pin_contract_rejects_stale_version_checksum_and_unused_url(self):
         checksum = 'a' * 64
         for platform in ['ios', 'macos']:
-            tag = f'xray-{platform}-v{self.core}-{self.apple_revision}'
+            tag = f'xray-{platform}-v{self.apple_core}-{self.apple_revision}'
             package = (f'let xrayReleaseTag = "{tag}"\nlet xrayChecksum = "{checksum}"\n'
                        r'let xrayBinaryURL = env["URL"] ?? "https://github.com/XIIIFOX/flutter_vless/releases/download/\(xrayReleaseTag)/XRay.xcframework.zip"' + '\n' +
                        'let xrayBinaryChecksum = env["CHECKSUM"] ?? xrayChecksum\n'
                        '.binaryTarget(name: "XRay", url: xrayBinaryURL, checksum: xrayBinaryChecksum)\n')
             if platform == 'ios':
-                podspec = (f"xray_version = ENV['FLUTTER_VLESS_XRAY_VERSION'] || 'v{self.core}'\n"
+                podspec = (f"xray_version = ENV['FLUTTER_VLESS_XRAY_VERSION'] || 'v{self.apple_core}'\n"
                            f"xray_release_tag = ENV['FLUTTER_VLESS_XRAY_RELEASE_TAG'] || '{tag}'\n" +
                            'xray_url = ENV["URL"] || "https://github.com/XIIIFOX/flutter_vless/releases/download/#{xray_release_tag}/XRay.xcframework.zip"\n' +
                            f"xray_checksum = ENV['FLUTTER_VLESS_XRAY_CHECKSUM'] || '{checksum}'\n")
@@ -191,13 +220,13 @@ class RuntimeVersionPinsTest(unittest.TestCase):
                 podspec = (f'DEFAULT_FRAMEWORK_URL="https://github.com/XIIIFOX/flutter_vless/releases/download/{tag}/XRay.xcframework.zip"\n'
                            'FRAMEWORK_SHA256="${FLUTTER_VLESS_MACOS_FRAMEWORK_SHA256:-' + checksum + '}"\n')
             self.assert_apple_pins(platform, package, podspec)
-            for stale in [package.replace(self.core, '26.10.29'), package.replace(self.core, self.core + '0'),
+            for stale in [package.replace(self.apple_core, '26.10.29'), package.replace(self.apple_core, self.apple_core + '0'),
                           package.replace(checksum, 'b' * 64), package.replace(checksum, '0' * 64),
                           package.replace(r'\(xrayReleaseTag)', 'unused-release'),
                           package + f'let xrayReleaseTag = "{tag}"\n']:
                 with self.subTest(platform=platform), self.assertRaises(AssertionError):
                     self.assert_apple_pins(platform, stale, podspec)
-            for stale in [podspec.replace(self.core, '26.10.29'), podspec.replace(checksum, 'b' * 64)]:
+            for stale in [podspec.replace(self.apple_core, '26.10.29'), podspec.replace(checksum, 'b' * 64)]:
                 with self.subTest(platform=platform, consumer='podspec'), self.assertRaises(AssertionError):
                     self.assert_apple_pins(platform, package, stale)
 

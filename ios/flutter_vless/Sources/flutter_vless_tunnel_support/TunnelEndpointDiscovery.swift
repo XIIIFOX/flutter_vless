@@ -370,7 +370,9 @@ public final class TunnelEndpointDiscovery: @unchecked Sendable {
             let index = family == .ipv4 ? 0 : 1
             if let close = query(host.name, path.interfaceIndex, family, queue, { [weak self, weak host] update in
                 guard let self, let host else { return }
-                self.queue.async { self.receive(update, family: family, host: host) }
+                let receivedAt = self.now()
+                guard receivedAt < bound else { return }
+                self.queue.async { self.receive(update, family: family, host: host, at: receivedAt) }
             }) { host.closes.append(close); host.registrationSucceeded[index] = true }
             else { host.terminal[index] = true }
         }
@@ -378,13 +380,16 @@ public final class TunnelEndpointDiscovery: @unchecked Sendable {
         // arrive. Never seal during the loop before both references are stored.
         host.registrationComplete = true
         if terminalForUsableFamilies(host) { seal(host); return }
-        host.cancelTimer = schedule(queue, max(0, bound - now())) { [weak self, weak host] in
+        host.cancelTimer = TunnelEndpointDNSCollection.orderedDeadline(
+            schedule, on: queue, delay: max(0, bound - now())
+        ) { [weak self, weak host] in
             guard let self, let host else { return }
             self.seal(host)
         }
     }
 
-    private func receive(_ update: FamilyEvent, family: TunnelEndpointAddress.Family, host: Host) {
+    private func receive(_ update: FamilyEvent, family: TunnelEndpointAddress.Family, host: Host,
+                         at receivedAt: TimeInterval) {
         guard owns() else { cancel(); return }
         lock.lock()
         guard !cancelled, !invalidated, !host.sealed else { lock.unlock(); return }
@@ -394,7 +399,7 @@ public final class TunnelEndpointDiscovery: @unchecked Sendable {
         var lateAAAA: (UInt64, Bool)?
         switch update {
         case .answer(let answer, let moreComing):
-            let accepted = host.accumulator.accept(answer, at: now())
+            let accepted = host.accumulator.accept(answer, at: receivedAt)
             host.batchOpen[index] = moreComing
             if accepted, answer.added, !moreComing { host.answered[index] = true }
             if accepted, answer.added, family == .ipv6,
@@ -406,7 +411,7 @@ public final class TunnelEndpointDiscovery: @unchecked Sendable {
                 lateAAAA = (elapsed >= checkpoint ? elapsed - checkpoint : 0, usable)
             }
         case .failure(let failure):
-            host.accumulator.accept(.failed(failure), at: now())
+            host.accumulator.accept(.failed(failure), at: receivedAt)
             if case .noRecord = failure { host.answered[index] = true }
             switch failure {
             case .serviceUnavailable, .defunct, .policyDenied: host.terminal[index] = true
@@ -513,7 +518,13 @@ public final class TunnelEndpointDiscovery: @unchecked Sendable {
 
     private func seal(_ host: Host) {
         guard owns() else { cancel(); return }
-        lock.lock(); host.sealed = true; host.visible = host.accumulator; lock.unlock()
+        lock.lock()
+        // A terminal family callback can finish this host while the timer's
+        // ordered completion is waiting on the same queue.
+        guard !host.sealed, !cancelled, !invalidated else { lock.unlock(); return }
+        host.sealed = true
+        host.visible = host.accumulator
+        lock.unlock()
         let closes = host.closes; host.closes.removeAll()
         let cancelTimer = host.cancelTimer; host.cancelTimer = nil
         cancelTimer?()

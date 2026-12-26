@@ -24,6 +24,7 @@ import signal
 import socket
 import stat
 import sys
+import tempfile
 import threading
 import time
 
@@ -574,10 +575,18 @@ class ConnectRelay:
 
 def write_json(path, value):
     path = Path(path)
-    with path.open('x') as output:
-        os.chmod(path, 0o600)
-        json.dump(value, output, indent=2)
-        output.write('\n')
+    # Consumers read on first sight. Publish a closed file, preserving
+    # exclusive creation even if another writer races the CLI preflight.
+    staged = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False)
+    try:
+        with staged as output:
+            if os.name == 'posix':
+                os.fchmod(output.fileno(), 0o600)
+            json.dump(value, output, indent=2)
+            output.write('\n')
+        os.link(staged.name, path)
+    finally:
+        os.unlink(staged.name)
 
 
 def main():

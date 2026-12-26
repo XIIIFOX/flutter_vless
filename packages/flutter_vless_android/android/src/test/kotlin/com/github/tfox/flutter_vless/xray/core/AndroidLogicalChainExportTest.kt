@@ -27,10 +27,10 @@ class AndroidLogicalChainExportTest {
             "inbounds":[],"api":null,
             "dns":{"servers":["tcp://192.0.2.53"],"queryStrategy":"UseIPv4"},
             "outbounds":[{"tag":"proxy","protocol":"socks",
-                "settings":{"servers":[{"address":"inside-only.invalid","port":1080}]},
+                "settings":{"address":"inside-only.invalid","port":1080},
                 "streamSettings":{"sockopt":{"dialerProxy":"outer","domainStrategy":"AsIs"}}},
               {"tag":"outer","protocol":"socks",
-                "settings":{"servers":[{"address":"127.0.0.1","port":$outerPort}]}},
+                "settings":{"address":"127.0.0.1","port":$outerPort}},
               {"tag":"direct","protocol":"freedom"}],"routing":{"rules":[]}}
         """)
         val before = source.toString()
@@ -51,7 +51,8 @@ class AndroidLogicalChainExportTest {
         assertEquals(0, candidate.LOCAL_API_PORT)
         assertEquals(prepared.configJson, candidate.V2RAY_FULL_JSON_CONFIG)
         val proxy = runtime.getJSONArray("outbounds").getJSONObject(0)
-        assertEquals("inside-only.invalid", proxy.getJSONObject("settings").getJSONArray("servers").getJSONObject(0).getString("address"))
+        assertEquals("inside-only.invalid", proxy.getJSONObject("settings").getString("address"))
+        assertEquals(1080, proxy.getJSONObject("settings").getInt("port"))
         assertEquals("AsIs", proxy.getJSONObject("streamSettings").getJSONObject("sockopt").getString("domainStrategy"))
         assertEquals("ForceIP", runtime.getJSONArray("outbounds").getJSONObject(1).getJSONObject("streamSettings")
             .getJSONObject("sockopt").getString("domainStrategy"))

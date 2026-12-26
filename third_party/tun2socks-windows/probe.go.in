@@ -1,0 +1,29 @@
+
+// Only in the 1 MiB diagnostic image. The packet number and elapsed wait
+// distinguish an exhausted retry from subsequent fail-fast allocations.
+type waitEvent struct {
+	ID      uint32 `json:"id"`
+	US      int64  `json:"us"`
+	Outcome string `json:"outcome"`
+}
+
+var waitMu sync.Mutex
+var waits []waitEvent
+
+func Waited(id uint32, elapsed time.Duration, outcome string) {
+	if id >= limit || elapsed < time.Millisecond {
+		return
+	}
+	waitMu.Lock()
+	defer waitMu.Unlock()
+	// One extra event marks a truncated sample. The analyzer rejects it.
+	if len(waits) <= maxRanges {
+		waits = append(waits, waitEvent{id, elapsed.Microseconds(), outcome})
+	}
+}
+
+func waitEvents() []waitEvent {
+	waitMu.Lock()
+	defer waitMu.Unlock()
+	return append([]waitEvent{}, waits...)
+}

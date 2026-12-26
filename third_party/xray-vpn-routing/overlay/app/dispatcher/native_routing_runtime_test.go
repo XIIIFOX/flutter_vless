@@ -23,11 +23,12 @@ import (
 
 	dns "github.com/miekg/dns"
 	"github.com/xtls/xray-core/app/dispatcher"
+	"github.com/xtls/xray-core/app/router"
+	"github.com/xtls/xray-core/app/routing"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
 	"github.com/xtls/xray-core/infra/conf"
 	confserial "github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all"
@@ -245,7 +246,7 @@ type nativeRuntimeFixture struct {
 	expected                  map[string]map[string]int
 	owner                     *routing.NativeRoutingOwner
 	engine                    *core.Instance
-	caller                    routing.Router
+	caller                    *router.Router
 	originalRules             []json.RawMessage
 }
 
@@ -372,7 +373,7 @@ func newNativeRuntime(t *testing.T) *nativeRuntimeFixture {
 	if err = f.owner.Seal(f.engine); err != nil {
 		t.Fatal(err)
 	}
-	f.caller = f.engine.GetFeature(routing.RouterType()).(routing.Router)
+	f.caller = f.engine.Router
 	_ = privateReservation.Close()
 	_ = importedReservation.Close()
 	if err = f.engine.Start(); err != nil {

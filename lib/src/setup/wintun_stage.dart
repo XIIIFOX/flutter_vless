@@ -76,8 +76,7 @@ Future<WindowsWintunResult> runWindowsWintunCommand(
         'FLUTTER_VLESS_WINTUN_STAGE_DLL': dll.path,
         'FLUTTER_VLESS_WINTUN_STAGE_TIMING': recordTiming == null ? '0' : '1',
         if (probeSource != null) 'FLUTTER_VLESS_WINTUN_STAGE_DART': dart,
-        if (probeSource != null)
-          'FLUTTER_VLESS_WINTUN_STAGE_PROBE': probeSource,
+        'FLUTTER_VLESS_WINTUN_STAGE_PROBE': ?probeSource,
       },
     );
   } on ProcessException {

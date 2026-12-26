@@ -9,6 +9,7 @@ import NetworkExtension
 import flutter_vless_privacy
 import Network
 import XRay
+import HevSocks5Tunnel
 import flutter_vless_core_compat
 import Tun2SocksKit
 import os
@@ -279,6 +280,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     open override func startTunnel(options: [String : NSObject]? = nil) async throws {
+        guard hev_socks5_tunnel_flutter_vless_udp_recovery() == 1 else {
+            throw tunnelError("The SOCKS5 worker lacks UDP backpressure recovery")
+        }
         let startupTiming = NativeDiagnosticTimer()
         guard let configuration = protocolConfiguration as? NETunnelProviderProtocol else {
             throw tunnelError("Missing tunnel provider configuration")
@@ -1472,6 +1476,9 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         // This limits the Go runtime only. HEV session caps and bounded Swift/C
         // diagnostics below protect the rest of the extension memory budget.
         XRaySetMemoryLimit()
+        #if FLVLESS_IOS_UDP
+        XRayEnablePacketTunnelUDPV1()
+        #endif
 
         // Create an error pointer
         var error: NSError?

@@ -8,10 +8,11 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 import os
 import sys
 
-from android_emulator_tcp_relay import ConnectRelay, Limits, Policy, PeerBindings, RelayFailure, authority, parse_header, read_private_json
+from android_emulator_tcp_relay import ConnectRelay, Limits, Policy, PeerBindings, RelayFailure, authority, parse_header, read_private_json, write_json
 
 
 def header(port):
@@ -105,6 +106,53 @@ class Origin:
         if self.thread.is_alive() or any(w.is_alive() for w in self.workers):
             raise AssertionError('Origin worker leaked')
         if self.errors: raise AssertionError(self.errors)
+
+
+class RelayPublicationTests(unittest.TestCase):
+    def test_ready_is_invisible_until_complete(self):
+        with tempfile.TemporaryDirectory() as work:
+            ready = Path(work) / 'ready.json'
+            value = {'PID': os.getpid(), 'port': 12345}
+
+            def interrupted_dump(data, output, **kwargs):
+                encoded = json.dumps(data, **kwargs)
+                output.write(encoded[:5])
+                output.flush()
+                self.assertFalse(ready.exists())
+                output.write(encoded[5:])
+
+            with patch('android_emulator_tcp_relay.json.dump', interrupted_dump):
+                write_json(ready, value)
+            self.assertEqual(json.loads(ready.read_text()), value)
+            self.assertEqual(list(ready.parent.iterdir()), [ready])
+
+    def test_failed_write_leaves_no_ready_or_temporary_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            ready = Path(work) / 'ready.json'
+            with self.assertRaises(TypeError):
+                write_json(ready, {'unencodable': object()})
+            self.assertEqual(list(ready.parent.iterdir()), [])
+
+    def test_publication_never_replaces_an_existing_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            result = Path(work) / 'result.json'
+            result.write_text('owned by another process')
+            with self.assertRaises(FileExistsError):
+                write_json(result, {'closed': True})
+            self.assertEqual(result.read_text(), 'owned by another process')
+            self.assertEqual(list(result.parent.iterdir()), [result])
+
+    @unittest.skipUnless(os.name == 'posix', 'Symlink test needs POSIX')
+    def test_publication_rejects_dangling_symlinks(self):
+        with tempfile.TemporaryDirectory() as work:
+            result = Path(work) / 'result.json'
+            target = Path(work) / 'missing'
+            result.symlink_to(target)
+            with self.assertRaises(FileExistsError):
+                write_json(result, {})
+            self.assertTrue(result.is_symlink())
+            self.assertFalse(target.exists())
+            self.assertEqual(list(result.parent.iterdir()), [result])
 
 
 class RelayTests(unittest.TestCase):
@@ -549,7 +597,7 @@ class RelayTests(unittest.TestCase):
                     try:
                         data = json.loads(ready.read_text())
                         break
-                    except (FileNotFoundError, json.JSONDecodeError):
+                    except FileNotFoundError:
                         if time.monotonic() >= deadline or process.poll() is not None:
                             raise
                         time.sleep(.005)

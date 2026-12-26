@@ -22,6 +22,7 @@
     "transport/internet/websocket/dialer.go": "135f2f450f11ff9f0fdc7c49bc73a209c4a1b87f281f86b57a17b492a4e1484d",
     "transport/internet/splithttp/hub.go": "3c2b3343dd81c209a158efc4b1da4a5dd2b848f33d39751ea93f7e0b1979bfef",
     "core/runtime/instance.go": "9d63fc3d70054ba64bf79f28f2fadea00e851087efc1258249238a36dcfe8d84",
-    "proxy/socks/config.pb.go": "179e3ae7c4cd680e00e0b19d2bebb58f2dd99663827fc6a0e527f74268e8e287"
+    "proxy/socks/config.pb.go": "179e3ae7c4cd680e00e0b19d2bebb58f2dd99663827fc6a0e527f74268e8e287",
+    "infra/conf/xray.go": "e9fb4edd67ba925603514f46efed964e1053a69c695d2b3f8cae93d7c684b492"
   }
 }

@@ -18,6 +18,36 @@ spec.loader.exec_module(runner)
 
 
 class PreservationRunnerGuards(unittest.TestCase):
+    def test_outbound_loader_exact_source_without_other_routing_patches(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source, copy, routing = root / 'source', root / 'copy', root / 'routing'
+            for folder in (source, copy, routing / 'overlay'):
+                (folder / 'infra/conf').mkdir(parents=True)
+            for folder in (source, copy):
+                (folder / runner.OUTBOUND_LOADER).write_text('before')
+            (routing / 'overlay' / runner.OUTBOUND_HELPER).write_text('helper')
+            manifest = dict(core_commit='commit', module='example.org/core', module_version='v1', module_sum='sum',
+                            upstream_sha256={runner.OUTBOUND_LOADER: runner.digest(source / runner.OUTBOUND_LOADER)})
+            (routing / 'pin-manifest.json').write_text(json.dumps(manifest))
+            (routing / 'apply.py').write_text('MANIFEST = ' + repr(manifest) +
+                '\ndef patches(): return [("unrelated", "before", "wrong"), ("infra/conf/xray.go", "before", "after")]\n')
+            with self.assertRaisesRegex(ValueError, 'pins differ'):
+                runner.apply_outbound_loader(source, copy, dict(manifest, module_sum='mismatch'), routing)
+            with self.assertRaisesRegex(ValueError, 'copy mismatch'):
+                runner.apply_outbound_loader(source, source, manifest, routing)
+            report = runner.apply_outbound_loader(source, copy, manifest, routing)
+            self.assertEqual((source / runner.OUTBOUND_LOADER).read_text(), 'before')
+            self.assertEqual((copy / runner.OUTBOUND_LOADER).read_text(), 'after')
+            self.assertEqual((copy / runner.OUTBOUND_HELPER).read_text(), 'helper')
+            self.assertEqual(set(report['copied_sha256']), {runner.OUTBOUND_LOADER, runner.OUTBOUND_HELPER})
+            self.assertTrue(runner.verify_outbound_copy(copy, report))
+            self.assertFalse(runner.verify_outbound_copy(copy, {'copied_sha256': {}}))
+            (copy / runner.OUTBOUND_LOADER).write_text('before')
+            self.assertFalse(runner.verify_outbound_copy(copy, report))
+            with self.assertRaisesRegex(ValueError, 'colliding'):
+                runner.apply_outbound_loader(source, copy, manifest, routing)
+
     def test_module_selection_without_cached_source_and_changed_download(self):
         manifest = dict(module='example.org/core', module_version='v1.2.3', module_sum='h1:pinned')
         selected = dict(Path=manifest['module'], Version='v1.2.3', Sum='h1:pinned')
@@ -677,7 +707,14 @@ class PreservationRunnerGuards(unittest.TestCase):
                 binding = destination / runner.BINDING_SOURCE
                 binding.parent.mkdir(parents=True,exist_ok=True)
                 binding.write_text('prepared Darwin mandatory binding')
+                copies = {}
+                for name in (runner.OUTBOUND_LOADER, runner.OUTBOUND_HELPER):
+                    target = destination / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text('fixture ' + name)
+                    copies[name] = runner.digest(target)
                 return {'darwin_interface_binding': {'source_applied': True, 'changed_upstream': {runner.BINDING_SOURCE: runner.digest(binding)}},
+                        'outbound_loader': {'copied_sha256': copies},
                         'classic_lifetime_patch': {'kind': 'classic-udp-lifetime-only'},
                         'h3_lifetime_patch': {'kind': 'xhttp-h3-dial-lifetime-only',
                                               'changed_upstream': {runner.H3_DIALER: runner.digest(path)}},
@@ -798,6 +835,17 @@ class PreservationRunnerGuards(unittest.TestCase):
                         'upstream_sha256': {'guarded.go': runner.digest(core / 'guarded.go')}}
             commands = []
 
+            def prepare_copy(source, destination, manifest):
+                copies = {}
+                for name in (runner.H3_DIALER, runner.BINDING_SOURCE, runner.OUTBOUND_LOADER, runner.OUTBOUND_HELPER):
+                    target = destination / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text('fixture ' + name)
+                    copies[name] = runner.digest(target)
+                return {'darwin_interface_binding': {'changed_upstream': {runner.BINDING_SOURCE: copies[runner.BINDING_SOURCE]}},
+                        'h3_lifetime_patch': {'changed_upstream': {runner.H3_DIALER: copies[runner.H3_DIALER]}},
+                        'outbound_loader': {'copied_sha256': {name: copies[name] for name in (runner.OUTBOUND_LOADER, runner.OUTBOUND_HELPER)}}}
+
             def fake_checked(name, command, **kwargs):
                 commands.append(command)
                 kwargs['results'].append({'name': name, 'exit_code': 0})
@@ -820,6 +868,7 @@ class PreservationRunnerGuards(unittest.TestCase):
                     mock.patch.object(runner, 'os', SimpleNamespace(name='posix', environ=os.environ, sep=os.sep)), \
                     mock.patch.object(runner.common, 'MANIFEST', manifest), \
                     mock.patch.object(runner, 'source_snapshot', return_value={'synthetic': 'hash'}), \
+                    mock.patch.object(runner, 'prepare_protected_core', side_effect=prepare_copy), \
                     mock.patch.object(runner.common, 'checked', side_effect=fake_checked):
                 self.assertEqual(runner.main(), 0)
             self.assertTrue(any('test' in command and '-c' in command for command in commands))
@@ -831,7 +880,9 @@ class PreservationRunnerGuards(unittest.TestCase):
             self.assertFalse(any(runner.SELECTED_TEST in selection for selection in selections))
             report = json.loads((evidence / 'result.json').read_text())
             self.assertFalse(report['runtime_requested'])
-            self.assertFalse(report['core_overlay_applied'])
+            self.assertTrue(report['core_overlay_applied'])
+            self.assertFalse(report['native_dns_context_overlay_applied'])
+            self.assertTrue(report['outbound_loader_copy_unchanged'])
             self.assertTrue(report['success'])
 
 

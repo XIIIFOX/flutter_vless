@@ -265,6 +265,20 @@ def copy_and_apply(source, destination, *, go='go', caches=None, routing=True, h
 def patches():
     dispatcher = 'app/dispatcher/default.go'
     return [
+        ('infra/conf/xray.go', '''	rawConfig, err := outboundConfigLoader.LoadWithID(settings, c.Protocol)
+	if err != nil {
+		return nil, errors.New("failed to load outbound detour config for protocol ", c.Protocol).Base(err)
+	}
+	if c.LegacyMux != nil {
+		errors.LogWarning(context.Background(), `The legacy "mux" setting is ignored. To enable Multiplex for VLESS or VMess outbounds, use "settings.multiplex". If Multiplex is disabled, Xray will use ordinary outbound connections.`)
+	}
+''', '''	settings, err := nativeOutboundSettings(c.Protocol, settings, c.LegacyMux)
+	if err != nil { return nil, errors.New("invalid outbound settings").Base(err) }
+	rawConfig, err := outboundConfigLoader.LoadWithID(settings, c.Protocol)
+	if err != nil {
+		return nil, errors.New("failed to load outbound detour config for protocol ", c.Protocol).Base(err)
+	}
+'''),
         # These failures occur before an instance exists. The optional
         # routing grant is already live and must not survive a bad config.
         ('core/xray.go', 'if err := platform.ReloadEnvSettings(); err != nil {',

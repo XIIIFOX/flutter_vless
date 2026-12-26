@@ -1,0 +1,74 @@
+name: macOS published Vision replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: First transfer at 5 MiB/s, followed by a ten-second reconnect
+        type: choice
+        options: ['180', '3600']
+        default: '180'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-hour
+  cancel-in-progress: false
+
+jobs:
+  macos-release-hour:
+    if: github.repository == 'XIIIFOX/flutter_vless' && github.ref == 'refs/heads/main'
+    name: ${{ matrix.runner }} published Xray + HEV, ${{ inputs.seconds }}s
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-26-intel, arch: x86_64}
+          - {runner: macos-26, arch: arm64}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Identify the SDK producer and runner
+        id: producer
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          mkdir -p build/macos-hour
+          { uname -m; sw_vers; xcodebuild -version; git rev-parse HEAD; } | tee build/macos-hour/runner.txt
+          PYTHONPATH=tool python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import re
+          from install_published_apple_runtime import HEAD, CORE_VERSION, REVISION
+          from test_protocol_runtime_matrix import VERSION
+          if not re.fullmatch('[a-f0-9]{40}', HEAD) or (CORE_VERSION, REVISION) != (VERSION, 'r1'):
+              raise ValueError('Update the published SDK pins before dispatch')
+          print('head=' + HEAD)
+          PY
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.producer.outputs.head }}
+          path: build/apple-published-producer
+          persist-credentials: false
+      - name: Install public Xray after matching manifest, source, SwiftPM and Example pins
+        run: python3 tool/install_published_apple_runtime.py --platform macos
+      - name: Measure owned Darwin TCP through the published SDK and verify reconnect
+        env:
+          DURATION: ${{ inputs.seconds }}
+        run: python3 tool/run_macos_release_hour.py --seconds "$DURATION"
+      - name: Retain performance windows and verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release-${{ matrix.arch }}-${{ inputs.seconds }}s-${{ github.run_id }}
+          path: |
+            build/macos-hour/runner.txt
+            build/macos-hour/inputs.json
+            build/macos-hour/results/
+            build/published_apple_runtime/macos/result.json
+            build/published_apple_runtime/macos/manifest.json
+          retention-days: 30
+          if-no-files-found: warn

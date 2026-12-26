@@ -58,6 +58,39 @@ class PublishedHourTests(unittest.TestCase):
     def test_long(self):
         self.check_replay(3600)
 
+    def test_delayed_source_does_not_waive_progress_check(self):
+        self.capture(3600)
+        path = self.root / 'native-tcp-utun.json'
+        report = json.loads(path.read_text())
+        phase = report['phases'][0]
+        gap = 1.167432972
+        phase.update(maximum_verified_progress_gap_s=gap, longest_progress_gaps=[dict(
+            block_index=8022, verified_at_elapsed_s=101.438559, gap_s=gap,
+            origin_scheduled_uptime_s=470.800992332, origin_generated_uptime_s=471.86254234,
+            client_verified_uptime_s=471.964387512)])
+        report['windows'][20]['maximum_verified_progress_gap_s'] = gap
+        path.write_text(json.dumps(report))
+        with patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.summary)}):
+            with self.assertRaisesRegex(ValueError, 'Progress gap.*first_connection'):
+                subject.audit(self.root, 3600)
+        self.assertIn('|first_connection|8022|101.439|1167.43|1061.55|101.85|', self.summary.read_text())
+        self.assertIn('1.167432972', (self.root / 'windows.csv').read_text())
+
+    def test_gap_without_source_timing_keeps_full_duration(self):
+        phase = dict(phase='reconnected', longest_progress_gaps=[
+            dict(block_index=8, verified_at_elapsed_s=1.5, gap_s=0.945)])
+        self.assertEqual('|reconnected|8|1.500|945.00|—|—|', subject.gap_table([phase])[-1])
+
+    def test_one_second_reconnect_window_fails_even_with_clean_summary(self):
+        self.capture(180)
+        path = self.root / 'native-tcp-utun.json'
+        report = json.loads(path.read_text())
+        report['windows'][-1]['maximum_verified_progress_gap_s'] = 1
+        path.write_text(json.dumps(report))
+        with patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.summary)}):
+            with self.assertRaisesRegex(ValueError, 'Progress gap.*reconnected'):
+                subject.audit(self.root, 180)
+
     def test_missing_calibration(self):
         self.capture(180)
         self.calibration.write_text('')

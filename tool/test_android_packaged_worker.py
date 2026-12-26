@@ -5,13 +5,14 @@ import tempfile
 import unittest
 import zipfile
 
-from verify_android_soak_runtime import ROOT, sha, verify_payload, worker_pins
+from verify_android_soak_runtime import ROOT, VERSION, sha, verify_payload, worker_pins
 
 
 class PackagedWorkerTest(unittest.TestCase):
     def test_reviewed_worker_sets_are_distinct(self):
         central = worker_pins('26.11.9-protect1')
-        candidate = worker_pins('26.11.9-protect3')
+        candidate = worker_pins(VERSION)
+        self.assertEqual(candidate, worker_pins('26.11.9-protect3'))
         self.assertEqual(set(central), set(candidate))
         for abi in central:
             self.assertNotEqual(central[abi], candidate[abi])
@@ -35,9 +36,9 @@ class PackagedWorkerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             abi = 'arm64-v8a'
-            plugin = root / 'tool/fixtures/tcp_tuple_reuse'
+            plugin = root / 'packages/flutter_vless_android/android'
             plugin.mkdir(parents=True)
-            pins = plugin / 'protect1.sha256.json'
+            pins = plugin / 'tun2socks.sha256.json'
             pins.write_text(json.dumps({abi: sha(b'current')}))
             aar, apk = root / 'core.aar', root / 'app.apk'
             stale = root / 'stale.aar'

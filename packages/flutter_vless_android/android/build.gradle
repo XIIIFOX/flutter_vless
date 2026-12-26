@@ -15,11 +15,30 @@ buildscript {
     }
 }
 
+def xrayVersion = findProperty('flutterVlessXrayRuntimeVersion') ?: '26.12.22-protect1'
+def xrayModule = "dev.tfox.fluttervless:xray-android:${xrayVersion}"
+def releaseRuntime = xrayVersion == '26.12.22-protect1'
+def releaseSha256 = 'f755dbe74097763381259ab5b6adcad45ba01ea32b4bd4c4ec45d83dc4eb6743'
 rootProject.allprojects {
     repositories {
-        def localRuntimeRepo = findProperty('flutterVlessAndroidRuntimeRepo') ?: System.getenv('FLUTTER_VLESS_ANDROID_RUNTIME_REPO')
-        if (localRuntimeRepo) {
-            maven { url uri(localRuntimeRepo) }
+        if (releaseRuntime) {
+            // Fixed tag and exact module only. Never fall back to another repository.
+            exclusiveContent {
+                forRepository {
+                    ivy {
+                        name = 'flutterVlessAndroidRelease'
+                        url = uri("https://github.com/XIIIFOX/flutter_vless/releases/download/xray-android-v${xrayVersion}")
+                        patternLayout { artifact '[artifact]-[revision](-[classifier]).[ext]' }
+                        metadataSources { artifact() }
+                    }
+                }
+                filter { includeVersion 'dev.tfox.fluttervless', 'xray-android', xrayVersion }
+            }
+        } else {
+            def localRuntimeRepo = findProperty('flutterVlessAndroidRuntimeRepo') ?: System.getenv('FLUTTER_VLESS_ANDROID_RUNTIME_REPO')
+            if (localRuntimeRepo) {
+                maven { url uri(localRuntimeRepo) }
+            }
         }
         google()
         mavenCentral()
@@ -160,5 +179,21 @@ if (nativeRoutingPreviewInput) {
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.code.gson:gson:2.10.1'
-    implementation "dev.tfox.fluttervless:xray-android:${findProperty('flutterVlessXrayRuntimeVersion') ?: '26.11.9-protect1'}"
+    implementation(releaseRuntime ? "${xrayModule}@aar" : xrayModule)
+}
+
+// Consuming apps don't inherit Example's verification-metadata.xml.
+if (releaseRuntime) {
+    def aar = configurations.detachedConfiguration(dependencies.create("${xrayModule}@aar"))
+    def verifyRuntime = tasks.register('verifyXrayRuntime') {
+        inputs.files(aar)
+        doLast {
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            aar.singleFile.eachByte(65536) { bytes, n -> digest.update(bytes, 0, n) }
+            if (digest.digest().encodeHex().toString() != releaseSha256) {
+                throw new GradleException("Unexpected SHA-256 for ${xrayModule}")
+            }
+        }
+    }
+    tasks.named('preBuild').configure { dependsOn verifyRuntime }
 }

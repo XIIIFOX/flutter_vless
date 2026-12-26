@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / 'tool/fixtures/xdrive-v26.11.9'
+FIXTURE = ROOT / 'tool/fixtures/xdrive-v26.12.22'
 spec = importlib.util.spec_from_file_location('xdrive_lifetime_patch', ROOT / 'third_party/xray-native-dns/xdrive_lifetime_patch.py')
 patch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(patch)
@@ -36,39 +36,42 @@ class XdriveLifetimePatchTests(unittest.TestCase):
 
     def test_full_fixture_is_bound_to_reviewed_official_module(self):
         receipt = json.loads((FIXTURE / 'manifest.json').read_text())
-        self.assertEqual(receipt['core_commit'], '676eaf66f8f05d4d558ee7a74b4736623d3feeb9')
+        self.assertEqual(receipt['core_commit'], 'cb0b20ee851d7fd68a903756b0c6ae3cd6486349')
         self.assertEqual(receipt['upstream_sha256'], patch.UPSTREAM_SHA256)
         for path, expected in receipt['upstream_sha256'].items():
             self.assertEqual(hashlib.sha256((FIXTURE / path).read_bytes()).hexdigest(), expected, path)
 
-    def test_legacy_fixture_exposes_detached_sessions_and_process_cache(self):
-        self.assertIn('shared   = make(map[string]Storage)', (self.root / 'transport/internet/xdrive/storage.go').read_text())
-        self.assertIn('newSlotConn(context.Background()', (self.root / 'transport/internet/xdrive/xdrive.go').read_text())
+    def test_upstream_fixture_has_session_leases_and_process_cache(self):
+        self.assertIn('shared   = make(map[string]*storageOwner)', (self.root / 'transport/internet/xdrive/storage.go').read_text())
+        self.assertIn('context.WithoutCancel(ctx), streamSettings.FinalMask.OwnerCtx', (self.root / 'transport/internet/xdrive/xdrive.go').read_text())
         self.assertNotIn('nativeXdriveLifetime', (self.root / 'core/xray.go').read_text())
 
     def test_patched_core_owns_services_and_preserves_request_context(self):
         patch.apply(self.root, self.replace)
         core = (self.root / 'core/xray.go').read_text()
-        self.assertIn('internet.ContextWithNativeServiceLifetime(server.ctx)', core)
+        self.assertIn('internet.ContextWithNativeServiceLifetime(s.Ctx)', core)
         self.assertNotIn('"github.com/xtls/xray-core/transport/internet/xdrive"', core)
-        self.assertIn('if done { server.nativeXdriveLifetime.Close() }', core)
-        self.assertLess(core.index('s.nativeXdriveLifetime.Close()'), core.index('for _, f := range s.features', core.index('func (s *Instance) Close')))
+        self.assertLess(core.index('s.AddComponents(services)'), core.index('if err := initInstanceWithConfig('))
+        self.assertIn('if closeErr := s.Close(); closeErr != nil', core)
         source = (self.root / 'transport/internet/xdrive/xdrive.go').read_text()
-        self.assertEqual(source.count('newNativeStorage(ctx, streamSettings)'), 2)
-        self.assertIn('newNativeSlotConn(ctx, slots,', source)
-        self.assertIn('newNativeConn(ctx, storage,', source)
+        self.assertEqual(source.count('newNativeStorage(ctx,'), 2)
+        self.assertEqual(source.count('nativeWorkerContext(maskCtx)'), 2)
         self.assertIn('listenerCtx, cancel := nativeWorkerContext(ctx)', source)
         self.assertIn('func NativeLifetimeCapability() int64 { return 2 }', source)
         self.assertNotIn('newConn(context.Background()', source)
         self.assertNotIn('newSlotConn(context.Background()', source)
         client = (self.root / 'transport/internet/xdrive/client.go').read_text()
-        self.assertIn('owner: connCtx', client)
-        self.assertIn('context.AfterFunc(t.owner', client)
+        self.assertIn('context.AfterFunc(t.ctx', client)
         self.assertIn('context.WithCancel(nativeLifetimeContext(lifetime))', client)
-        owned = client[client.index('closeOwnedTransport :='):]
-        self.assertLess(owned.index('pktConn.Close()'), owned.index('tr.Close()'))
-        self.assertIn('if err != nil { closeOwnedTransport(); return nil, err }', owned)
-        self.assertEqual((self.root / 'transport/internet/xdrive/storage.go').read_bytes(), (FIXTURE / 'transport/internet/xdrive/storage.go').read_bytes())
+        owned = client[client.index('closers := common.ChainedClosable{packet.PacketConn, tr}'):]
+        self.assertEqual(owned.count('closers.Close()'), 2)
+        storage = (self.root / 'transport/internet/xdrive/storage.go').read_text()
+        self.assertIn('if len(lifetime) == 0 && config.Service != "local"', storage)
+        self.assertEqual(storage.count('(streamSettings, config, lifetime...)'), 3)
+        for file in ('s3', 'drive', 'template'):
+            text = (self.root / f'transport/internet/xdrive/{file}.go').read_text()
+            self.assertIn('nativeLifetimeContext(lifetime)', text)
+            self.assertIn('nativeOperationContext(ctx,', text)
 
     def test_all_boundaries_are_checked_before_any_write(self):
         for relative in {item[0] for item in patch.replacements()}:

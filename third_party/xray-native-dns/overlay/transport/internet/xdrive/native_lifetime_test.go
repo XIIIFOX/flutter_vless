@@ -62,14 +62,24 @@ func TestNativeXdriveSlotAndListenerWorkersFollowOwnedLifetime(t *testing.T) {
 	listener, releaseListener = nativeWorkerContext(coreContext)
 	defer releaseListener()
 	p := paramsFromConfig(&Config{PollIntervalMs: 3_600_000, MaxPollIntervalMs: 3_600_000})
-	store := newMemSlots() // pinned upstream's in-memory slot service.
-	ring, err := makeRing(coreContext, store, "owned-idle-worker", p)
+	store, err := newDriveStorage(nil, &Config{Service: "google-drive", RemoteFolder: "test-folder", Secrets: []string{"test", "test", "test"}}, owner.ServiceContext())
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
+	// No network: the real slot reader blocks at its first OAuth exchange.
+	blocked := &nativeBlockingTransport{started: make(chan struct{})}
+	store.tokenClient = &http.Client{Transport: blocked}
+	ring := lazyRing("owned-idle-worker", 2, []string{"a", "b", "c", "d", "e", "f"})
 	closed := make(chan struct{})
-	connection := newNativeSlotConn(coreContext, store, ring.Up, ring.Down, p, nil, func() { close(closed) })
+	worker, releaseWorker := nativeWorkerContext(coreContext)
+	connection := newSlotConn(worker, store, ring.Up, ring.Down, p, nil, nil, func() { releaseWorker(); close(closed) })
 	defer connection.Close()
+	select {
+	case <-blocked.started:
+	case <-time.After(time.Second):
+		t.Fatal("slot worker never reached fake OAuth")
+	}
 	owner.Close()
 	if parent.Err() != nil || coreContext.Err() != nil {
 		t.Fatal("cloud worker cancellation escaped to Core/caller")
@@ -103,6 +113,26 @@ func TestNativeXdriveSlotAndListenerWorkersFollowOwnedLifetime(t *testing.T) {
 	}
 }
 
+func nativeTestStorage(ctx context.Context, stream *internet.MemoryStreamConfig) (*storageOwner, error) {
+	if stream == nil {
+		return newNativeStorage(ctx, nil, nil, nil)
+	}
+	return newNativeStorage(ctx, stream, stream, stream.ProtocolSettings.(*Config))
+}
+
+func nativeTestSession(t *testing.T, root *storageOwner) backend {
+	t.Helper()
+	child, release, err := root.session("test-session")
+	if err := root.release(""); err != nil {
+		t.Fatal(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	return child
+}
+
 func TestNativeXdriveStorageCannotEscapeItsCoreOrCompiledSocketPolicy(t *testing.T) {
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -111,26 +141,38 @@ func TestNativeXdriveStorageCannotEscapeItsCoreOrCompiledSocketPolicy(t *testing
 	second, otherOwner := ContextWithNativeLifetime(parent)
 	defer otherOwner.Close()
 	stream := nativeS3Stream()
-	a, err := newNativeStorage(first, stream)
+	a, err := nativeTestStorage(first, stream)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := newNativeStorage(first, stream)
+	b, err := nativeTestStorage(first, stream)
 	if err != nil || a != b {
 		t.Fatal("same owner/compiled stream lost its cache")
 	}
-	c, err := newNativeStorage(second, stream)
+	c, err := nativeTestStorage(second, stream)
 	if err != nil || a == c {
 		t.Fatal("cloud cache escaped into another Core")
 	}
 	clone := *stream
 	clone.SocketSettings = &internet.SocketConfig{Interface: "synthetic-different-underlay"}
-	d, err := newNativeStorage(first, &clone)
+	d, err := nativeTestStorage(first, &clone)
 	if err != nil || a == d {
 		t.Fatal("cloud cache reused another compiled socket policy")
 	}
+	for _, root := range []*storageOwner{a, b, c, d} {
+		if err := root.release(""); err != nil {
+			t.Fatal(err)
+		}
+	}
 	owner.Close()
 	owner.Close()
+	sharedMu.Lock()
+	retained := len(a.sessions) + len(d.sessions)
+	other := c.sessions[""]
+	sharedMu.Unlock()
+	if retained != 0 || other != 1 {
+		t.Fatal("service root leases crossed owner lifetime")
+	}
 	if owner.ResourceCount() != 0 || parent.Err() != nil || second.Err() != nil {
 		t.Fatal("close retained cache or cancelled a foreign owner")
 	}
@@ -139,10 +181,10 @@ func TestNativeXdriveStorageCannotEscapeItsCoreOrCompiledSocketPolicy(t *testing
 	default:
 		t.Fatal("Core lifetime was not cancelled")
 	}
-	if _, err := newNativeStorage(first, stream); err == nil {
+	if _, err := nativeTestStorage(first, stream); err == nil {
 		t.Fatal("closed Core admitted a cloud request")
 	}
-	if _, err := newNativeStorage(first, nil); err == nil {
+	if _, err := nativeTestStorage(first, nil); err == nil {
 		t.Fatal("nil stream accepted")
 	}
 }
@@ -151,6 +193,8 @@ type nativeBlockingTransport struct {
 	started chan struct{}
 	once    sync.Once
 }
+
+func (n *nativeBlockingTransport) CloseIdleConnections() {}
 
 func (n *nativeBlockingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	n.once.Do(func() { close(n.started) })
@@ -164,8 +208,8 @@ func TestNativeXdriveCoreCloseCancelsTokenOrServiceRequestWithoutStallWait(t *te
 	ctx, owner := ContextWithNativeLifetime(parent)
 	defer owner.Close()
 	blocked := &nativeBlockingTransport{started: make(chan struct{})}
-	transport := &serviceTransport{owner: ctx, plain: blocked, secure: blocked, stall: time.Minute}
-	request, _ := http.NewRequestWithContext(context.Background(), "GET", "http://no-socket.invalid/", nil)
+	transport := &serviceTransport{ctx: ctx, h1Hosts: new(sync.Map), secure: blocked, stall: time.Minute}
+	request, _ := http.NewRequestWithContext(context.Background(), "GET", "https://no-socket.invalid/", nil)
 	done := make(chan error, 1)
 	go func() { _, err := transport.RoundTrip(request); done <- err }()
 	select {
@@ -194,7 +238,7 @@ func TestNativeXdriveCoreCloseCancelsSharedOAuthRefresh(t *testing.T) {
 	storage := &driveStorage{driveShared: &driveShared{
 		nativeContext: ownerContext,
 		tokenClient:   &http.Client{Transport: transport},
-		tokenURL:      "http://no-socket.invalid/token",
+		tokenLock:     make(chan struct{}, 1),
 	}}
 	waiter, cancel := context.WithCancel(context.Background())
 	defer cancel()

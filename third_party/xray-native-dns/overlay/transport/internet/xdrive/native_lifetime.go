@@ -56,7 +56,7 @@ func nativeOperationContext(ctx, owner context.Context) (context.Context, func()
 
 // Each registry entry holds one root lease. Other leases belong to the
 // upstream Dial and Serve paths, which release them after admission/close.
-type nativeStorageRoot struct { *storageOwner }
+type nativeStorageRoot struct{ *storageOwner }
 
 func (r nativeStorageRoot) Close() error { return r.release("") }
 
@@ -68,7 +68,9 @@ func newNativeStorage(ctx context.Context, compiled, stream *internet.MemoryStre
 	if !owned || config.Service == "local" {
 		return newStorage(stream, config)
 	}
-	if owner.ServiceContext().Err() != nil { return nil, context.Canceled }
+	if owner.ServiceContext().Err() != nil {
+		return nil, context.Canceled
+	}
 	if stream.FinalMask.HasMasks() {
 		// As upstream, opaque masks may not share any transport.
 		return newStorage(stream, config, owner.ServiceContext())
@@ -76,10 +78,14 @@ func newNativeStorage(ctx context.Context, compiled, stream *internet.MemoryStre
 	key := nativeStorageKey{stream: compiled, identity: shareKey(stream, config)}
 	resource, err := owner.Resource(key, func(ownerContext context.Context) (io.Closer, error) {
 		storage, err := newStorage(stream, config, ownerContext)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		return nativeStorageRoot{storage}, nil
 	})
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	storage := resource.(nativeStorageRoot).storageOwner
 	sharedMu.Lock()
 	defer sharedMu.Unlock()

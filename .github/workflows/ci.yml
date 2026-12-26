@@ -259,6 +259,44 @@ jobs:
           python tool\windows\test_native_udp_receiver.py
           if not "%ERRORLEVEL%"=="0" exit /b 1
 
+  # This experimental transport has never been shipped. Keep the entire
+  # original harness and toolchain together, outside the production checkout.
+  historical-dns-preview:
+    if: github.event_name != 'workflow_dispatch' || inputs.validation == 'all' || inputs.validation == 'core-dns-context' || inputs.validation == 'compatibility' || inputs.validation == 'native-listeners' || inputs.validation == 'preparation-report' || inputs.validation == 'native-config'
+    name: Historical DNS preview only, Xray 26.11.9 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 423a826d07cce8779c5852983b1f0d59efcbc0e1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: third_party/xray-mobile/go.mod
+          cache: false
+      - name: Run the unmodified private DNS experiment with its original Core
+        run: python tool/test_native_dns_context_runtime.py --run-runtime
+      - name: Preserve historical evidence separately
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: historical-dns-preview-423a826d-${{ matrix.os }}
+          path: |
+            build/native_dns_context_runtime/*.log
+            build/native_dns_context_runtime/result.json
+          if-no-files-found: error
+          retention-days: 7
+
   core-dns-context:
     if: github.event_name != 'workflow_dispatch' || inputs.validation == 'all' || inputs.validation == 'core-dns-context' || inputs.validation == 'compatibility' || inputs.validation == 'native-listeners' || inputs.validation == 'preparation-report' || inputs.validation == 'native-config'
     name: Scoped Core DNS runtime (${{ matrix.os }})
@@ -300,8 +338,6 @@ jobs:
           python3 tool/test_acceptance_safari_action.py
           python3 tool/test_acceptance_owned_manager_safety.py
           python3 tool/test_acceptance_web_runtime_capabilities.py
-      - name: Test unpublished DNS context with actual isolated Core instances
-        run: python tool/test_native_dns_context_runtime.py --run-runtime
       - name: Test production preparation with Classic and H3 lifetime cleanup
         run: python tool/test_native_dns_preservation.py --run-runtime
       - name: Test optional VPN routing seam with isolated pinned Core
@@ -341,8 +377,6 @@ jobs:
         with:
           name: scoped-core-dns-${{ matrix.os }}
           path: |
-            build/native_dns_context_runtime/*.log
-            build/native_dns_context_runtime/result.json
             build/native_dns_preservation/*.log
             build/native_dns_preservation/result.json
             build/native_vpn_routing/*.log
@@ -472,7 +506,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          # Flutter 3.50 requires Gradle 9.3.1. Exercise the shipped Gradle 8 project.
           flutter-version: '3.50.0'
           cache: true
       - name: Install Android SDK platform
@@ -488,7 +521,7 @@ jobs:
       - name: Run plugin Kotlin unit tests
         env:
           FLVLESS_EXPORT_ROUTING_PAIR: ${{ runner.temp }}/android-routing-pair
-        run: python3 tool/with_android_local_runtime.py :flutter_vless_android:testDebugUnitTest --stacktrace
+        run: python3 tool/with_android_local_runtime.py :verifyBuiltInKotlin :flutter_vless_android:testDebugUnitTest --stacktrace
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.3'

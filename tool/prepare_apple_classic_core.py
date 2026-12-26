@@ -19,7 +19,8 @@ UPSTREAM = ('app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/dns/nameserver_t
             'app/observatory/observer.go',
             'core/xray.go', 'transport/internet/xdrive/xdrive.go', 'transport/internet/xdrive/client.go',
             'transport/internet/xdrive/drive.go', 'transport/internet/xdrive/s3.go',
-            'transport/internet/xdrive/storage.go', 'app/geodata/geodata.go', 'app/geodata/download.go')
+            'transport/internet/xdrive/storage.go', 'transport/internet/xdrive/template.go',
+            'app/geodata/geodata.go', 'app/geodata/download.go')
 HELPERS = ('native_classic_lifetime.go', 'native_classic_lifetime_test.go')
 LIFETIME_SCOPE = ['classic_dns', 'xhttp_h3_dial', 'xdrive_services', 'geodata_updater', 'xhttp_h2_listener_cleanup']
 IOS_UDP_INPUTS = (

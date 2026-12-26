@@ -200,7 +200,7 @@ class AndroidPreviewControls(unittest.TestCase):
                 mock.patch.object(package, 'git_blob', side_effect=lambda root, head, name: (root / name).read_bytes(), create=True):
             return package.validate(self.preview, HEAD, self.root)
 
-    def build_with_double(self, output, *, mutation=None, failure=None, release=False):
+    def build_with_double(self, output, *, mutation=None, failure=None, release=False, routing_preview=False):
         commands = []
         self.build_commands = commands
         def checked(name, command, out, environment, results, **options):
@@ -210,7 +210,7 @@ class AndroidPreviewControls(unittest.TestCase):
             results.append({'name': name, 'exit_code': 0})
             if name == 'ordinary-core-build':
                 shutil.copytree(self.preview / 'fresh-jni', out / 'fresh-jni')
-                if release:
+                if release or routing_preview:
                     path = next((out / 'fresh-jni').glob('routing-preview-*.json'))
                     value = json.loads(path.read_text())
                     value['output_directory'] = str(out / 'fresh-jni')
@@ -220,18 +220,18 @@ class AndroidPreviewControls(unittest.TestCase):
             if mutation is not None:
                 mutation(name, out)
         environment = {'CI': 'true', 'GITHUB_ACTIONS': 'true'}
-        if release:
+        if release or routing_preview:
             environment.update(SIGNING_IN_MEMORY_KEY='synthetic-private-signing-key',
                                SIGNING_IN_MEMORY_KEY_PASSWORD='synthetic-signing-password')
         with mock.patch.dict(os.environ, environment, clear=True), \
                 mock.patch.object(builder.os, 'uname', return_value=mock.Mock(sysname='Linux')), \
                 mock.patch.object(builder.subprocess, 'check_output', return_value='go version go1.27.5 linux/amd64\n'), \
                 mock.patch.object(builder, 'git_head', return_value=HEAD), mock.patch.object(builder, 'checked', side_effect=checked):
-            return builder.build(output, HEAD, self.root, release=release), commands
+            return builder.build(output, HEAD, self.root, release=release, routing_preview=routing_preview), commands
 
-    def release_fixture(self):
+    def release_fixture(self, *, routing_preview=False):
         old_version = self.version
-        self.version = '26.12.22-protect1'
+        self.version = builder.preview_version(HEAD, routing=True) if routing_preview else '26.12.22-protect1'
         new_core = self.root / 'build/security-android-routing.fixture/Core'
         shutil.copytree(self.core, new_core)
         self.core = new_core
@@ -255,10 +255,11 @@ class AndroidPreviewControls(unittest.TestCase):
             '<version>' + self.version + '</version></project>')
         for suffix in ('-sources.jar', '-javadoc.jar'):
             (target / ('xray-android-' + self.version + suffix)).write_bytes(b'synthetic archive')
-        for suffix in ('.aar', '.pom', '-sources.jar', '-javadoc.jar'):
-            (target / ('xray-android-' + self.version + suffix + '.asc')).write_bytes(
-                b'-----BEGIN PGP SIGNATURE-----\nsynthetic presence only\n-----END PGP SIGNATURE-----\n')
-        self.result.update(version=self.version, release_candidate=True,
+        if not routing_preview:
+            for suffix in ('.aar', '.pom', '-sources.jar', '-javadoc.jar'):
+                (target / ('xray-android-' + self.version + suffix + '.asc')).write_bytes(
+                    b'-----BEGIN PGP SIGNATURE-----\nsynthetic presence only\n-----END PGP SIGNATURE-----\n')
+        self.result.update(version=self.version, release_candidate=not routing_preview,
                            copied_mobile_source_unchanged=True,
                            core_build_receipt=self.receipt_path.relative_to(self.preview).as_posix(),
                            aar=self.aar.relative_to(self.preview).as_posix())
@@ -268,6 +269,32 @@ class AndroidPreviewControls(unittest.TestCase):
         with mock.patch.object(package, 'git_head', return_value=HEAD), \
                 mock.patch.object(package, 'git_blob', side_effect=lambda root, head, name: (root / name).read_bytes()):
             return package.validate(self.preview, HEAD, self.root, release=True)
+
+    def test_unsigned_routing_preview_has_its_own_coordinates_and_no_signing(self):
+        self.release_fixture(routing_preview=True)
+        result, commands = self.build_with_double(self.root / 'build/unsigned', routing_preview=True)
+        self.assertEqual('26.12.22-routing-preview.' + HEAD[:12], result['version'])
+        self.assertFalse(result['release_candidate'])
+        self.assertEqual('1', commands[0][2]['XRAY_NATIVE_ROUTING'])
+        for _, _, env in commands:
+            self.assertFalse(any(key.startswith('SIGNING_') for key in env))
+        with mock.patch.object(package, 'git_head', return_value=HEAD), \
+                mock.patch.object(package, 'git_blob', side_effect=lambda root, head, name: (root / name).read_bytes()):
+            output = self.root / 'build/unsigned-artifact'
+            manifest = package.package(self.preview, output, HEAD, self.root, routing_preview=True)
+            self.assertEqual(1, manifest['routing_capability_expected'])
+            self.assertEqual({}, manifest['signed_artifacts_sha256'])
+            self.assertNotIn('central_bundle', manifest)
+            with self.assertRaises(ValueError):
+                package.validate(self.preview, HEAD, self.root, release=True)
+            with self.assertRaises(ValueError):
+                package.validate(self.preview, HEAD, self.root)
+            with self.assertRaisesRegex(ValueError, 'cannot be a release'):
+                package.validate(self.preview, HEAD, self.root, release=True, routing_preview=True)
+            self.receipt['routing_tags'].pop()
+            self.save()
+            with self.assertRaisesRegex(ValueError, 'copy|tags'):
+                package.validate(self.preview, HEAD, self.root, routing_preview=True)
 
     def test_final_release_requires_routing_and_signing_byte_provenance(self):
         self.release_fixture()

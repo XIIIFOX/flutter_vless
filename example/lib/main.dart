@@ -199,8 +199,10 @@ class _HomePageState extends State<HomePage> {
           groupIdentifier: 'group.dev.tfox.flutterXray');
       final version = await plugin.getCoreVersion();
       if (mounted) setState(() => coreVersion = version);
-    } catch (error) {
-      if (mounted) setState(() => coreVersion = 'Unavailable: $error');
+    } on MissingPluginException {
+      if (mounted) setState(() => coreVersion = missingPluginMessage);
+    } catch (_) {
+      if (mounted) setState(() => coreVersion = 'Unavailable');
     }
   }
 
@@ -227,10 +229,12 @@ class _HomePageState extends State<HomePage> {
                   await ExampleOptionsStorage.save(options);
                 },
               )));
-    } catch (error) {
+    } on MissingPluginException {
+      _showMissingPlugin();
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Options unavailable: $error')));
+            const SnackBar(content: Text('Options unavailable.')));
       }
     }
   }
@@ -246,8 +250,27 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+  void _showMissingPlugin() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text(missingPluginMessage)));
+  }
+
   Future<void> _requestPermission() async {
-    final ok = await flutterVless.requestPermission();
+    final bool ok;
+    try {
+      ok = await flutterVless.requestPermission();
+    } on MissingPluginException {
+      _showMissingPlugin();
+      return;
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to request VPN permission.')),
+        );
+      }
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(ok ? 'Permission granted' : 'Permission denied'),
@@ -292,9 +315,12 @@ class _HomePageState extends State<HomePage> {
     final request = preparationRequest;
     // An older Start cannot clear this Stop while its native reply is pending.
     setState(() => pendingConnectionRequest = request);
-    await flutterVless.stopVless();
-    if (mounted && pendingConnectionRequest == request) {
-      setState(() => pendingConnectionRequest = null);
+    try {
+      await flutterVless.stopVless();
+    } finally {
+      if (mounted && pendingConnectionRequest == request) {
+        setState(() => pendingConnectionRequest = null);
+      }
     }
   }
 
@@ -440,10 +466,12 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       );
-    } on PlatformException catch (error) {
+    } on MissingPluginException {
+      _showMissingPlugin();
+    } on PlatformException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Diagnostics unavailable: ${error.message}')),
+        const SnackBar(content: Text('Diagnostics unavailable.')),
       );
     }
   }
@@ -614,6 +642,8 @@ class _HomePageState extends State<HomePage> {
               FocusScope.of(context).unfocus();
               await _connect();
             }
+          } on MissingPluginException {
+            _showMissingPlugin();
           } on PlatformException catch (error) {
             if (error.code == 'VPN_START_CANCELLED') return;
             if (!context.mounted) return;

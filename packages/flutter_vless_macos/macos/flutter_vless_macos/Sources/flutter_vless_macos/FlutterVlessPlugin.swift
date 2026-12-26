@@ -1168,6 +1168,27 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         switch call.method {
         case "getCapabilities":
             result(capabilities())
+        case "clearQuickAccessProfile":
+            guard let group = controlGroup, !group.isEmpty else {
+                result(FlutterError(code: "NOT_INITIALIZED",
+                                    message: "Initialize the plugin before clearing quick access.", details: nil))
+                return
+            }
+            // Revoke immediately, then fence a start already saving its profile.
+            // Capture the original group so a later initialization cannot redirect the clear.
+            VlessSystemControl.clear(group: group)
+            let clearing = commands.submit { VlessSystemControl.clear(group: group) }
+            Task {
+                do {
+                    try await clearing.value
+                    result(nil)
+                } catch {
+                    result(FlutterError(code: "QUICK_ACCESS_CLEAR_FAILED",
+                                        message: "Could not clear quick access.", details: nil))
+                }
+            }
+        case "requestAddQuickTile":
+            result("unsupported")
         case "getSecurityCapabilities":
             result(["certificateAssetsDirectory": true, "vpnRouting": true])
         case "requestPermission":

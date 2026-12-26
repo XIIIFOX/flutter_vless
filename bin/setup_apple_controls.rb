@@ -98,6 +98,14 @@ target.build_configurations.each do |configuration|
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => '$(inherited) FLUTTER_VLESS_WIDGET_EXTENSION',
     'MARKETING_VERSION' => marketing_version, 'CURRENT_PROJECT_VERSION' => build_number, 'CODE_SIGN_STYLE' => 'Automatic')
   settings['DEVELOPMENT_TEAM'] = options[:team] || host.build_configurations.first.build_settings['DEVELOPMENT_TEAM']
+  # The host can override the project's ad-hoc identity for the macOS SDK.
+  # The widget has App Group entitlements and needs the same override.
+  if platform == 'macos'
+    key = 'CODE_SIGN_IDENTITY[sdk=macosx*]'
+    host_config = host.build_configurations.find { |c| c.name == configuration.name }
+    identity = host_config&.build_settings&.fetch(key, nil)
+    settings[key] ||= identity if identity && identity != '-' && !settings.key?('CODE_SIGN_IDENTITY')
+  end
   settings[platform == 'ios' ? 'IPHONEOS_DEPLOYMENT_TARGET' : 'MACOSX_DEPLOYMENT_TARGET'] = minimum
   settings['TARGETED_DEVICE_FAMILY'] = '1,2' if platform == 'ios'
 end

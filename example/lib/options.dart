@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_vless/flutter_vless.dart';
+
+import 'preparation_report.dart';
 
 /// Presentation belongs to the app; system actions are fixed native actions.
 class PluginOptionsPage extends StatefulWidget {
@@ -100,6 +103,20 @@ class _PluginOptionsPageState extends State<PluginOptionsPage> {
                   setState(() => change(v));
                 }
               }));
+  void showFailure(Object error) {
+    if (!mounted) return;
+    final message = switch (error) {
+      MissingPluginException() || UnsupportedError() => missingPluginMessage,
+      PlatformException(code: 'NOT_INITIALIZED') =>
+        'Initialize the plugin before changing quick access.',
+      PlatformException() => 'The system could not complete this action.',
+      ArgumentError(message: final String reason) => reason,
+      _ => 'Check the options and try again.',
+    };
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> operation(Future<Object?> Function() body) async {
     try {
       final result = await body();
@@ -108,10 +125,7 @@ class _PluginOptionsPageState extends State<PluginOptionsPage> {
             SnackBar(content: Text(result?.toString() ?? 'Done')));
       }
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$error')));
-      }
+      showFailure(error);
     }
   }
 
@@ -150,10 +164,7 @@ class _PluginOptionsPageState extends State<PluginOptionsPage> {
       await widget.onApply(options);
       if (mounted) Navigator.pop(context);
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$error')));
-      }
+      showFailure(error);
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -215,12 +226,13 @@ class _PluginOptionsPageState extends State<PluginOptionsPage> {
             OutlinedButton(
                 onPressed: () => operation(widget.onAddTile),
                 child: const Text('Add Android Quick Tile')),
-          OutlinedButton(
-              onPressed: () => operation(() async {
-                    await widget.onClearProfile();
-                    return 'Saved quick-access permission cleared';
-                  }),
-              child: const Text('Forget quick-access profile')),
+          if (caps.optionsVersion >= 1 && caps.quickAccessSurfaces.isNotEmpty)
+            OutlinedButton(
+                onPressed: () => operation(() async {
+                      await widget.onClearProfile();
+                      return 'Saved quick-access permission cleared';
+                    }),
+                child: const Text('Forget quick-access profile')),
           const Divider(),
           const Text('Reconnect Options', style: TextStyle(fontSize: 20)),
           SwitchListTile(

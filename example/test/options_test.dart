@@ -1,9 +1,53 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vless/flutter_vless.dart';
 import 'package:flutter_vless_example/options.dart';
 
 void main() {
+  const forget = 'Forget quick-access profile';
+  Widget page(VlessCapabilities capabilities, Future<void> Function() clear) =>
+      MaterialApp(
+        home: PluginOptionsPage(
+          initial: const VlessOptions(),
+          capabilities: capabilities,
+          onClearProfile: clear,
+          onAddTile: () async => QuickTileAddResult.unsupported,
+          onApply: (_) async {},
+        ),
+      );
+
+  testWidgets('hide quick actions without native support', (tester) async {
+    await tester.pumpWidget(page(const VlessCapabilities(), () async {}));
+    await tester.scrollUntilVisible(find.text('Reconnect Options'), 250,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text(forget), findsNothing);
+    expect(find.text('Add Android Quick Tile'), findsNothing);
+  });
+
+  for (final failure in [
+    MissingPluginException('clearQuickAccessProfile'),
+    UnsupportedError('quick-access unavailable'),
+  ]) {
+    testWidgets('no false success or raw ${failure.runtimeType} on a legacy Mac',
+        (tester) async {
+      await tester.pumpWidget(page(
+          const VlessCapabilities(
+              optionsVersion: 1,
+              quickAccessSurfaces: [QuickAccessSurface.menuBar]),
+          () async => throw failure));
+      await tester.scrollUntilVisible(find.text(forget), 250,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(forget));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Update or rebuild'), findsOneWidget);
+      expect(find.textContaining('clearQuickAccessProfile'), findsNothing);
+      expect(find.textContaining('permission cleared'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   const caps = VlessCapabilities(
       optionsVersion: 1,
       quickAccessSurfaces: [QuickAccessSurface.quickTile],

@@ -43,7 +43,7 @@ type launcherResponse struct {
 func requireLauncherResponse(t *testing.T, result launcherResponse, status string) {
 	t.Helper()
 	if result.Status != status || result.Schema != 1 || result.Capability != nativeLauncherCapability ||
-		result.CoreCommit != "676eaf66f8f05d4d558ee7a74b4736623d3feeb9" || result.HostQualified || result.SystemResolverAttempts != 0 {
+		result.CoreCommit != "cb0b20ee851d7fd68a903756b0c6ae3cd6486349" || result.HostQualified || result.SystemResolverAttempts != 0 {
 		t.Fatal("native child did not report the exact unqualified capability/status")
 	}
 }

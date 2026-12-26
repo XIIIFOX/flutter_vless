@@ -26,10 +26,10 @@ CLASSIC = ROOT / 'third_party/xray-native-dns'
 MOBILE = ROOT / 'third_party/xray-mobile'
 TAG = 'flutter_vless_core31_followups'
 PIN = {
-    'core_commit': '676eaf66f8f05d4d558ee7a74b4736623d3feeb9',
+    'core_commit': 'cb0b20ee851d7fd68a903756b0c6ae3cd6486349',
     'module': 'github.com/xtls/xray-core',
-    'module_version': 'v1.260327.1-0.20261109052709-676eaf66f8f0',
-    'module_sum': 'h1:p2uoadP+ulClbJ9dn+QioF2SfBqRly6VoKJosHqwcRo=',
+    'module_version': 'v1.260327.1-0.20261222153708-cb0b20ee851d',
+    'module_sum': 'h1:fKiNm8MvviHMyYHbkBGort9bV0C5zzbIeDYP7h1Inaw=',
 }
 
 
@@ -256,6 +256,33 @@ def run_units():
     return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(module)).wasSuccessful() else 1
 
 
+def pinned_source(go, evidence, environment, results, report):
+    module_text = (MOBILE / 'go.mod').read_text()
+    sum_text = (MOBILE / 'go.sum').read_text()
+    for manifest in [ROUTING / 'pin-manifest.json', CLASSIC / 'pin-manifest.json']:
+        validate_pin(json.loads(manifest.read_text()), module_text, sum_text)
+    common.checked('go-version', [go, 'version'], cwd=ROOT, environment=environment, seconds=15, results=results)
+    report['go_version'] = (evidence / 'go-version.log').read_text().strip()
+    common.checked('module-download', [go, 'mod', 'download', '-json', PIN['module']+'@'+PIN['module_version']],
+                   cwd=MOBILE, environment=environment, seconds=180, results=results)
+    source = validate_metadata(json.loads((evidence / 'module-download.log').read_text()))
+    # Version/Sum metadata alone is insufficient for an already-expanded
+    # cache tree. Let Go verify cached file contents against its module ZIP
+    # before treating the disposable copies as authenticated pinned input.
+    common.checked('module-cache-verify', [go, 'mod', 'verify'], cwd=MOBILE,
+                   environment=environment, seconds=120, results=results)
+    if (evidence / 'module-cache-verify.log').read_text().strip() != 'all modules verified':
+        raise ValueError('Module cache content verification did not report complete success')
+    source_before = tree_snapshot(source)
+    report['module_cache_source_sha256'] = source_before
+    common.checked('module-cache-path', [go, 'env', 'GOMODCACHE'], cwd=MOBILE,
+                   environment=environment, seconds=15, results=results)
+    cache = Path((evidence / 'module-cache-path.log').read_text().strip()).resolve()
+    if not cache.is_dir() or not source.is_relative_to(cache):
+        raise ValueError('Downloaded source is outside its reported module cache')
+    return source, cache, source_before
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-runtime', action='store_true')
@@ -283,29 +310,7 @@ def main(argv=None):
     try:
         snapshot = source_snapshot()
         report['root_source_sha256'] = snapshot
-        module_text = (MOBILE / 'go.mod').read_text()
-        sum_text = (MOBILE / 'go.sum').read_text()
-        for manifest in [ROUTING / 'pin-manifest.json', CLASSIC / 'pin-manifest.json']:
-            validate_pin(json.loads(manifest.read_text()), module_text, sum_text)
-        common.checked('go-version', [arguments.go, 'version'], cwd=ROOT, environment=environment, seconds=15, results=results)
-        report['go_version'] = (evidence / 'go-version.log').read_text().strip()
-        common.checked('module-download', [arguments.go, 'mod', 'download', '-json', PIN['module']+'@'+PIN['module_version']],
-                       cwd=MOBILE, environment=environment, seconds=180, results=results)
-        source = validate_metadata(json.loads((evidence / 'module-download.log').read_text()))
-        # Version/Sum metadata alone is insufficient for an already-expanded
-        # cache tree. Let Go verify cached file contents against its module ZIP
-        # before treating the disposable copies as authenticated pinned input.
-        common.checked('module-cache-verify', [arguments.go, 'mod', 'verify'], cwd=MOBILE,
-                       environment=environment, seconds=120, results=results)
-        if (evidence / 'module-cache-verify.log').read_text().strip() != 'all modules verified':
-            raise ValueError('Module cache content verification did not report complete success')
-        source_before = tree_snapshot(source)
-        report['module_cache_source_sha256'] = source_before
-        common.checked('module-cache-path', [arguments.go, 'env', 'GOMODCACHE'], cwd=MOBILE,
-                       environment=environment, seconds=15, results=results)
-        cache = Path((evidence / 'module-cache-path.log').read_text().strip()).resolve()
-        if not cache.is_dir() or not source.is_relative_to(cache):
-            raise ValueError('Downloaded source is outside its reported module cache')
+        source, cache, source_before = pinned_source(arguments.go, evidence, environment, results, report)
         applier = load_module(ROUTING / 'apply.py', 'core31_routing_applier')
         for kind, routing in [('ordinary', False), ('routing', True)]:
             core = evidence / ('Core-'+kind)

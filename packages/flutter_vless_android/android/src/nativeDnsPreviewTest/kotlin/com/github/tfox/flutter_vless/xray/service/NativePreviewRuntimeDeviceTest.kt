@@ -492,7 +492,7 @@ class NativePreviewRuntimeDeviceTest {
 
     companion object {
         private const val CAPABILITY = "native-instance-preview-1"
-        private const val CORE_COMMIT = "676eaf66f8f05d4d558ee7a74b4736623d3feeb9"
+        private const val CORE_COMMIT = "cb0b20ee851d7fd68a903756b0c6ae3cd6486349"
         private const val MAX_OUTPUT = 16384
     }
 }

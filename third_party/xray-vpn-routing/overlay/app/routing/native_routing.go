@@ -519,3 +519,14 @@ func WithNativeRoutingInstance(ctx context.Context, instance any) context.Contex
 func NativeRoutingInstance(ctx context.Context) any {
 	return ctx.Value(nativeInstanceKey{})
 }
+
+// NativeRoutingSOCKSUser admits exactly one password-authenticated account.
+// Only its user name crosses the boundary between SOCKS and inbound.
+func NativeRoutingSOCKSUser(passwordAuth bool, accounts map[string]string) (string, bool) {
+	if passwordAuth && len(accounts) == 1 {
+		for user, password := range accounts {
+			return user, user != "" && password != ""
+		}
+	}
+	return "", false
+}

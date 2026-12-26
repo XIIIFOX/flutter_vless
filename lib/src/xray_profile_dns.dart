@@ -50,12 +50,12 @@ final class XrayDnsServer {
     bool? finalQuery,
   }) : _settings = _freezeMap({
           'address': address,
-          if (port != null) 'port': port,
+          'port': ?port,
           if (domains.isNotEmpty) 'domains': domains,
-          if (tag != null) 'tag': tag,
+          'tag': ?tag,
           if (queryStrategy != null) 'queryStrategy': queryStrategy._wire,
-          if (skipFallback != null) 'skipFallback': skipFallback,
-          if (finalQuery != null) 'finalQuery': finalQuery,
+          'skipFallback': ?skipFallback,
+          'finalQuery': ?finalQuery,
         }) {
     if (domains.any((expression) => expression.trim().isEmpty)) {
       throw ArgumentError('DNS domain expressions must be nonempty');

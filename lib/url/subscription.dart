@@ -418,8 +418,8 @@ class VlessSubscriptionParser {
     final settings = <String, dynamic>{
       'address': server,
       'port': port,
-      if (username != null) 'user': username,
-      if (password != null) 'pass': password,
+      'user': ?username,
+      'pass': ?password,
       if (headers != null && headers.isNotEmpty) 'headers': headers,
     };
 
@@ -436,11 +436,9 @@ class VlessSubscriptionParser {
         'tlsSettings': {
           'serverName': sni ?? server,
           if (alpn != null) 'alpn': alpn.split(','),
-          if (fingerprint != null) 'fingerprint': fingerprint,
-          if (pinnedPeerCertSha256 != null)
-            'pinnedPeerCertSha256': pinnedPeerCertSha256,
-          if (verifyPeerCertByName != null)
-            'verifyPeerCertByName': verifyPeerCertByName,
+          'fingerprint': ?fingerprint,
+          'pinnedPeerCertSha256': ?pinnedPeerCertSha256,
+          'verifyPeerCertByName': ?verifyPeerCertByName,
         },
       };
     }
@@ -638,16 +636,14 @@ class VlessSubscriptionParser {
     final tlsSettings = <String, dynamic>{
       'serverName': sni ?? server,
       if (alpn != null) 'alpn': alpn.split(','),
-      if (fingerprint != null) 'fingerprint': fingerprint,
-      if (pinnedPeerCertSha256 != null)
-        'pinnedPeerCertSha256': pinnedPeerCertSha256,
-      if (verifyPeerCertByName != null)
-        'verifyPeerCertByName': verifyPeerCertByName,
+      'fingerprint': ?fingerprint,
+      'pinnedPeerCertSha256': ?pinnedPeerCertSha256,
+      'verifyPeerCertByName': ?verifyPeerCertByName,
     };
     final hysteriaSettings = <String, dynamic>{
       'version': 2,
       'auth': auth,
-      if (udpIdleTimeout != null) 'udpIdleTimeout': udpIdleTimeout,
+      'udpIdleTimeout': ?udpIdleTimeout,
     };
 
     return _fullXrayConfig(
@@ -1162,11 +1158,11 @@ class VlessSubscriptionParser {
       'secretKey': secretKey,
       if (addresses != null && addresses.isNotEmpty) 'address': addresses,
       'peers': [peer],
-      if (mtu != null) 'mtu': mtu,
-      if (workers != null) 'workers': workers,
-      if (reserved != null) 'reserved': reserved,
-      if (domainStrategy != null) 'domainStrategy': domainStrategy,
-      if (noKernelTun != null) 'noKernelTun': noKernelTun,
+      'mtu': ?mtu,
+      'workers': ?workers,
+      'reserved': ?reserved,
+      'domainStrategy': ?domainStrategy,
+      'noKernelTun': ?noKernelTun,
     };
   }
 
@@ -1180,8 +1176,8 @@ class VlessSubscriptionParser {
     return {
       'publicKey': publicKey,
       'endpoint': endpoint,
-      if (preSharedKey != null) 'preSharedKey': preSharedKey,
-      if (keepAlive != null) 'keepAlive': keepAlive,
+      'preSharedKey': ?preSharedKey,
+      'keepAlive': ?keepAlive,
       if (allowedIPs != null && allowedIPs.isNotEmpty) 'allowedIPs': allowedIPs,
     };
   }
@@ -1193,8 +1189,8 @@ class VlessSubscriptionParser {
   }) {
     final merged = <String>[
       ...?addresses,
-      if (ipv4 != null) ipv4,
-      if (ipv6 != null) ipv6,
+      ?ipv4,
+      ?ipv6,
     ];
     return merged.isEmpty ? null : merged;
   }

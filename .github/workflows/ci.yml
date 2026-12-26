@@ -340,6 +340,8 @@ jobs:
           python3 tool/test_acceptance_web_runtime_capabilities.py
       - name: Test production preparation with Classic and H3 lifetime cleanup
         run: python tool/test_native_dns_preservation.py --run-runtime
+      - name: Test managed GeoDAT and XDRIVE lifetimes on the current ordinary Core
+        run: python tool/test_managed_service_runtime.py --run-runtime
       - name: Test optional VPN routing seam with isolated pinned Core
         run: python tool/test_native_vpn_routing.py --run-runtime
       - name: Test ordinary and optional mobile routing factory
@@ -379,6 +381,8 @@ jobs:
           path: |
             build/native_dns_preservation/*.log
             build/native_dns_preservation/result.json
+            build/managed_service_runtime/*.log
+            build/managed_service_runtime/result.json
             build/native_vpn_routing/*.log
             build/native_vpn_routing/result.json
             build/native_routing_factory/*.log

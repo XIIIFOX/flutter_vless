@@ -230,7 +230,7 @@ abstract class FlutterVlessURL {
         "host": host ?? "",
         "mode": mode ?? "auto",
         "path": emptyToDefault(path, "/"),
-        if (xhttpExtra != null) "extra": xhttpExtra,
+        "extra": ?xhttpExtra,
       };
       sni = host ?? "";
     } else if (normalizedTransport == 'httpupgrade' ||

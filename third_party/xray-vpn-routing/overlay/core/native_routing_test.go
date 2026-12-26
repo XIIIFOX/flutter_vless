@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/xtls/xray-core/app/routing"
-	"github.com/xtls/xray-core/features"
+	xruntime "github.com/xtls/xray-core/core/runtime"
 )
 
 // These are manually assembled, inert feature collections. No Core constructor,
@@ -57,17 +57,19 @@ func nativeConstructionOwner(t *testing.T, server *Instance) (context.Context, *
 func TestNativeRoutingConstructionFailure(t *testing.T) {
 	t.Run("legacy-not-closed", func(t *testing.T) {
 		calls := 0
-		server := &Instance{running: true, features: []features.Feature{&nativeConstructionFeature{close: func() error { calls++; return nil }}}}
+		server := xruntime.NewInstance(context.Background())
+		defer server.Close()
+		server.AddComponents(&nativeConstructionFeature{close: func() error { calls++; return nil }})
 		nativeRoutingConstructionFailed(context.Background(), server)
-		if calls != 0 || !server.running {
+		if calls != 0 || server.Ctx.Err() != nil {
 			t.Fatal("ordinary NewWithContext failure cleanup behavior changed")
 		}
 	})
 	t.Run("owner-revoked-before-feature-close", func(t *testing.T) {
-		server := new(Instance)
+		server := xruntime.NewInstance(context.Background())
 		ctx, owner, route, meta := nativeConstructionOwner(t, server)
 		calls := 0
-		server.features = []features.Feature{&nativeConstructionFeature{close: func() error {
+		server.AddComponents(&nativeConstructionFeature{close: func() error {
 			calls++
 			if route.Err() != context.Canceled {
 				t.Error("feature close preceded owner context cancellation")
@@ -76,22 +78,22 @@ func TestNativeRoutingConstructionFailure(t *testing.T) {
 				t.Error("feature close preceded routing revocation")
 			}
 			return nil
-		}}}
+		}})
 		nativeRoutingConstructionFailed(ctx, server)
 		if calls != 1 {
 			t.Fatal("partial feature was not closed exactly once")
 		}
 	})
 	t.Run("cleanup-error-does-not-replace-constructor-error", func(t *testing.T) {
-		server := new(Instance)
+		server := xruntime.NewInstance(context.Background())
 		ctx, _, _, _ := nativeConstructionOwner(t, server)
 		cleanupError := errors.New("synthetic cleanup error")
 		originalError := errors.New("synthetic constructor error")
 		calls := 0
-		server.features = []features.Feature{
+		server.AddComponents(
 			&nativeConstructionFeature{close: func() error { calls++; return cleanupError }},
 			&nativeConstructionFeature{close: func() error { calls++; return nil }},
-		}
+		)
 		// Match the constructor hook: cleanup is a side effect, while the exact
 		// original init failure remains the authoritative return value.
 		returned := func() error { nativeRoutingConstructionFailed(ctx, server); return originalError }()
@@ -103,9 +105,11 @@ func TestNativeRoutingConstructionFailure(t *testing.T) {
 		nativeRoutingConstructionFailed(nil, nil)
 		ctx := routing.ContextWithNativeRoutingOwner(context.Background(), nil)
 		nativeRoutingConstructionFailed(ctx, nil)
-		nativeRoutingConstructionFailed(ctx, new(Instance))
+		nativeRoutingConstructionFailed(ctx, xruntime.NewInstance(context.Background()))
 		calls := 0
-		server := &Instance{features: []features.Feature{&nativeConstructionFeature{close: func() error { calls++; return nil }}}}
+		server := xruntime.NewInstance(context.Background())
+		defer server.Close()
+		server.AddComponents(&nativeConstructionFeature{close: func() error { calls++; return nil }})
 		nativeRoutingConstructionFailed(ctx, server)
 		if calls != 1 {
 			t.Fatal("malformed opt-in seed leaked its partial Core")

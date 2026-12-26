@@ -11,8 +11,8 @@ Its AMD64 `xray.exe` SHA-256 is
 `09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8`.
 
 Ordinary profiles without managed-service requirements can also use the
-[official Xray-core 26.11.9 archive](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9).
-Official archive SHA-256: `1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d`.
+[official Xray-core 26.12.22 archive](https://github.com/XTLS/Xray-core/releases/tag/v26.12.22).
+Official archive SHA-256: `911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d`.
 This is a different artifact from the managed companion.
 
 On Windows x64, building or running this Example prepares the managed Core
@@ -24,7 +24,7 @@ Core, the previous pinned helper and its license.
 
 The managed helper at `windows/.flutter_vless/runtime/x64/tun2socks.exe`
 and the copy in the built app's `xray` directory have SHA-256
-`46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda`.
+`964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330`.
 The older standalone file in the source `windows/xray` folder is used by
 the release comparison. Its presence alone does not select a custom build.
 

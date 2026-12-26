@@ -177,7 +177,20 @@ func (d *DefaultDispatcher) nativeDecision(ctx context.Context) (routing.NativeR
 // A false handled value preserves the original Core selection for imported
 // flows. The physical context goes to private guards before forced detours; only
 // the complete, live caller router receives the optional inbound-tag view.
-func (d *DefaultDispatcher) nativePickRoute(ctx context.Context, physical routing.Context) (route routing.Route, kind int, handled bool, err error) {
+func (d *DefaultDispatcher) nativePickRoute(ctx context.Context, physical routing.Context) (routing.Route, int, bool, error) {
+	if d.router == nil {
+		return d.nativePickRouteWith(ctx, physical, nil)
+	}
+	return d.nativePickRouteWith(ctx, physical, d.router)
+}
+
+// The pinned dispatcher now stores a concrete *router.Router. Only the
+// existing route selection method is needed for the native decision.
+type nativeRoutePicker interface {
+	PickRoute(routing.Context) (routing.Route, error)
+}
+
+func (d *DefaultDispatcher) nativePickRouteWith(ctx context.Context, physical routing.Context, picker nativeRoutePicker) (route routing.Route, kind int, handled bool, err error) {
 	if d.nativeRouting == nil {
 		return nil, 0, false, nil
 	}
@@ -212,8 +225,8 @@ func (d *DefaultDispatcher) nativePickRoute(ctx context.Context, physical routin
 		caller = nativeRoutingAlias{Context: physical, tag: decision.InboundAlias}
 	}
 	err = common.ErrNoClue
-	if d.router != nil {
-		route, err = d.router.PickRoute(caller)
+	if picker != nil {
+		route, err = picker.PickRoute(caller)
 	}
 	if err == nil {
 		if route == nil {

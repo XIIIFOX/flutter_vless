@@ -29,7 +29,7 @@ internal class NativePreviewVpnInput private constructor(
 ) {
     companion object {
         const val CAPABILITY = "native-instance-preview-1"
-        const val CORE_COMMIT = "676eaf66f8f05d4d558ee7a74b4736623d3feeb9"
+        const val CORE_COMMIT = "cb0b20ee851d7fd68a903756b0c6ae3cd6486349"
         const val VIRTUAL_DNS = "198.18.0.53"
         private const val MAX_SOURCE = 512 * 1024
 

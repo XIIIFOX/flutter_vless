@@ -16,7 +16,7 @@ import (
 	"github.com/xtls/xray-core/common/protocol"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/common/session"
-	"github.com/xtls/xray-core/core"
+	"github.com/xtls/xray-core/core/configpb"
 )
 
 // All fixtures are inert: no Core.New, feature Start, sockets or OS resolver.
@@ -35,16 +35,28 @@ func (*nativeTestConn) SetDeadline(time.Time) error      { return nil }
 func (*nativeTestConn) SetReadDeadline(time.Time) error  { return nil }
 func (*nativeTestConn) SetWriteDeadline(time.Time) error { return nil }
 
+type nativeTestDispatcher struct {
+	DefaultDispatcher
+	picker nativeRoutePicker
+}
+
+func (d *nativeTestDispatcher) nativePickRoute(ctx context.Context, physical routing.Context) (routing.Route, int, bool, error) {
+	if real, ok := d.picker.(*router.Router); ok {
+		d.router = real
+		return d.DefaultDispatcher.nativePickRoute(ctx, physical)
+	}
+	return d.nativePickRouteWith(ctx, physical, d.picker)
+}
+
 type nativeCaller struct {
-	routing.Router
 	pick func(routing.Context) (routing.Route, error)
 }
 
 func (r nativeCaller) PickRoute(ctx routing.Context) (routing.Route, error) { return r.pick(ctx) }
 
-func nativeFixture(t *testing.T, caller routing.Router, guards []*router.RoutingRule) (*DefaultDispatcher, context.Context, *session.Inbound, *routing.NativeRoutingOwner) {
+func nativeFixture(t *testing.T, caller nativeRoutePicker, guards []*router.RoutingRule) (*nativeTestDispatcher, context.Context, *session.Inbound, *routing.NativeRoutingOwner) {
 	t.Helper()
-	key := &core.InboundHandlerConfig{Tag: "managed"}
+	key := &configpb.InboundHandlerConfig{Tag: "managed"}
 	owner, err := routing.NewNativeRoutingOwner(routing.NativeRoutingPolicy{Key: key, ManagedTag: "managed", AuthUser: "private", AliasEnabled: true, InboundAlias: "source", DefaultOutboundTag: "vpn"})
 	if err != nil {
 		t.Fatal(err)
@@ -53,8 +65,8 @@ func nativeFixture(t *testing.T, caller routing.Router, guards []*router.Routing
 	if err != nil {
 		t.Fatal(err)
 	}
-	instance := new(core.Instance) // identity only, never initialized/started
-	seed = context.WithValue(seed, core.XrayKey(1), instance)
+	instance := new(struct{ id int }) // identity only, never initialized/started
+	seed = routing.WithNativeRoutingInstance(seed, instance)
 	handler := new(nativeTestHandler)
 	input, err := owner.BindInput(seed, instance, key, handler)
 	if err != nil {
@@ -76,7 +88,7 @@ func nativeFixture(t *testing.T, caller routing.Router, guards []*router.Routing
 	}
 	t.Cleanup(release)
 	ctx = session.ContextWithInbound(ctx, meta)
-	d := &DefaultDispatcher{router: caller}
+	d := &nativeTestDispatcher{picker: caller}
 	if err := d.bindNativeVPNRouting(seed); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +106,7 @@ func TestNativeVPNRoutingSelection(t *testing.T) {
 	}}
 	d, ctx, inbound, owner := nativeFixture(t, caller, nil)
 	physical := &routing_session.Context{Inbound: inbound, Content: &session.Content{}}
-	foreign := context.WithValue(ctx, core.XrayKey(1), new(core.Instance))
+	foreign := routing.WithNativeRoutingInstance(ctx, new(struct{ id int }))
 	if _, _, _, err := d.nativePickRoute(foreign, physical); err == nil {
 		t.Fatal("foreign Core borrowed a valid flow capsule")
 	}
@@ -102,17 +114,17 @@ func TestNativeVPNRoutingSelection(t *testing.T) {
 	if err != nil || !handled || kind != 2 || route.GetOutboundTag() != "caller" || route.GetRuleTag() != "live-rule" || seen != 1 || inbound.Tag != "managed" {
 		t.Fatalf("caller selection: %v/%d/%v/%v", route, kind, handled, err)
 	}
-	d.router = nativeCaller{pick: func(routing.Context) (routing.Route, error) { seen++; return nil, common.ErrNoClue }}
+	d.picker = nativeCaller{pick: func(routing.Context) (routing.Route, error) { seen++; return nil, common.ErrNoClue }}
 	route, kind, handled, err = d.nativePickRoute(ctx, physical)
 	if err != nil || !handled || kind != 0 || route.GetOutboundTag() != "vpn" || seen != 2 {
 		t.Fatal("explicit default did not follow complete router miss")
 	}
 	failure := errors.New("caller failed")
-	d.router = nativeCaller{pick: func(routing.Context) (routing.Route, error) { return nil, failure }}
+	d.picker = nativeCaller{pick: func(routing.Context) (routing.Route, error) { return nil, failure }}
 	if _, _, _, err := d.nativePickRoute(ctx, physical); err != failure {
 		t.Fatal("unexpected caller error masked by default")
 	}
-	d.router = nativeCaller{pick: func(routing.Context) (routing.Route, error) { _ = owner.Close(); return nil, common.ErrNoClue }}
+	d.picker = nativeCaller{pick: func(routing.Context) (routing.Route, error) { _ = owner.Close(); return nil, common.ErrNoClue }}
 	if _, _, _, err := d.nativePickRoute(ctx, physical); err == nil {
 		t.Fatal("revocation while picking committed selected default")
 	}
@@ -174,10 +186,7 @@ func TestNativeVPNRoutingSeedValidation(t *testing.T) {
 
 type nativeLookup struct{ calls int }
 
-func (*nativeLookup) Type() interface{} { return dns.ClientType() }
-func (*nativeLookup) Start() error      { panic("pure lookup cannot start") }
-func (*nativeLookup) Close() error      { panic("pure lookup cannot close") }
-func (d *nativeLookup) LookupIP(_ string, _ dns.IPOption) ([]net.IP, uint32, error) {
+func (d *nativeLookup) LookupIP(_ context.Context, _ string, _ dns.IPOption) ([]net.IP, uint32, error) {
 	d.calls++
 	return []net.IP{{192, 0, 2, 23}}, 60, nil
 }

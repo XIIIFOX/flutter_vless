@@ -265,6 +265,12 @@ def copy_and_apply(source, destination, *, go='go', caches=None, routing=True, h
 def patches():
     dispatcher = 'app/dispatcher/default.go'
     return [
+        # These failures occur before an instance exists. The optional
+        # routing grant is already live and must not survive a bad config.
+        ('core/xray.go', 'if err := platform.ReloadEnvSettings(); err != nil {',
+         'if err := platform.ReloadEnvSettings(); err != nil {\n\t\tnativeRoutingConstructionFailed(ctx, nil)'),
+        ('core/xray.go', 'apps, err := decodeApps(config)\n\tif err != nil {',
+         'apps, err := decodeApps(config)\n\tif err != nil {\n\t\tnativeRoutingConstructionFailed(ctx, nil)'),
         ('core/xray.go', 'if err := initInstanceWithConfig(s, apps, config); err != nil {',
          'if err := initInstanceWithConfig(s, apps, config); err != nil {\n\t\tnativeRoutingConstructionFailed(ctx, nil)'),
         ('core/runtime/instance.go', 'return context.WithValue(ctx, instanceKey{}, instance)',

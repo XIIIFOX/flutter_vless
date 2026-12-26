@@ -358,7 +358,7 @@ int main(int argc, char** argv) {
     const auto configuration = std::string("{\"inbounds\":[{\"listen\":\"127.0.0.1\",\"protocol\":\"socks\",\"port\":")
         + std::to_string(ntohs(address.sin_port)) + "}],\"outbounds\":[{\"protocol\":\"freedom\"}]}";
     const auto capabilities = InspectBundledCore();
-    assert(capabilities.version == "26.11.9" && capabilities.profile_validation);
+    assert(capabilities.version == "26.12.22" && capabilities.profile_validation);
     using ProfileStatus = ProfileCheckStatus;
     using ProfileStage = flutter_vless::preparation::Stage;
     const auto profile_check = ValidateBundledProfile(configuration);

@@ -1,4 +1,4 @@
-package xdrive
+package xdrive_test
 
 import (
 	"context"
@@ -18,7 +18,6 @@ import (
 	"github.com/xtls/xray-core/app/proxyman"
 	_ "github.com/xtls/xray-core/app/proxyman/inbound"
 	_ "github.com/xtls/xray-core/app/proxyman/outbound"
-	"github.com/xtls/xray-core/common"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/protocol"
 	"github.com/xtls/xray-core/common/serial"
@@ -26,14 +25,14 @@ import (
 	"github.com/xtls/xray-core/proxy/socks"
 	"github.com/xtls/xray-core/transport/internet"
 	"github.com/xtls/xray-core/transport/internet/stat"
-	"google.golang.org/protobuf/types/known/wrapperspb"
+	"github.com/xtls/xray-core/transport/internet/xdrive"
 )
 
 const nativeIdleProbeProtocol = "native-xdrive-idle-observer"
 
 type nativeIdleProbeKey struct{}
 type nativeIdleProbe struct {
-	connection chan *Conn
+	connection chan *xdrive.Conn
 	read       chan struct{}
 	readOnce   sync.Once
 }
@@ -41,7 +40,7 @@ type nativeIdleProbe struct {
 // The alias observes the actual production transport return and first read. It
 // neither substitutes storage nor changes context, Close, bytes or deadlines.
 type nativeIdleObservedConn struct {
-	*Conn
+	*xdrive.Conn
 	probe *nativeIdleProbe
 }
 
@@ -50,43 +49,33 @@ func (c *nativeIdleObservedConn) Read(b []byte) (int, error) {
 	return c.Conn.Read(b)
 }
 
-var nativeIdleRegistration sync.Once
-var nativeIdleRegistrationError error
-
-func registerNativeIdleObservation() error {
-	nativeIdleRegistration.Do(func() {
-		if err := common.RegisterConfig((*wrapperspb.DoubleValue)(nil), func(ctx context.Context, value interface{}) (interface{}, error) {
-			if _, ok := ctx.Value(nativeIdleProbeKey{}).(*nativeIdleProbe); !ok || value.(*wrapperspb.DoubleValue).Value != 173 {
-				return nil, errors.New("invalid idle observation marker")
-			}
-			return ctx, nil
-		}); err != nil {
-			nativeIdleRegistrationError = err
-			return
+// Core imports xdrive as of 26.12.22. Only the test table entry is
+// replaced. Use the same dialer and the real stream and connection objects.
+func registerNativeIdleObservation(t *testing.T) {
+	t.Helper()
+	if _, exists := core.Transports[nativeIdleProbeProtocol]; exists {
+		t.Fatal("duplicate observation transport")
+	}
+	observer := core.Transports["xdrive"]
+	observer.NewDialer = internet.DialerFromFunc(func(ctx context.Context, dest xnet.Destination, stream *internet.MemoryStreamConfig) (stat.Connection, error) {
+		probe, ok := ctx.Value(nativeIdleProbeKey{}).(*nativeIdleProbe)
+		if !ok || core.FromContext(ctx) == nil {
+			return nil, errors.New("idle observation requires actual Core dispatch")
 		}
-		if err := internet.RegisterProtocolConfigCreator(nativeIdleProbeProtocol, func() interface{} { return new(Config) }); err != nil {
-			nativeIdleRegistrationError = err
-			return
+		raw, err := xdrive.Dial(ctx, dest, stream)
+		if err != nil {
+			return nil, err
 		}
-		nativeIdleRegistrationError = internet.RegisterTransportDialer(nativeIdleProbeProtocol, func(ctx context.Context, dest xnet.Destination, stream *internet.MemoryStreamConfig) (stat.Connection, error) {
-			probe, ok := ctx.Value(nativeIdleProbeKey{}).(*nativeIdleProbe)
-			if !ok || core.FromContext(ctx) == nil {
-				return nil, errors.New("idle observation requires actual Core dispatch")
-			}
-			raw, err := Dial(ctx, dest, stream)
-			if err != nil {
-				return nil, err
-			}
-			conn, ok := raw.(*Conn)
-			if !ok {
-				_ = raw.Close()
-				return nil, errors.New("unexpected production XDRIVE connection type")
-			}
-			probe.connection <- conn
-			return &nativeIdleObservedConn{Conn: conn, probe: probe}, nil
-		})
+		conn, ok := raw.(*xdrive.Conn)
+		if !ok {
+			_ = raw.Close()
+			return nil, errors.New("unexpected production XDRIVE connection type")
+		}
+		probe.connection <- conn
+		return &nativeIdleObservedConn{Conn: conn, probe: probe}, nil
 	})
-	return nativeIdleRegistrationError
+	core.Transports[nativeIdleProbeProtocol] = observer
+	t.Cleanup(func() { delete(core.Transports, nativeIdleProbeProtocol) })
 }
 
 // This diagnostic deliberately uses actual Core.NewWithContext/Start/Dial and
@@ -96,9 +85,7 @@ func TestAcceptanceXdriveActualCoreCloseDrainsIdleWorker(t *testing.T) {
 	if !strings.EqualFold(os.Getenv("CI"), "true") || !strings.EqualFold(os.Getenv("GITHUB_ACTIONS"), "true") {
 		t.Fatal("idle transport diagnostic is remote Actions only")
 	}
-	if err := registerNativeIdleObservation(); err != nil {
-		t.Fatal(err)
-	}
+	registerNativeIdleObservation(t)
 	listed := make(chan struct{})
 	var listOnce sync.Once
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -122,10 +109,10 @@ func TestAcceptanceXdriveActualCoreCloseDrainsIdleWorker(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNotFound)
 	}))
-	probe := &nativeIdleProbe{connection: make(chan *Conn, 1), read: make(chan struct{})}
+	probe := &nativeIdleProbe{connection: make(chan *xdrive.Conn, 1), read: make(chan struct{})}
 	parent, forceCancel := context.WithCancel(context.WithValue(context.Background(), nativeIdleProbeKey{}, probe))
-	cloud := &Config{Service: "s3", RemoteFolder: "idle-proof", Secrets: []string{"synthetic-access", "synthetic-secret"},
-		S3:             &S3Config{Endpoint: service.URL, Bucket: "synthetic-bucket", PathStyle: true},
+	cloud := &xdrive.Config{Service: "s3", RemoteFolder: "idle-proof", Secrets: []string{"synthetic-access", "synthetic-secret"},
+		S3:             &xdrive.S3Config{Endpoint: service.URL, Bucket: "synthetic-bucket", PathStyle: true},
 		PollIntervalMs: 3_600_000, MaxPollIntervalMs: 3_600_000, EagerWindowMs: 1}
 	configuration := &core.Config{
 		App: []*serial.TypedMessage{
@@ -144,7 +131,7 @@ func TestAcceptanceXdriveActualCoreCloseDrainsIdleWorker(t *testing.T) {
 	}
 	var instance *core.Instance
 	var caller xnet.Conn
-	var cloudConn *Conn
+	var cloudConn *xdrive.Conn
 	t.Cleanup(func() {
 		forceCancel()
 		if caller != nil {
@@ -164,11 +151,7 @@ func TestAcceptanceXdriveActualCoreCloseDrainsIdleWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	observed, err := core.CreateObject(instance, wrapperspb.Double(173))
-	if err != nil {
-		t.Fatal(err)
-	}
-	coreContext := observed.(context.Context)
+	coreContext := instance.Ctx
 	owner, ok := internet.NativeServiceLifetimeFromContext(coreContext)
 	if !ok || core.FromContext(coreContext) != instance {
 		t.Fatal("actual Core factory did not supply its managed context")
@@ -192,7 +175,7 @@ func TestAcceptanceXdriveActualCoreCloseDrainsIdleWorker(t *testing.T) {
 			t.Fatal("actual SOCKS handshake/read or initial cloud poll did not start")
 		}
 	}
-	reader, ok := cloudConn.reader.(*walReader)
+	wake, chunks, ok := xdrive.NativeIdleWALChannels(cloudConn)
 	if !ok {
 		t.Fatal("S3 fixture did not select actual WAL reader")
 	}
@@ -201,22 +184,22 @@ func TestAcceptanceXdriveActualCoreCloseDrainsIdleWorker(t *testing.T) {
 	// poll has returned and the reader is in its one-hour idle wait. Do not
 	// enqueue another wake into the nested minimum-poll timer.
 	deadline := time.Now().Add(2 * time.Second)
-	for len(reader.wake) != 0 {
+	for len(wake) != 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("WAL worker did not consume idle synchronization wake")
 		}
 		runtime.Gosched()
 	}
 	select {
-	case <-reader.chunks():
+	case <-chunks:
 		t.Fatal("WAL reader stopped before the actual Core.Close observation")
 	default:
 	}
 	if err := instance.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if parent.Err() != nil || coreContext.Err() != nil {
-		t.Fatal("Core.Close cancelled a caller/feature context")
+	if parent.Err() != nil || coreContext.Err() == nil {
+		t.Fatal("Core.Close must cancel its instance and preserve the caller")
 	}
 	select {
 	case <-owner.Done():
@@ -224,12 +207,12 @@ func TestAcceptanceXdriveActualCoreCloseDrainsIdleWorker(t *testing.T) {
 		t.Fatal("actual Core.Close did not close its cloud service owner")
 	}
 	select {
-	case _, open := <-reader.chunks():
+	case _, open := <-chunks:
 		if open {
 			t.Fatal("unexpected cloud payload in idle fixture")
 		}
 	case <-time.After(time.Second):
-		t.Fatal("idle WAL worker survived actual Core.Close; caller/feature contexts preserved")
+		t.Fatal("idle WAL worker survived actual Core.Close; caller preserved, instance cancelled")
 	}
 	t.Log("actual Core/dispatcher/SOCKS/XDRIVE idle reader drained; caller preserved; own cleanup follows")
 }

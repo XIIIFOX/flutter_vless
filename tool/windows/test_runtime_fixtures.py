@@ -306,6 +306,16 @@ class RuntimeFixtureTest(unittest.TestCase):
         return dict(ProcessId=pid, ParentProcessId=parent, ExecutablePath=executable,
                     CommandLine=f'"{executable}" {mode} "{config}"')
 
+    def test_numeric_ipv6_profile_uses_flat_socks_authentication(self):
+        specs = [("wrong_address", "fd00:85:2::3", 18443, 6), ("wrong_port", "fd00:85:2::2", 18444, 6),
+                 ("udp", "fd00:85:2::2", 18443, 17)]
+        profile = runtime.numeric_ipv6_profile(specs)
+        proxy = profile["outbounds"][0]
+        self.assertEqual("socks", proxy["protocol"])
+        self.assertEqual({"address": "fd00:85:2::2", "port": 18443,
+                          "user": "scope-user", "pass": "scope-password"}, proxy["settings"])
+        self.assertEqual("fixture-block", profile["routing"]["rules"][-1]["outboundTag"])
+
     def test_numeric_ipv6_core_identity_selects_run_worker_beside_same_image_api(self):
         main = self.core_process()
         api = self.core_process(pid=78, mode='"api" "statsquery"')

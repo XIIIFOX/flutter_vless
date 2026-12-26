@@ -316,6 +316,7 @@ jobs:
           go-version-file: third_party/xray-mobile/go.mod
           cache-dependency-path: third_party/xray-mobile/go.sum
       - name: Test guarded Core lifetime source copies
+        id: core-guards
         shell: bash
         run: |
           python tool/test_h3_lifetime_patch.py
@@ -340,8 +341,6 @@ jobs:
           python3 tool/test_acceptance_web_runtime_capabilities.py
       - name: Test production preparation with Classic and H3 lifetime cleanup
         run: python tool/test_native_dns_preservation.py --run-runtime
-      - name: Test managed GeoDAT and XDRIVE lifetimes on the current ordinary Core
-        run: python tool/test_managed_service_runtime.py --run-runtime
       - name: Test optional VPN routing seam with isolated pinned Core
         run: python tool/test_native_vpn_routing.py --run-runtime
       - name: Test ordinary and optional mobile routing factory
@@ -373,6 +372,10 @@ jobs:
       - name: Test private Android forwarder ownership without TUN
         if: matrix.os == 'ubuntu-latest'
         run: python tool/test_native_tun_preview.py
+      # Managed-service and routing checks use separate source copies and evidence.
+      - name: Test managed GeoDAT and XDRIVE lifetimes on the current ordinary Core
+        if: "!cancelled() && steps.core-guards.outcome == 'success'"
+        run: python tool/test_managed_service_runtime.py --run-runtime
       - name: Preserve scoped Core DNS evidence
         if: always()
         uses: actions/upload-artifact@v4

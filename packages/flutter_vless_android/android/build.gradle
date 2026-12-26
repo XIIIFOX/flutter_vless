@@ -77,6 +77,8 @@ android {
     }
     packaging {
         jniLibs {
+            // The instrumentation APK starts the packaged workers with ProcessBuilder.
+            useLegacyPackaging = true
             pickFirsts += ['lib/**/libc++_shared.so']
         }
     }

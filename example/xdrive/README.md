@@ -29,22 +29,25 @@ cloud service availability, quotas and negotiated cloud TLS remain separate.
 ## Cloud configuration
 
 [s3.json](s3.json) and [google-drive.json](google-drive.json) are complete client
-configuration templates for Xray Core 26.11.9. They contain placeholders, not
-working accounts. Both peers need compatible application protocol settings and
-matching storage details. XDRIVE requires VLESS Encryption and client Mux, even
+configuration templates for Xray Core 26.12.22. Supply your own account details
+in place of the placeholders. Both peers need compatible protocol settings
+and matching storage details. XDRIVE requires VLESS Encryption and client
+multiplexing, even
 when the cloud endpoint already uses HTTPS. `encryption: "none"` is invalid for
 this transport. These templates use VLESS without Vision.
 
 Generate a matching pair with `xray vlessenc` on the server or test runtime.
 Use the generated client `encryption` value for `XDRIVE_VLESS_ENCRYPTION` and
 the paired server `decryption` value on the other peer. A UUID, a cloud secret
-or a TLS certificate cannot substitute for this pair. Keep Mux enabled with
-nonnegative concurrency values; XDRIVE does not support Vision `flow` or
+or a TLS certificate cannot substitute for this pair. XDRIVE rejects Vision `flow` and
 `xudpProxyUDP443: "skip"`.
 
-Both templates set TCP Mux `concurrency` to `128`. Xray 26.11.9 normalizes
-enabled TCP Mux values from `0` through `128` to `128`. UDP multiplexing is
-configured separately with `xudpConcurrency`.
+Use `settings.multiplex` with Core 26.12.22. Both templates explicitly set
+`maxInnerConns` to 128 for TCP, `xudpMaxInnerConns` to 8 for UDP and
+`xudpProxyUDP443` to `allow`. Without this section the upstream XDRIVE client
+defaults to 128 TCP connections per multiplexed link. Projects still using
+26.11.9 should keep the matching templates from that release with their
+outbound-level `mux` settings.
 
 Replace every `${NAME}` string through your application's configuration code
 before importing. Xray does **not** expand these placeholders or read cloud

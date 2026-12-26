@@ -233,7 +233,9 @@ class AndroidXhttpTlsExportTest {
         assertEquals(0, candidate.LOCAL_API_PORT)
         assertEquals(prepared.configJson, candidate.V2RAY_FULL_JSON_CONFIG)
         assertTrue(runtime.has("api") && runtime.isNull("api"))
-        val actualStream = runtime.getJSONArray("outbounds").getJSONObject(0).getJSONObject("streamSettings")
+        val actualProxy = runtime.getJSONArray("outbounds").getJSONObject(0)
+        assertTrue(sameJson(primary.getJSONObject("settings"), actualProxy.getJSONObject("settings")))
+        val actualStream = actualProxy.getJSONObject("streamSettings")
         val actualTransport = actualStream.getJSONObject("xhttpSettings")
         val actualDownload = actualTransport.getJSONObject("downloadSettings")
         // Compare complete TLS maps, including blank key-log, trust/name, ALPN and file references.

@@ -1,6 +1,7 @@
 package com.github.tfox.flutter_vless.xray.core
 
 import com.github.tfox.flutter_vless.xray.dto.XrayConfig
+import com.google.gson.JsonParser
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -386,7 +387,7 @@ class XrayCoreManagerTest {
         }
     }
     @Test
-    fun buildRuntimeConfigJson_normalizesFlatVlessAndKeepsEncryption() {
+    fun buildRuntimeConfigJson_preservesFlatVlessWithoutSynthesizingVnext() {
         val filesDir = File("build/test-files/android-normalize")
         val config = XrayConfig(
             V2RAY_FULL_JSON_CONFIG = """
@@ -406,7 +407,8 @@ class XrayCoreManagerTest {
                         "id": "22222222-2222-4222-8222-222222222222",
                         "encryption": "$vlessEncryption",
                         "flow": "xtls-rprx-vision",
-                        "level": 8
+                        "level": 8,
+                        "custom": {"nested": ["opaque", null, 2]}
                       },
                       "streamSettings": {
                         "network": "xhttp",
@@ -424,10 +426,9 @@ class XrayCoreManagerTest {
             .getJSONArray("outbounds")
             .getJSONObject(0)
             .getJSONObject("settings")
-            .getJSONArray("vnext")
-            .getJSONObject(0)
-            .getJSONArray("users")
-            .getJSONObject(0)
+        val source = JSONObject(config.V2RAY_FULL_JSON_CONFIG).getJSONArray("outbounds").getJSONObject(0).getJSONObject("settings")
+        assertFalse(user.has("vnext"))
+        assertEquals(JsonParser.parseString(source.toString()), JsonParser.parseString(user.toString()))
         val log = output.getJSONObject("log")
 
         assertEquals(vlessEncryption, user.getString("encryption"))
@@ -437,6 +438,18 @@ class XrayCoreManagerTest {
         assertTrue(output.has("api"))
         assertTrue(output.has("stats"))
         assertTrue(output.getJSONObject("policy").getJSONObject("system").getBoolean("statsOutboundDownlink"))
+    }
+
+    @Test
+    fun buildRuntimeConfigJson_keepsTheOriginalLegacyVlessEndpointAndUserFields() {
+        val settings = """{"vnext":[{"address":"example.invalid","port":443,
+            "users":[{"id":"22222222-2222-4222-8222-222222222222","encryption":"none",
+            "flow":"xtls-rprx-vision","level":0,"email":"test@example.invalid"}]}],"custom":null}"""
+        val config = XrayConfig(V2RAY_FULL_JSON_CONFIG =
+            """{"inbounds":[],"outbounds":[{"protocol":"vless","tag":"proxy","settings":$settings}]}""")
+        val output = XrayCoreManager.buildRuntimeConfigJson(config, File("build/test-files/android-legacy"), credentials)
+        val actual = output.getJSONArray("outbounds").getJSONObject(0).getJSONObject("settings")
+        assertEquals(JsonParser.parseString(settings), JsonParser.parseString(actual.toString()))
     }
 
     @Test

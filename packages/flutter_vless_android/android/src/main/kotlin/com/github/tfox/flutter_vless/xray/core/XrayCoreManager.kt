@@ -138,37 +138,6 @@ object XrayCoreManager {
         return normalized
     }
 
-    private fun normalizeVlessOutbounds(configJson: JSONObject) {
-        val outbounds = configJson.optJSONArray("outbounds") ?: return
-        for (i in 0 until outbounds.length()) {
-            val outbound = outbounds.optJSONObject(i) ?: continue
-            if (outbound.optString("protocol") != "vless") continue
-
-            val settings = outbound.optJSONObject("settings") ?: continue
-            if (settings.has("vnext")) continue
-
-            val address = settings.optString("address")
-            val id = settings.optString("id")
-            val port = settings.optInt("port", 0)
-            if (address.isEmpty() || id.isEmpty() || port <= 0) continue
-
-            val user = JSONObject(settings.toString()).apply { remove("address"); remove("port") }
-            user.put("id", id)
-            user.put("encryption", settings.optString("encryption", "none"))
-            user.put("flow", settings.optString("flow", ""))
-            user.put("level", settings.optInt("level", 8))
-
-            val server = JSONObject()
-            server.put("address", address)
-            server.put("port", port)
-            server.put("users", JSONArray().put(user))
-
-            val normalizedSettings = JSONObject(settings.toString())
-            normalizedSettings.put("vnext", JSONArray().put(server))
-            outbound.put("settings", normalizedSettings)
-        }
-    }
-
     /** Only these schema paths open sockets outside Core's controller hooks;
      * feature-looking values in unknown metadata are not active features. */
     internal fun requireProtectedSocketSupport(value: Any?) {
@@ -225,7 +194,8 @@ object XrayCoreManager {
         val json = normalizeRuntimeConfig(imported)
         LocalProxyAccessPolicy.normalizeConfigInputs(json)
         callerRoots.forEach { (key, value) -> json.put(key, value) }
-        normalizeVlessOutbounds(json)
+        // Preserve the supplied outbound shape. Flat VLESS works on both Core
+        // versions. Adding a second vnext form makes the new loader reject it.
         require(json.optJSONArray("outbounds")?.length()?.let { it > 0 } == true) { "At least one outbound is required" }
         // Raw native logs can contain addresses and secrets even at error level.
         val previousLog = json.optJSONObject("log")

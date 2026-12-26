@@ -322,7 +322,7 @@ jobs:
       - uses: ./.github/actions/ensure-windows-unzip
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.9'
+          flutter-version: '3.50.0'
           channel: stable
           cache: true
       - uses: actions/download-artifact@v4

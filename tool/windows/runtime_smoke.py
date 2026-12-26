@@ -2026,6 +2026,24 @@ def numeric_ipv6_security_events(timeout, after_record=None):
         return numeric_ipv6_security_records(output.read(2 * 1024 * 1024 + 1), after_record is not None)
 
 
+def numeric_ipv6_profile(specs):
+    profile = dict(inbounds=[], outbounds=[
+        dict(tag="proxy", protocol="socks",
+             settings={**socks_settings("fd00:85:2::2", 18443), "user": "scope-user", "pass": "scope-password"},
+             streamSettings=dict(network="tcp")),
+        dict(tag="fixture-block", protocol="blackhole")],
+        routing=dict(rules=[dict(type="field", ip=["198.18.0.77/32"], port="18080", network="tcp", outboundTag="proxy")]),
+        dns=dict(servers=["1.1.1.1"], queryStrategy="UseIPv4"))
+    for spec, logical in zip(specs[:3], (78, 79, 80)):
+        label, remote, port, protocol = spec
+        profile["outbounds"].append(dict(tag=label, protocol="freedom", settings=dict(redirect=f"[{remote}]:{port}")))
+        profile["routing"]["rules"].append(dict(type="field", ip=[f"198.18.0.{logical}/32"], network="udp" if protocol == 17 else "tcp", outboundTag=label))
+    # Only the designated application may consume the one-stream peer.
+    # Keep captured guest background/DNS traffic out of this synthetic peer.
+    profile["routing"]["rules"].append(dict(type="field", network="tcp,udp", outboundTag="fixture-block"))
+    return profile
+
+
 def numeric_ipv6_gate(probe, directory, results, variant="routing"):
     # Existing cases have already closed their adapters in main's finally.
     # This fresh adapter epoch has one codec/nonce, no retry and no public peer.
@@ -2129,19 +2147,7 @@ def numeric_ipv6_gate(probe, directory, results, variant="routing"):
         proof["positive"]["controlled_packets"]["baseline"] = [baseline(spec) for spec in specs]
         # CREATE_NEW and exact nonce arm only the designated protected exchange.
         with arm.open("x") as marker: marker.write(nonce)
-        profile = dict(inbounds=[], outbounds=[
-            dict(tag="proxy", protocol="socks", settings=dict(servers=[dict(address="fd00:85:2::2", port=18443,
-                 users=[dict(user="scope-user", **{"pass": "scope-password"})])]), streamSettings=dict(network="tcp")),
-            dict(tag="fixture-block", protocol="blackhole")],
-            routing=dict(rules=[dict(type="field", ip=["198.18.0.77/32"], port="18080", network="tcp", outboundTag="proxy")]),
-            dns=dict(servers=["1.1.1.1"], queryStrategy="UseIPv4"))
-        for spec, logical in zip(specs[:3], (78, 79, 80)):
-            label, remote, port, protocol = spec
-            profile["outbounds"].append(dict(tag=label, protocol="freedom", settings=dict(redirect=f"[{remote}]:{port}")))
-            profile["routing"]["rules"].append(dict(type="field", ip=[f"198.18.0.{logical}/32"], network="udp" if protocol == 17 else "tcp", outboundTag=label))
-        # Only the designated application may consume the one-stream peer.
-        # Keep captured guest background/DNS traffic out of this synthetic peer.
-        profile["routing"]["rules"].append(dict(type="field", network="tcp,udp", outboundTag="fixture-block"))
+        profile = numeric_ipv6_profile(specs)
         path = case / "source.json"; path.write_text(json.dumps(profile))
         deadline = time.monotonic() + 80  # manual Stop wrapper target, not OFF guarantee
         with service_log.open("x") as log:

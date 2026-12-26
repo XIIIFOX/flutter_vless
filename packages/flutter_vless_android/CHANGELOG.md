@@ -1,6 +1,7 @@
 ## 1.1.8+1
 
 * Migrate the plugin to Android Gradle Plugin 9 built-in Kotlin and JVM 17. Flutter 3.44 or later supplies compatibility for apps that disable built-in Kotlin.
+* Preserve the supplied VLESS settings when starting the Android worker. Flat profiles no longer gain a duplicate `vnext` entry that breaks newer Xray versions.
 * Keep Maven Central `26.11.9-protect1` as the default. The TCP port reuse change requires the separate protect3 worker.
 * Create the worker configuration with owner-only permissions before writing credentials.
 * Recover an unresponsive VPN worker while keeping traffic protected and keep socket protection responsive during DNS lookups.

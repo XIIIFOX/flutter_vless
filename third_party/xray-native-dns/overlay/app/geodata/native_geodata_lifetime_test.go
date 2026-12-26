@@ -96,6 +96,8 @@ func TestNativeGeoDataCloseCancelsNonIdleScheduledDownload(t *testing.T) {
 	select { case <-handlerDone: case <-time.After(time.Second): t.Fatal("loopback handler left alive") }
 	if active.Load() != 0 { t.Fatal("active helper remains") }
 	if transport.closed.Load() < 1 { t.Fatal("owned HTTP2 idle pool not closed") }
+	// Count before the repeated Close and deferred test cleanup.
+	t.Logf("GEODATA_IDLE_POOL_CLOSES=%d", transport.closed.Load())
 	if data, err := os.ReadFile(target); err != nil || !bytes.Equal(data, original) { t.Fatalf("cancelled update changed caller asset: %v", err) }
 	for _, pattern := range []string{".custom.dat.*.tmp", ".custom.dat.*.bak"} {
 		files, _ := filepath.Glob(filepath.Join(directory, pattern))

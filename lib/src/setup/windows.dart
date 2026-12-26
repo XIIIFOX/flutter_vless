@@ -161,7 +161,7 @@ void planWindows(
         }
       });
     }
-    plan.notes.add('Windows uses pinned x64 Xray 26.11.9-r2.');
+    plan.notes.add('Windows uses pinned x64 Xray 26.12.22-r1.');
     if (bundle != null) {
       plan.notes.add('Windows VPN uses the bundled tun2socks UDP update.');
     }
@@ -416,15 +416,16 @@ class _RuntimeSource {
 }
 
 const _managedCore = _RuntimeSource(
-  'Xray 26.11.9-r2 (Windows x64)',
-  'https://github.com/XIIIFOX/flutter_vless/releases/download/xray-windows-v26.11.9-r2/Xray-windows-managed-64.zip',
-  '925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12',
+  'Xray 26.12.22-r1 (Windows x64)',
+  'https://github.com/XIIIFOX/flutter_vless/releases/download/xray-windows-v26.12.22-r1/Xray-windows-managed-64.zip',
+  'ac122dae05eac8bab93c932507189fc2601606e306d8c77e0b90cfe89f42045f',
   32 * 1024 * 1024,
   {
     'xray.exe': _RuntimeFile(
       'xray.exe',
-      '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8',
+      'b91586a41b30c025300482467aa252db980a0e85e1781a6de21f0140c8d1bfc5',
       previousSha256: {
+        '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8',
         '8385a665b77fbe2c0ce31972668e520f36cd453d895f98689ba3435ecca1699e',
       },
     ),

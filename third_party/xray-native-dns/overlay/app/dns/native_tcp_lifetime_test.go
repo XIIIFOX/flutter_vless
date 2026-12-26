@@ -9,13 +9,11 @@ import (
 	"testing"
 	"time"
 
+	featuredns "github.com/xtls/xray-core/app/dns/types"
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common/buf"
 	"github.com/xtls/xray-core/common/net"
-	"github.com/xtls/xray-core/core"
-	featuredns "github.com/xtls/xray-core/features/dns"
-	"github.com/xtls/xray-core/features/routing"
-	"github.com/xtls/xray-core/transport"
-	"github.com/xtls/xray-core/transport/pipe"
+	"github.com/xtls/xray-core/common/pipe"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -30,11 +28,11 @@ type routedDNSTestDispatcher struct {
 	links chan routedDNSTestLink
 }
 
-func (d *routedDNSTestDispatcher) Dispatch(ctx context.Context, _ net.Destination) (*transport.Link, error) {
+func (d *routedDNSTestDispatcher) Dispatch(ctx context.Context, _ net.Destination) (*buf.Link, error) {
 	request, toServer := pipe.New()
 	toClient, response := pipe.New()
 	d.links <- routedDNSTestLink{request: request, response: response, ctx: ctx}
-	return &transport.Link{Reader: toClient, Writer: toServer}, nil
+	return &buf.Link{Reader: toClient, Writer: toServer}, nil
 }
 
 func routedDNSTestReceive[T any](t *testing.T, c <-chan T) T {
@@ -96,7 +94,7 @@ func TestNativeRoutedTCPDNSLifetime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := context.WithValue(context.Background(), core.XrayKey(1), &core.Instance{})
+	base := context.Background()
 	type dnsResult struct {
 		ips []net.IP
 		err error
@@ -109,7 +107,12 @@ func TestNativeRoutedTCPDNSLifetime(t *testing.T) {
 		}()
 		return ch
 	}
-	ctx, cancel := context.WithCancel(base)
+	// Upstream singleflight intentionally outlives individual waiters. The
+	// owned query is cancelled on DNS shutdown, not by the first waiter.
+	serverCtx, cancelServer := context.WithCancel(base)
+	defer cancelServer()
+	server := &DNS{ctx: serverCtx, cancel: cancelServer}
+	ctx, cancel := context.WithCancel(context.WithValue(base, dnsKey{}, server))
 	defer cancel()
 	pending := query(ctx, "cancel.fixture.invalid", featuredns.IPOption{IPv4Enable: true})
 	link := routedDNSTestReceive(t, dispatcher.links)
@@ -118,6 +121,12 @@ func TestNativeRoutedTCPDNSLifetime(t *testing.T) {
 	cancel()
 	if result := routedDNSTestReceive(t, pending); result.err == nil || len(result.ips) != 0 {
 		t.Fatal("canceled lookup still returned an address")
+	}
+	if link.ctx.Err() != nil {
+		t.Fatal("one waiter canceled the shared DNS request")
+	}
+	if err := server.Close(); err != nil {
+		t.Fatal(err)
 	}
 	if frame, err := link.request.ReadMultiBufferTimeout(time.Second); !errors.Is(err, io.EOF) {
 		buf.ReleaseMulti(frame)

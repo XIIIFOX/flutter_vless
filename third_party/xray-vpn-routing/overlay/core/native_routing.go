@@ -3,7 +3,7 @@ package core
 import (
 	"context"
 
-	"github.com/xtls/xray-core/features/routing"
+	"github.com/xtls/xray-core/app/routing"
 )
 
 // Invoked only on NewWithContext's init failure. Ordinary constructors retain

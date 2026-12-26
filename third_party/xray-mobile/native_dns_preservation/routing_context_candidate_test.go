@@ -6,12 +6,12 @@ import (
 	"reflect"
 	"testing"
 
+	routing_session "github.com/xtls/xray-core/app/router/session"
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/common/session"
-	"github.com/xtls/xray-core/features/routing"
-	routing_session "github.com/xtls/xray-core/features/routing/session"
 	"github.com/xtls/xray-core/infra/conf"
 )
 
@@ -20,7 +20,7 @@ import (
 // private handler, retain it for that flow, and support legitimate UDP copies.
 // Comparing a guessed caller-controlled tag alone would not establish ownership.
 type routingContextCandidate struct {
-	private, caller routing.Router
+	private, caller routingPicker
 	input           *session.Inbound
 	managedTag      string
 	alias           string
@@ -71,7 +71,7 @@ func (c *routingContextCandidate) PickRoute(ctx routing.Context) (routing.Route,
 	return routingContextDefault{Context: callerContext, tag: c.fallback}, nil
 }
 
-func routingContextCandidateFor(t *testing.T, client *routingContextDNS, caller routing.Router) (*routingContextCandidate, *routing_session.Context) {
+func routingContextCandidateFor(t *testing.T, client *routingContextDNS, caller routingPicker) (*routingContextCandidate, *routing_session.Context) {
 	t.Helper()
 	private := routingContextRouter(t, client, "AsIs",
 		`{"type":"field","inboundTag":["managed-input"],"ip":["198.18.0.2/32"],"port":"53","network":"tcp,udp","outboundTag":"private-dns"}`,
@@ -185,10 +185,7 @@ func TestNativeRoutingContextCandidate(t *testing.T) {
 	})
 }
 
-// The error control embeds the feature's unused lifecycle methods; tests invoke
-// only PickRoute and must never start or close this inert adapter.
 type candidateErrorRouter struct {
-	routing.Router
 	err error
 }
 

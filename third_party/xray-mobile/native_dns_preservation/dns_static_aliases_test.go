@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	appdns "github.com/xtls/xray-core/app/dns"
-	dnsfeature "github.com/xtls/xray-core/features/dns"
+	dnsfeature "github.com/xtls/xray-core/app/dns/types"
 	"google.golang.org/protobuf/proto"
 )
 

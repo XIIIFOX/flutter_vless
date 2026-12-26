@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-UPSTREAM = ('app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/dns/nameserver_tcp.go', 'transport/internet/udp/dispatcher.go',
+UPSTREAM = ('app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/dns/nameserver_tcp.go', 'app/routing/udp.go',
             'transport/internet/splithttp/dialer.go', 'transport/internet/splithttp/hub.go',
             'transport/internet/websocket/dialer.go', 'transport/internet/sockopt_darwin.go',
             'app/observatory/observer.go',

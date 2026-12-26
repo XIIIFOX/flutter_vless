@@ -23,11 +23,11 @@ import (
 
 	dns "github.com/miekg/dns"
 	"github.com/xtls/xray-core/app/dispatcher"
+	"github.com/xtls/xray-core/app/routing"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
 	"github.com/xtls/xray-core/infra/conf"
 	confserial "github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all"

@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
-	"github.com/xtls/xray-core/core"
+	"github.com/xtls/xray-core/app/routing"
 	"golang.org/x/net/http2"
 )
 
@@ -63,11 +63,8 @@ func TestNativeGeoDataCloseCancelsNonIdleScheduledDownload(t *testing.T) {
 	defer cancelParent()
 	defer server.Close()
 	defer server.CloseClientConnections()
-	instance, err := core.New(&core.Config{})
-	if err != nil { t.Fatal(err) }
-	defer instance.Close()
-	ctx := context.WithValue(parent, core.XrayKey(1), instance)
-	g, err := New(ctx, &Config{Cron: "@every 1m", Assets: []*Asset{{Url: server.URL, File: "custom.dat"}}})
+	dispatcher := struct{ routing.Dispatcher }{} // Replaced by a loopback HTTP client below.
+	g, err := New(parent, &Config{Cron: "@every 1m", Assets: []*Asset{{Url: server.URL, File: "custom.dat"}}}, dispatcher)
 	if err != nil { t.Fatal(err) }
 	transport := &nativeGeodataTransport{Transport: &http2.Transport{TLSClientConfig: server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()}}
 	defer transport.CloseIdleConnections()
@@ -126,19 +123,16 @@ func TestNativeGeoDataAssetCountAndOversizeMetadataRejectBeforeReplacement(t *te
 	t.Setenv("xray.location.asset", dir)
 	target := filepath.Join(dir, "custom.DAT")
 	if err := os.WriteFile(target, []byte("caller-full-dataset"), 0600); err != nil { t.Fatal(err) }
-	instance, err := core.New(&core.Config{})
-	if err != nil { t.Fatal(err) }
-	defer instance.Close()
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := context.WithValue(parent, core.XrayKey(1), instance)
+	dispatcher := struct{ routing.Dispatcher }{} // Replaced by a loopback HTTP client below.
 	assets := make([]*Asset, 100)
 	for index := range assets { assets[index] = &Asset{Url: "https://example.test/full.dat", File: "custom.DAT"} }
-	g, err := New(ctx, &Config{Cron: "@daily", Assets: assets})
+	g, err := New(parent, &Config{Cron: "@daily", Assets: assets}, dispatcher)
 	if err != nil { t.Fatalf("100 custom DAT assets rejected: %v", err) }
 	if err := g.Close(); err != nil { t.Fatal(err) }
 	if parent.Err() != nil { t.Fatal("unstarted Close cancelled parent") }
-	if _, err := New(ctx, &Config{Cron: "@daily", Assets: append(assets, assets[0])}); err == nil || !strings.Contains(err.Error(), "at most 100") { t.Fatal("101 assets not rejected") }
+	if _, err := New(parent, &Config{Cron: "@daily", Assets: append(assets, assets[0])}, dispatcher); err == nil || !strings.Contains(err.Error(), "at most 100") { t.Fatal("101 assets not rejected") }
 	// Test the real256MiB response-header guard with zero downloaded body;
 	// never allocate, write or transfer a giant test dataset.
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

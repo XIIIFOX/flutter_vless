@@ -18,8 +18,7 @@ import (
 	"github.com/xtls/xray-core/common/buf"
 	"github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/session"
-	"github.com/xtls/xray-core/features/outbound"
-	"github.com/xtls/xray-core/transport"
+	"github.com/xtls/xray-core/app/outbound"
 	"github.com/xtls/xray-core/transport/internet"
 	"github.com/xtls/xray-core/transport/internet/tls"
 )
@@ -35,7 +34,7 @@ func (lifetimeTestManager) GetHandler(tag string) outbound.Handler {
 
 type lifetimeTestRelay struct{ outbound.Handler }
 
-func (lifetimeTestRelay) Dispatch(ctx context.Context, link *transport.Link) {
+func (lifetimeTestRelay) Dispatch(ctx context.Context, link *buf.Link) {
 	defer common.Close(link.Writer)
 	defer common.Interrupt(link.Reader)
 	paths := session.OutboundsFromContext(ctx)
@@ -76,6 +75,7 @@ func lifetimeTestSettings(t *testing.T, server *httptest.Server, fingerprint str
 		},
 		SocketSettings: &internet.SocketConfig{DialerProxy: "owned-test-relay"},
 	}
+	settings.FinalMask = internet.NewFinalMask(nil, nil, settings.SocketSettings)
 	return net.TCPDestination(net.LocalHostIP, net.Port(port)), settings
 }
 

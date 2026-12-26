@@ -12,9 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from package_apple_core_preview import digest, git_bindings, require_xhttp_listener_cleanup
 
 ROOT = Path(__file__).resolve().parents[2]
-CORE_VERSION = '26.11.9'
+CORE_VERSION = '26.12.22'
 REVISION = f'{CORE_VERSION}-r1'
-CORE_COMMIT = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
+CORE_COMMIT = 'cb0b20ee851d7fd68a903756b0c6ae3cd6486349'
+MODULE_VERSION = 'v1.260327.1-0.20261222153708-cb0b20ee851d'
+MODULE_SUM = 'h1:fKiNm8MvviHMyYHbkBGort9bV0C5zzbIeDYP7h1Inaw='
+GO_VERSION = 'go1.27.5'
 MANAGED_TAGS = 'flutter_vless_vpn_routing_cli,flutter_vless_vpn_routing,flutter_vless_managed_service_lifetimes'
 BALANCER_TAGS = f'{MANAGED_TAGS},flutter_vless_balancer_diagnostics,flutter_vless_balancer_diagnostics_cli'
 BALANCER_INPUTS = (
@@ -53,6 +56,10 @@ def package(directory, producer_path, destination, head, repository=ROOT):
     producer = json.loads(producer_path.read_text())
     if producer.get('core_commit') != CORE_COMMIT:
         raise ValueError('Managed release Core commit differs')
+    if producer.get('core_module') != 'github.com/xtls/xray-core' \
+            or producer.get('core_version') != MODULE_VERSION or producer.get('module_sum') != MODULE_SUM \
+            or producer.get('go_version') != GO_VERSION or producer.get('cgo_enabled') is not False:
+        raise ValueError('Managed release Core module or toolchain differs')
     producer_digest = digest(producer_path)
     required = ('success', 'source_snapshot_unchanged', 'module_cache_source_unchanged',
                 'core_copy_unchanged', 'mobile_copy_unchanged', 'xdrive_lifetime_applied', 'geodata_lifetime_applied',
@@ -108,7 +115,11 @@ def package(directory, producer_path, destination, head, repository=ROOT):
     archive = destination/'Xray-windows-managed-64.zip'
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as target:
         for name, path in files.items():
-            target.write(path, name)
+            # Runner timestamps and local permissions must not change the release digest.
+            entry = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = (0o100755 if name == 'xray.exe' else 0o100644) << 16
+            target.writestr(entry, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
     with zipfile.ZipFile(archive) as target:
         if set(target.namelist()) != set(files) or any(hashlib.sha256(target.read(name)).hexdigest() != value for name, value in hashes.items()):
             raise ValueError('Windows archive bytes differ')
@@ -119,9 +130,12 @@ def package(directory, producer_path, destination, head, repository=ROOT):
     git_bindings(repository, head, sources)
     require_xhttp_listener_cleanup(producer, sources, Path(producer['core_source']),
                                    Path(producer['core_replacement']), repository)
-    revision = f'{CORE_VERSION}-r2' if diagnostics else REVISION
+    # The first 26.12.22 release already includes balancer diagnostics.
+    # A development build without them cannot claim its release identity.
+    revision = REVISION if diagnostics else f'{CORE_VERSION}-preview'
     manifest = dict(success=True, head=head, platform='windows-amd64', runtime_revision=revision,
                     core=CORE_VERSION, core_commit=producer['core_commit'], producer_sha256=digest(producer_path),
+                    core_version=MODULE_VERSION, module_sum=MODULE_SUM, go_version=GO_VERSION,
                     acceptance_sha256=digest(directory/'proxy-results.json'),
                     capabilities=actual_capabilities, source_sha256=sources,
                     archive=archive.name, archive_sha256=digest(archive), files_sha256=hashes,

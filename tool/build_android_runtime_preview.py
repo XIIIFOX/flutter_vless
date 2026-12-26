@@ -12,9 +12,9 @@ import subprocess
 import test_native_dns_context_runtime as processes
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE_TAG = 'v26.11.9'
-RELEASE_VERSION = '26.11.9-protect3'
-GO_VERSION = 'go1.27.3'
+CORE_TAG = 'v26.12.22'
+RELEASE_VERSION = '26.12.22-protect1'
+GO_VERSION = 'go1.27.5'
 ABIS = ('arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64')
 RUNTIME = 'android_runtime/xray_android'
 H3 = 'third_party/xray-native-dns/h3_lifetime_patch.py'
@@ -165,7 +165,7 @@ def build(output, head, repository=ROOT, *, release=False):
         go_version = subprocess.check_output(['go', 'version'], cwd=repository, env=environment,
                                             text=True, timeout=10).strip()
         if not re.fullmatch(r'go version ' + re.escape(GO_VERSION) + r' linux/(amd64|arm64)', go_version):
-            raise ValueError('Go 1.27.3 security toolchain required')
+            raise ValueError('Go 1.27.5 security toolchain required')
         result['Go_toolchain_version'] = go_version
         checked('ordinary-core-build', ['bash', str(repository / 'packages/flutter_vless_android/android/build_xray.sh')],
                 output, environment, result['results'], cwd=repository, seconds=1200)

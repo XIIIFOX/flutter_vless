@@ -15,7 +15,7 @@ from package_apple_core_preview import (EXPORTS, TRANSPORT_DEADLINE_INPUTS, XDRI
 from prepare_apple_classic_core import BALANCER_DIAGNOSTICS_INPUTS, IOS_UDP_INPUTS
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE_COMMIT = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
+CORE_COMMIT = 'cb0b20ee851d7fd68a903756b0c6ae3cd6486349'
 IOS_UDP_ENTRY = 'XRayEnablePacketTunnelUDPV1'
 IOS_UDP_BRIDGE = ('flv_udp_receiver_v1',)
 BALANCER_DIAGNOSTICS_EXPORTS = ('XRayBalancerDiagnosticsCapability', 'XRayStartBalancerDiagnosticsPrivate',
@@ -35,17 +35,18 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
         raise ValueError('New output and regular preparation receipt required')
     report = json.loads(preparation.read_text())
     preparation_sha = digest(preparation)
-    diagnostics = 'balancer_diagnostics_capability_expected' in report
-    if diagnostics and (type(report['balancer_diagnostics_capability_expected']) is not int
-                        or report['balancer_diagnostics_capability_expected'] != 1):
-        raise ValueError('Invalid iOS balancer diagnostics capability')
-    exports = (*EXPORTS, *BALANCER_DIAGNOSTICS_EXPORTS) if diagnostics else EXPORTS
-    ios_udp = 'ios_udp_capability_expected' in report
+    diagnostics = report.get('balancer_diagnostics_capability_expected')
+    if type(diagnostics) is not int or diagnostics != 1:
+        raise ValueError('Missing or invalid balancer diagnostics producer receipt')
+    exports = (*EXPORTS, *BALANCER_DIAGNOSTICS_EXPORTS)
+    ios_udp = platform == 'ios'
     if ios_udp:
-        if platform != 'ios' or not diagnostics or type(report['ios_udp_capability_expected']) is not int \
-                or report['ios_udp_capability_expected'] != 1:
+        capability = report.get('ios_udp_capability_expected')
+        if type(capability) is not int or capability != 1:
             raise ValueError('Invalid iOS UDP producer receipt')
         exports = (*exports, IOS_UDP_ENTRY)
+    elif 'ios_udp_capability_expected' in report:
+        raise ValueError('Invalid iOS UDP capability for macOS')
     symbols_required = (*exports, *IOS_UDP_BRIDGE) if ios_udp else exports
     pin = json.loads((repository/'third_party/xray-vpn-routing/pin-manifest.json').read_text())
     if pin.get('core_commit') != CORE_COMMIT:
@@ -65,9 +66,9 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
             or type(report.get('h2buf_cap_kib')) is not int or report['h2buf_cap_kib'] != 128:
         raise ValueError('Canonical release scope differs')
     version = re.fullmatch(r'go(\d+)\.(\d+)\.(\d+)', report.get('go_version', ''))
-    if not version or tuple(map(int, version.groups())) < (1, 27, 3) \
+    if not version or version.group() != 'go1.27.5' \
             or report.get('root_ca_filter_toolchain_minimum') != 'go1.27.3':
-        raise ValueError('Root CA filtering requires Go 1.27.3 or newer')
+        raise ValueError('Canonical release requires Go 1.27.5 with root CA filtering')
     for path, field in [(Path(report['core_source']), 'module_cache_before_sha256'),
                         (Path(report['replacement']), 'core_copy_sha256')]:
         if tree(path) != report[field]:
@@ -91,8 +92,7 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
     for folder, pattern in [('transport/internet/xdrive', '*_test.go'), ('app/geodata', 'native_*.go'),
                             ('core', 'native_managed_lifetime_test.go')]:
         expected_inputs.update(p.relative_to(repository).as_posix() for p in (native_overlay/folder).glob(pattern))
-    if diagnostics:
-        expected_inputs.update(BALANCER_DIAGNOSTICS_INPUTS)
+    expected_inputs.update(BALANCER_DIAGNOSTICS_INPUTS)
     if ios_udp:
         expected_inputs.update(IOS_UDP_INPUTS)
     if set(sources) != expected_inputs:
@@ -135,8 +135,6 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
         header_text = header.read_text()
         if not all(re.search(r'\b'+name+r'\s*\(', header_text) for name in exports):
             raise ValueError('Canonical ABI header incomplete')
-        if not diagnostics and any(re.search(r'\b'+name+r'\s*\(', header_text) for name in BALANCER_DIAGNOSTICS_EXPORTS):
-            raise ValueError('Diagnostic ABI requires the r2 producer receipt')
         if not ios_udp and re.search(r'\b' + IOS_UDP_ENTRY + r'\s*\(', header_text):
             raise ValueError('iOS UDP ABI requires its own producer receipt')
         actual = output(['xcrun', 'lipo', '-archs', str(binary)], repository).split()
@@ -179,8 +177,8 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
                    [('core_source', 'module_cache_before_sha256'), ('replacement', 'core_copy_sha256')]):
         raise ValueError('Framework changed during packaging')
     git_bindings(repository, head, sources)
-    manifest = {'success': True, 'platform': platform, 'head': head, 'release_version': '26.11.9',
-                'runtime_revision': 'r3-candidate' if ios_udp else 'r2' if diagnostics else 'r1',
+    manifest = {'success': True, 'platform': platform, 'head': head, 'release_version': '26.12.22',
+                'runtime_revision': 'r1',
                 'core_commit': pin['core_commit'], 'core_version': pin['module_version'], 'core_sum': pin['module_sum'],
                 'archive': archive.name, 'archive_sha256': digest(archive), 'framework_sha256': files,
                 'architectures': architectures, 'strong_exports': symbols, 'source_sha256': sources,
@@ -191,8 +189,7 @@ def package(platform, framework, preparation, destination, head, repository=ROOT
                 'xhttp_listener_cleanup_patch_sha256': sources[XHTTP_LISTENER_PATCH],
                 'xhttp_listener_cleanup_source_sha256': report['xhttp_listener_cleanup_source_sha256'],
                 'runtime_executed_by_packager': False, 'published': False}
-    if diagnostics:
-        manifest['balancer_diagnostics_capability_expected'] = 1
+    manifest['balancer_diagnostics_capability_expected'] = 1
     if ios_udp:
         manifest['ios_udp_capability_expected'] = 1
     (destination/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')

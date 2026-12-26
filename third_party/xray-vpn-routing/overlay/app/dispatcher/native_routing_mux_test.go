@@ -3,16 +3,16 @@ package dispatcher_test
 import (
 	"bytes"
 	"context"
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common/buf"
 	"github.com/xtls/xray-core/common/mux"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
 	"testing"
 )
 
 type nativeMuxHandler struct{}
 
-func (*nativeMuxHandler) Tag() string { return "managed" }
+func (*nativeMuxHandler) NativeRoutingTag() string { return "managed" }
 
 func TestNativeVPNRoutingMuxSessionRelease(t *testing.T) {
 	// Exercise the actual patched SessionManager publication/Close seam using

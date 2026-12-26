@@ -14,7 +14,7 @@ import (
 	"github.com/xtls/xray-core/infra/conf/serial"
 	"github.com/xtls/xray-core/proxy/socks"
 	"github.com/xtls/xray-core/transport/internet"
-	"github.com/xtls/xray-core/transport/internet/tcp"
+	"github.com/xtls/xray-core/transport/internet/raw"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -127,21 +127,25 @@ func nativeRoutingPrivateInput(key *core.InboundHandlerConfig, tag, user string)
 		return false
 	}
 	if stream := receiver.StreamSettings; stream != nil {
-		if (stream.ProtocolName != "" && stream.ProtocolName != "tcp") || stream.SecurityType != "" || len(stream.SecuritySettings) != 0 || len(stream.Tcpmasks) != 0 || len(stream.Udpmasks) != 0 {
+		// Xray v26.12.22 normalizes both "tcp" and "raw" to the RAW transport.
+		if (stream.ProtocolName != "" && stream.ProtocolName != "raw") || stream.SecurityType != "" || len(stream.SecuritySettings) != 0 || len(stream.Tcpmasks) != 0 || len(stream.Udpmasks) != 0 {
 			return false
 		}
 		if socket := stream.SocketSettings; socket != nil && (socket.Tproxy != internet.SocketConfig_Off || socket.AcceptProxyProtocol || socket.AddressPortStrategy != internet.AddressPortStrategy_None) {
 			return false
 		}
 		for _, transport := range stream.TransportSettings {
-			if transport == nil || transport.ProtocolName != "tcp" {
+			if transport == nil || transport.ProtocolName != "raw" {
 				continue
+			}
+			if transport.Settings == nil {
+				return false
 			}
 			settings, err := transport.Settings.GetInstance()
 			if err != nil {
 				return false
 			}
-			plain, ok := settings.(*tcp.Config)
+			plain, ok := settings.(*raw.Config)
 			if !ok || plain.AcceptProxyProtocol || (plain.HeaderSettings != nil && plain.HeaderSettings.Type != "xray.transport.internet.headers.noop.ConnectionConfig") {
 				return false
 			}

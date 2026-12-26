@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/xtls/xray-core/common/session"
-	"github.com/xtls/xray-core/features/routing"
 )
 
 type balancerObserverKey struct{}
@@ -21,12 +20,16 @@ func ContextWithBalancerObserver(ctx context.Context, managedInbound string, obs
 	return context.WithValue(ctx, balancerObserverKey{}, &balancerObserver{managedInbound, observe})
 }
 
-func balancerObserverFromContext(ctx context.Context) *balancerObserver {
-	observer, _ := ctx.Value(balancerObserverKey{}).(*balancerObserver)
-	return observer
+// BindBalancerObserver is called once, before the dispatcher is shared.
+func (d *DefaultDispatcher) BindBalancerObserver(ctx context.Context) {
+	d.balancerObserver, _ = ctx.Value(balancerObserverKey{}).(*balancerObserver)
 }
 
-func (o *balancerObserver) record(ctx context.Context, route routing.Route, outboundTag string) {
+type balancerRoute interface {
+	GetOutboundGroupTags() []string
+}
+
+func (o *balancerObserver) record(ctx context.Context, route balancerRoute, outboundTag string) {
 	if o == nil || route == nil || outboundTag == "" || ctx.Err() != nil {
 		return
 	}

@@ -6,12 +6,12 @@ import subprocess
 HERE = Path(__file__).resolve().parent
 TEMP = 'proxy/socks/temp_udp_listen.go'
 SERVER = 'proxy/socks/server.go'
-DISPATCHER = 'transport/internet/udp/dispatcher.go'
+DISPATCHER = 'app/routing/udp.go'
 # Hashes after the common transport and DNS patches, before this overlay.
 BASE = {
-    TEMP: '538a8937f93bb50eb25220e83d2fa9f11b1288cb64f51b314cbf5c3e0d8b8935',
-    SERVER: '6247a63dc3d4d14f7e0d0cd52582692e9507bb85970ae3bdb67dd89537e1c363',
-    DISPATCHER: '9e06e827a720ea06be3f5a0961f3c981d5bcfb5e660b757180c31e20de36fa7d',
+    TEMP: '803dcaeef7f33b093def55535cf66b4d6f90d9cf2af7454ac6ee51c9881ae605',
+    SERVER: 'c33c6517ba9017d482d579e0516784b86cb9495ce5198fdb1ea38ed6ef3e85ac',
+    DISPATCHER: '4990b3c80f525762029752f2b2edd1f27d5bd0e2eb3fb9b8f884a52b0ff8339f',
 }
 OVERLAY = {
     'flv_udp_receiver.h': 'proxy/socks/flv_udp_receiver.h',
@@ -55,15 +55,15 @@ def apply(source, copy, *, go='go'):
     edit(TEMP, 'c.Timer.SetTimeout(0)', 'if c.channel != nil { c.channel.close() }\n\tc.Timer.SetTimeout(0)')
     # Configured before the first Dispatch. A false result leaves the entire
     # MultiBuffer with the original callback. True consumes every buffer.
-    edit(DISPATCHER, 'type Dispatcher struct {', '''type Dispatcher struct {
+    edit(DISPATCHER, 'type UDPDispatcher struct {', '''type UDPDispatcher struct {
     ResponseGroup func(context.Context, buf.MultiBuffer) bool''')
-    edit(DISPATCHER, 'v.callback, v.callClose)', 'v.callback, v.callClose, v.ResponseGroup)')
-    edit(DISPATCHER, 'callback ResponseCallback, callClose func() error) {',
-         'callback ResponseCallback, callClose func() error, group func(context.Context, buf.MultiBuffer) bool) {')
+    edit(DISPATCHER, 'v.callback)', 'v.callback, v.ResponseGroup)')
+    edit(DISPATCHER, 'callback UDPResponseCallback) {',
+         'callback UDPResponseCallback, group func(context.Context, buf.MultiBuffer) bool) {')
     edit(DISPATCHER, '\t\ttimer.Update()\n\t\tfor _, b := range mb {',
          '\t\ttimer.Update()\n\t\tif group != nil && group(ctx, mb) { continue }\n\t\tfor _, b := range mb {')
-    edit(SERVER, 'defer udpServer.RemoveRay()',
-         'udpServer.ResponseGroup = tunnelResponseGroup(conn)\n\tdefer udpServer.RemoveRay()')
+    edit(SERVER, 'defer udpServer.Close()',
+         'udpServer.ResponseGroup = tunnelResponseGroup(conn)\n\tdefer udpServer.Close()')
 
     gofmt = Path(subprocess.check_output([go, 'env', 'GOROOT'], text=True).strip()) / 'bin/gofmt'
     for name, data in files.items():

@@ -16,8 +16,8 @@ import (
 	"github.com/xtls/xray-core/transport/internet/httpupgrade"
 	"github.com/xtls/xray-core/transport/internet/hysteria"
 	"github.com/xtls/xray-core/transport/internet/masque"
+	"github.com/xtls/xray-core/transport/internet/raw"
 	"github.com/xtls/xray-core/transport/internet/splithttp"
-	"github.com/xtls/xray-core/transport/internet/tcp"
 	"github.com/xtls/xray-core/transport/internet/websocket"
 )
 
@@ -130,7 +130,7 @@ func testXHTTPInactiveGrandchild(t *testing.T, native bool) {
 			t.Fatal(err)
 		}
 		grandchild := download.ProtocolSettings.(*splithttp.Config).DownloadSettings
-		if grandchild == nil || grandchild.ProtocolName != "tcp" || grandchild.Port != 9443 ||
+		if grandchild == nil || grandchild.ProtocolName != "raw" || grandchild.Port != 9443 ||
 			grandchild.Address.AsAddress().String() != "127.0.0.1" || grandchild.SocketSettings == nil ||
 			grandchild.SocketSettings.DialerProxy != "missing-grandchild" {
 			t.Fatal("Core did not retain the inert TCP grandchild configuration")
@@ -307,7 +307,7 @@ func collectTransportMaps(t *testing.T, result map[string]any, prefix string, st
 		case *splithttp.Config:
 			result[name] = value.Headers
 			collectTransportMaps(t, result, name+"/download", value.DownloadSettings)
-		case *tcp.Config:
+		case *raw.Config:
 			if value.HeaderSettings == nil {
 				continue
 			}

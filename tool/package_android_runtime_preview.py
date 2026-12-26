@@ -72,7 +72,7 @@ def validate(preview, head, repository=ROOT, *, release=False):
         raise ValueError('Preview producer evidence is incomplete')
     if not re.fullmatch(r'go version ' + re.escape(builder.GO_VERSION) + r' linux/(amd64|arm64)',
                         result.get('Go_toolchain_version', '')):
-        raise ValueError('Go 1.27.3 security toolchain proof required')
+        raise ValueError('Go 1.27.5 security toolchain proof required')
     sources = result['source_sha256']
     ordinary_names = set(builder.ordinary_inputs(repository))
     if set(sources) != set(builder.WRAPPER_INPUTS) | ordinary_names:

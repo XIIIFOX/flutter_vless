@@ -2,7 +2,7 @@
 # Pass the post-build Core-classic directory from ios/build_xray_ios.sh.
 # Never add tests to the measured SDK or the read-only Go module cache.
 set -euo pipefail
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.3}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.5}"
 dir="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$dir/../../.." && pwd)"
 src="$(cd "$1" && pwd)"
@@ -22,4 +22,4 @@ for file in "$dir"/*.go.in; do
     cp "$file" "$tmp/Core/proxy/socks/ios_test_$(basename "$file" .in)"
 done
 cd "$tmp/Core"
-CGO_ENABLED=1 go test -mod=readonly -race -p 4 -timeout 120s -count="${COUNT:-1}" -v ./proxy/socks ./transport/internet/udp
+CGO_ENABLED=1 go test -mod=readonly -race -p 4 -timeout 120s -count="${COUNT:-1}" -v ./proxy/socks ./app/routing

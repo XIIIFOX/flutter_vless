@@ -9,8 +9,8 @@ import (
 	"github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
-	routingsession "github.com/xtls/xray-core/features/routing/session"
+
+	routingsession "github.com/xtls/xray-core/app/router/session"
 	"github.com/xtls/xray-core/infra/conf/serial"
 	"github.com/xtls/xray-core/proxy/socks"
 )
@@ -55,7 +55,7 @@ func TestPreparedTunnelConfigs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			router := instance.GetFeature(routing.RouterType()).(routing.Router)
+			router := instance.Router
 			for _, network := range []net.Network{net.Network_TCP, net.Network_UDP} {
 				for _, target := range []string{"2001:db8::42", "::ffff:192.0.2.42"} {
 					// This is the routeOnly sniffing context: Target remains an IP

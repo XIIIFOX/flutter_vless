@@ -33,25 +33,6 @@ func nativeWorkerContext(ctx context.Context) (context.Context, func()) {
 	return nativeOperationContext(ctx, owner.ServiceContext())
 }
 
-func nativeWorkerClosed(release, onClose func()) func() {
-	return func() {
-		release()
-		if onClose != nil {
-			onClose()
-		}
-	}
-}
-
-func newNativeConn(ctx context.Context, storage Storage, writePrefix, readPrefix string, p params, onClose func()) *Conn {
-	worker, release := nativeWorkerContext(ctx)
-	return newConn(worker, storage, writePrefix, readPrefix, p, nativeWorkerClosed(release, onClose))
-}
-
-func newNativeSlotConn(ctx context.Context, storage slotStore, write, read slotTable, p params, first []byte, onClose func()) *Conn {
-	worker, release := nativeWorkerContext(ctx)
-	return newSlotConn(worker, storage, write, read, p, first, nativeWorkerClosed(release, onClose))
-}
-
 func nativeLifetimeContext(contexts []context.Context) context.Context {
 	if len(contexts) != 0 && contexts[0] != nil {
 		return contexts[0]
@@ -73,36 +54,38 @@ func nativeOperationContext(ctx, owner context.Context) (context.Context, func()
 	return operation, func() { stop(); cancel() }
 }
 
-// Direct upstream transport tests retain their original standalone constructor.
-// Every real Core.New/NewWithContext installs an owner before constructing apps.
-func newNativeStorage(ctx context.Context, stream *internet.MemoryStreamConfig) (Storage, error) {
-	if stream == nil {
+// Each registry entry holds one root lease. Other leases belong to the
+// upstream Dial and Serve paths, which release them after admission/close.
+type nativeStorageRoot struct { *storageOwner }
+
+func (r nativeStorageRoot) Close() error { return r.release("") }
+
+func newNativeStorage(ctx context.Context, compiled, stream *internet.MemoryStreamConfig, config *Config) (*storageOwner, error) {
+	if compiled == nil || stream == nil || config == nil {
 		return nil, errors.New("Invalid XDRIVE stream")
 	}
 	owner, owned := internet.NativeServiceLifetimeFromContext(ctx)
-	if !owned {
-		return newStorage(stream)
+	if !owned || config.Service == "local" {
+		return newStorage(stream, config)
 	}
-	config, err := streamConfig(stream)
-	if err != nil {
-		return nil, err
+	if owner.ServiceContext().Err() != nil { return nil, context.Canceled }
+	if stream.FinalMask.HasMasks() {
+		// As upstream, opaque masks may not share any transport.
+		return newStorage(stream, config, owner.ServiceContext())
 	}
-	if config.Service != "s3" && config.Service != "google-drive" && config.Service != "Google Drive" {
-		return newStorage(stream)
-	}
-	key := nativeStorageKey{stream: stream, identity: shareKey(stream, config)}
+	key := nativeStorageKey{stream: compiled, identity: shareKey(stream, config)}
 	resource, err := owner.Resource(key, func(ownerContext context.Context) (io.Closer, error) {
-		if config.Service == "s3" {
-			return newS3Storage(stream, config, ownerContext)
-		}
-		return newDriveStorage(stream, config, ownerContext)
+		storage, err := newStorage(stream, config, ownerContext)
+		if err != nil { return nil, err }
+		return nativeStorageRoot{storage}, nil
 	})
-	if err != nil {
-		return nil, err
+	if err != nil { return nil, err }
+	storage := resource.(nativeStorageRoot).storageOwner
+	sharedMu.Lock()
+	defer sharedMu.Unlock()
+	if owner.ServiceContext().Err() != nil || storage.sessions[""] == 0 {
+		return nil, context.Canceled
 	}
-	storage, ok := resource.(Storage)
-	if !ok {
-		return nil, errors.New("Invalid XDRIVE owned resource")
-	}
+	storage.sessions[""]++
 	return storage, nil
 }

@@ -1,4 +1,4 @@
-"""Add the private selection observer to a disposable Xray 26.11.9 source copy."""
+"""Add the private selection observer to a disposable Xray 26.12.22 source copy."""
 
 import hashlib
 from pathlib import Path
@@ -9,13 +9,15 @@ HERE = Path(__file__).resolve().parent
 ROUTER = 'app/router/router.go'
 RULE = 'app/router/config.go'
 DISPATCHER = 'app/dispatcher/default.go'
+CORE = 'core/xray.go'
 HELPER = 'app/dispatcher/balancer_diagnostics.go'
 CLI = 'main/native_balancer_cli.go'
 
 UPSTREAM_SHA256 = {
-    ROUTER: '1a0713181e73ea779d0b8ec5dc851f4a9ea4b97ba356253709c6bfecce2a3573',
-    RULE: 'fcb133c67d62538e40b7ac747a865127b4ad9fae2ea9bae4859089d94a679af2',
-    DISPATCHER: '29100330a020d75b5f4b77b8eec20779960a8768e765c99c1003e2b1475746fb',
+    ROUTER: 'debf6a1b18d18bad553c4bfb00be236cd18cc6f88e8e76269de94820b13e5536',
+    RULE: '67a3ed83b4da7d07e4eabe7188d1bc7fa894416c811497602e6c725aa296efaf',
+    DISPATCHER: 'eefaedb918979a5d30d413d34219fbc7450814f628a11f14607bdd341fcea685',
+    CORE: 'a6e45a1914c4480de40931e440762cc459e6ad7ea1681ae100c7d9d376d32ec2',
 }
 
 
@@ -33,11 +35,12 @@ def apply(source, destination, *, routing, cli=False):
              '\tif rule.balancerTag != "" { selected.outboundGroupTags = []string{rule.balancerTag} }\n'
              '\treturn selected, nil'),
         ],
+        # 26.12 constructs the dispatcher in Core and its Init no longer receives ctx.
+        CORE: [('\t\tdispatch = new(dispatcher.DefaultDispatcher)\n',
+                '\t\tdispatch = new(dispatcher.DefaultDispatcher)\n\t\tdispatch.BindBalancerObserver(ctx)\n')],
         DISPATCHER: [
             ('type DefaultDispatcher struct {\n', 'type DefaultDispatcher struct {\n\tbalancerObserver *balancerObserver\n'),
-            ('\t\td := new(DefaultDispatcher)\n',
-             '\t\td := new(DefaultDispatcher)\n\t\td.balancerObserver = balancerObserverFromContext(ctx)\n'),
-            ('\tvar handler outbound.Handler\n', '\tvar handler outbound.Handler\n\tvar selectedRoute routing.Route\n'),
+            ('\tvar handler outbound.Handler\n', '\tvar handler outbound.Handler\n\tvar selectedRoute balancerRoute\n'),
             ('\t\t\t\tisPickRoute = 2\n', '\t\t\t\tisPickRoute = 2\n\t\t\t\tselectedRoute = route\n'),
             ('\thandler.Dispatch(ctx, link)\n', '\td.balancerObserver.record(ctx, selectedRoute, handler.Tag())\n\thandler.Dispatch(ctx, link)\n'),
         ],

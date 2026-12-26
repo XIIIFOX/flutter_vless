@@ -37,7 +37,7 @@ class XHTTPListenerPatchGuards(unittest.TestCase):
         path.write_text(source.replace(before, after), encoding='utf-8')
 
     def test_real_full_source_pin_is_shared_by_both_compositions(self):
-        expected = 'a651b04643dde70653955a55501f4607d7ed6bb647ea3d39596fb63f7d734aaa'
+        expected = '3c2b3343dd81c209a158efc4b1da4a5dd2b848f33d39751ea93f7e0b1979bfef'
         self.assertEqual(module.UPSTREAM_SHA256, {module.PATH: expected})
         for manifest in [HERE / 'pin-manifest.json', HERE.parent / 'xray-vpn-routing/pin-manifest.json']:
             self.assertEqual(json.loads(manifest.read_text())['upstream_sha256'][module.PATH], expected)

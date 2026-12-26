@@ -23,7 +23,7 @@ spec.loader.exec_module(builder)
 class ReviewedModuleGraphTest(unittest.TestCase):
     def test_android_protection_refuses_lost_listener_security_policy_before_writing(self):
         relative = Path('transport/internet/system_listener.go')
-        original = (ROOT / 'tool/fixtures/xray_core_v26.10.31.system_listener.go').read_text()
+        original = (ROOT / 'tool/fixtures/xray_core_v26.12.22.system_listener.go').read_text()
         for before, after in [('lc.SetMultipathTCP(false)', 'lc.SetMultipathTCP(true)'),
                               ('lc.SetMultipathTCP(sockopt.TcpMptcp)', 'lc.SetMultipathTCP(false)')]:
             with self.subTest(policy=before), tempfile.TemporaryDirectory() as directory:
@@ -42,7 +42,7 @@ class ReviewedModuleGraphTest(unittest.TestCase):
 
     def test_shared_core_listener_security_default_is_pinned_for_library_and_cli(self):
         relative = 'transport/internet/system_listener.go'
-        source = (ROOT / 'tool/fixtures/xray_core_v26.10.31.system_listener.go').read_bytes()
+        source = (ROOT / 'tool/fixtures/xray_core_v26.12.22.system_listener.go').read_bytes()
         digest = hashlib.sha256(source).hexdigest()
         for directory in ['xray-native-dns', 'xray-vpn-routing']:
             pin = json.loads((ROOT / 'third_party' / directory / 'pin-manifest.json').read_text())
@@ -61,7 +61,7 @@ class ReviewedModuleGraphTest(unittest.TestCase):
         # Exact reviewed upstream bytes keep this file-only check independent
         # of a local module cache or a build that silently resolves its graph.
         pin = json.loads((ROOT / 'third_party/xray-vpn-routing/pin-manifest.json').read_text())
-        core = (ROOT / 'tool/fixtures/xray_core_v26.11.9.go.mod').read_bytes()
+        core = (ROOT / 'tool/fixtures/xray_core_v26.12.22.go.mod').read_bytes()
         self.assertEqual(hashlib.sha256(core).hexdigest(), pin['upstream_sha256']['go.mod'])
         pattern = r'^[ \t]*(\S+)[ \t]+(v\S+)(?:[ \t]+//.*)?$'
         reviewed = dict(re.findall(pattern, core.decode(), re.M))

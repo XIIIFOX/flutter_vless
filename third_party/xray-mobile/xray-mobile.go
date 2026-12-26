@@ -12,10 +12,10 @@ import (
 
 	_ "github.com/xtls/xray-core/main/distro/all"
 
+	"github.com/xtls/xray-core/app/stats"
 	xlog "github.com/xtls/xray-core/common/log"
 	"github.com/xtls/xray-core/common/platform"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/stats"
 	"github.com/xtls/xray-core/infra/conf/serial"
 )
 
@@ -178,7 +178,7 @@ func MeasureOutboundDelay(ConfigureFileContent string, url string) (int64, error
 }
 
 // QueryStats returns all traffic counters as "name>>>value\n" lines.
-// Uses VisitCounters which is available in xray-core features/stats.Manager.
+// Uses VisitCounters which is available in xray-core app/stats.Instance.
 // Caller parses "uplink" and "downlink" from counter names.
 func QueryStats(tag string) string {
 	coreState.RLock()
@@ -186,12 +186,8 @@ func QueryStats(tag string) string {
 	if coreInstance == nil {
 		return ""
 	}
-	sm := coreInstance.GetFeature(stats.ManagerType())
-	if sm == nil {
-		return ""
-	}
-	manager, ok := sm.(stats.Manager)
-	if !ok {
+	manager := coreInstance.Stats
+	if manager == nil {
 		return ""
 	}
 

@@ -1,40 +1,32 @@
 package dns
 
-import "sync"
+import (
+	"sync"
 
-// The request-map lock cannot span Periodic.Start: its first Execute acquires
-// that same lock. This gate makes registration/Start atomic with final Close.
+	"github.com/xtls/xray-core/common/errors"
+)
+
+// Serialize registration and timer startup with final Close. The timer
+// callback uses the request-map lock independently.
 type nativeClassicLifetime struct {
 	mu        sync.Mutex
 	closed    bool
 	closeOnce sync.Once
+	closeErr  error
 }
 
-func (s *ClassicNameServer) closeNativeClassicLifetime() {
+func (s *ClassicNameServer) closeNativeClassicLifetime() error {
 	s.nativeLifetime.closeOnce.Do(func() {
 		s.nativeLifetime.mu.Lock()
 		s.nativeLifetime.closed = true
-		if s.requestsCleanup != nil {
-			_ = s.requestsCleanup.Close()
-		}
+		cleanupErr := s.requestsCleanup.Close()
 		s.Lock()
 		s.requests = make(map[uint16]*udpDnsRequest)
 		s.Unlock()
 		s.nativeLifetime.mu.Unlock()
 
-		// Never hold the admission or request lock over Dispatch/WriteMultiBuffer
-		// or its interruption. RemoveRay closes the final new-ray gate and
-		// interrupts the existing ray; it does not promise a worker join.
-		if s.udpServer != nil {
-			s.udpServer.RemoveRay()
-		}
+		// Interrupt pending I/O outside the request and registration locks.
+		s.nativeLifetime.closeErr = errors.Combine(s.udpServer.Close(), cleanupErr, s.cacheController.Close())
 	})
-}
-
-func closeNativeClassicServers(clients []*Client) {
-	for _, client := range clients {
-		if classic, ok := client.server.(*ClassicNameServer); ok && classic != nil {
-			classic.closeNativeClassicLifetime()
-		}
-	}
+	return s.nativeLifetime.closeErr
 }

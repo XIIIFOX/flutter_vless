@@ -8,9 +8,9 @@ import (
 	"github.com/xtls/xray-core/app/router"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/session"
-	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
-	"github.com/xtls/xray-core/transport"
+
+	"github.com/xtls/xray-core/app/routing"
+	"github.com/xtls/xray-core/common/buf"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -60,7 +60,11 @@ func ContextWithNativeVPNRouting(ctx context.Context, owner *routing.NativeRouti
 
 type nativeRoutingDispatcher struct {
 	plan     *nativeRoutingPlan
-	instance *core.Instance
+	instance any
+}
+
+func (d *DefaultDispatcher) BindNativeVPNRouting(ctx context.Context) error {
+	return d.bindNativeVPNRouting(ctx)
 }
 
 func (d *DefaultDispatcher) bindNativeVPNRouting(ctx context.Context) error {
@@ -69,10 +73,10 @@ func (d *DefaultDispatcher) bindNativeVPNRouting(ctx context.Context) error {
 	if !seeded && !planned {
 		return nil
 	}
-	if !seeded || !planned || owner == nil || plan == nil || plan.owner != owner || core.FromContext(ctx) == nil {
+	if !seeded || !planned || owner == nil || plan == nil || plan.owner != owner || routing.NativeRoutingInstance(ctx) == nil {
 		return routing.ErrNativeRoutingScope
 	}
-	d.nativeRouting = &nativeRoutingDispatcher{plan: plan, instance: core.FromContext(ctx)}
+	d.nativeRouting = &nativeRoutingDispatcher{plan: plan, instance: routing.NativeRoutingInstance(ctx)}
 	return nil
 }
 
@@ -115,19 +119,19 @@ func (d *DefaultDispatcher) nativeClose() error {
 	return d.nativeRouting.plan.owner.Close()
 }
 
-func interruptNativeRouting(link *transport.Link) {
+func interruptNativeRouting(link *buf.Link) {
 	common.Close(link.Writer)
 	common.Interrupt(link.Reader)
 }
 
 // Lifetime starts after sniff/auth and ends when the actual outbound handler
 // returns. Dispatch itself returns its link before routing, so it cannot own it.
-func (d *DefaultDispatcher) nativeBeginRoute(ctx context.Context, link *transport.Link) (context.Context, func(), error) {
+func (d *DefaultDispatcher) nativeBeginRoute(ctx context.Context, link *buf.Link) (context.Context, func(), error) {
 	if d.nativeRouting == nil {
 		return ctx, func() {}, nil
 	}
 	n := d.nativeRouting
-	routed, release, err := n.plan.owner.BeginRoute(ctx, core.FromContext(ctx), nativeRoutingMetadata(ctx))
+	routed, release, err := n.plan.owner.BeginRoute(ctx, routing.NativeRoutingInstance(ctx), nativeRoutingMetadata(ctx))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -167,7 +171,7 @@ func (d *DefaultDispatcher) nativeDecision(ctx context.Context) (routing.NativeR
 		return routing.NativeRoutingDecision{}, false, nil
 	}
 	n := d.nativeRouting
-	return n.plan.owner.Decision(ctx, core.FromContext(ctx), nativeRoutingMetadata(ctx))
+	return n.plan.owner.Decision(ctx, routing.NativeRoutingInstance(ctx), nativeRoutingMetadata(ctx))
 }
 
 // A false handled value preserves the original Core selection for imported

@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
 	"github.com/xtls/xray-core/proxy/socks"
 	"google.golang.org/protobuf/proto"
 )
@@ -18,7 +18,7 @@ import (
 type nativeIdentity struct{ id int }
 type nativeHandler struct{ tag string }
 
-func (h *nativeHandler) Tag() string { return h.tag }
+func (h *nativeHandler) NativeRoutingTag() string { return h.tag }
 
 type nativeFixture struct {
 	owner    *routing.NativeRoutingOwner

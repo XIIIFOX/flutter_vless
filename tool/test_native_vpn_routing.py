@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CAPABILITY = ROOT / 'third_party/xray-vpn-routing'
 MOBILE = ROOT / 'third_party/xray-mobile'
 EVIDENCE = ROOT / 'build/native_vpn_routing'
-PACKAGES = [('core', 'core'), ('routing', 'features/routing'), ('dispatcher', 'app/dispatcher'),
+PACKAGES = [('core', 'core'), ('routing', 'app/routing'), ('dispatcher', 'app/dispatcher'),
             ('inbound', 'app/proxyman/inbound')]
 RUNTIME_TEST = 'TestNativeVPNRoutingRuntime'
 DISPATCHER_TEST_TAG = 'flutter_vless_core31_followups'

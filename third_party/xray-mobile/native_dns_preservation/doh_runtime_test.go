@@ -35,7 +35,7 @@ import (
 	statscommand "github.com/xtls/xray-core/app/stats/command"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/core"
-	dnsfeature "github.com/xtls/xray-core/features/dns"
+	dnsfeature "github.com/xtls/xray-core/app/dns/types"
 	"github.com/xtls/xray-core/infra/conf/serial"
 	"golang.org/x/net/http2"
 	"google.golang.org/grpc"

@@ -12,11 +12,11 @@ import (
 
 	"github.com/xtls/xray-core/app/dispatcher"
 	"github.com/xtls/xray-core/app/proxyman"
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/routing"
 	"github.com/xtls/xray-core/proxy/socks"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
@@ -60,7 +60,7 @@ func (f *nativeConstructorFeature) Close() error {
 
 type nativeConstructorHandler struct{}
 
-func (*nativeConstructorHandler) Tag() string { return "managed-constructor" }
+func (*nativeConstructorHandler) NativeRoutingTag() string { return "managed-constructor" }
 
 var nativeConstructorRegistration sync.Once
 var nativeConstructorRegistrationError error

@@ -84,7 +84,7 @@ jobs:
             flutter_vless_windows:
               path: packages/flutter_vless_windows
           YAML
-      - name: Install checksum-pinned Xray Core 26.11.9
+      - name: Install checksum-pinned Xray Core 26.12.22
         shell: bash
         run: |
           python - <<'PY'
@@ -95,15 +95,15 @@ jobs:
           from pathlib import Path
 
           releases = {
-              ('Windows', 'X64'): ('Xray-windows-64.zip', '1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d', 'xray.exe'),
-              ('macOS', 'X64'): ('Xray-macos-64.zip', '488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0', 'xray'),
-              ('macOS', 'ARM64'): ('Xray-macos-arm64-v8a.zip', '233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26', 'xray'),
+              ('Windows', 'X64'): ('Xray-windows-64.zip', '911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d', 'xray.exe'),
+              ('macOS', 'X64'): ('Xray-macos-64.zip', 'feb840618e02b5df981a920f19b00222c5ff939dfde8e56ac2f7b2cf5a91e6da', 'xray'),
+              ('macOS', 'ARM64'): ('Xray-macos-arm64-v8a.zip', 'c3557df4142391c5d10e9f05ef35bd7ed5ea0bb6e6d847eeb03ec350db2f130d', 'xray'),
           }
           asset, digest, binary = releases[os.environ['RUNNER_OS'], os.environ['RUNNER_ARCH']]
-          directory = Path(os.environ['RUNNER_TEMP']) / 'balancer-core-26.11.9'
+          directory = Path(os.environ['RUNNER_TEMP']) / 'balancer-core-26.12.22'
           directory.mkdir()
           archive = directory / asset
-          url = f'https://github.com/XTLS/Xray-core/releases/download/v26.11.9/{asset}'
+          url = f'https://github.com/XTLS/Xray-core/releases/download/v26.12.22/{asset}'
           checksum = hashlib.sha256()
           with urllib.request.urlopen(url, timeout=60) as response, archive.open('wb') as output:
               while chunk := response.read(1024 * 1024):
@@ -128,7 +128,7 @@ jobs:
           test/subscription_download_test.dart
           test/xray_geodata_update_test.dart
       - name: Test typed DNS, Freedom, GeoDAT and balancer routes with Core
-        run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name '26.11.9'
+        run: flutter test --no-pub --reporter expanded test/xray_profile_core_integration_test.dart --plain-name '26.12.22'
       - name: Test local protocol traffic and timings with the pinned Core
         shell: bash
         run: python tool/test_protocol_runtime_matrix.py --core "$XRAY_PROFILE_TEST_NEW_CORE" --repetitions 3
@@ -159,7 +159,7 @@ jobs:
       - name: Test macOS routing, profile inspection and Core lifecycle
         env:
           XRAY_RUNTIME_FRAMEWORK: ${{ github.workspace }}/build/apple-core-preview/macos/XRay.xcframework
-          EXPECTED_XRAY_CORE_VERSION: '26.11.9'
+          EXPECTED_XRAY_CORE_VERSION: '26.12.22'
           REQUIRE_CORE_PREFLIGHT: '1'
           REQUIRE_VPN_ROUTING: '1'
           REQUIRE_DARWIN_INTERFACE_BINDING: '1'
@@ -402,9 +402,9 @@ jobs:
             unzip -q "$directory/core.zip" -d "$directory"
           }
           load_core 26.10.31 e4bd9119f50ae7c41658b1abd0679ae06f98bd864a2907ff33f2f2cf7081b214
-          load_core 26.11.9 b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82
+          load_core 26.12.22 70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e
           XRAY_PROFILE_TEST_OLD_CORE="$RUNNER_TEMP/xray-profile-26.10.31/xray" \
-          XRAY_PROFILE_TEST_NEW_CORE="$RUNNER_TEMP/xray-profile-26.11.9/xray" \
+          XRAY_PROFILE_TEST_NEW_CORE="$RUNNER_TEMP/xray-profile-26.12.22/xray" \
             flutter test
       - name: Analyze and test platform interface package
         working-directory: packages/flutter_vless_platform_interface
@@ -473,7 +473,7 @@ jobs:
         with:
           channel: stable
           # Flutter 3.50 requires Gradle 9.3.1. Exercise the shipped Gradle 8 project.
-          flutter-version: '3.47.9'
+          flutter-version: '3.50.0'
           cache: true
       - name: Install Android SDK platform
         run: |
@@ -560,7 +560,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.47.9'
+          flutter-version: '3.50.0'
           cache: true
       - uses: actions/setup-go@v6
         with:
@@ -872,7 +872,7 @@ jobs:
       - name: Test real iOS Xray in simulator and link HEV fixture
         timeout-minutes: 25
         env:
-          EXPECTED_XRAY_CORE_VERSION: ${{ inputs.apple_runtime_source != 'published' && '26.11.9' || '' }}
+          EXPECTED_XRAY_CORE_VERSION: ${{ inputs.apple_runtime_source != 'published' && '26.12.22' || '' }}
           REQUIRE_MANAGED_SERVICE_LIFETIMES: ${{ inputs.apple_runtime_source == 'published' && '1' || '0' }}
         run: |
           SIMULATOR_UDID="$(xcrun simctl create 'Flutter Vless Security' com.apple.CoreSimulator.SimDeviceType.iPhone-16)"
@@ -939,7 +939,7 @@ jobs:
       - name: Test macOS protection policies, runtime and HEV packets
         timeout-minutes: 15
         env:
-          EXPECTED_XRAY_CORE_VERSION: ${{ inputs.apple_runtime_source != 'published' && '26.11.9' || '' }}
+          EXPECTED_XRAY_CORE_VERSION: ${{ inputs.apple_runtime_source != 'published' && '26.12.22' || '' }}
           REQUIRE_MANAGED_SERVICE_LIFETIMES: ${{ inputs.apple_runtime_source == 'published' && '1' || '0' }}
           REQUIRE_BALANCER_DIAGNOSTICS: '1'
         run: |

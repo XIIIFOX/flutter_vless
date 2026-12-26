@@ -82,7 +82,7 @@ jobs:
           retention-days: 14
   runtime:
     if: inputs.runtime == 'xray'
-    name: Canonical ${{ matrix.platform }} Xray 26.11.9
+    name: Canonical ${{ matrix.platform }} Xray 26.12.22-r1
     runs-on: macos-latest
     timeout-minutes: 45
     strategy:
@@ -91,12 +91,14 @@ jobs:
         platform: [ios, macos]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.3'
+          go-version: '1.27.5'
           cache-dependency-path: third_party/xray-mobile/go.sum
       - name: Check file-only producer and packaging guards
         run: |
@@ -108,7 +110,7 @@ jobs:
       - name: Build canonical routing-enabled runtime with private H2BUF toolchain
         env:
           PLATFORM: ${{ matrix.platform }}
-          GOTOOLCHAIN: go1.27.3
+          GOTOOLCHAIN: go1.27.5
           H2BUF_CAP_KB: '128'
           XRAY_BALANCER_DIAGNOSTICS: '1'
         run: |
@@ -126,7 +128,7 @@ jobs:
       - name: Exercise the exact iOS simulator runtime and capabilities
         if: matrix.platform == 'ios'
         env:
-          EXPECTED_XRAY_CORE_VERSION: '26.11.9'
+          EXPECTED_XRAY_CORE_VERSION: '26.12.22'
         run: |
           set -euo pipefail
           export XRAY_RUNTIME_FRAMEWORK="$GITHUB_WORKSPACE/build/apple-runtime/ios/XRay.xcframework"
@@ -140,7 +142,7 @@ jobs:
       - name: Exercise the exact macOS runtime and capabilities
         if: matrix.platform == 'macos'
         env:
-          EXPECTED_XRAY_CORE_VERSION: '26.11.9'
+          EXPECTED_XRAY_CORE_VERSION: '26.12.22'
         run: |
           set -euo pipefail
           export XRAY_RUNTIME_FRAMEWORK="$GITHUB_WORKSPACE/build/apple-runtime/macos/XRay.xcframework"
@@ -153,9 +155,12 @@ jobs:
             --framework "build/apple-runtime/$PLATFORM/XRay.xcframework" \
             --preparation "build/apple-runtime/$PLATFORM/producer.json" \
             --output "build/apple-runtime-artifact/$PLATFORM" --head "$GITHUB_SHA"
+          cd "build/apple-runtime-artifact/$PLATFORM"
+          shasum -a 256 --check SHA256SUMS
+          test "$(swift package compute-checksum XRay.xcframework.zip)" = "$(jq -er .archive_sha256 manifest.json)"
       - uses: actions/upload-artifact@v4
         with:
-          name: xray-${{ matrix.platform }}-v26.11.9-${{ github.sha }}-${{ github.run_id }}
+          name: xray-${{ matrix.platform }}-v26.12.22-r1-${{ github.sha }}-${{ github.run_id }}
           path: |
             build/apple-runtime-artifact/${{ matrix.platform }}/XRay.xcframework.zip
             build/apple-runtime-artifact/${{ matrix.platform }}/manifest.json

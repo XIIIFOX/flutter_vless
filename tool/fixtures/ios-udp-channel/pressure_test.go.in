@@ -105,7 +105,7 @@ func TestIOSPressure(t *testing.T) {
 		fallback := queueStat(fallbackStat)
 		waits, resumed, expired, cancelled, rejected := pressure()
 		ctx := protocol.ContextWithRequestHeader(context.Background(), groupRequest)
-		cb := tunnelResponseGroup(&stat.CounterConnection{Connection: h.server, WriteCounter: &h.count})
+		cb := tunnelResponseGroup(&stat.CounterConnection{Connection: h.server, WriteCounter: h.count})
 		var mb buf.MultiBuffer
 		var wire [][]byte
 		for i := 0; i < groupLimit+8; i++ {
@@ -425,7 +425,7 @@ func TestReceiverPortReuse(t *testing.T) {
 			t.Fatal(n, err)
 		}
 		ctx := protocol.ContextWithRequestHeader(context.Background(), groupRequest)
-		cb := tunnelResponseGroup(&stat.CounterConnection{Connection: h.server, WriteCounter: &h.count})
+		cb := tunnelResponseGroup(&stat.CounterConnection{Connection: h.server, WriteCounter: h.count})
 		mb := buf.MultiBuffer{buf.FromBytes([]byte("one")), buf.FromBytes([]byte("two"))}
 		base := h.count.Value()
 		if !cb(ctx, mb) || h.count.Value() != base {

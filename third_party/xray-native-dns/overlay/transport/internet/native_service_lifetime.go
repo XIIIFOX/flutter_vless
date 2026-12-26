@@ -65,14 +65,16 @@ func (n *NativeServiceLifetime) Resource(key any, build func(context.Context) (i
 	return value, nil
 }
 
-func (n *NativeServiceLifetime) Close() {
+func (n *NativeServiceLifetime) Start() error { return nil }
+
+func (n *NativeServiceLifetime) Close() error {
 	if n == nil {
-		return
+		return nil
 	}
 	n.mu.Lock()
 	if n.closed {
 		n.mu.Unlock()
-		return
+		return nil
 	}
 	n.closed = true
 	retained := n.resources
@@ -82,4 +84,5 @@ func (n *NativeServiceLifetime) Close() {
 	for _, value := range retained {
 		_ = value.Close()
 	}
+	return nil
 }

@@ -166,6 +166,26 @@ func TestNativeRoutingSpecStrictSyntax(t *testing.T) {
 	}
 }
 
+func TestNativeRoutingPrivateTransportAliases(t *testing.T) {
+	for _, network := range []string{"tcp", "raw"} {
+		t.Run(network, func(t *testing.T) {
+			config, spec := nativeSpecDocument(t)
+			managed := config["inbounds"].([]any)[0].(map[string]any)
+			settings := map[string]any{"header": map[string]any{"type": "none"}}
+			managed["streamSettings"] = map[string]any{"network": network, network + "Settings": settings}
+			source, encoded := nativeSpecBytes(t, config, spec)
+			if _, code := prepareNativeRouting(source, encoded); code != 0 {
+				t.Fatalf("plain private %s was refused at stage %d", network, code)
+			}
+			settings["acceptProxyProtocol"] = true
+			source, encoded = nativeSpecBytes(t, config, spec)
+			if _, code := prepareNativeRouting(source, encoded); code != 18 {
+				t.Fatalf("unexpected stage %d for private %s with PROXY protocol", code, network)
+			}
+		})
+	}
+}
+
 func TestNativeRoutingSpecSelectionRefusals(t *testing.T) {
 	for name, tc := range map[string]struct {
 		mutate func(map[string]any, map[string]any)

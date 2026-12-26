@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xtls/xray-core/app/dns/types"
 	"github.com/xtls/xray-core/app/router"
+	routing_session "github.com/xtls/xray-core/app/router/session"
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/geodata"
 	"github.com/xtls/xray-core/common/net"
@@ -14,15 +17,12 @@ import (
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
-	"github.com/xtls/xray-core/features/dns"
-	"github.com/xtls/xray-core/features/routing"
-	routing_session "github.com/xtls/xray-core/features/routing/session"
 )
 
 // All fixtures are inert: no Core.New, feature Start, sockets or OS resolver.
 type nativeTestHandler struct{}
 
-func (*nativeTestHandler) Tag() string { return "managed" }
+func (*nativeTestHandler) NativeRoutingTag() string { return "managed" }
 
 type nativeTestConn struct{ n int }
 

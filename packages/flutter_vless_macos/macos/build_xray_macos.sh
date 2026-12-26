@@ -14,7 +14,7 @@ if [ "${XRAY_BALANCER_DIAGNOSTICS:-0}" = "1" ]; then
     PREPARATION_FLAGS+=(--balancer-diagnostics)
     BIND_TAGS+=,flutter_vless_balancer_diagnostics
 fi
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.3}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.5}"
 
 export MACOSX_DEPLOYMENT_TARGET="$XRAY_MACOS_DEPLOYMENT_TARGET"
 export CGO_CFLAGS="${CGO_CFLAGS:-} -mmacosx-version-min=$XRAY_MACOS_DEPLOYMENT_TARGET"

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/xtls/xray-core/app/routing"
 	"github.com/xtls/xray-core/features"
-	"github.com/xtls/xray-core/features/routing"
 )
 
 // These are manually assembled, inert feature collections. No Core constructor,
@@ -21,7 +21,7 @@ func (f *nativeConstructionFeature) Close() error    { return f.close() }
 
 type nativeConstructionHandler struct{}
 
-func (*nativeConstructionHandler) Tag() string { return "managed" }
+func (*nativeConstructionHandler) NativeRoutingTag() string { return "managed" }
 
 func nativeConstructionOwner(t *testing.T, server *Instance) (context.Context, *routing.NativeRoutingOwner, context.Context, routing.NativeRoutingMetadata) {
 	t.Helper()

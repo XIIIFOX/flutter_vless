@@ -33,7 +33,7 @@ class CanonicalPackageTests(unittest.TestCase):
                        'core_copy_unchanged': True, 'routing_capability_expected': 1,
                        'darwin_interface_binding_capability_expected': 1, 'runtime_executed': False,
                        'published': False, 'lifetime_patch_scope': ['classic_dns', 'xhttp_h3_dial', 'xdrive_services', 'geodata_updater', 'xhttp_h2_listener_cleanup'],
-                       'go_version': 'go1.27.3', 'root_ca_filter_toolchain_minimum': 'go1.27.3',
+                       'go_version': 'go1.27.5', 'root_ca_filter_toolchain_minimum': 'go1.27.3',
                        'h2buf_cap_kib': 128, 'core_source': str(self.core), 'replacement': str(self.copied),
                        'module_cache_before_sha256': builder.tree(self.core),
                        'core_copy_sha256': builder.tree(self.copied)}
@@ -113,27 +113,24 @@ class CanonicalPackageTests(unittest.TestCase):
         with patch.object(builder,'output',side_effect=self.output),patch.object(builder,'git_bindings',side_effect=bind):
             return builder.package(platform,framework,self.receipt,self.root/('packed-'+platform),self.head,self.root)
 
-    def test_both_layouts_archive_exact_files_and_preserve_six_strong_exports(self):
-        for platform in ('ios','macos'):
+    def test_both_platforms_require_balancer_diagnostics(self):
+        for platform in ('ios', 'macos'):
             with self.subTest(platform=platform):
-                result=self.run_package(platform,self.framework(platform))
-                self.assertFalse(result['published'])
-                self.assertEqual(result['release_version'], '26.11.9')
-                self.assertEqual(result['runtime_revision'], 'r1')
-                self.assertEqual(result['go_version'],'go1.27.3')
-                self.assertEqual(len(result['strong_exports']),3 if platform=='ios' else 2)
-                self.assertEqual(result['archive_sha256'],builder.digest(self.root/('packed-'+platform)/'XRay.xcframework.zip'))
+                framework = self.framework(platform)
+                with self.assertRaisesRegex(ValueError, 'balancer diagnostics producer receipt'):
+                    self.run_package(platform, framework)
+                self.assertFalse((self.root / ('packed-' + platform)).exists())
 
     def test_matching_old_pin_and_producer_cannot_relabel_the_release(self):
         self.pin['core_commit'] = 'c'*40
         self.report['core_commit'] = self.pin['core_commit']
         (self.root/'third_party/xray-vpn-routing/pin-manifest.json').write_text(json.dumps(self.pin))
         with self.assertRaisesRegex(ValueError, 'release Core commit'):
-            self.run_package('ios', self.framework('ios'))
+            self.run_package('ios', self.ios_udp_framework())
         self.assertFalse((self.root/'packed-ios').exists())
 
     def test_old_CA_toolchain_wrong_capability_or_h2buf_refused(self):
-        framework=self.framework('ios');original=copy.deepcopy(self.report)
+        framework=self.ios_udp_framework();original=copy.deepcopy(self.report)
         for key,value in [('go_version','go1.27.2'),('routing_capability_expected',0),
                           ('darwin_interface_binding_capability_expected',True),
                           ('managed_service_lifetime_capabilities_expected',{'xdrive':1,'geodata':1}),
@@ -145,7 +142,7 @@ class CanonicalPackageTests(unittest.TestCase):
     def test_missing_actual_strong_symbol_refused(self):
         self.bad_symbol='XRayDarwinInterfaceBindingCapability'
         with self.assertRaisesRegex(ValueError,'strong ABI missing'):
-            self.run_package('ios',self.framework('ios'))
+            self.run_package('ios',self.ios_udp_framework())
 
     def ios_udp_framework(self):
         framework = self.diagnostic_framework()
@@ -160,9 +157,12 @@ class CanonicalPackageTests(unittest.TestCase):
             header.write_text(header.read_text() + '\nvoid ' + builder.IOS_UDP_ENTRY + '(void);')
         return framework
 
-    def test_udp_candidate_never_reuses_published_revision(self):
+    def test_ios_archive_has_udp_and_balancer_exports(self):
         result = self.run_package('ios', self.ios_udp_framework())
-        self.assertEqual(result['runtime_revision'], 'r3-candidate')
+        self.assertEqual(result['runtime_revision'], 'r1')
+        self.assertEqual(result['release_version'], '26.12.22')
+        self.assertEqual(result['go_version'], 'go1.27.5')
+        self.assertEqual(result['archive_sha256'], builder.digest(self.root/'packed-ios'/'XRay.xcframework.zip'))
         self.assertIs(result['published'], False)
         self.assertEqual(result['ios_udp_capability_expected'], 1)
         self.assertEqual(len(result['strong_exports']), 3)
@@ -182,7 +182,7 @@ class CanonicalPackageTests(unittest.TestCase):
                 self.run_package('ios', framework)
             self.report['source_sha256'][name] = original
 
-    def test_udp_cannot_be_packaged_as_r2_or_for_macos(self):
+    def test_udp_is_required_on_ios_and_forbidden_on_macos(self):
         framework = self.ios_udp_framework()
         with self.assertRaisesRegex(ValueError, 'Invalid iOS UDP'):
             self.run_package('macos', framework)
@@ -190,24 +190,27 @@ class CanonicalPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid iOS UDP'):
             self.run_package('ios', framework)
         del self.report['ios_udp_capability_expected']
-        for name in builder.IOS_UDP_INPUTS:
-            del self.report['source_sha256'][name]
-        with self.assertRaisesRegex(ValueError, 'requires its own producer receipt'):
-            self.run_package('ios', framework)
-        for header in framework.rglob('XRay.objc.h'):
-            header.write_text(header.read_text().split('void ' + builder.IOS_UDP_ENTRY)[0])
-        with self.assertRaisesRegex(ValueError, 'Unexpected iOS packet tunnel symbol'):
+        with self.assertRaisesRegex(ValueError, 'Invalid iOS UDP'):
             self.run_package('ios', framework)
 
-    def test_diagnostic_ios_archive_is_r2_with_strong_exports(self):
-        result = self.run_package('ios', self.diagnostic_framework())
-        self.assertEqual(result['runtime_revision'], 'r2')
-        self.assertEqual(result['balancer_diagnostics_capability_expected'], 1)
-        for exports in result['strong_exports'].values():
-            self.assertEqual(set(exports), set(self.exports))
+    def test_macos_rejects_stray_udp_entry_and_hidden_bridge(self):
+        framework = self.diagnostic_framework('macos')
+        header, = framework.rglob('XRay.objc.h')
+        original = header.read_text()
+        header.write_text(original + '\nvoid ' + builder.IOS_UDP_ENTRY + '(void);')
+        with self.assertRaisesRegex(ValueError, 'requires its own producer receipt'):
+            self.run_package('macos', framework)
+        header.write_text(original)
+        self.exports = (*self.exports, *builder.IOS_UDP_BRIDGE)
+        with self.assertRaisesRegex(ValueError, 'Unexpected iOS packet tunnel symbol'):
+            self.run_package('macos', framework)
+
+    def test_ios_diagnostics_alone_cannot_be_released(self):
+        with self.assertRaisesRegex(ValueError, 'Invalid iOS UDP'):
+            self.run_package('ios', self.diagnostic_framework())
 
     def test_diagnostic_ios_archive_requires_actual_symbols_and_source_bindings(self):
-        framework = self.diagnostic_framework()
+        framework = self.ios_udp_framework()
         self.bad_symbol = 'XRayReadBalancerDiagnostics'
         with self.assertRaisesRegex(ValueError, 'strong ABI missing'):
             self.run_package('ios', framework)
@@ -218,35 +221,38 @@ class CanonicalPackageTests(unittest.TestCase):
 
     def test_diagnostic_macos_archive_has_strong_exports(self):
         result = self.run_package('macos', self.diagnostic_framework('macos'))
-        self.assertEqual(result['runtime_revision'], 'r2')
+        self.assertEqual(result['runtime_revision'], 'r1')
+        self.assertEqual(result['release_version'], '26.12.22')
+        self.assertEqual(result['archive_sha256'], builder.digest(self.root/'packed-macos'/'XRay.xcframework.zip'))
         self.assertEqual(result['balancer_diagnostics_capability_expected'], 1)
         self.assertEqual(len(result['strong_exports']), 2)
         for exports in result['strong_exports'].values():
             self.assertEqual(set(exports), set(self.exports))
 
-    def test_diagnostic_exports_cannot_be_packaged_under_r1(self):
+    def test_diagnostic_exports_require_producer_receipt(self):
         original = copy.deepcopy(self.report)
         framework = self.diagnostic_framework()
         self.report = original
-        with self.assertRaisesRegex(ValueError, 'requires the r2 producer receipt'):
+        with self.assertRaisesRegex(ValueError, 'balancer diagnostics producer receipt'):
             self.run_package('ios', framework)
 
     def test_omitted_producer_source_cannot_be_hidden_in_receipt(self):
         del self.report['source_sha256']['third_party/xray-native-dns/h3_lifetime_patch.py']
         with self.assertRaisesRegex(ValueError,'source set differs'):
-            self.run_package('ios',self.framework('ios'))
+            self.run_package('ios',self.ios_udp_framework())
 
     def test_changed_copied_Core_or_symlink_framework_refused(self):
         (self.copied/'go.mod').write_text('changed during compiler')
+        framework = self.ios_udp_framework()
         with self.assertRaisesRegex(ValueError,'source changed'):
-            self.run_package('ios',self.framework('ios'))
+            self.run_package('ios',framework)
         (self.copied/'go.mod').write_text('inert pinned source')
-        framework=self.framework('macos');(framework/'linked').symlink_to(self.core/'go.mod')
+        (framework/'linked').symlink_to(self.core/'go.mod')
         with self.assertRaisesRegex(ValueError,'links'):
-            self.run_package('macos',framework)
+            self.run_package('ios',framework)
 
     def test_wrong_architecture_metadata_refused(self):
-        framework=self.framework('ios');info=plistlib.loads((framework/'Info.plist').read_bytes())
+        framework=self.ios_udp_framework();info=plistlib.loads((framework/'Info.plist').read_bytes())
         info['AvailableLibraries'][1]['SupportedArchitectures']=['arm64']
         (framework/'Info.plist').write_bytes(plistlib.dumps(info))
         with self.assertRaisesRegex(ValueError,'architecture metadata'):

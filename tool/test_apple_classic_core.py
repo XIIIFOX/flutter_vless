@@ -27,7 +27,7 @@ class AppleClassicProducerTests(unittest.TestCase):
         self.assertIn('--vpn-routing', source)
         self.assertIn('flutter_vless_vpn_routing,flutter_vless_darwin_interface_binding', source)
         self.assertIn('flutter_vless_managed_service_lifetimes', source)
-        self.assertIn('go1.27.3', source)
+        self.assertIn('go1.27.5', source)
         self.assertIn('--verify', source)
 
     def test_legacy_ios_requires_classic_after_pin(self):

@@ -164,8 +164,8 @@ func (o *NativeRoutingOwner) BindInput(ctx context.Context, instance any, key pr
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	tagged, ok := handler.(interface{ Tag() string })
-	if !nativeRoutingPointer(handler) || !ok || tagged.Tag() != o.policy.ManagedTag {
+	tagged, ok := handler.(interface{ NativeRoutingTag() string })
+	if !nativeRoutingPointer(handler) || !ok || tagged.NativeRoutingTag() != o.policy.ManagedTag {
 		return nil, ErrNativeRoutingScope
 	}
 	o.mu.Lock()
@@ -503,4 +503,19 @@ func (o *NativeRoutingOwner) Close() error {
 		return nil
 	}
 	return o.close()
+}
+
+// Keep the runtime instance identity available to the lower layers without
+// importing core/runtime from inbound, which it owns.
+type nativeInstanceKey struct{}
+
+func WithNativeRoutingInstance(ctx context.Context, instance any) context.Context {
+	if _, ok := NativeRoutingOwnerFromContext(ctx); !ok {
+		return ctx
+	}
+	return context.WithValue(ctx, nativeInstanceKey{}, instance)
+}
+
+func NativeRoutingInstance(ctx context.Context) any {
+	return ctx.Value(nativeInstanceKey{})
 }

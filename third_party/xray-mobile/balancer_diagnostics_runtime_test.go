@@ -54,14 +54,24 @@ func TestPrivateBalancerDiagnosticsRuntime(t *testing.T) {
 			}
 			const nodeA, nodeB, group = "private-node-a", "private-node-b", "private-group-marker"
 			const target, direct = "private-destination.invalid", "standalone-rule.invalid"
+			const single, fallback = "single-node.invalid", "no-observation.invalid"
 			config, err := json.Marshal(map[string]any{
 				"log":       map[string]any{"loglevel": "none"},
 				"inbounds":  inbounds,
 				"outbounds": []any{balancerDiagnosticsOutbound(nodeA, first), balancerDiagnosticsOutbound(nodeB, second)},
+				// An empty observation set forces a deterministic leastPing fallback
+				// without starting a background probe or contacting an external host.
+				"observatory": map[string]any{"subjectSelector": []string{}},
 				"routing": map[string]any{
-					"balancers": []any{map[string]any{"tag": group, "selector": []string{nodeA, nodeB}, "strategy": map[string]any{"type": "roundRobin"}}},
+					"balancers": []any{
+						map[string]any{"tag": group, "selector": []string{nodeA, nodeB}, "strategy": map[string]any{"type": "roundRobin"}},
+						map[string]any{"tag": "one", "selector": []string{nodeA}, "strategy": map[string]any{"type": "random"}},
+						map[string]any{"tag": "failover", "selector": []string{nodeA}, "fallbackTag": nodeB, "strategy": map[string]any{"type": "leastPing"}},
+					},
 					"rules": []any{
 						map[string]any{"type": "field", "domain": []string{"full:" + direct}, "outboundTag": nodeA},
+						map[string]any{"type": "field", "domain": []string{"full:" + single}, "balancerTag": "one"},
+						map[string]any{"type": "field", "domain": []string{"full:" + fallback}, "balancerTag": "failover"},
 						map[string]any{"type": "field", "network": "tcp", "balancerTag": group},
 					},
 				},
@@ -98,8 +108,13 @@ func TestPrivateBalancerDiagnosticsRuntime(t *testing.T) {
 			if got := ReadBalancerDiagnostics(); got != boundedHistory {
 				t.Fatalf("non-balancer traffic or a foreign inbound reached the history: %q", got)
 			}
+			checkBalancerDiagnosticsOrigin(t, client, single, "A", 7)
+			checkBalancerDiagnosticsOrigin(t, client, fallback, "B", 8)
+			if got := ReadBalancerDiagnostics(); got != "4,1,2\n5,2,1\n6,3,2\n" {
+				t.Fatalf("wrong group or actual fallback node recorded: %q", got)
+			}
 			DisableBalancerDiagnostics()
-			checkBalancerDiagnosticsOrigin(t, client, target, "B", 7)
+			checkBalancerDiagnosticsOrigin(t, client, target, "B", 9)
 			if got := ReadBalancerDiagnostics(); got != "" {
 				t.Fatal("history was recorded after live opt-out")
 			}

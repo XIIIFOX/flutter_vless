@@ -324,6 +324,7 @@ jobs:
           python third_party/xray-native-dns/test_geodata_lifetime_patch.py
           python third_party/xray-native-dns/test_apply.py
           python tool/test_native_dns_preservation_runner.py
+          python tool/test_native_dns_context_runner.py ManagedNegativeControlTests
           python tool/test_native_vpn_routing_runner.py
       - name: Test Apple lifetime preparation and build provenance
         if: matrix.os == 'macos-latest'

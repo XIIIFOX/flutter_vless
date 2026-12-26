@@ -1,5 +1,5 @@
 group 'com.github.tfox.flutter_vless'
-version '1.1.7'
+version '1.1.8+1'
 
 buildscript {
     // Flutter applies KGP on behalf of apps that opt out of built-in Kotlin.
@@ -79,6 +79,10 @@ android {
         jniLibs {
             // The instrumentation APK starts the packaged workers with ProcessBuilder.
             useLegacyPackaging = true
+            // These androidTest-only executables must match their build receipts
+            // byte for byte. Even already stripped Go binaries can change on re-strip.
+            keepDebugSymbols += ['**/libxray_routing_preview.so', '**/libxray_dns_preview.so',
+                                 '**/libtun2socks_preview.so']
             pickFirsts += ['lib/**/libc++_shared.so']
         }
     }

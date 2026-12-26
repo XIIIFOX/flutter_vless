@@ -929,6 +929,7 @@ jobs:
           tool/test_ios_operation_queue.sh
           python3 tool/test_platform_status_dispatch.py
           python3 -m unittest discover -s tool -p test_apple_runtime_probe_timeout.py
+          python3 tool/test_macos_release_hour.py
       - name: Test strict local proxy transport and TLS rejection
         run: tool/test_ios_local_proxy_transport.sh
       - name: Resolve the pinned SDK and verify the iOS HEV archive

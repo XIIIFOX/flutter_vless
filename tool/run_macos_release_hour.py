@@ -136,6 +136,32 @@ def prepare(work, arch):
                 peer_cli=sdk.digest(work / 'xray'), probe=sdk.digest(work / 'probe'))
 
 
+def gap_table(phases):
+    """Split the observed gaps without changing the continuous delivery gate."""
+    events = [(phase['phase'], event) for phase in phases
+              for event in phase.get('longest_progress_gaps', [])]
+    if not events:
+        return []
+    lines = ['', 'Up to eight progress gaps ≥250 ms per phase. Source lateness is relative to the '
+             'pacing deadline. It can overlap earlier work. Time after generation includes send, '
+             'transport and verification. Neither value is subtracted from the gap.', '',
+             '|Phase|Block|End, s|Gap, ms|Source late, ms|Generation to verification, ms|',
+             '|---|---:|---:|---:|---:|---:|']
+    for phase, event in events:
+        # A busy sender can overwrite its bounded timing history before the
+        # reader catches up. Preserve the observed gap even without that record.
+        generated = event.get('origin_generated_uptime_s')
+        scheduled = event.get('origin_scheduled_uptime_s')
+        late = after = '—'
+        if generated is not None:
+            after = f"{1000 * (event['client_verified_uptime_s'] - generated):.2f}"
+            if scheduled is not None:
+                late = f"{1000 * (generated - scheduled):.2f}"
+        lines.append(f"|{phase}|{event['block_index']}|{event['verified_at_elapsed_s']:.3f}|"
+                     f"{1000 * event['gap_s']:.2f}|{late}|{after}|")
+    return lines
+
+
 def audit(results, seconds):
     lines = (results / 'native-tcp-utun.log').read_text().splitlines()
     require(lines.count('MACOS_HEV_XRAY_VERSION=' + VERSION) == 2, 'Wrong embedded SDK version')
@@ -168,10 +194,15 @@ def audit(results, seconds):
                      f"{1000 * row['maximum_verified_progress_gap_s']:.2f}|"
                      f"{row['cpu_excluding_client_and_origin_percent']:.2f} / {max(cpu):.2f}|"
                      f"{sum(x >= 50 for x in cpu)}|{rss[0]:.2f} / {rss[-1]:.2f} / {max(rss):.2f}|")
+    table.extend(gap_table(report['phases']))
     with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as summary:
         summary.write('Published Xray + HEV on an owned utun. CPU excludes client and origin threads. '
                       'The fixture includes the Swift bridge and does not launch a signed Network Extension.\n\n')
         summary.write('\n'.join(table) + '\n')
+    # Keep failed timing evidence visible even when the probe delivered all bytes.
+    for row in report['phases'] + report['windows']:
+        require(0 <= row['maximum_verified_progress_gap_s'] < 1,
+                f"Progress gap outside [0, 1) seconds in {row['phase']}")
 
 
 def main():

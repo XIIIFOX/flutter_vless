@@ -73,6 +73,18 @@ class XdriveLifetimePatchTests(unittest.TestCase):
             self.assertIn('nativeLifetimeContext(lifetime)', text)
             self.assertIn('nativeOperationContext(ctx,', text)
 
+    def test_cloud_dial_never_promotes_a_logical_endpoint_to_physical_front(self):
+        dial = self.root / 'transport/internet/xdrive/xdrive.go'
+        self.assertIn('new(net.TCPDestination(dest.Address, dest.Port))', dial.read_text())
+        patch.apply(self.root, self.replace)
+        source = dial.read_text()
+        self.assertNotIn('streamSettings.Destination =', source)
+        self.assertEqual(source.count('newNativeStorage(ctx, streamSettings, config)'), 2)
+        client = (self.root / 'transport/internet/xdrive/client.go').read_text()
+        self.assertIn('if front := settings.Destination; front != nil', client)
+        self.assertIn('target.Address, target.Port = front.Address, cmp.Or(front.Port, host.Port)', client)
+        self.assertIn('return handshake(ctx, conn, host)', client)
+
     def test_all_boundaries_are_checked_before_any_write(self):
         for relative in {item[0] for item in patch.replacements()}:
             with self.subTest(path=relative):

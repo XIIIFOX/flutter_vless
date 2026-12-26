@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -258,5 +259,60 @@ func (f *nativeDriveFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// Exercise Dial itself. Constructing storage directly misses regressions that
+// promote the logical VLESS peer to a physical destination before S3 starts.
+func TestAcceptanceXdriveServiceDialUsesOnlyExplicitFront(t *testing.T) {
+	for _, explicit := range []bool{false, true} {
+		t.Run(map[bool]string{false: "service-url", true: "explicit-front"}[explicit], func(t *testing.T) {
+			var logicalHits, accepted atomic.Int32
+			trap := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				logicalHits.Add(1)
+				w.WriteHeader(http.StatusForbidden)
+			}))
+			defer trap.Close()
+			var authority atomic.Value
+			service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+				if err != nil || r.Method != "PUT" || r.Host != authority.Load() ||
+					!strings.HasPrefix(r.URL.Path, "/synthetic-bucket/synthetic-prefix/sessions/") ||
+					verifyNativeFixtureS3Signature(r, body, "synthetic-access", "synthetic-secret") != nil {
+					t.Error("session announcement changed the S3 authority, path or signature")
+				} else {
+					accepted.Add(1)
+				}
+				// Stop before the stream reader starts. No external storage exists.
+				w.WriteHeader(http.StatusForbidden)
+			}))
+			defer service.Close()
+			address := func(server *httptest.Server) xnet.Destination {
+				u, _ := url.Parse(server.URL)
+				port, _ := strconv.Atoi(u.Port())
+				return xnet.TCPDestination(xnet.LocalHostIP, xnet.Port(port))
+			}
+			stream := nativeS3Stream()
+			urlForService := service.URL
+			if explicit {
+				front := address(service)
+				stream.Destination = &front
+				// The signer must keep this authority while the request goes to front.
+				urlForService = trap.URL
+			}
+			authority.Store(strings.TrimPrefix(urlForService, "http://"))
+			stream.ProtocolSettings.(*Config).S3.Endpoint = urlForService
+			ctx, owner := ContextWithNativeLifetime(context.Background())
+			defer owner.Close()
+			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if conn, err := Dial(ctx, address(trap), stream); err == nil {
+				conn.Close()
+				t.Fatal("negative S3 response opened a stream")
+			}
+			if logicalHits.Load() != 0 || accepted.Load() != 1 {
+				t.Fatalf("logical endpoint requests=%d signed announcements=%d", logicalHits.Load(), accepted.Load())
+			}
+		})
 	}
 }

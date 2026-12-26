@@ -60,8 +60,8 @@ type nativeStorageRoot struct{ *storageOwner }
 
 func (r nativeStorageRoot) Close() error { return r.release("") }
 
-func newNativeStorage(ctx context.Context, compiled, stream *internet.MemoryStreamConfig, config *Config) (*storageOwner, error) {
-	if compiled == nil || stream == nil || config == nil {
+func newNativeStorage(ctx context.Context, stream *internet.MemoryStreamConfig, config *Config) (*storageOwner, error) {
+	if stream == nil || config == nil {
 		return nil, errors.New("Invalid XDRIVE stream")
 	}
 	owner, owned := internet.NativeServiceLifetimeFromContext(ctx)
@@ -75,7 +75,7 @@ func newNativeStorage(ctx context.Context, compiled, stream *internet.MemoryStre
 		// As upstream, opaque masks may not share any transport.
 		return newStorage(stream, config, owner.ServiceContext())
 	}
-	key := nativeStorageKey{stream: compiled, identity: shareKey(stream, config)}
+	key := nativeStorageKey{stream: stream, identity: shareKey(stream, config)}
 	resource, err := owner.Resource(key, func(ownerContext context.Context) (io.Closer, error) {
 		storage, err := newStorage(stream, config, ownerContext)
 		if err != nil {

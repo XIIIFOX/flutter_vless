@@ -35,9 +35,16 @@ def replacements():
 	s.Ctx, services = internet.ContextWithNativeServiceLifetime(s.Ctx)
 	s.AddComponents(services)"""),
         (base+'xdrive.go', 'func Dial(ctx context.Context,', 'func NativeLifetimeCapability() int64 { return 2 }\n\nfunc Dial(ctx context.Context,'),
-        (base+'xdrive.go', '// Template requests use the host', 'compiled := streamSettings\n\t// Template requests use the host'),
-        (base+'xdrive.go', 'root, err := newStorage(streamSettings, config)', 'root, err := newNativeStorage(ctx, compiled, streamSettings, config)'),
-        (base+'xdrive.go', 'storage, err := newStorage(streamSettings, config)', 'storage, err := newNativeStorage(ctx, streamSettings, streamSettings, config)'),
+        # Native VPN bootstrap pins the cloud service URL(s), or an explicit
+        # streamSettings.address front. The logical VLESS endpoint is neither.
+        (base+'xdrive.go', """// Template requests use the host from each URL unless a front is configured.
+	if config.Service != "template" && streamSettings.Destination == nil && dest.Address != nil {
+		streamSettings = new(*streamSettings)
+		streamSettings.Destination = new(net.TCPDestination(dest.Address, dest.Port))
+	}""", """// S3 and Google Drive use each request URL unless a physical front
+	// was explicitly configured. Never substitute a logical VLESS target."""),
+        (base+'xdrive.go', 'root, err := newStorage(streamSettings, config)', 'root, err := newNativeStorage(ctx, streamSettings, config)'),
+        (base+'xdrive.go', 'storage, err := newStorage(streamSettings, config)', 'storage, err := newNativeStorage(ctx, streamSettings, config)'),
         (base+'xdrive.go', 'connCtx, cancelConn := xctx.ContextWithParents(context.WithoutCancel(ctx), streamSettings.FinalMask.OwnerCtx)',
          """maskCtx, releaseMask := xctx.ContextWithParents(context.WithoutCancel(ctx), streamSettings.FinalMask.OwnerCtx)
 	connCtx, releaseOwner := nativeWorkerContext(maskCtx)

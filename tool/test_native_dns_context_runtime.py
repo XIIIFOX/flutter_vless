@@ -400,7 +400,7 @@ def run_managed_service_runtime(source, core, go, environment, results, report):
     tracked = [*MANIFEST['upstream_sha256'], 'transport/internet/native_service_lifetime.go', 'transport/internet/xdrive/native_lifetime.go', 'main/native_services_cli.go', *MANAGED_RUNTIME_FIXTURES]
     report['managed_ordinary_source_sha256'] = {name: hashlib.sha256((ordinary / name).read_bytes()).hexdigest() for name in tracked}
     for label, package, selection, names in [
-        ('xdrive-cloud', 'transport/internet/xdrive', '^TestAcceptanceXdrive', ['TestAcceptanceXdriveS3RequestsSigningFrontingAndClose', 'TestAcceptanceXdriveS3SignatureVerifierVector', 'TestAcceptanceXdriveGoogleDriveRequestsAndFreshOwner', 'TestAcceptanceXdriveGoogleOAuthAndAPIHTTPAuthenticationAndCancellation']),
+        ('xdrive-cloud', 'transport/internet/xdrive', '^TestAcceptanceXdrive', ['TestAcceptanceXdriveServiceDialUsesOnlyExplicitFront', 'TestAcceptanceXdriveS3RequestsSigningFrontingAndClose', 'TestAcceptanceXdriveS3SignatureVerifierVector', 'TestAcceptanceXdriveGoogleDriveRequestsAndFreshOwner', 'TestAcceptanceXdriveGoogleOAuthAndAPIHTTPAuthenticationAndCancellation']),
         ('managed-core', 'core', '^TestAcceptanceManagedCoreCloseAndFailedConstruction$', ['TestAcceptanceManagedCoreCloseAndFailedConstruction']),
     ]:
         binary = EVIDENCE / (label + suffix)

@@ -115,9 +115,9 @@ func TestNativeXdriveSlotAndListenerWorkersFollowOwnedLifetime(t *testing.T) {
 
 func nativeTestStorage(ctx context.Context, stream *internet.MemoryStreamConfig) (*storageOwner, error) {
 	if stream == nil {
-		return newNativeStorage(ctx, nil, nil, nil)
+		return newNativeStorage(ctx, nil, nil)
 	}
-	return newNativeStorage(ctx, stream, stream, stream.ProtocolSettings.(*Config))
+	return newNativeStorage(ctx, stream, stream.ProtocolSettings.(*Config))
 }
 
 func nativeTestSession(t *testing.T, root *storageOwner) backend {

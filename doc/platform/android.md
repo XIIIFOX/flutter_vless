@@ -26,7 +26,7 @@ standard Flutter app. Use `--proxy` for proxy-only mode. See
 - Android project configured for the plugin
 - `minSdkVersion` of at least 23
 - Gradle native-library extraction enabled when required by your packaging setup
-- Maven Central access, which is normally already present in Flutter Android projects
+- GitHub Releases access for the signed Xray AAR and the usual Google and Maven Central repositories
 
 ## Native Library Packaging
 
@@ -81,17 +81,17 @@ If your app already uses Flutter's generated values, check what
 
 ## Runtime AAR
 
-The Android runtime is delivered as a Maven Central AAR:
+The Android runtime uses a signed AAR from [GitHub Releases](../release/xray-android-v26.12.22-protect1.md). Gradle resolves this exact module through the Ivy repository declared by the plugin.
 
 ```text
-dev.tfox.fluttervless:xray-android:26.11.9-protect1
+dev.tfox.fluttervless:xray-android:26.12.22-protect1
 ```
 
-The AAR contains `libxray.so` and `libtun2socks.so` for `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64`, plus `geoip.dat` and `geosite.dat`. Keeping the runtime in Maven Central avoids Pub.dev archive limits while preserving the same files in the final Android app.
+The AAR contains `libxray.so` and `libtun2socks.so` for `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64`, plus `geoip.dat` and `geosite.dat`. Keeping the runtime on GitHub Releases avoids Pub.dev archive limits while preserving the same files in the final Android app.
 
-The `flutter_vless_android` Pub.dev package intentionally does not include raw `android/src/main/jniLibs` or geodata files. Runtime updates are made in `android_runtime/xray_android/src/main`, published to Maven Central first, and then consumed by the Android wrapper.
+The `flutter_vless_android` Pub.dev package intentionally does not include raw `android/src/main/jniLibs` or geodata files. Runtime updates are made in `android_runtime/xray_android/src/main`, signed in CI and published on GitHub Releases. The plugin checks the pinned SHA-256 before building.
 
-Runtime maintainers can follow the [Maven release guide](../release/android-runtime-maven-central.md).
+The [Maven Central guide](../release/android-runtime-maven-central.md) covers separate Central deployments.
 
 ## Runtime Notes
 

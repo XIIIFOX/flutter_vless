@@ -4,11 +4,11 @@ This directory contains the Windows-specific files for the flutter_vless example
 
 ## Xray Setup
 
-Use the [managed Core 26.11.9-r2 archive](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-windows-v26.11.9-r2)
+Use the [managed Core 26.12.22-r1 archive](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-windows-v26.12.22-r1)
 for native routing and XDRIVE/GeoDAT services. The archive SHA-256 is
-`925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12`.
+`ac122dae05eac8bab93c932507189fc2601606e306d8c77e0b90cfe89f42045f`.
 Its AMD64 `xray.exe` SHA-256 is
-`09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8`.
+`b91586a41b30c025300482467aa252db980a0e85e1781a6de21f0140c8d1bfc5`.
 
 Ordinary profiles without managed-service requirements can also use the
 [official Xray-core 26.12.22 archive](https://github.com/XTLS/Xray-core/releases/tag/v26.12.22).

@@ -81,7 +81,7 @@ your deployment deliberately provides that fronting service.
 ## Native runtime requirement
 
 XDRIVE admission requires the managed-service lifetime capabilities in the pinned
-26.11.9 runtimes. Storage-only or custom runtimes without worker ownership are
+26.12.22 runtimes. Storage-only or custom runtimes without worker ownership are
 refused for active XDRIVE before replacing a running session.
 Updating only the Flutter package or checking the Core version is insufficient.
 
@@ -108,8 +108,8 @@ HTTP/3/ECH/redirect matrix. `local` and `template` XDRIVE services remain outsid
 the plugin's admitted service set.
 
 Primary sources for the transport configuration and storage clients:
-[JSON configuration](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/infra/conf/transport_method.go),
-[VLESS Encryption and Mux requirements](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/infra/conf/xray.go),
-[Mux concurrency](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/app/proxyman/outbound/handler.go#L121-L153),
-[S3](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/transport/internet/xdrive/s3.go),
-[Google Drive](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/transport/internet/xdrive/drive.go).
+[JSON configuration](https://github.com/XTLS/Xray-core/blob/cb0b20ee851d7fd68a903756b0c6ae3cd6486349/infra/conf/transport_method.go),
+[VLESS Encryption and Mux requirements](https://github.com/XTLS/Xray-core/blob/cb0b20ee851d7fd68a903756b0c6ae3cd6486349/infra/conf/xray.go),
+[Mux concurrency](https://github.com/XTLS/Xray-core/blob/cb0b20ee851d7fd68a903756b0c6ae3cd6486349/infra/conf/xray.go#L249-L276),
+[S3](https://github.com/XTLS/Xray-core/blob/cb0b20ee851d7fd68a903756b0c6ae3cd6486349/transport/internet/xdrive/s3.go),
+[Google Drive](https://github.com/XTLS/Xray-core/blob/cb0b20ee851d7fd68a903756b0c6ae3cd6486349/transport/internet/xdrive/drive.go).

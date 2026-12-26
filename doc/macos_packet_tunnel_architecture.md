@@ -112,9 +112,11 @@ group used for profile references. Legacy plaintext profile migration is
 transactional. Dynamic geo assets must be readable by the extension.
 
 The private startup and asset-location APIs use the pinned macOS runtime revision
-`xray-macos-v26.11.9-r2`, which also closes listeners after invalid server
-`h2Params`. SwiftPM/CocoaPods use the bundled XCFramework when
-available, otherwise the same checksum-pinned published release archive.
+`xray-macos-v26.12.22-r1`, which also closes listeners after invalid server
+`h2Params`. The repository includes a copy of the published XCFramework.
+If it is missing, SwiftPM downloads the release and checks the archive
+digest. For a CocoaPods path dependency, follow the
+[framework setup steps](platform/macos.md) before building.
 
 Native diagnostics are bounded and omit imported log destinations, credentials
 and raw runtime output. Use `getProviderDebugSnapshot()` to inspect readiness and

@@ -26,15 +26,16 @@ and application build numbers follow their own versioning.
 
 ## Native runtimes
 
-The repository uses Xray-core **26.11.9**, pinned to
-`676eaf66f8f05d4d558ee7a74b4736623d3feeb9` and built with Go 1.27.3.
+The repository uses Xray-core **26.12.22**, pinned to
+`cb0b20ee851d7fd68a903756b0c6ae3cd6486349` and built with Go 1.27.5.
+See the [qualification table](runtime-26.12.22.md) for per-platform results.
 
 | Platform | Runtime notes |
 | --- | --- |
-| Android | [26.11.9-protect1](xray-android-v26.11.9-protect1.md) · [separate protect3 test](xray-android-v26.11.9-protect3.md) |
-| iOS | [26.11.9-r2](xray-ios-v26.11.9-r2.md) download, [unpublished UDP candidate](../../third_party/xray-ios-udp/README.md) in the checkout, HEV 2.15.0 with recovery |
-| macOS | [26.11.9-r2](xray-macos-v26.11.9-r2.md) with bundled HEV 2.15.0 and UDP recovery |
-| Windows | [26.11.9-r2](xray-windows-v26.11.9-r2.md), Wintun 0.14.1 and the [pinned tun2socks x64 helper](../../third_party/tun2socks-windows/README.md) in managed VPN setup. [Steady and mixed UDP results for 26.11.9-r2](windows-udp-native.md) |
+| Android | [26.12.22-protect1](xray-android-v26.12.22-protect1.md), signed AAR with TCP port reuse recovery |
+| iOS | [26.12.22-r1](xray-ios-v26.12.22-r1.md), [UDP reply channel](../../third_party/xray-ios-udp/README.md) and HEV 2.15.0 with recovery |
+| macOS | [26.12.22-r1](xray-macos-v26.12.22-r1.md) with bundled HEV 2.15.0 and UDP recovery |
+| Windows | [26.12.22-r1](xray-windows-v26.12.22-r1.md), Wintun 0.14.1 and the [pinned tun2socks x64 helper](../../third_party/tun2socks-windows/README.md) in managed VPN setup |
 
 Example resolves the implementation packages in this checkout. Rebuild the app
 and its Apple packet tunnel extension to use the new libraries. Applications

@@ -73,11 +73,11 @@ def verify_release(directory, tun="published"):
     require(
         receipt.get("success") is True
         and receipt.get("runtime_source") == "published"
-        and receipt.get("tag") == published.TAG == "xray-windows-v26.11.9-r2"
+        and receipt.get("tag") == published.TAG == "xray-windows-v26.12.22-r1"
         and receipt.get("manifest_sha256") == published.MANIFEST_SHA256
         and receipt.get("archive_sha256") == published.ZIP_SHA256
         and receipt.get("core_sha256") == published.CORE_SHA256,
-        "Expected the published r2 receipt",
+        "Expected the pinned Windows release receipt",
     )
     require(
         digest(directory / "published-runtime-manifest-results.json") == published.MANIFEST_SHA256,

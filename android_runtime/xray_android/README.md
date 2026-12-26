@@ -11,12 +11,12 @@ android_runtime/xray_android/src/main/assets/
 Maven coordinates:
 
 ```text
-dev.tfox.fluttervless:xray-android:26.11.9-protect3
+dev.tfox.fluttervless:xray-android:26.12.22-protect1
 ```
 
-The producer above is a [signed candidate](../../doc/release/xray-android-v26.11.9-protect3.md).
-The plugin and Example use `26.11.9-protect1` from Maven Central while
-the candidate awaits publication.
+The plugin and Example use the [signed GitHub Release](../../doc/release/xray-android-v26.12.22-protect1.md).
+The default `GITHUB_ONLY` workflow signs the artifacts in CI. Central upload
+requires a separate publishing mode.
 
 The AAR includes `libxray.so` and `libtun2socks.so` for `armeabi-v7a`, `arm64-v8a`,
 `x86` and `x86_64`, plus full `geoip.dat` and `geosite.dat`. Native libraries
@@ -57,7 +57,7 @@ for its existing Central deployment instead of uploading another bundle after a
 status error. Native runtime and Dart package versions remain independent.
 
 
-## Android TCP worker for 26.11.9-protect3
+## Android TCP worker
 
 The release producer keeps the routing-enabled Core and listener fixes from
 protect2 and changes the four pinned tun2socks binaries. The ordinary worker

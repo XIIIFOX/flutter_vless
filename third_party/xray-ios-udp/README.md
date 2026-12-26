@@ -1,10 +1,8 @@
 # iOS packet tunnel UDP replies
 
-Example 165 uses the same packet tunnel library as a consuming iOS app.
-The source checkout includes the candidate Xray and HEV XCFrameworks.
-A package that downloads the published Xray 26.11.9-r2 archive uses the
-original SOCKS UDP path with the HEV queue recovery from build 162.
-The public URL and checksum stay pinned until a new runtime is published.
+The iOS 26.12.22-r1 release and the matching checked-in SDK both enable
+the bounded UDP reply channel in the Packet Tunnel provider. The host app
+retains ordinary SOCKS UDP behavior.
 
 ## Scope
 
@@ -81,7 +79,7 @@ python3 tool/fixtures/ios-udp-channel/check-extension.py example/build/ios/iphon
 
 The last three commands verify the libraries from the checkout. The
 link test accepts an optional second path to an extracted r2 XCFramework.
-The extension check accepts --published for an Example built with r2.
+The extension check requires strong UDP exports for both local and published builds.
 The HEV producer runs the real kqueue scheduler tests before creating
 the iOS archives. The Go test copies the prepared Core, injects socket
 failures only in that copy, and runs the race detector. The C stress

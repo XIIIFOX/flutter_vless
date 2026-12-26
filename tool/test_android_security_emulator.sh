@@ -63,7 +63,7 @@ fi
 if [ -n "${FLUTTER_VLESS_ANDROID_RUNTIME_REPO:-}" ] ||
    [ -n "${ORG_GRADLE_PROJECT_flutterVlessAndroidRuntimeRepo:-}" ] ||
    [ -n "${ORG_GRADLE_PROJECT_flutterVlessXrayRuntimeVersion:-}" ] ||
-   { [ -n "${XRAY_RUNTIME_VERSION:-}" ] && [ "$XRAY_RUNTIME_VERSION" != "26.11.9-protect1" ]; }; then
+   { [ -n "${XRAY_RUNTIME_VERSION:-}" ] && [ "$XRAY_RUNTIME_VERSION" != "26.12.22-protect1" ]; }; then
   echo "Security acceptance requires the committed official runtime; remove runtime overrides." >&2
   exit 2
 fi
@@ -135,6 +135,28 @@ if code:
         print(''.join(output.readlines()[-60:]), file=sys.stderr)
 raise SystemExit(code if code >= 0 else 128 - code)
 PY
+}
+
+# Only APK assembly is safe to repeat here. Retain the first log and the
+# original deadline. Never repeat instrumentation or relax artifact checks.
+assemble_test_apk() {
+  local log="$1" started=$SECONDS code remaining
+  shift
+  if bounded 1200 "$log" ./gradlew "$@"; then
+    return 0
+  else
+    code=$?
+  fi
+  if [[ "$code" != 1 ]] || ! grep -Eq "Could not (GET|HEAD) 'https://repo[.]maven[.]apache[.]org/maven2/[^']+'[.] Received status code 429 " "$log"; then
+    return "$code"
+  fi
+  (( SECONDS - started + 60 < 1200 )) || return "$code"
+  cp "$log" "$log.429" || return "$code"
+  echo "Maven Central rate limited APK assembly. Retrying once in 60 seconds." >&2
+  sleep 60 || return "$code"
+  remaining=$((1200 - SECONDS + started))
+  (( remaining > 0 )) || return "$code"
+  bounded "$remaining" "$log" ./gradlew "$@"
 }
 
 start_capture() {
@@ -415,7 +437,7 @@ fi
 PHASE=build
 echo "Building the Android test APK with strict official-runtime verification..."
 (cd "$ROOT_DIR/example" && bounded 300 "$OUT_DIR/flutter-pub-get.log" flutter pub get)
-(cd "$ROOT_DIR/example/android" && bounded 1200 "$OUT_DIR/gradle-build.log" ./gradlew \
+(cd "$ROOT_DIR/example/android" && assemble_test_apk "$OUT_DIR/gradle-build.log" \
   :flutter_vless_android:assembleDebugAndroidTest \
   ${PREVIEW_GRADLE_ARGS[@]+"${PREVIEW_GRADLE_ARGS[@]}"} \
   -PflutterVlessOfficialRuntimeVerification=true --dependency-verification=strict --console=plain --stacktrace)
@@ -666,7 +688,7 @@ if pathlib.Path(sys.argv[1]).read_text().strip() != 'null':
 PY
   bounded 20 "$OUT_DIR/native-preview-vpn-stop-ordinary.log" "$ADB" -s "$SERIAL" shell am force-stop "$PACKAGE"
   PHASE=native-preview-vpn-build
-  (cd "$ROOT_DIR/example/android" && bounded 1200 "$OUT_DIR/native-preview-vpn-gradle-build.log" ./gradlew \
+  (cd "$ROOT_DIR/example/android" && assemble_test_apk "$OUT_DIR/native-preview-vpn-gradle-build.log" \
     :flutter_vless_android:assembleDebugAndroidTest \
     "${PREVIEW_GRADLE_ARGS[@]}" "-PflutterVlessNativeTunPreviewDir=$NATIVE_TUN_PREVIEW" \
     -PflutterVlessOfficialRuntimeVerification=true --dependency-verification=strict --console=plain --stacktrace)

@@ -191,7 +191,7 @@ private struct EmbeddedUDPProbe {
         let reservation = try makeLoopbackSocket(family: AF_INET, type: SOCK_STREAM)
         close(reservation.fd)
         let version = XRayGetVersion()
-        guard version == "26.11.9" else { throw ProbeError("unexpected Xray version \(version)") }
+        guard version == "26.12.22" else { throw ProbeError("unexpected Xray version \(version)") }
         print("CORE=\(version) MODE=\(mode) MTU=4000 REQUEST=\(requestBytes) REPLY=\(replyBytes)")
         let outbound = family == AF_INET6 ? "[::1]:\(origin.port)" : "127.0.0.1:\(origin.port)"
         let match: [String: Any]

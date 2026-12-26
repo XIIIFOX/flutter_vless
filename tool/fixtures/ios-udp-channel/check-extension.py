@@ -20,12 +20,10 @@ def check(app, published):
     symbols = subprocess.check_output(['xcrun', 'nm', '-m', binary], text=True).splitlines()
     enable = 'XRayEnablePacketTunnelUDPV1'
     required = ['XRaySetMemoryLimit', 'hev_socks5_tunnel_flutter_vless_udp_recovery', 'flv_udp_receiver_v1']
-    if not published:
-        required.append(enable)
+    required.append(enable)
     for name in required:
         matches = [line for line in symbols if line.endswith(' _' + name)]
-        weak = published and name == 'flv_udp_receiver_v1'
-        if len(matches) != 1 or '(__TEXT,__text)' not in matches[0] or ('weak' in matches[0]) != weak:
+        if len(matches) != 1 or '(__TEXT,__text)' not in matches[0] or 'weak' in matches[0]:
             raise ValueError('Unexpected packet tunnel binding for ' + name)
     # Gomobile may link every wrapper. Require a call from the actual provider.
     targets = set()
@@ -36,7 +34,7 @@ def check(app, published):
                 targets.add(m[1].decode())
         if proc.wait():
             raise ValueError('Could not inspect provider call sites')
-    if 'XRaySetMemoryLimit' not in targets or (enable in targets) == published:
+    if 'XRaySetMemoryLimit' not in targets or enable not in targets:
         raise ValueError('Provider did not select the expected runtime')
     print('PASS build', builds[0], 'published' if published else 'candidate',
           'provider SHA-256', hashlib.sha256(binary.read_bytes()).hexdigest())

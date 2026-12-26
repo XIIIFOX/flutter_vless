@@ -14,44 +14,13 @@ import install_published_apple_runtime as subject
 
 
 class PublishedApple(unittest.TestCase):
-    def test_only_the_pinned_ios_candidate_can_precede_a_published_replay(self):
-        destination = self.root/subject.PATHS['ios']['framework']
-        destination.mkdir(parents=True)
-        binary = destination/'XRay'
-        binary.write_bytes(b'checked-in candidate')
-        expected = hashlib.sha256(json.dumps(
-            {'XRay': subject.digest(binary)}, sort_keys=True, separators=(',', ':')
-        ).encode()).hexdigest()
-        with patch.object(subject, 'IOS_CANDIDATE_TREE_SHA256', expected):
-            with self.assertRaises(ValueError):
-                subject.verify_checkout(self.root, 'ios', self.document)
-            subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
-            with self.assertRaises(ValueError):
-                subject.verify_installed(self.root, 'ios', self.document)
-            binary.write_bytes(b'unexpected local edit')
-            with self.assertRaisesRegex(ValueError, 'candidate'):
-                subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
-            binary.write_bytes(b'checked-in candidate')
-            preferred = (self.root/subject.PATHS['ios']['package']).parent/'XRay.xcframework'
-            preferred.mkdir()
-            (preferred/'stale').write_bytes(b'foreign')
-            with self.assertRaisesRegex(ValueError, 'cached'):
-                subject.verify_checkout(self.root, 'ios', self.document, replace_ios_candidate=True)
-
-    def test_candidate_replay_never_accepts_a_different_macos_sdk(self):
-        destination = self.root/subject.PATHS['macos']['framework']
-        destination.mkdir(parents=True)
-        (destination/'XRay').write_bytes(b'other SDK')
-        with self.assertRaisesRegex(ValueError, 'published bytes'):
-            subject.verify_checkout(self.root, 'macos', self.document, replace_ios_candidate=True)
-
-    def test_replay_flag_cannot_be_used_for_post_test_verification(self):
-        with patch.object(subject.sys, 'platform', 'darwin'), \
-                patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}):
-            for args in (['--platform', 'macos'], ['--verify-installed']):
-                with patch.object(subject.sys, 'argv', ['installer', '--replace-ios-candidate', *args]), \
-                        self.assertRaises(SystemExit):
-                    subject.main()
+    def test_old_local_framework_is_rejected_on_both_platforms(self):
+        for platform in subject.PATHS:
+            destination = self.root/subject.PATHS[platform]['framework']
+            destination.mkdir(parents=True)
+            (destination/'XRay').write_bytes(b'other SDK')
+            with self.assertRaisesRegex(ValueError, 'published bytes'):
+                subject.verify_installed(self.root, platform, self.document)
 
     def test_verify_installed_main_calls_only_the_selected_platform(self):
         with patch.object(subject.sys, 'argv', ['installer', '--verify-installed', '--platform', 'macos']), \
@@ -82,15 +51,20 @@ class PublishedApple(unittest.TestCase):
         self.document = dict(success=True, platform='ios', head=subject.HEAD, release_version=subject.CORE_VERSION, runtime_revision=subject.REVISION,
                              core_commit=subject.CORE_COMMIT, archive='XRay.xcframework.zip', archive_sha256=subject.digest(self.archive),
                              routing_capability_expected=1, darwin_interface_binding_capability_expected=1,
-                             balancer_diagnostics_capability_expected=1,
+                             balancer_diagnostics_capability_expected=1, ios_udp_capability_expected=1,
+                             strong_exports={part: {name: '(__TEXT,__text) external _'+name for name in
+                                                    ('XRayEnablePacketTunnelUDPV1', 'flv_udp_receiver_v1')}
+                                             for part in ('ios-arm64/arm64', 'ios-arm64_x86_64-simulator/arm64',
+                                                          'ios-arm64_x86_64-simulator/x86_64')},
                              framework_sha256={name: hashlib.sha256(data).hexdigest() for name, data in self.files.items()},
                              source_sha256={name: 'a'*64 for name in
                                             ['synthetic-source.go', *subject.LIFETIME_SOURCE_SCOPES.values(),
-                                             subject.DARWIN_BINDING_PATCH, *subject.RELEASE_INPUTS]},
+                                             subject.DARWIN_BINDING_PATCH, *subject.RELEASE_INPUTS,
+                                             *subject.BALANCER_DIAGNOSTICS_INPUTS, *subject.IOS_UDP_INPUTS]},
                              xhttp_listener_cleanup_applied=True,
                              xhttp_listener_cleanup_patch_sha256='a'*64,
                              xhttp_listener_cleanup_source_sha256=subject.XHTTP_LISTENER_SOURCE_SHA256,
-                             go_version='go1.27.3', root_ca_filter_toolchain_minimum='go1.27.3', h2buf_cap_kib=128)
+                             go_version='go1.27.5', root_ca_filter_toolchain_minimum='go1.27.3', h2buf_cap_kib=128)
         self.manifest = self.root/'manifest.json'; self.manifest.write_text(json.dumps(self.document))
         self.pins = {'zip': subject.digest(self.archive), 'manifest': subject.digest(self.manifest)}
         pins = patch.dict(subject.PINS, {'ios': self.pins}); pins.start(); self.addCleanup(pins.stop)
@@ -107,8 +81,10 @@ class PublishedApple(unittest.TestCase):
 
     def test_signed_metadata_identity_and_binary_map_remain_required(self):
         for change in [{'head': 'b'*40}, {'platform': 'macos'}, {'release_version': '26.10.29'},
-                       {'runtime_revision': 'r1'}, {'framework_sha256': {}}, {'routing_capability_expected': True},
-                       {'balancer_diagnostics_capability_expected': 0},
+                       {'runtime_revision': 'r2'}, {'framework_sha256': {}}, {'routing_capability_expected': True},
+                       {'balancer_diagnostics_capability_expected': 0}, {'ios_udp_capability_expected': 0},
+                       {'ios_udp_capability_expected': True}, {'strong_exports': {}},
+                       {'strong_exports': dict.fromkeys(self.document['strong_exports'], {})},
                        {'xhttp_listener_cleanup_applied': False}, {'xhttp_listener_cleanup_applied': 1},
                        {'xhttp_listener_cleanup_patch_sha256': 'b'*64},
                        {'xhttp_listener_cleanup_source_sha256': 'a651b04643dde70653955a55501f4607d7ed6bb647ea3d39596fb63f7d734aaa'},
@@ -119,7 +95,8 @@ class PublishedApple(unittest.TestCase):
                 subject.verify_archive('ios', self.archive, self.manifest)
 
     def test_all_qualified_lifetime_sources_and_separate_darwin_binding_remain_required(self):
-        for missing in [*subject.LIFETIME_SOURCE_SCOPES.values(), subject.DARWIN_BINDING_PATCH, *subject.RELEASE_INPUTS]:
+        for missing in [*subject.LIFETIME_SOURCE_SCOPES.values(), subject.DARWIN_BINDING_PATCH, *subject.RELEASE_INPUTS,
+                                             *subject.BALANCER_DIAGNOSTICS_INPUTS, *subject.IOS_UDP_INPUTS]:
             sources = dict(self.document['source_sha256']); del sources[missing]
             self.manifest.write_text(json.dumps(dict(self.document, source_sha256=sources)))
             with patch.dict(self.pins, {'manifest': subject.digest(self.manifest)}), self.assertRaises(ValueError):
@@ -206,8 +183,7 @@ class Workflow(unittest.TestCase):
             self.assertIn("REQUIRE_MANAGED_SERVICE_LIFETIMES: ${{ inputs.apple_runtime_source == 'published' && '1' || '0' }}", step)
         self.assertIn('REQUIRE_MANAGED_SERVICE_LIFETIMES:', ios)
         self.assertIn('tool/install_published_apple_runtime.py --verify-installed', ios)
-        self.assertIn('tool/install_published_apple_runtime.py --replace-ios-candidate', ios)
-        self.assertEqual(ios.count('--replace-ios-candidate'), 1)
+        self.assertNotIn('--replace-ios-candidate', ios)
         self.assertIn('build/published_apple_runtime/**/*.json', ios)
         worker = (workflows/'macos-validation-worker.yml').read_text()
         for job in [ios, worker]:

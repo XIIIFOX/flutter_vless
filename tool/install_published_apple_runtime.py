@@ -14,18 +14,16 @@ import urllib.request
 import zipfile
 
 from package_apple_core_preview import digest, git_bindings, safe_name, tree
+from prepare_apple_classic_core import BALANCER_DIAGNOSTICS_INPUTS, IOS_UDP_INPUTS
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = '369900f8f02dfcf28a0e7bec67778673638c6387'
+HEAD = '05b40410badcd5f1b1b64cde2b06e45393fc3256'
 PRODUCER_CHECKOUT = Path('build/apple-published-producer')
-CORE_COMMIT = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
-CORE_VERSION = '26.11.9'
-REVISION = 'r2'
-# SHA-256 of the sorted relative-name to file-digest map for the complete
-# iOS XCFramework from 66f3042f. Only the explicit pre-install check uses it.
-IOS_CANDIDATE_TREE_SHA256 = 'b0d130b862f89ddb7baacf78559228076d3078640164300aa03ba8c99201598f'
+CORE_COMMIT = 'cb0b20ee851d7fd68a903756b0c6ae3cd6486349'
+CORE_VERSION = '26.12.22'
+REVISION = 'r1'
 XHTTP_LISTENER_PATCH = 'third_party/xray-native-dns/xhttp_listener_lifetime_patch.py'
-XHTTP_LISTENER_SOURCE_SHA256 = 'cca83bacf332240835197de5532cc022e3870063e62880e1302a7defa263cf1e'
+XHTTP_LISTENER_SOURCE_SHA256 = 'a2127bcebcf384111d072737d0d51c953e019ed917f797786faa602f82821566'
 LIFETIME_SOURCE_SCOPES = {
     'classic_dns': 'third_party/xray-native-dns/classic_lifetime_patch.py',
     'xhttp_h3_dial': 'third_party/xray-native-dns/h3_lifetime_patch.py',
@@ -41,10 +39,10 @@ RELEASE_INPUTS = (
     'third_party/xray-mobile/desktop_vpn_memory.go',
 )
 PINS = {
-    'ios': {'zip': '21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f',
-            'manifest': 'a758f79dbf7ad650307d33ebf7d4a58e9ee973ee333154e1265f23c3e0812a61'},
-    'macos': {'zip': '697de12072a0d7e623eec836fca5dace991d9597c1848c99b862f6cd73da9a96',
-              'manifest': '344621db9b9cacd97b8bc23064e3e0432f2f63fa093c93763dbb0266b20cca99'},
+    'ios': {'zip': 'c27965bf3b899bbaeb3873dcd6d982f3e615391d8088d073c0a4f003c6ff589c',
+            'manifest': '562cee348cec0c7698f5b1cf54c8677c1631bd8fb8eff3c96ee8ac28b55ba48f'},
+    'macos': {'zip': 'e5d778e113115835d272fe8a0343aa3c76a2b3bfbe4518d01a71a6643389f78e',
+              'manifest': 'ef2b7c3c644562deb0754dd4d1447bdda1075cc6ae1480d2126809864c844dfe'},
 }
 PATHS = {
     'ios': {'package': 'ios/flutter_vless/Package.swift', 'framework': 'ios/XRay.xcframework'},
@@ -65,13 +63,29 @@ def verify_archive(platform, archive, manifest):
                     'balancer_diagnostics_capability_expected']):
         raise ValueError('Published Apple source identity or capability metadata differs')
     sources = document.get('source_sha256')
-    required_sources = [*LIFETIME_SOURCE_SCOPES.values(), DARWIN_BINDING_PATCH, *RELEASE_INPUTS]
+    required_sources = [*LIFETIME_SOURCE_SCOPES.values(), DARWIN_BINDING_PATCH, *RELEASE_INPUTS,
+                        *BALANCER_DIAGNOSTICS_INPUTS]
+    if platform == 'ios':
+        required_sources += list(IOS_UDP_INPUTS)
+        capability = document.get('ios_udp_capability_expected')
+        exports = document.get('strong_exports')
+        slices = {'ios-arm64/arm64', 'ios-arm64_x86_64-simulator/arm64', 'ios-arm64_x86_64-simulator/x86_64'}
+        if type(capability) is not int or capability != 1 or not isinstance(exports, dict) or set(exports) != slices:
+            raise ValueError('Missing iOS packet tunnel UDP capability or slice')
+        for symbols in exports.values():
+            for symbol in ('XRayEnablePacketTunnelUDPV1', 'flv_udp_receiver_v1'):
+                line = symbols.get(symbol) if isinstance(symbols, dict) else None
+                if not isinstance(line, str) or not line.endswith(' _' + symbol) or 'external' not in line \
+                        or re.search(r'weak|undefined', line, re.I):
+                    raise ValueError('Missing iOS packet tunnel UDP export')
+    elif 'ios_udp_capability_expected' in document:
+        raise ValueError('Unexpected packet tunnel UDP capability for macOS')
     if not isinstance(sources, dict) or any(not isinstance(sources.get(name), str)
             or not re.fullmatch('[0-9a-f]{64}', sources[name]) for name in required_sources) \
             or document.get('xhttp_listener_cleanup_applied') is not True \
             or document.get('xhttp_listener_cleanup_patch_sha256') != sources[XHTTP_LISTENER_PATCH] \
             or document.get('xhttp_listener_cleanup_source_sha256') != XHTTP_LISTENER_SOURCE_SHA256 \
-            or document.get('go_version') != 'go1.27.3' \
+            or document.get('go_version') != 'go1.27.5' \
             or document.get('root_ca_filter_toolchain_minimum') != 'go1.27.3' \
             or type(document.get('h2buf_cap_kib')) is not int or document['h2buf_cap_kib'] != 128:
         raise ValueError('Published Apple listener cleanup or qualified lifetime source binding differs')
@@ -103,18 +117,6 @@ def verify_installed(root, platform, document):
     if tree(root/PATHS[platform]['framework']) != document['framework_sha256']:
         raise ValueError('Installed Apple SDK differs from published bytes')
     verify_preferred(root, platform, document)
-
-
-def verify_checkout(root, platform, document, *, replace_ios_candidate=False):
-    if not replace_ios_candidate or platform != 'ios':
-        return verify_installed(root, platform, document)
-    files = tree(root/PATHS[platform]['framework'])
-    serialized = json.dumps(files, sort_keys=True, separators=(',', ':')).encode()
-    if hashlib.sha256(serialized).hexdigest() != IOS_CANDIDATE_TREE_SHA256:
-        raise ValueError('Unexpected iOS candidate before published SDK replay')
-    # A separate package-local cache could shadow the public framework.
-    verify_preferred(root, platform, document)
-    print('Verified iOS candidate before r2 replay', IOS_CANDIDATE_TREE_SHA256)
 
 
 def verify_producer(root, bindings):
@@ -183,8 +185,6 @@ def finish(root, platform):
 def argument_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verify-installed', action='store_true')
-    parser.add_argument('--replace-ios-candidate', action='store_true',
-                        help='Verify the pinned iOS candidate before replacing it with the published SDK')
     parser.add_argument('--platform', choices=['all', 'ios', 'macos'], default='all',
                         help='Select one SDK for a platform-only CI job; default checks both.')
     return parser
@@ -203,8 +203,6 @@ def main():
     args = parser.parse_args()
     if sys.platform != 'darwin' or os.environ.get('GITHUB_ACTIONS') != 'true':
         parser.error('Public SDK installation and runtime qualification run only on macOS CI')
-    if args.replace_ios_candidate and (args.verify_installed or args.platform == 'macos'):
-        parser.error('Candidate selection is only valid before installing the iOS SDK')
     for platform in selected_platforms(args.platform):
         output = ROOT/'build/published_apple_runtime'/platform
         if args.verify_installed:
@@ -222,7 +220,7 @@ def main():
             # Example can link the checked-in SDK before a download. Catch stale
             # bundles before the installer replaces them with the published bytes.
             document = verify_archive(platform, output/'XRay.xcframework.zip', output/'manifest.json')
-            verify_checkout(ROOT, platform, document, replace_ios_candidate=args.replace_ios_candidate)
+            verify_installed(ROOT, platform, document)
             result = install(ROOT, platform, output/'XRay.xcframework.zip', output/'manifest.json')
         print(json.dumps(result, indent=2))
 

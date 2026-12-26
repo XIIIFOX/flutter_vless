@@ -23,7 +23,9 @@ class PublishedRuntime(unittest.TestCase):
             for name, data in self.files.items(): target.writestr(name, data)
         self.archive = packed.getvalue()
         self.doc = dict(success=True, head=subject.PRODUCER_HEAD, platform='windows-amd64',
-                        core='26.11.9', core_commit=subject.CORE_COMMIT, runtime_revision='26.11.9-r2',
+                        core='26.12.22', core_version='v1.260327.1-0.20261222153708-cb0b20ee851d',
+                        module_sum='h1:fKiNm8MvviHMyYHbkBGort9bV0C5zzbIeDYP7h1Inaw=', go_version='go1.27.5',
+                        core_commit=subject.CORE_COMMIT, runtime_revision='26.12.22-r1',
                         archive=subject.ARCHIVE, archive_sha256=hashlib.sha256(self.archive).hexdigest(),
                         files_sha256={name: hashlib.sha256(data).hexdigest() for name, data in self.files.items()},
                         lifetime_patch_scope=list(subject.LIFETIME_PATCH_SCOPE),
@@ -52,7 +54,8 @@ class PublishedRuntime(unittest.TestCase):
                 subject.verify(archive, manifest)
 
     def test_pinned_metadata_must_match_release_and_extracted_files(self):
-        changes = [{'head': 'b' * 40}, {'core': '26.10.31'}, {'runtime_revision': '26.11.9-r1'},
+        changes = [{'go_version': 'go1.26.0'}, {'core_version': 'stale'}, {'module_sum': 'wrong'},
+                   {'head': 'b' * 40}, {'core': '26.10.31'}, {'runtime_revision': '26.11.9-r2'},
                    {'archive_sha256': 'b' * 64}, {'files_sha256': dict(self.doc['files_sha256'], **{'geoip.dat': 'b' * 64})},
                    {'capabilities': {'stage': 'capabilities', 'code': False, 'managed_service_lifetimes': 7}},
                    {'balancer_diagnostics_capabilities': {'stage': 'capabilities', 'code': 0, 'capability': True}},
@@ -88,7 +91,7 @@ class PublishedRuntime(unittest.TestCase):
     def test_install_probes_actual_version_and_capability_then_records_public_bytes(self):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
-            version = b'Xray 26.11.9 (Xray, Penetrates Everything.) Custom (fixture)\r\n'
+            version = b'Xray 26.12.22 (Xray, Penetrates Everything.) Custom (fixture)\r\n'
             with patch.object(subject.sys, 'platform', 'win32'), \
                     patch.object(subject.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, version, b'')) as child, \
                     patch.object(subject, 'capabilities', side_effect=[
@@ -110,7 +113,7 @@ class PublishedRuntime(unittest.TestCase):
             for name, data in self.files.items(): self.assertEqual((directory/name).read_bytes(), data)
 
     def test_old_prefix_or_failed_version_never_reaches_capability_or_success_receipt(self):
-        for output in [b'Xray 26.10.31 (old)', b'Xray 26.11.90 (prefix)', b'Xray 26.11.9-custom (suffix)', b'']:
+        for output in [b'Xray 26.10.31 (old)', b'Xray 26.12.220 (prefix)', b'Xray 26.12.22-custom (suffix)', b'']:
             with tempfile.TemporaryDirectory() as folder:
                 directory = Path(folder)
                 with patch.object(subject.sys, 'platform', 'win32'), \
@@ -123,12 +126,12 @@ class PublishedRuntime(unittest.TestCase):
 
 class PublishedWorkflow(unittest.TestCase):
     def test_fixed_public_asset_identity(self):
-        self.assertEqual(subject.TAG, 'xray-windows-v26.11.9-r2')
-        self.assertEqual(subject.ZIP_SHA256, '925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12')
-        self.assertEqual(subject.CORE_SHA256, '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8')
-        self.assertEqual(subject.MANIFEST_SHA256, '60ba02b46c934048a5c4d90d35072f508cb05956bf4e84e697e592824f779966')
-        self.assertEqual(subject.PRODUCER_HEAD, '369900f8f02dfcf28a0e7bec67778673638c6387')
-        self.assertEqual(subject.XHTTP_SOURCE_SHA256, '02e72bb06a541d150716276e105dbf8bfd505fd0206db4d4ac26d1fdfe431dce')
+        self.assertEqual(subject.TAG, 'xray-windows-v26.12.22-r1')
+        self.assertEqual(subject.ZIP_SHA256, 'ac122dae05eac8bab93c932507189fc2601606e306d8c77e0b90cfe89f42045f')
+        self.assertEqual(subject.CORE_SHA256, 'b91586a41b30c025300482467aa252db980a0e85e1781a6de21f0140c8d1bfc5')
+        self.assertEqual(subject.MANIFEST_SHA256, '9e794e0e26f793dc5f45adfe711ce5fa8c5a7f3170f8b307b54f5294933cb59a')
+        self.assertEqual(subject.PRODUCER_HEAD, '05b40410badcd5f1b1b64cde2b06e45393fc3256')
+        self.assertEqual(subject.XHTTP_SOURCE_SHA256, 'd5d71ee1674d846969612c45e38f84dfbe3936afce4926acbeacbf6d97ee6e6e')
 
     def test_published_mode_never_builds_or_repackages_the_runtime(self):
         text = (Path(__file__).resolve().parents[2]/'.github/workflows/windows-runtime.yml').read_text()

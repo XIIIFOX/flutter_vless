@@ -13,19 +13,19 @@ import zipfile
 
 from package_managed_runtime import capabilities
 
-TAG = 'xray-windows-v26.11.9-r2'
+TAG = 'xray-windows-v26.12.22-r1'
 ARCHIVE = 'Xray-windows-managed-64.zip'
-ZIP_SHA256 = '925e94228279c9dc4735160cf551277737e45ae845a8916c9368d7e2ba3caf12'
-CORE_SHA256 = '09e0fdcbf410abb9a0707be8f8ccbbe280a16e1b68a9fae4ab8eba6a914d72b8'
-MANIFEST_SHA256 = '60ba02b46c934048a5c4d90d35072f508cb05956bf4e84e697e592824f779966'
-PRODUCER_HEAD = '369900f8f02dfcf28a0e7bec67778673638c6387'
-CORE_COMMIT = '676eaf66f8f05d4d558ee7a74b4736623d3feeb9'
+ZIP_SHA256 = 'ac122dae05eac8bab93c932507189fc2601606e306d8c77e0b90cfe89f42045f'
+CORE_SHA256 = 'b91586a41b30c025300482467aa252db980a0e85e1781a6de21f0140c8d1bfc5'
+MANIFEST_SHA256 = '9e794e0e26f793dc5f45adfe711ce5fa8c5a7f3170f8b307b54f5294933cb59a'
+PRODUCER_HEAD = '05b40410badcd5f1b1b64cde2b06e45393fc3256'
+CORE_COMMIT = 'cb0b20ee851d7fd68a903756b0c6ae3cd6486349'
 LIFETIME_PATCH_SCOPE = ['classic_dns', 'xhttp_h3_dial', 'xdrive_services', 'geodata_updater', 'xhttp_h2_listener_cleanup']
 XHTTP_PATCH = 'third_party/xray-native-dns/xhttp_listener_lifetime_patch.py'
-XHTTP_PATCH_SHA256 = '7ec0ea9b256b7373b0d068211350b7cd0b6dc6126b99e5ce9d4269f3a004a674'
-XHTTP_SOURCE_SHA256 = '02e72bb06a541d150716276e105dbf8bfd505fd0206db4d4ac26d1fdfe431dce'
+XHTTP_PATCH_SHA256 = '7ec90af2653c83085e5d0c0fd69d16a433f2cfdf81b52a145f0c912036508e4f'
+XHTTP_SOURCE_SHA256 = 'd5d71ee1674d846969612c45e38f84dfbe3936afce4926acbeacbf6d97ee6e6e'
 PROBE_PATCH = 'third_party/xray-native-dns/observatory_lifetime_patch.py'
-PROBE_PATCH_SHA256 = '45a4cdf62ad7d94fa20db6bf88c39eee84e1b25eefaeb9034c88bf060e7d4181'
+PROBE_PATCH_SHA256 = 'b65a6ff35bc569540369ecb2e86e5ee4efa7d4c75ec534be809f20f42909b404'
 FILES = {'xray.exe', 'geoip.dat', 'geosite.dat', 'LICENSE.xray-core'}
 
 
@@ -37,8 +37,10 @@ def verify(archive, manifest):
     if sha(archive) != ZIP_SHA256 or sha(manifest) != MANIFEST_SHA256:
         raise ValueError('Published archive or manifest checksum differs')
     document = json.loads(manifest)
-    expected = dict(success=True, head=PRODUCER_HEAD, platform='windows-amd64', core='26.11.9',
-                    core_commit=CORE_COMMIT, runtime_revision='26.11.9-r2',
+    expected = dict(success=True, head=PRODUCER_HEAD, platform='windows-amd64', core='26.12.22',
+                    core_version='v1.260327.1-0.20261222153708-cb0b20ee851d',
+                    module_sum='h1:fKiNm8MvviHMyYHbkBGort9bV0C5zzbIeDYP7h1Inaw=', go_version='go1.27.5',
+                    core_commit=CORE_COMMIT, runtime_revision='26.12.22-r1',
                     archive=ARCHIVE, archive_sha256=ZIP_SHA256)
     capability = document.get('capabilities', {})
     balancer = document.get('balancer_diagnostics_capabilities', {})
@@ -84,7 +86,7 @@ def install(directory, archive, manifest):
     (directory/'published-runtime-manifest-results.json').write_bytes(manifest)
     executable = directory/'xray.exe'
     child = subprocess.run([str(executable), 'version'], capture_output=True, timeout=10, check=True)
-    if len(child.stdout) > 4096 or child.stderr or not re.match(rb'^Xray 26\.11\.9 \(', child.stdout):
+    if len(child.stdout) > 4096 or child.stderr or not re.match(rb'^Xray 26\.12\.22 \(', child.stdout):
         raise ValueError('Published runtime version differs')
     actual = capabilities(executable)
     balancer = capabilities(executable, 'native-balancer')

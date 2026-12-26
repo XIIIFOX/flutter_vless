@@ -107,7 +107,7 @@ def validate(status, output, which, mode, fault, size):
     check(selected('PROBE_PROCESS_EXIT=') == [f'PROBE_PROCESS_EXIT=status-{code}'], 'wrapper exit')
     check(len(selected('PROBE_PROCESS_STARTED=owned-child;pid=')) == 1, 'one owned child')
     check(not selected(('PROBE_TIMEOUT=', 'PROBE_INTERRUPTED=', 'bridge failure')), 'wrapper or bridge failure')
-    require(f'CORE=26.11.9 MODE={mode} MTU=4000 REQUEST={size} REPLY={size}')
+    require(f'CORE=26.12.22 MODE={mode} MTU=4000 REQUEST={size} REPLY={size}')
     require('UDP_POLICY=gogc=100 gomemlimit_bytes=201326592')
     closed = failing and fault == 'recv'
     if closed:

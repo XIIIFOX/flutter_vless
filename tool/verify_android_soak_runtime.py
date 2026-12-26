@@ -12,14 +12,14 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '26.11.9-protect1'
+VERSION = '26.12.22-protect1'
 
 
 def worker_pins(version, repo=ROOT):
     # The signed release and the candidate have different workers on every ABI.
     if version == '26.11.9-protect1':
         path = repo / 'tool/fixtures/tcp_tuple_reuse/protect1.sha256.json'
-    elif version == '26.11.9-protect3':
+    elif version in ('26.11.9-protect3', VERSION):
         path = repo / 'packages/flutter_vless_android/android/tun2socks.sha256.json'
     else:
         raise ValueError(f'Unreviewed worker version: {version}')
@@ -82,7 +82,6 @@ def main(apk, adb, serial, package):
     if component.attrib['version'] != VERSION:
         raise ValueError('Consumer must pin the released Android runtime')
     aar, aar_digest = maven_file(component, 'aar')
-    _, pom_digest = maven_file(component, 'pom')
     device = [adb, '-s', serial, 'shell']
     abi = subprocess.check_output([*device, 'getprop', 'ro.product.cpu.abi'], text=True).strip()
     if abi not in ('arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'):
@@ -98,7 +97,7 @@ def main(apk, adb, serial, package):
     print(json.dumps({
         'consumer': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         'version': VERSION, 'abi': abi,
-        'aar_sha256': aar_digest, 'pom_sha256': pom_digest, 'installed_apk_sha256': digest,
+        'aar_sha256': aar_digest, 'installed_apk_sha256': digest,
         'entries': entries,
     }, indent=2))
 

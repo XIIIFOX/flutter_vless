@@ -12,18 +12,18 @@
     </trusted-artifacts>
   </configuration>
   <components>
-    <component group="dev.tfox.fluttervless" name="xray-android" version="26.11.9-protect1">
-      <artifact name="xray-android-26.11.9-protect1.aar">
-        <sha256 value="bd3aaa2015e4afe4b7e8b4ac0f03cd71a0d6cce2091ef95fee35fac7a5ec6a1d" origin="Maven Central 26.11.9-protect1; exact public bytes matched source-bound CI producer a56429a73d0229ffd5ac5223bfabdcd6a7c19724"/>
+    <component group="dev.tfox.fluttervless" name="xray-android" version="26.12.22-protect1">
+      <artifact name="xray-android-26.12.22-protect1.aar">
+        <sha256 value="f755dbe74097763381259ab5b6adcad45ba01ea32b4bd4c4ec45d83dc4eb6743" origin="GitHub release signed by CI at 05b40410badcd5f1b1b64cde2b06e45393fc3256"/>
       </artifact>
-      <artifact name="xray-android-26.11.9-protect1.pom">
-        <sha256 value="327efc52105efee1be9fec5169f263f21bf0aafd400e9bfda3e77633df9a92e0" origin="Maven Central 26.11.9-protect1; exact public bytes matched source-bound CI producer a56429a73d0229ffd5ac5223bfabdcd6a7c19724"/>
+      <artifact name="xray-android-26.12.22-protect1.pom">
+        <sha256 value="493890283be406444872fc33910c1cd26f48337cd342204986e6614c6eeba253" origin="GitHub release signed by CI at 05b40410badcd5f1b1b64cde2b06e45393fc3256"/>
       </artifact>
-      <artifact name="xray-android-26.11.9-protect1-sources.jar">
-        <sha256 value="c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3" origin="Maven Central 26.11.9-protect1; exact public bytes matched source-bound CI producer a56429a73d0229ffd5ac5223bfabdcd6a7c19724"/>
+      <artifact name="xray-android-26.12.22-protect1-sources.jar">
+        <sha256 value="c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3" origin="GitHub release signed by CI at 05b40410badcd5f1b1b64cde2b06e45393fc3256"/>
       </artifact>
-      <artifact name="xray-android-26.11.9-protect1-javadoc.jar">
-        <sha256 value="c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3" origin="Maven Central 26.11.9-protect1; exact public bytes matched source-bound CI producer a56429a73d0229ffd5ac5223bfabdcd6a7c19724"/>
+      <artifact name="xray-android-26.12.22-protect1-javadoc.jar">
+        <sha256 value="c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3" origin="GitHub release signed by CI at 05b40410badcd5f1b1b64cde2b06e45393fc3256"/>
       </artifact>
     </component>
   </components>

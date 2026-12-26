@@ -2,9 +2,10 @@
 
 This guide explains how to build the native libraries (`libxray.so` and `libtun2socks.so`) for the Flutter Vless plugin.
 
-Android runtime files are stored in `android_runtime/xray_android/src/main` and published as the Maven Central AAR `dev.tfox.fluttervless:xray-android`. They are not stored in the `flutter_vless_android` Pub.dev package.
-
-The current revision is `26.11.9-protect1`. The same AAR and its SHA-256 checksum are also available in [GitHub Releases](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.11.9-protect1).
+Gradle resolves the signed `dev.tfox.fluttervless:xray-android:26.12.22-protect1`
+AAR from [GitHub Releases](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.12.22-protect1)
+through the plugin's version-scoped Ivy repository. It verifies the pinned SHA-256
+before packaging. The binaries remain outside the Pub.dev package.
 
 **Key Features:**
 - ✅ **Android 15+ Support**: Builds with 16KB page size alignment.
@@ -12,7 +13,7 @@ The current revision is `26.11.9-protect1`. The same AAR and its SHA-256 checksu
 
 ## Prerequisites
 
-1. **Go (Golang)**: Version 1.27.3, including the upstream security certificate filtering.
+1. **Go (Golang)**: Version 1.27.5, including the upstream security certificate filtering.
 2. **Android NDK**: Version 28.2.13676358 (the release pin).
 3. **macOS/Linux**: Build scripts are designed for Unix-like environments.
 
@@ -72,17 +73,15 @@ If you see `0x1000`, it is **NOT** compatible with 16KB devices.
 The `flutter_vless_android` Pub.dev package consumes the Android device runtime through the Maven artifact:
 
 ```text
-dev.tfox.fluttervless:xray-android:26.11.9-protect1
+dev.tfox.fluttervless:xray-android:26.12.22-protect1
 ```
 
-Final releases use the manual **Publish Android Runtime AAR** workflow with
-`xray_runtime_version=26.11.9-protect1`. Use `publishing_type=USER_MANAGED`
-to qualify the signed candidate first, then publish the same
-`existing_deployment_id` without rebuilding or uploading another bundle.
-It compiles all four routing-capable Core ABIs from pinned source in GitHub
-Actions, retains reviewed HEV/geodata bytes, verifies the AAR and signs the exact
-Maven files. One bundle is uploaded; the workflow waits for that deployment to
-reach `PUBLISHED` and retains the signed artifacts and provenance on failure.
+For this release, run **Publish Android Runtime AAR** on main with
+`xray_runtime_version=26.12.22-protect1` and `publishing_type=GITHUB_ONLY`.
+The workflow builds all four routing-capable ABIs, verifies the AAR and
+signs the Maven files. Publish those files with the release manifest and
+checksums. Verify the public download before changing the Gradle pin.
+Maven Central publication is a separate operation.
 
 The default `tool/build_android_runtime_maven.sh` path builds a JVM fixture,
 `26.10.17-local-tcp3`, from stock Xray 26.10.17 and the current TCP workers.
@@ -105,8 +104,8 @@ tool/publish_android_runtime_maven.sh
 
 ## Protected VPN runtime
 
-`26.11.9-protect1` retains protected socket integration, native routing and the
-reviewed Classic DNS, XHTTP, XDRIVE and GeoDAT lifecycle fixes on Xray `v26.11.9`.
+`26.12.22-protect1` includes TCP port reuse recovery, protected socket integration, native routing and the
+reviewed Classic DNS, XHTTP, XDRIVE and GeoDAT lifecycle fixes on Xray `v26.12.22`.
 It also closes the allocated XHTTP listener when malformed server `h2Params`
 is rejected; successful configuration behavior and capability values remain unchanged.
 The upstream MPTCP default and explicit caller opt-in remain intact.

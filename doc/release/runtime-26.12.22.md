@@ -50,7 +50,57 @@ as a full-hour comparison.
 | Check | Observation | Follow-up |
 | --- | --- | --- |
 | [Windows RACK](../../third_party/tun2socks-windows/README.md), isolated transfer | With coarse timestamps the old helper stack sent 53,981,400 B for 7,500,000 B of payload, including 31,292 retransmissions. After correction both native and coarse clocks produced 7,795,848 B with zero retransmissions. | Eight ordering checks passed, including wrap and tick zero. Confirm UDP delivery separately on Windows with Wintun. |
-| [Android producer](https://github.com/XIIIFOX/flutter_vless/actions/runs/51925046947) | Classic and Routing unsigned AAR builds passed on four ABIs each | Signing requires main. Verify published bytes in a clean consumer. |
+| [Android producer](https://github.com/XIIIFOX/flutter_vless/actions/runs/51925046947) | Classic and Routing unsigned AAR builds passed on four ABIs each | The signed release below was verified in a clean consumer. |
 | [Apple producer](https://github.com/XIIIFOX/flutter_vless/actions/runs/51923820604) | Removed Core packages prevented module resolution | Ported constructor, mux and routing tests to the current Core. |
-| [Windows](https://github.com/XIIIFOX/flutter_vless/actions/runs/51925742531) | Both hosts reached a proxy readiness failure in domain routing | Preserve the failure until the traffic test passes. |
+| [Windows](https://github.com/XIIIFOX/flutter_vless/actions/runs/51925742531) | Both hosts reached a proxy readiness failure in domain routing | The managed rerun below passed the domain routing check. |
 | [Clean CI cache](https://github.com/XIIIFOX/flutter_vless/actions/runs/51925748031) | Go reported the correct module without a source directory | Download the exact version, verify both checksums and test an empty cache. |
+| [Android CI](https://github.com/XIIIFOX/flutter_vless/actions/runs/51931030968/job/160559861603) | On a reused TCP tuple the control timed out five times at 8 s. The patched worker connected 5/5 in 3.072–4.434 ms. | 420 Kotlin and [54 emulator checks](https://github.com/XIIIFOX/flutter_vless/actions/runs/51931030968/job/160559861466) passed. This used a fixture for the patched worker. |
+| [Apple SDKs](https://github.com/XIIIFOX/flutter_vless/actions/runs/51931022580) | iOS simulator and macOS both passed resolver refusal, routing, balancer and FakeDNS checks. A deliberate 350 ms HEV hold expired a datagram on each IP family. | Both sessions recovered 8/8 on the same connection. Keep fault injection separate from normal transfer loss. |
+| [Windows build](https://github.com/XIIIFOX/flutter_vless/actions/runs/51931034820) | Server 2022 and 2025 passed the managed build, proxy tests, VPN and Example on 26.12.22. | This validates functionality before the hour. |
+| [Windows version check](https://github.com/XIIIFOX/flutter_vless/actions/runs/51931025880) | 2,016 of 2,048 clock readings per host repeated. The patched worker passed all TCP checks. The first mixed test stopped at the version guard while the published asset was 26.11.9. | Zero UDP measurement time. Repeat on the matching public Core. |
+| [XDRIVE](https://github.com/XIIIFOX/flutter_vless/actions/runs/51931030968) | S3 control connections went to the logical proxy instead of the storage URL. The two relay tests passed on Linux, Windows and macOS after restoring URL selection. | Verify explicit fronts, signed requests, byte equality and resource cleanup. |
+| [Idle XDRIVE cleanup](https://github.com/XIIIFOX/flutter_vless/actions/runs/51935867623) | The internal fixture hit an import cycle after Core started importing XDRIVE. An external test now uses the real Core transport table. | Closing the Core drained the waiting WAL reader within 1 s and left the parent context active. |
+
+## Release provenance
+
+All four tags point at [05b40410](https://github.com/XIIIFOX/flutter_vless/commit/05b40410badcd5f1b1b64cde2b06e45393fc3256)
+on main. The checks compared the release asset list, GitHub digests and fresh
+unauthenticated downloads with the producer output. Each link records the full SHA-256.
+
+| Build | Public assets | Consumer check |
+| --- | --- | --- |
+| [Android](https://github.com/XIIIFOX/flutter_vless/actions/runs/51939846233) | [26.12.22-protect1](xray-android-v26.12.22-protect1.md) | [b7ae91d5](https://github.com/XIIIFOX/flutter_vless/commit/b7ae91d5) clean Gradle home, Release Example 166 on API 35 arm64, installed APK and packaged binaries checked. [Flutter smoke](https://github.com/XIIIFOX/flutter_vless/actions/runs/51943035435) passed. |
+| [Windows](https://github.com/XIIIFOX/flutter_vless/actions/runs/51939842628) | [26.12.22-r1](xray-windows-v26.12.22-r1.md) | [b533305f](https://github.com/XIIIFOX/flutter_vless/commit/b533305f) on [Server 2022 and 2025](https://github.com/XIIIFOX/flutter_vless/actions/runs/51941862463), fresh VPN and proxy consumers. |
+| [iOS and macOS](https://github.com/XIIIFOX/flutter_vless/actions/runs/51939838779) | [iOS](xray-ios-v26.12.22-r1.md) and [macOS](xray-macos-v26.12.22-r1.md) | The installer verifies the producer, archive, slices and extracted bytes. |
+
+The transitional [Intel](https://github.com/XIIIFOX/flutter_vless/actions/runs/51943034679)
+and [Android](https://github.com/XIIIFOX/flutter_vless/actions/runs/51943039371)
+jobs stopped on inconsistent version assertions while the Apple SDKs were
+still being built. Neither recorded transfer measurements. Recheck the
+shared pins on the complete consumer commit.
+
+## Protocol checks before the sustained tests
+
+[Windows](https://github.com/XIIIFOX/flutter_vless/actions/runs/51939849868/job/160587681318)
+and [macOS](https://github.com/XIIIFOX/flutter_vless/actions/runs/51939849868/job/160587680879)
+used checksum-pinned upstream Xray 26.12.22 on loopback. All 78 HTTP payloads
+matched. Times below measure the first HTTP response in milliseconds, including
+the client startup. They tell us how the controlled protocol pairs behaved.
+They do not measure installed VPN latency or processor load.
+[Individual observations](evidence/26.12.22/protocols.csv).
+
+| Protocol and transport | Windows min / median / max ms | macOS min / median / max ms |
+| --- | ---: | ---: |
+| hysteria2 | 49.84 / 50.37 / 74.13 | 29.38 / 32.46 / 36.34 |
+| shadowsocks-2022 | 46.04 / 46.54 / 46.74 | 34.72 / 41.10 / 49.12 |
+| shadowsocks-aead | 46.18 / 46.38 / 46.92 | 24.86 / 35.91 / 43.61 |
+| trojan-raw-tls | 48.07 / 48.09 / 58.04 | 43.16 / 47.82 / 54.40 |
+| vless-grpc-tls | 48.41 / 48.56 / 60.52 | 22.76 / 53.75 / 57.12 |
+| vless-httpupgrade-tls | 48.12 / 48.27 / 68.34 | 57.57 / 60.89 / 66.19 |
+| vless-raw-reality-vision | 47.96 / 47.99 / 58.41 | 26.06 / 35.28 / 64.57 |
+| vless-raw-tls | 47.68 / 48.28 / 49.61 | 37.69 / 51.09 / 62.40 |
+| vless-websocket-tls | 47.06 / 47.96 / 47.97 | 31.42 / 40.72 / 42.01 |
+| vless-xhttp-h2-tls | 48.15 / 49.06 / 59.13 | 48.85 / 49.01 / 65.34 |
+| vless-xhttp-h3-tls | 50.25 / 62.00 / 74.75 | 42.60 / 56.94 / 63.87 |
+| vmess-aead-raw | 45.98 / 46.50 / 47.41 | 36.28 / 36.67 / 55.28 |
+| wireguard-userspace | 47.54 / 48.18 / 67.77 | 28.83 / 47.21 / 52.58 |

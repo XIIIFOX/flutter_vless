@@ -1,20 +1,19 @@
 ## 1.1.8+2
 
 * Use built-in Kotlin on Android with AGP 9.3.2 and JVM 17. Require Flutter 3.44 and Dart 3.12 or later for the plugin. The sample requires Flutter 3.47 and Dart 3.13 or later. This addresses [#36](https://github.com/XIIIFOX/flutter_vless/issues/36).
-* Update the runtime build tools to Xray 26.12.22 and test the new routing, session lifetime and diagnostics APIs. Published runtime selection is tracked in the [qualification table](doc/release/runtime-26.12.22.md).
-
+* Pin the managed Xray 26.12.22 builds from GitHub Releases for Android, iOS, macOS and Windows. Published runtime selection is tracked in the [qualification table](doc/release/runtime-26.12.22.md).
 * Correct TCP loss detection in the Windows tun2socks helper when multiple packets share a timestamp. Upgrade existing managed copies on setup.
 * Require Android, macOS and Windows implementation packages `1.1.8+1` or newer so existing app lockfiles pick up the updated runtime integrations.
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
-* Use Example build 165 for the updated libraries and check that the macOS app and tunnel have the same build number.
+* Use Example build 166 for the updated libraries and check that the macOS app and tunnel have the same build number.
 * On iOS and macOS, preserve DNS replies received before the collection deadline during VPN startup. Account for registration time in the caller’s deadline and measure TTL from receipt.
 * On macOS, collect the provider diagnostic snapshot automatically at startup and keep full snapshots available on request.
 * Restore inbound forwarding on macOS when the VPN provider replaces its HEV worker while a packet read is pending.
 * Bundle HEV 2.15.0 with UDP recovery on iOS and macOS. A full outbound queue can recover on the original SOCKS association. The extension verifies the recovery capability at startup.
-* Use Xray `26.11.9-r2` on Intel and Apple Silicon. The macOS packet tunnel uses a 4000-byte MTU. VPN, proxy and delay checks use a Go soft memory limit that adapts between 192 and 384 MiB.
+* Use Xray `26.12.22-r1` on Intel and Apple Silicon. The macOS packet tunnel uses a 4000-byte MTU. VPN, proxy and delay checks use a Go soft memory limit that adapts between 192 and 384 MiB.
 * Move macOS HEV's TCP and UDP forwarding buffers off the session stack after an Intel tunnel-worker crash. Disable Nagle on the worker's accepted TCP connections to avoid holding small writes for an acknowledgement.
-* Keep the iOS download and Windows on Xray `26.11.9-r2`. All three r2 builds close one-shot leastPing probes and cancel pending WebSocket/TLS and routed TCP DNS work during shutdown.
-* In the source checkout, use the iOS packet tunnel UDP optimizations from build 161 together with queue recovery from 162. Batch verified loopback replies, resume after temporary pressure and isolate stale sessions. The bundled iOS candidate uses one Go scheduler worker in the extension. The downloaded r2 runtime retains the standard UDP path.
+* Update iOS and Windows to Xray `26.12.22-r1`. The iOS, macOS and Windows builds close one-shot leastPing probes and cancel pending WebSocket/TLS and routed TCP DNS work during shutdown.
+* Use the iOS packet tunnel UDP optimizations from build 161 together with queue recovery from 162. Batch verified loopback replies, resume after temporary pressure and isolate stale sessions. The iOS extension uses one Go scheduler worker. The downloaded SDK and the checked-in framework have the same UDP support.
 * Keep the iOS Go soft limit at 30 MiB.
 * Stage the verified Xray and VPN helpers on the first Windows x64 Example build. Setup upgrades known managed versions after checking their hashes, reuses matching files and preserves custom runtimes.
 * Bundle a Windows x64 tun2socks helper that bounds SOCKS UDP reads and waits briefly for space in Wintun. Increasing each ring from 8 to 16 MiB gives UDP more room during concurrent TCP downloads and delayed reads. This adds 16 MiB of total ring capacity. Proxy mode does not start tun2socks.
@@ -22,13 +21,13 @@
 * Give a silent periodic Windows VPN health check one fresh TCP connection within its existing 2.25-second deadline. Explicit errors and failed challenges still trigger protected recovery.
 * Link Apple extensions directly to the released Core functions for routing and diagnostics. On macOS, verify that both the app and its extension call the real Go memory functions even when CocoaPods and SwiftPM link different parts of the app.
 * Add tests for sustained proxy traffic, forwarding recovery and desktop Go memory pressure.
-* Restrict Android worker settings to their owner before writing credentials. Keep Android on Maven Central `26.11.9-protect1` while the new TCP port reuse worker undergoes separate testing.
+* Restrict Android worker settings to their owner before writing credentials. Ship TCP port reuse recovery in the signed Android `26.12.22-protect1` AAR from GitHub Releases.
 * Recover an unresponsive Android VPN Core or tun2socks worker while keeping traffic protected by the VPN.
 * Keep Android socket protection responsive when the physical DNS resolver is busy.
 * Coalesce iOS and macOS tunnel diagnostic writes while keeping new entries immediately visible in diagnostic snapshots.
 
-The [incident report](https://github.com/XIIIFOX/flutter_vless/blob/fr/macos-connected-progress-cpu/doc/release/macos-hev-forwarding-and-cpu.md)
-and [performance measurements](https://github.com/XIIIFOX/flutter_vless/blob/fr/macos-connected-progress-cpu/doc/release/vpn-forwarding-performance-regressions.md)
+The [incident report](https://github.com/XIIIFOX/flutter_vless/blob/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/doc/release/macos-hev-forwarding-and-cpu.md)
+and [performance measurements](https://github.com/XIIIFOX/flutter_vless/blob/b07c2e312953e4d4ddf2e4baa667a80fb6491ded/doc/release/vpn-forwarding-performance-regressions.md)
 cover the affected configurations, reproduction steps, first connections and sustained transfers.
 
 ## 1.1.8+1

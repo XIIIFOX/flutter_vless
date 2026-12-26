@@ -18,6 +18,40 @@ from capture_android_emulator_failure import capture, collect, TEST_PACKAGE
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "tool/test_android_security_emulator.sh"
+
+
+class AssemblyRateLimitTest(unittest.TestCase):
+    def test_only_central_rate_limit_retries_once_with_verification(self):
+        source = HARNESS.read_text()
+        function = source[source.index("assemble_test_apk() {"):source.index("start_capture() {")]
+        command = function + """
+calls=0
+sleep() { [[ "$1" == 60 ]]; }
+bounded() {
+  calls=$((calls+1))
+  [[ "$3" == './gradlew' && "$4" == ':assemble' && "$5" == '--dependency-verification=strict' ]] || return 92
+  echo "$1" >> deadlines
+  echo "$MESSAGE" > "$2"
+  if [[ "$calls" == 1 ]]; then return "$FIRST"; fi
+  return "$SECOND"
+}
+assemble_test_apk gradle.log :assemble --dependency-verification=strict
+"""
+        limit = "Could not GET 'https://repo.maven.apache.org/maven2/test.pom'. Received status code 429 from server"
+        for message, code, second, result, calls in [
+                (limit, 1, 0, 0, 2), (limit, 1, 1, 1, 2),
+                (limit, 124, 0, 124, 1), (limit, 0, 1, 0, 1),
+                (limit.replace("429", "403"), 1, 0, 1, 1),
+                (limit.replace("repo.maven.apache.org", "other.invalid"), 1, 0, 1, 1),
+                ("Dependency verification failed", 1, 0, 1, 1)]:
+            with self.subTest(message=message, code=code, second=second), tempfile.TemporaryDirectory() as d:
+                status = subprocess.run(["bash", "-c", command], cwd=d, timeout=5, capture_output=True,
+                                        env=dict(os.environ, MESSAGE=message, FIRST=str(code), SECOND=str(second)))
+                self.assertEqual(status.returncode, result, status.stderr)
+                self.assertEqual(len((Path(d) / "deadlines").read_text().splitlines()), calls)
+                self.assertEqual((Path(d) / "gradle.log.429").exists(), calls == 2)
+
+
 FAKE_ADB = r'''#!/usr/bin/env python3
 import json, os, signal, sys, time
 from pathlib import Path

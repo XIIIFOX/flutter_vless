@@ -440,7 +440,7 @@ class PreservationRunnerGuards(unittest.TestCase):
             source, overlay = base / 'upstream', base / 'overlay'
             overlay.mkdir()
             required = ('app/dns/dns.go', 'app/dns/nameserver_udp.go',
-                        'transport/internet/udp/dispatcher.go')
+                        'app/routing/udp.go')
             for name in required:
                 path = source / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -485,7 +485,7 @@ class PreservationRunnerGuards(unittest.TestCase):
             source, overlay = base / 'upstream', base / 'overlay'
             overlay.mkdir()
             required = ('app/dns/dns.go', 'app/dns/nameserver_udp.go',
-                        'transport/internet/udp/dispatcher.go')
+                        'app/routing/udp.go')
             for name in required:
                 path = source / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -518,7 +518,7 @@ class PreservationRunnerGuards(unittest.TestCase):
         spec.loader.exec_module(patch)
         files = {'app/dns/dns.go': 'original dns',
                  'app/dns/nameserver_udp.go': 'original nameserver',
-                 'transport/internet/udp/dispatcher.go': 'original dispatcher',
+                 'app/routing/udp.go': 'original dispatcher',
                  runner.H3_DIALER: 'package splithttp\n' + patch.BEFORE + '\n',
                  'unrelated.go': 'original unrelated'}
         for name, text in files.items():

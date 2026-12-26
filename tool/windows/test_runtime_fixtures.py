@@ -193,6 +193,18 @@ class RuntimeFixtureTest(unittest.TestCase):
                 self.assertGreater(tcp.server_address[1], 0)
                 self.assertEqual(tcp.server_address, udp.server_address)
 
+    def test_socks_outbounds_are_flat_even_when_an_imported_fixture_has_servers(self):
+        address = "192.0.2.10"
+        peers = [24007, 24008]
+        for reverse in (False, True):
+            ordinary = runtime.config(reverse, direct_address=address)
+            self.assertEqual({"address": address, "port": runtime.PORTS["proxy"]},
+                             ordinary["outbounds"][0]["settings"])
+        for rr in (False, True):
+            profile = runtime.profile_balancer_config(address, 15353, peers, round_robin=rr)
+            self.assertEqual([{"address": address, "port": port} for port in peers],
+                             [node["settings"] for node in profile["outbounds"][:2]])
+
     def test_typed_profile_fixture_preserves_a_catch_all_after_scoped_controls(self):
         profile = runtime.profile_balancer_config("192.0.2.10", 15353, [24007, 24008])
         rules = profile["routing"]["rules"]
@@ -543,7 +555,7 @@ class RuntimeFixtureTest(unittest.TestCase):
         self.assertEqual("UseIPv4", profile["dns"]["queryStrategy"])
         self.assertEqual({"address": "fakedns", "domains": ["full:" + runtime.FAKEDNS_NAME], "skipFallback": True}, profile["dns"]["servers"][0])
         self.assertEqual("tcp://192.0.2.10:15353", profile["dns"]["servers"][1])
-        self.assertEqual({"address": "192.0.2.10", "port": 19422}, profile["outbounds"][1]["settings"]["servers"][0])
+        self.assertEqual({"address": "192.0.2.10", "port": 19422}, profile["outbounds"][1]["settings"])
         self.assertEqual(["full:" + runtime.FAKEDNS_NAME], profile["routing"]["rules"][0]["domain"])
         self.assertEqual({"enabled": True, "routeOnly": False, "destOverride": ["tls"]}, profile["inbounds"][0]["sniffing"])
 
@@ -953,7 +965,7 @@ class RuntimeFixtureTest(unittest.TestCase):
         previous = SimpleNamespace(ipv6_payload=state, server_address=("192.0.2.10", runtime.PORTS["proxy"]))
         separate_port = runtime.PORTS.get("routing_proxy", runtime.PORTS["proxy"] + 1)
         separate = SimpleNamespace(server_address=("192.0.2.10", separate_port))
-        selected = runtime.native_routing_config("192.0.2.10", 15353)["outbounds"][2]["settings"]["servers"][0]["port"]
+        selected = runtime.native_routing_config("192.0.2.10", 15353)["outbounds"][2]["settings"]["port"]
         server = {previous.server_address[1]: previous, separate_port: separate}[selected]
         runtime.Socks(client, ("192.0.2.10", 50000), server)
         state.close(); state.require_clean()
@@ -968,7 +980,7 @@ class RuntimeFixtureTest(unittest.TestCase):
             self.assertFalse(owner.daemon_threads)
             self.assertFalse(hasattr(owner, "ipv6_payload"))
             actual = runtime.native_routing_config("192.0.2.10", 15353)
-            self.assertEqual(19422, actual["outbounds"][2]["settings"]["servers"][0]["port"])
+            self.assertEqual(19422, actual["outbounds"][2]["settings"]["port"])
             self.assertNotEqual(runtime.PORTS["proxy"], runtime.PORTS["routing_proxy"])
 
     def test_native_routing_profile_requires_source_alias_and_non_first_default(self):
@@ -1304,7 +1316,7 @@ class RuntimeFixtureTest(unittest.TestCase):
         ordinary = runtime.config(False, "203.0.113.1", "192.0.2.10")
         profile = runtime.config(False, "203.0.113.1", "192.0.2.10", ipv6_payload=True)
         self.assertEqual(ordinary["outbounds"], profile["outbounds"])
-        self.assertEqual("192.0.2.10", profile["outbounds"][0]["settings"]["servers"][0]["address"])
+        self.assertEqual("192.0.2.10", profile["outbounds"][0]["settings"]["address"])
         self.assertEqual(ordinary["routing"]["rules"][0], profile["routing"]["rules"][0])
         self.assertEqual({"type": "field", "ip": [runtime.IPV6_PAYLOAD_TARGET + "/128"],
                           "network": "tcp,udp", "outboundTag": "proxy"}, profile["routing"]["rules"][1])

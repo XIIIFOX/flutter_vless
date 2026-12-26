@@ -225,14 +225,26 @@ func TestAndroidLogicalChainRuntime(t *testing.T) {
 	if err := json.Unmarshal(prepared, &document); err != nil {
 		t.Fatal(err)
 	}
+	var foundProxy, foundOuter bool
 	for _, raw := range document["outbounds"].([]any) {
 		handler := raw.(map[string]any)
 		if handler["tag"] == "proxy" {
+			settings := handler["settings"].(map[string]any)
 			if handler["streamSettings"].(map[string]any)["sockopt"].(map[string]any)["domainStrategy"] != "AsIs" ||
-				handler["settings"].(map[string]any)["servers"].([]any)[0].(map[string]any)["address"] != "inside-only.invalid" {
+				settings["address"] != "inside-only.invalid" || settings["port"] != float64(1080) || foundProxy {
 				t.Fatal("native logical endpoint was physically resolved or changed before Core")
 			}
+			foundProxy = true
+		} else if handler["tag"] == "outer" {
+			settings := handler["settings"].(map[string]any)
+			if settings["address"] != "127.0.0.1" || settings["port"] != float64(outerPort) || foundOuter {
+				t.Fatal("native physical endpoint changed before Core")
+			}
+			foundOuter = true
 		}
+	}
+	if !foundProxy || !foundOuter {
+		t.Fatal("missing prepared SOCKS outbound")
 	}
 	trap := &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
 		systemAttempts.Add(1)

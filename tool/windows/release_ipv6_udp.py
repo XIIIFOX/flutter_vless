@@ -702,7 +702,7 @@ def run(directory, seconds, sink, report, tun="published"):
                 {
                     "protocol": "socks",
                     "tag": "udp-origin",
-                    "settings": {"servers": [{"address": address, "port": proxy.server_address[1]}]},
+                    "settings": smoke.socks_settings(address, proxy.server_address[1]),
                 },
             ],
             "routing": {

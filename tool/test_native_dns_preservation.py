@@ -65,7 +65,7 @@ def prepare_classic_core(source, destination, manifest, *, patch_apply=None, ove
         raise ValueError('Classic DNS patch destination must be outside source and module caches')
     if any(path.is_symlink() for path in source.rglob('*')):
         raise ValueError('Core source symlinks are unsupported')
-    allowed = {'app/dns/dns.go', 'app/dns/nameserver_udp.go', 'transport/internet/udp/dispatcher.go'}
+    allowed = {'app/dns/dns.go', 'app/dns/nameserver_udp.go', 'app/routing/udp.go'}
     expected = manifest['upstream_sha256']
     if not allowed.issubset(expected) or any(
             Path(name).is_absolute() or '..' in Path(name).parts for name in expected):

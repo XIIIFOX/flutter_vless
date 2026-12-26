@@ -723,6 +723,11 @@ def profile_peer(address, node, latency):
     return server
 
 
+def socks_settings(address, port):
+    # Xray 26.12.22 requires one flat SOCKS endpoint per outbound.
+    return {"address": address, "port": port}
+
+
 def profile_balancer_config(address, dns_port, peers, round_robin=False):
     fixture = Path(__file__).resolve().parents[2] / "tool/fixtures/compatibility/typed-profile-balancer.json"
     profile = json.loads(fixture.read_text(encoding="utf-8"))
@@ -731,7 +736,7 @@ def profile_balancer_config(address, dns_port, peers, round_robin=False):
     profile["inbounds"][0]["port"] = PORTS["inbound"]
     nodes = profile["outbounds"]
     for node, port in zip(nodes[:2], peers):
-        node["settings"]["servers"] = [{"address": address, "port": port}]
+        node["settings"] = socks_settings(address, port)
     nodes[3]["settings"] = {"redirect": f"{address}:{PORTS['direct']}"}
     nodes.append({"protocol": "freedom", "tag": "runner-direct"})
     profile["dns"] = {
@@ -928,7 +933,7 @@ def config(reverse, external_address=None, direct_address="127.0.0.1", caller_ap
                       "sniffing": {"enabled": True, "destOverride": ["http", "tls"],
                                    "routeOnly": False}}],
         "outbounds": [{"protocol": "socks", "tag": "proxy",
-                       "settings": {"servers": [{"address": direct_address, "port": PORTS["proxy"]}]}},
+                       "settings": socks_settings(direct_address, PORTS["proxy"])},
                       {"protocol": "freedom", "tag": "direct", "settings": {
                           "domainStrategy": "UseIP", "redirect": f"{direct_address}:{PORTS['direct']}"}}],
         "routing": {"domainStrategy": "AsIs", "rules": [
@@ -1470,7 +1475,7 @@ def native_routing_config(address, dns_port):
                       "settings": {"auth": "noauth", "udp": True}}],
         "outbounds": [{"tag": "first-blocked", "protocol": "blackhole"},
                       {"tag": "source-route", "protocol": "freedom", "settings": {"redirect": f"{address}:{PORTS['direct']}"}},
-                      {"tag": "selected-default", "protocol": "socks", "settings": {"servers": [{"address": address, "port": PORTS["routing_proxy"]}]}},
+                      {"tag": "selected-default", "protocol": "socks", "settings": socks_settings(address, PORTS["routing_proxy"])},
                       {"tag": "dns-direct", "protocol": "freedom"}],
         "dns": {"tag": "caller-dns", "disableCache": True, "servers": [f"tcp://{address}:{dns_port}"]},
         "routing": {"domainStrategy": "AsIs", "rules": [
@@ -1489,7 +1494,7 @@ def fakedns_config(address, proxy_port, dns_port):
     return {"inbounds": [{"tag": "caller-fake-input", "protocol": "socks", "listen": "127.0.0.1", "port": PORTS["inbound"],
                           "settings": {"auth": "noauth", "udp": True}, "sniffing": {"enabled": True, "routeOnly": False, "destOverride": ["tls"]}}],
             "outbounds": [{"tag": "caller-block", "protocol": "blackhole"},
-                          {"tag": "fake-proxy", "protocol": "socks", "settings": {"servers": [{"address": address, "port": proxy_port}]}},
+                          {"tag": "fake-proxy", "protocol": "socks", "settings": socks_settings(address, proxy_port)},
                           {"tag": "caller-direct", "protocol": "freedom"}],
             "dns": {"tag": "caller-fake-dns", "queryStrategy": "UseIPv4", "disableCache": True,
                     "servers": [{"address": "fakedns", "domains": ["full:" + FAKEDNS_NAME], "skipFallback": True}, f"tcp://{address}:{dns_port}"]},

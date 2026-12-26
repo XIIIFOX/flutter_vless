@@ -16,7 +16,7 @@ The source is based on `EbrahimTahernejad/xray-mobile` `1.8.1`, with local
 changes needed by `flutter_vless`:
 
 - Xray-core dependency updated to the 26.x release line used by this package.
-- The native builds pin Xray-core `v26.11.9` at commit `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`.
+- The native builds pin Xray-core `v26.12.22` at commit `cb0b20ee851d7fd68a903756b0c6ae3cd6486349`.
 - `GetVersion`, `MeasureDelay`, and `MeasureOutboundDelay` exported for the
   Flutter platform layer.
 - `QueryStats` exported for macOS traffic counters.
@@ -35,7 +35,7 @@ vendored source.
 
 ## Balancer diagnostics runtime
 
-The opt-in dispatcher observer is available in compatible Xray 26.11.9 builds.
+The opt-in dispatcher observer is available in compatible Xray 26.12.22 builds.
 Set `XRAY_BALANCER_DIAGNOSTICS=1` when running `ios/build_xray_ios.sh` or
 `packages/flutter_vless_macos/macos/build_xray_macos.sh`. The canonical Apple
 workflow verifies the three diagnostic ABI exports on every slice. To build

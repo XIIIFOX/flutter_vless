@@ -3,29 +3,20 @@
 The iOS plugin uses `XRay.xcframework`, generated with `gomobile bind` from
 `third_party/xray-mobile`.
 
-- Xray-core: `v26.11.9`, commit `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`
-- Runtime tag: `xray-ios-v26.11.9-r2`
-- [Archive](https://github.com/XIIIFOX/flutter_vless/releases/download/xray-ios-v26.11.9-r2/XRay.xcframework.zip)
-- SHA-256: `21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f`
+- Xray-core: `v26.12.22`, commit `cb0b20ee851d7fd68a903756b0c6ae3cd6486349`
+- Runtime tag: `xray-ios-v26.12.22-r1`
+- [Archive](https://github.com/XIIIFOX/flutter_vless/releases/download/xray-ios-v26.12.22-r1/XRay.xcframework.zip)
+- SHA-256: `c27965bf3b899bbaeb3873dcd6d982f3e615391d8088d073c0a4f003c6ff589c`
 
-The download pins above still select the published SDK. This checkout
-contains an **unpublished iOS candidate** for Example 165. Both CocoaPods
-and SwiftPM prefer the local SDK. Its packet tunnel uses the
-[bounded UDP reply path](../third_party/xray-ios-udp/README.md) with the
-bundled HEV library. If no local SDK is present, SwiftPM downloads r2.
-For a local CocoaPods plugin dependency, [stage the verified r2 SDK](../doc/platform/ios.md#using-the-prebuilt-xray-framework)
-before the build. The r2 SDK retains the standard UDP path.
+The checked-in XCFramework is a byte-for-byte copy of the GitHub Release.
+SwiftPM verifies the pinned archive when neither local path is present.
+For a local CocoaPods plugin, [stage the same verified SDK](../doc/platform/ios.md#using-the-prebuilt-xray-framework)
+before building. Both paths use the [bounded UDP reply channel](../third_party/xray-ios-udp/README.md)
+with the bundled HEV library in the packet tunnel.
 
-The packager identifies this build as r3-candidate. Keep the r2 archive
-immutable. A future release needs a new reviewed tag, new checksum pins
-in both manifests and an updated SwiftPM capability check for that remote
-checksum. Verify a clean Example built without either local SDK directory
-before publishing the plugin.
-
-Verify the extension in the built Example from the repository root.
-Use `python3 tool/fixtures/ios-udp-channel/check-extension.py <Runner.app>`
-for the candidate. Add `--published` to check the r2 build instead.
-The script inspects the final linked executable.
+Run `python3 tool/fixtures/ios-udp-channel/check-extension.py <Runner.app> --published`
+after building Example. This checks strong linkage and calls from the final
+provider executable for the packet tunnel UDP and memory controls.
 
 Retain `XRayStartPrivate`, `XRaySetAssetLocation` and the routing/interface/managed
 service capability exports. App and extension entry points use private startup
@@ -36,7 +27,7 @@ The runtime releases the XHTTP listener after invalid server `h2Params`.
 Requirements:
 
 - Full Xcode with `iphoneos` and `iphonesimulator` SDKs selected.
-- Go 1.27.3, selected by default through `GOTOOLCHAIN`.
+- Go 1.27.5, selected by default through `GOTOOLCHAIN`.
 - The script installs pinned `gomobile` and `gobind` in its isolated build directory.
 
 ```bash
@@ -53,7 +44,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer XRAY_BALANCER_DIAGNOSTI
 Source and deployment overrides:
 
 ```bash
-XRAY_MOBILE_DIR=../third_party/xray-mobile XRAY_CORE_REF=676eaf66f8f05d4d558ee7a74b4736623d3feeb9 IOS_VERSION=15.0 ./build_xray_ios.sh
+XRAY_MOBILE_DIR=../third_party/xray-mobile XRAY_CORE_REF=cb0b20ee851d7fd68a903756b0c6ae3cd6486349 IOS_VERSION=15.0 ./build_xray_ios.sh
 ```
 
 The script copies the wrapper into `ios/build_xray_ios/xray-mobile` before

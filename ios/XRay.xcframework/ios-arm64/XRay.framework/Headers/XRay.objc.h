@@ -68,7 +68,7 @@ FOUNDATION_EXPORT BOOL XRayMeasureOutboundDelay(NSString* _Nullable ConfigureFil
 
 /**
  * QueryStats returns all traffic counters as "name>>>value\n" lines.
-Uses VisitCounters which is available in xray-core features/stats.Manager.
+Uses VisitCounters which is available in xray-core app/stats.Instance.
 Caller parses "uplink" and "downlink" from counter names.
  */
 FOUNDATION_EXPORT NSString* _Nonnull XRayQueryStats(NSString* _Nullable tag);

@@ -1,6 +1,6 @@
 # Protocol and transport support
 
-`flutter_vless` 1.1.8 uses Xray-core **26.11.9**. Generated configurations must
+`flutter_vless` 1.1.8 uses Xray-core **26.12.22**. Generated configurations must
 match the loaded runtime and remote server. See [compatibility](compatibility.md)
 for platform protection, DNS and network limits.
 
@@ -53,6 +53,6 @@ when that source context is required.
 
 ## References
 
-- [Pinned Core protocol inventory](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/infra/conf/xray.go)
-- [Pinned Core transport builder](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/infra/conf/transport_internet.go)
+- [Pinned Core protocol inventory](https://github.com/XTLS/Xray-core/blob/cb0b20ee851d7fd68a903756b0c6ae3cd6486349/infra/conf/xray.go)
+- [Pinned Core transport builder](https://github.com/XTLS/Xray-core/blob/cb0b20ee851d7fd68a903756b0c6ae3cd6486349/infra/conf/transport_internet.go)
 - [Configuration guide](configuration.md)

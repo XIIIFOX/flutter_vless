@@ -5,7 +5,7 @@ atomic editing and exact JSON paths. Existing entry points and mutable models
 retain their contracts. Profiles launch through
 `startVless(remark: ..., config: profile.toCoreJson())`.
 
-`flutter_vless` 1.1.8 uses Xray-core 26.11.9 on Android, iOS, macOS and Windows.
+`flutter_vless` 1.1.8 uses Xray-core 26.12.22 on Android, iOS, macOS and Windows.
 The compatibility suite also covers Xray-core 26.10.31.
 
 ## Profile and editing
@@ -111,7 +111,7 @@ remote server. A valid profile still needs a reachable server.
 
 The Dart tests compare the generated outbound tags, routing and Observatory
 with the [native fixture](../tool/fixtures/compatibility/typed-profile-balancer.json).
-CI runs the generated profiles against verified Xray 26.10.31 and 26.11.9
+CI runs the generated profiles against verified Xray 26.10.31 and 26.12.22
 executables. For the same checks locally, point
 `XRAY_PROFILE_TEST_OLD_CORE` and `XRAY_PROFILE_TEST_NEW_CORE` at the corresponding
 executables and run `flutter test test/xray_profile_core_integration_test.dart`.

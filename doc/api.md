@@ -137,7 +137,7 @@ Optional parameters:
   default. Caller rules, imported listeners and private DNS/probe rules remain.
   Omit the whole option for ordinary startup; an explicit empty option still
   requires the routing factory. Proxy-only requests and unsupported runtimes
-  fail before replacing the current session. The pinned Xray 26.11.9 Android,
+  fail before replacing the current session. The pinned Xray 26.12.22 Android,
   Apple and managed Windows runtimes supply the factory. The actual loaded
   artifact is checked. Update the copied iOS provider together with the plugin.
 
@@ -203,7 +203,7 @@ Preparation reports are optional API results. The example displays connection
 errors without adding a persistent report panel.
 
 An Apple Core version string alone does not identify the loaded bridge ABI.
-Use capabilities from the actual artifact. The pinned 26.11.9 SDKs include
+Use capabilities from the actual artifact. The pinned 26.12.22 SDKs include
 the Check/routing interfaces used by the adapters. A missing
 Check ABI yields `coreCheck: unavailable`; an explicit native routing request
 still requires native routing capability and fails closed when it is absent.

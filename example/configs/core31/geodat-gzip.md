@@ -42,4 +42,4 @@ Use your actual regional datasets to verify compatibility. The decoded-limit
 fixture checks the boundary without allocating or writing a 256 MiB asset.
 The fixture runs in Actions with the `flutter_vless_core31_followups` build tag.
 
-[Xray-core 26.11.9 GeoDAT downloader](https://github.com/XTLS/Xray-core/blob/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/app/geodata/download.go).
+[Xray-core 26.12.22 GeoDAT downloader](https://github.com/XTLS/Xray-core/blob/cb0b20ee851d7fd68a903756b0c6ae3cd6486349/app/geodata/download.go).

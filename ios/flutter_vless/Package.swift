@@ -3,8 +3,8 @@
 import PackageDescription
 import Foundation
 
-let xrayReleaseTag = "xray-ios-v26.11.9-r2"
-let xrayChecksum = "21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f"
+let xrayReleaseTag = "xray-ios-v26.12.22-r1"
+let xrayChecksum = "c27965bf3b899bbaeb3873dcd6d982f3e615391d8088d073c0a4f003c6ff589c"
 let packageDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let xrayPackageLocalPath = "XRay.xcframework"
 let xrayRepoLocalPath = "../XRay.xcframework"
@@ -37,9 +37,9 @@ func xrayExports(_ names: [String]) -> Bool {
         return names.allSatisfy { header.contains($0 + "(") }
     }
 }
-// Only the matching local SDK has the packet-tunnel entry point. The
-// checksum-pinned r2 archive remains compatible with ordinary SOCKS UDP.
-let hasTunnelUDP = localXrayPath != nil && xrayExports(["XRayEnablePacketTunnelUDPV1"])
+// The pinned release and local SDKs exporting the entry point opt in.
+// An unknown custom URL/checksum cannot silently enable an unavailable ABI.
+let hasTunnelUDP = xrayExports(["XRayEnablePacketTunnelUDPV1"])
 let hasCompleteCore = xrayExports([
     "XRayCheckPrivate", "XRayRoutingCapability", "XRayCheckRoutingPrivate", "XRayStartRoutingPrivate",
     "XRayDarwinInterfaceBindingCapability", "XRayGeodataLifetimeCapability", "XRayXdriveLifetimeCapability",

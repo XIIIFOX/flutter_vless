@@ -20,10 +20,10 @@ Flutter plugin to run VLESS/VMESS as a local proxy and VPN on iOS with XRay core
   # Flutter.framework does not contain a i386 slice.
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
   s.static_framework = true
-  xray_version = ENV['FLUTTER_VLESS_XRAY_VERSION'] || 'v26.11.9'
-  xray_release_tag = ENV['FLUTTER_VLESS_XRAY_RELEASE_TAG'] || 'xray-ios-v26.11.9-r2'
+  xray_version = ENV['FLUTTER_VLESS_XRAY_VERSION'] || 'v26.12.22'
+  xray_release_tag = ENV['FLUTTER_VLESS_XRAY_RELEASE_TAG'] || 'xray-ios-v26.12.22-r1'
   xray_url = ENV['FLUTTER_VLESS_XRAY_URL'] || "https://github.com/XIIIFOX/flutter_vless/releases/download/#{xray_release_tag}/XRay.xcframework.zip"
-  xray_checksum = ENV['FLUTTER_VLESS_XRAY_CHECKSUM'] || '21c204b77d1315a73137c273edcfc13c0fe77c20c825907280dbabba50d5fb0f'
+  xray_checksum = ENV['FLUTTER_VLESS_XRAY_CHECKSUM'] || 'c27965bf3b899bbaeb3873dcd6d982f3e615391d8088d073c0a4f003c6ff589c'
 
   s.prepare_command = <<-CMD
     set -e

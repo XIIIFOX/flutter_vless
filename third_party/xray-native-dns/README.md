@@ -1,7 +1,12 @@
 # Unpublished native DNS context capability
 
 Status: **preview source only; not enabled by production builders or releases**.
-Pinned Core commit: `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`.
+The historical private resolver experiment runs on its original SDK in CI.
+For the ordinary 26.12.22 builds the production lifetime and cloud patches
+use the pins in [the manifest](pin-manifest.json). Their routing and DNS
+checks run separately against the current Core.
+
+Historical private DNS Core commit: `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`.
 This internal capability is not a public upstream API or full advanced DNS support.
 
 `overlay/` contains a strict instance/handler transport-bootstrap implementation

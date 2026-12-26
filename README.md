@@ -97,7 +97,7 @@ flutter run -d android
 
 iOS needs a signed real device for VPN mode. macOS needs SwiftPM metadata
 prepared for macOS 13.0 and a valid Apple Team on `Runner` and `XrayTunnel`.
-On Intel and Apple Silicon, the macOS Example uses Xray `26.11.9-r2` and
+On Intel and Apple Silicon, the macOS Example uses Xray `26.12.22-r1` and
 the bundled HEV 2.15.0 packet worker with UDP recovery.
 On Windows x64, `flutter run -d windows` and `flutter build windows` in
 `example/` automatically install and bundle the pinned Core and VPN helpers.

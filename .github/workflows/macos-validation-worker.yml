@@ -79,7 +79,7 @@ jobs:
       - name: Check out the published SDK producer source
         uses: actions/checkout@v4
         with:
-          ref: 369900f8f02dfcf28a0e7bec67778673638c6387
+          ref: 05b40410badcd5f1b1b64cde2b06e45393fc3256
           path: build/apple-published-producer
           persist-credentials: false
       - name: Install the checksum-pinned published macOS SDK

@@ -1,9 +1,9 @@
 # iOS
 
-iOS uses a Network Extension packet tunnel. SwiftPM links Xray 26.11.9,
+iOS uses a Network Extension packet tunnel. SwiftPM links Xray 26.12.22,
 the Tun2SocksKit 5.15.0 adapter and the bundled HEV 2.15.0 static library.
-The [choice of Xray SDK](#using-the-prebuilt-xray-framework) determines
-whether the tunnel can group UDP replies.
+The [published SDK](#using-the-prebuilt-xray-framework) and its checked-in
+copy both support grouped UDP replies in the packet tunnel.
 The tunnel checks for UDP queue recovery before starting HEV. A full outbound
 queue can temporarily drop datagrams. Subsequent datagrams can still use the
 same association once the queue drains.
@@ -98,7 +98,7 @@ await flutterVless.startVless(
 The directory must be an existing absolute path. The Core bridge validates
 files referenced by the configuration, including custom `ext:` data;
 unused standard files are optional. The pinned published
-`xray-ios-v26.11.9-r2` SDK supplies this bridge. For Packet Tunnel mode use the App Group shared by `Runner`
+`xray-ios-v26.12.22-r1` SDK supplies this bridge. For Packet Tunnel mode use the App Group shared by `Runner`
 and `XrayTunnel`. Invalid referenced assets fail startup instead of silently
 falling back to bundle files. Certificate/key lookup has a separate Core root.
 
@@ -123,17 +123,16 @@ the requested asset location first; Core checks the files referenced by the prof
 
 ## Using the prebuilt Xray framework
 
-The SwiftPM manifest looks for `ios/flutter_vless/XRay.xcframework` first,
-then `ios/XRay.xcframework`. This checkout supplies the second path.
-With that SDK, Example 165 and consuming apps enable the bounded UDP
-reply channel in the packet tunnel. The app-side proxy keeps its existing
-scheduler settings. A stale copy at the first path takes precedence.
+SwiftPM looks for `ios/flutter_vless/XRay.xcframework` first, then
+`ios/XRay.xcframework`. The repository includes a verified copy of the
+[GitHub Release](../release/xray-ios-v26.12.22-r1.md) at the second path.
+Remove stale copies at the first path when updating.
 
-With neither directory present, SwiftPM downloads the
-[checksum-pinned r2 SDK](../release/xray-ios-v26.11.9-r2.md). It uses
-ordinary SOCKS UDP replies. Both configurations include HEV queue recovery.
-Both report the same upstream Core version. Verify the linked extension
-using the [build instructions](../../ios/XRAY_BUILD.md).
+If neither path exists, SwiftPM downloads the same archive and verifies
+its SHA-256 checksum. Both builds enable the bounded UDP reply channel
+and HEV queue recovery in the packet tunnel. The app-side proxy keeps
+ordinary SOCKS UDP behavior. To check the provider after linking, follow
+the [extension verification steps](../../ios/XRAY_BUILD.md).
 
 For a CocoaPods app target, use the same SDK in `ios/XRay.xcframework`
 inside the installed `flutter_vless` package. When this directory is
@@ -143,11 +142,9 @@ CocoaPods skips `prepare_command`. The tunnel target still uses SwiftPM.
 
 ## Rebuilding the Xray Framework
 
-The checkout builds the unpublished `r3-candidate` with the iOS UDP
-changes. It retains listener cleanup after invalid server `h2Params`.
-Keep the published `xray-ios-v26.11.9-r2` checksum for the r2 archive.
-
-The build requires full Xcode and Go 1.27.3 or newer. To keep concurrent XHTTP
+The release build uses Go 1.27.5. It enables the packet tunnel UDP
+channel and retains listener cleanup after invalid server `h2Params`.
+Use full Xcode and Go 1.27.3 or newer. To keep concurrent XHTTP
 uploads within the iOS Network Extension memory budget, the build patches a
 temporary clone of Go's standard library and caps the HTTP/2 upload scratch
 buffer at 128 KiB per stream. Your installed Go toolchain is never modified.

@@ -44,7 +44,7 @@ class AppleClassicProducerTests(unittest.TestCase):
         provider = (ROOT / 'ios/flutter_vless/Sources/flutter_vless_tunnel_support/FlutterVlessPacketTunnelProvider.swift').read_text()
         self.assertIn('#if FLVLESS_IOS_UDP\n        XRayEnablePacketTunnelUDPV1()\n        #endif', provider)
         manifest = (ROOT / 'ios/flutter_vless/Package.swift').read_text()
-        self.assertIn('localXrayPath != nil && xrayExports(["XRayEnablePacketTunnelUDPV1"])', manifest)
+        self.assertIn('let hasTunnelUDP = xrayExports(["XRayEnablePacketTunnelUDPV1"])', manifest)
         self.assertIn('swiftSettings: hasTunnelUDP ? [.define("FLVLESS_IOS_UDP")] : []', manifest)
         self.assertIn('//go:build ios && flutter_vless_ios_udp',
                       (ROOT / 'third_party/xray-mobile/packet_tunnel_ios.go').read_text())

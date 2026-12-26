@@ -7,16 +7,16 @@ accepting a profile does not guarantee that its remote server is reachable.
 
 The main package uses `1.1.8+2`. The Android, macOS and Windows implementations
 use `1.1.8+1` and the platform interface uses `1.1.8`. The table lists the runtime pins
-in this repository. `getCoreVersion()` reports upstream **Xray-core 26.11.9**.
+in this repository. `getCoreVersion()` reports upstream **Xray-core 26.12.22**.
 Check the [release checksums](release/README.md#native-runtimes) to identify
 the packaged revision.
 
 | Platform | Modes | Requirements | Runtime |
 | --- | --- | --- | --- |
-| Android | VPN, proxy-only | Android 6 / API 23+, VPN permission | Maven `26.11.9-protect1`, device and emulator ABIs |
-| iOS | VPN, proxy-only | iOS 15+, signed Packet Tunnel extension and App Group | `26.11.9-r2` download or [local UDP candidate](platform/ios.md#using-the-prebuilt-xray-framework), bundled HEV 2.15.0 with UDP recovery |
-| macOS | VPN, proxy-only | macOS 13+, signed Packet Tunnel extension and App Group | `26.11.9-r2` SDK and bundled HEV 2.15.0 with UDP recovery |
-| Windows | VPN, proxy-only | Supported Flutter Windows toolchain, administrator privileges for VPN, local runtime/helpers | Managed `26.11.9-r2` companion |
+| Android | VPN, proxy-only | Android 6 / API 23+, VPN permission | GitHub Releases `26.12.22-protect1`, device and emulator ABIs |
+| iOS | VPN, proxy-only | iOS 15+, signed Packet Tunnel extension and App Group | `26.12.22-r1` [SDK with UDP recovery](platform/ios.md#using-the-prebuilt-xray-framework), bundled HEV 2.15.0 with UDP recovery |
+| macOS | VPN, proxy-only | macOS 13+, signed Packet Tunnel extension and App Group | `26.12.22-r1` SDK and bundled HEV 2.15.0 with UDP recovery |
+| Windows | VPN, proxy-only | Supported Flutter Windows toolchain, administrator privileges for VPN, local runtime/helpers | Managed `26.12.22-r1` companion |
 
 There is no Linux or web Flutter implementation. Linux CI validates shared Core
 behavior; it does not add a Linux platform backend. See the

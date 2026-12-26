@@ -18,10 +18,9 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         literals = self.read_literals('tool/build_android_runtime_preview.py')
         self.assertRegex(literals['CORE_TAG'], r'^v[0-9]+\.[0-9]+\.[0-9]+$')
         self.core = literals['CORE_TAG'][1:]
-        # Keep the consumer on Central while the new producer is under test.
         self.candidate = literals['RELEASE_VERSION']
         self.assertEqual(self.candidate, '26.12.22-protect1')
-        self.runtime = '26.11.9-protect1'
+        self.runtime = self.candidate
         published = self.read_literals('tool/install_published_apple_runtime.py')
         self.apple_core = published['CORE_VERSION']
         self.apple_revision = published['REVISION']
@@ -76,12 +75,18 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         self.assertEqual(re.findall(r'-PflutterVlessXrayRuntimeVersion=(\S+)', script),
                          ['unreviewed'])
 
-    def test_android_consumer_uses_central(self):
+    def test_android_consumer_uses_pinned_github_archive(self):
         plugin = self.read('packages/flutter_vless_android/android/build.gradle')
         script = self.read('tool/test_android_maven_runtime.sh')
         self.assertIn('mavenCentral()', plugin)
         self.assertNotIn('raw.githubusercontent.com', plugin)
-        self.assertIn('https://repo1.maven.org/maven2/dev/tfox/fluttervless/xray-android/$XRAY_RUNTIME_VERSION', script)
+        base = 'https://github.com/XIIIFOX/flutter_vless/releases/download/xray-android-v'
+        self.assertIn(base + '$XRAY_RUNTIME_VERSION', script)
+        self.assertIn(base + '${xrayVersion}', plugin)
+        self.assertIn("includeVersion 'dev.tfox.fluttervless', 'xray-android', xrayVersion", plugin)
+        self.assertIn('exclusiveContent', plugin)
+        self.assertIn('dependsOn verifyRuntime', plugin)
+        self.assertNotIn('repo1.maven.org/maven2/dev/tfox', script)
         self.assertIn('XRAY_RUNTIME_VERSION:-' + self.runtime + '}', script)
         self.assertEqual(self.read_literals('tool/verify_android_soak_runtime.py')['VERSION'], self.runtime)
         self.assertIn(self.runtime, self.read('tool/test_android_security_emulator.sh'))
@@ -102,6 +107,10 @@ class RuntimeVersionPinsTest(unittest.TestCase):
             hashes = artifact.findall('{*}sha256')
             self.assertEqual(len(hashes), 1)
             self.assertRegex(hashes[0].get('value', ''), r'^[0-9a-f]{64}$')
+            if artifact.get('name').endswith('.aar'):
+                plugin = self.read('packages/flutter_vless_android/android/build.gradle')
+                self.assertEqual(re.findall(r"def releaseSha256 = '([0-9a-f]{64})'", plugin),
+                                 [hashes[0].get('value')])
 
     def test_android_live_runtime_expectation_matches_core(self):
         text = self.read('example/integration_test/android_xray_runtime_smoke_test.dart')
@@ -128,12 +137,13 @@ class RuntimeVersionPinsTest(unittest.TestCase):
     def test_windows_setup_matches_managed_published_archive(self):
         installer = self.read_literals('tool/windows/install_published_runtime.py')
         setup = self.read('lib/src/setup/windows.dart')
+        self.assertEqual(installer['TAG'], f'xray-windows-v{self.core}-{self.apple_revision}')
         self.assertIn(f"/releases/download/{installer['TAG']}/{installer['ARCHIVE']}", setup)
         for field in ('ZIP_SHA256', 'CORE_SHA256'):
             self.assertIn(installer[field], setup)
 
     def test_apple_producer_release_matches_shared_core(self):
-        self.assertEqual(self.apple_core, self.runtime.partition('-')[0])
+        self.assertEqual(self.apple_core, self.core)
         manifest = self.apple_manifest_fields()
         self.assertEqual(ast.literal_eval(manifest['release_version']), self.core)
 

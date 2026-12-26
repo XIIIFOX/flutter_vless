@@ -25,10 +25,13 @@ both targets must have the corresponding entitlement. Legacy plaintext profiles
 are migrated when loaded.
 
 Update the plugin and the Packet Tunnel support product together. Runtime
-revision `xray-macos-v26.11.9-r2` supplies the private startup and asset
+revision `xray-macos-v26.12.22-r1` supplies the private startup and asset
 location bridges and closes listeners after invalid server `h2Params`.
-Repository builds use the bundled XCFramework. The hosted fallback uses the
-same published, checksum-pinned archive. With this SDK both the app and the
+SwiftPM first looks for `macos/flutter_vless_macos/XRay.xcframework`
+inside the plugin, then `macos/XRay.xcframework`. The second path holds
+a verified copy of the release. Clear any stale copy at the first path.
+If neither exists, SwiftPM downloads the same universal archive from
+GitHub Releases and verifies its SHA-256 checksum. With this SDK both the app and the
 extension call the desktop Go memory policy directly. The soft limit adjusts
 between 192 and 384 MiB according to the retained heap. Process RSS can exceed it.
 
@@ -49,7 +52,7 @@ For a CocoaPods plugin build, place the checksum-verified framework in
 `macos/XRay.xcframework` inside the installed `flutter_vless_macos` package
 before building. Flutter integrates the pod as a local `:path` dependency,
 for which CocoaPods skips `prepare_command`. See the
-[macOS SDK archive and checksum](../release/xray-macos-v26.11.9-r2.md).
+[macOS SDK archive and checksum](../release/xray-macos-v26.12.22-r1.md).
 
 ## Quick Run The Example
 

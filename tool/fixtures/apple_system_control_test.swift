@@ -18,6 +18,16 @@ import Foundation
         precondition(manager.connection.status == .connecting && manager.isOnDemandEnabled)
         let active = await VlessSystemControl.isConnected(group:group,provider:provider)
         precondition(active)
+        // Forget revokes only the shortcut. It must not change an active VPN.
+        let savesBeforeClear = SDK.saves
+        VlessSystemControl.clear(group: group)
+        VlessSystemControl.clear(group: group)
+        precondition(SDK.stopCalls == 0 && SDK.saves == savesBeforeClear)
+        precondition(manager.connection.status == .connecting && manager.isOnDemandEnabled)
+        precondition(configuration.providerConfiguration?["xrayConfigReference"] as? Data == Data([1,2,3]))
+        let metadata = UserDefaults(suiteName: group)?.dictionary(forKey: "flutter_vless.controls.v1")
+        precondition(metadata?["reference"] == nil && metadata?["provider"] as? String == provider)
+        VlessSystemControl.authorizeProfile(group: group, provider: provider, reference: Data([1,2,3]))
         let savesBeforeIdempotent = SDK.saves
         try await VlessSystemControl.setConnected(true,group:group,provider:provider)
         precondition(SDK.saves == savesBeforeIdempotent, "An active connection keeps its policy snapshot")

@@ -458,6 +458,7 @@
 /* Begin PBXShellScriptBuildPhase section */
 		0D7504CA3ECBF47259279139 /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);

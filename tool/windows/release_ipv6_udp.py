@@ -45,7 +45,7 @@ TEST_WORKERS = {
     "candidate": "e3b08255f9f1b83b16a2746ed09dc29bb39d0fb634f22dacb87d037e46acc057",
 }
 GUARDED_RING = 16 << 20
-GUARDED_TUN = "964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330"
+GUARDED_TUN = "751fe98cc544fb0db5501533240f376e4b0a38304ed195f7d78f3968a646a4a7"
 
 
 def require(condition, failure):

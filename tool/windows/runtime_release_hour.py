@@ -29,7 +29,7 @@ REPEAT = 180
 LOOPBACK = "127.0.0.1"
 ROOT = Path(__file__).resolve().parents[2]
 TUN_ZIP = ROOT / "lib/src/setup/windows/tun2socks-windows-amd64.zip"
-TUN_ZIP_SHA256 = "b560206d87aa85b18e02906a543f1a70644833189eb4b7690b81ad445b8c3ead"
+TUN_ZIP_SHA256 = "21d4a7013e0f1f8734e480c3162e9b6fbb61b47657810665e82dbcf7869b2d98"
 TUN_LICENSE_SHA256 = "58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab"
 PINS = {
     "xray.exe": published.CORE_SHA256,

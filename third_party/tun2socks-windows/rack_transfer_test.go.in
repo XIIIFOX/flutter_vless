@@ -1,0 +1,194 @@
+// Exercise the exact gVisor TCP stack used by tun2socks. The two channel NICs
+// exchange buffers in memory. There is no host socket, adapter or driver.
+package racktransfer_test
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+	"gvisor.dev/gvisor/pkg/tcpip/header"
+	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
+	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+)
+
+// Match timestamp ties without changing the host timer resolution. A warmed
+// clock also separates the tie regression from the initial sequence test.
+type quantizedClock struct {
+	tcpip.Clock
+	tick time.Duration
+}
+
+// Measure an upper bound on the shortest observed clock step separately
+// from the transfer. Scheduler latency can increase the observed minimum.
+func observeClock(t *testing.T) {
+	c := tcpip.NewStdClock()
+	prev := c.NowMonotonic()
+	var minimum time.Duration
+	var equal int
+	for group := 0; group < 32; group++ {
+		time.Sleep(250 * time.Microsecond)
+		for i := 0; i < 64; i++ {
+			now := c.NowMonotonic()
+			delta := now.Sub(prev)
+			if delta == 0 {
+				equal++
+			} else if delta > 0 && (minimum == 0 || delta < minimum) {
+				minimum = delta
+			}
+			prev = now
+		}
+	}
+	t.Logf("FV_RACK_CLOCK samples=2048 equal=%d min_positive_ns=%d", equal, minimum.Nanoseconds())
+}
+
+func (c quantizedClock) NowMonotonic() tcpip.MonotonicTime {
+	var base tcpip.MonotonicTime
+	elapsed := c.Clock.NowMonotonic().Sub(base)
+	return base.Add(time.Second + elapsed/c.tick*c.tick)
+}
+
+func newNode(t *testing.T, id byte, clock tcpip.Clock) (*stack.Stack, *channel.Endpoint, tcpip.FullAddress) {
+	t.Helper()
+	s := stack.New(stack.Options{
+		NetworkProtocols:   []stack.NetworkProtocolFactory{ipv4.NewProtocol},
+		TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol},
+		Clock:              clock,
+	})
+	t.Cleanup(s.Destroy)
+	ep := channel.New(4096, 1500, "")
+	if err := s.CreateNIC(1, ep); err != nil {
+		t.Fatal(err)
+	}
+	address := tcpip.AddrFrom4([4]byte{192, 0, 2, id})
+	addr := tcpip.ProtocolAddress{Protocol: ipv4.ProtocolNumber, AddressWithPrefix: address.WithPrefix()}
+	if err := s.AddProtocolAddress(1, addr, stack.AddressProperties{}); err != nil {
+		t.Fatal(err)
+	}
+	s.SetRouteTable([]tcpip.Route{{Destination: header.IPv4EmptySubnet, NIC: 1}})
+	sack := tcpip.TCPSACKEnabled(true)
+	if err := s.SetTransportProtocolOption(tcp.ProtocolNumber, &sack); err != nil {
+		t.Fatal(err)
+	}
+	return s, ep, tcpip.FullAddress{NIC: 1, Addr: address, Port: 8080}
+}
+
+func bridge(ctx context.Context, from, to *channel.Endpoint, ring *atomic.Uint64) {
+	for {
+		p := from.ReadContext(ctx)
+		if p == nil {
+			return
+		}
+		// Wintun charges a 4-byte length field and aligns to four bytes.
+		if ring != nil {
+			ring.Add(uint64((p.Size() + 4 + 3) &^ 3))
+		}
+		inbound := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: p.ToBuffer()})
+		p.DecRef()
+		to.InjectInbound(ipv4.ProtocolNumber, inbound)
+		inbound.DecRef()
+	}
+}
+
+func transfer(t *testing.T, clock tcpip.Clock) {
+	t.Helper()
+	sender, src, addr := newNode(t, 1, clock)
+	receiver, dst, _ := newNode(t, 2, tcpip.NewStdClock())
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	var wg sync.WaitGroup
+	var ring atomic.Uint64
+	wg.Add(2)
+	go func() { defer wg.Done(); bridge(ctx, src, dst, &ring) }()
+	go func() { defer wg.Done(); bridge(ctx, dst, src, nil) }()
+	defer func() { cancel(); wg.Wait() }()
+	listener, err := gonet.ListenTCP(sender, addr, ipv4.ProtocolNumber)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	stop := context.AfterFunc(ctx, func() { listener.Close() })
+	defer stop()
+	reader, err := gonet.DialContextTCP(ctx, receiver, addr, ipv4.ProtocolNumber)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	writer, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	deadline, _ := ctx.Deadline()
+	if err := reader.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	const payloadBytes = 7_500_000
+	want := make([]byte, payloadBytes)
+	for i := range want {
+		want[i] = byte(i*199 + 103)
+	}
+	got := make([]byte, len(want))
+	tcpStats := sender.Stats().TCP
+	before := tcpStats.Retransmits.Value()
+	charged := ring.Load()
+	written := make(chan error, 1)
+	start := time.Now()
+	go func() {
+		n, err := writer.Write(want)
+		if err == nil && n != len(want) {
+			err = io.ErrShortWrite
+		}
+		written <- err
+	}()
+	_, readErr := io.ReadFull(reader, got)
+	writeErr := <-written
+	elapsed := time.Since(start)
+	if readErr != nil || writeErr != nil || !bytes.Equal(got, want) {
+		t.Fatalf("payload mismatch, read=%v write=%v", readErr, writeErr)
+	}
+	wire := ring.Load() - charged
+	retrans := tcpStats.Retransmits.Value() - before
+	t.Logf("verified=%d wire=%d retransmits=%d elapsed=%v", len(got), wire, retrans, elapsed)
+	if elapsed > 0 {
+		t.Logf("in-memory throughput=%.2f Mbit/s", float64(len(got)*8)/elapsed.Seconds()/1e6)
+	}
+	// A 2.1 s hold can use a 650 ms bounded wait. Reserve 1.45 s worth
+	// of 1280-byte IPv6 UDP payloads plus headers for the 16 MiB ring.
+	// This is a byte budget. The driver and FIFO release are tested separately.
+	const reserve = ((1450*4096 + 999) / 1000) * (1280 + 40 + 8 + 4)
+	if wire < uint64(len(got)) || wire+reserve > 16<<20 || retrans > 256 {
+		t.Fatalf("excess TCP traffic, bytes=%d retransmits=%d", wire, retrans)
+	}
+	const budget = payloadBytes * 8 * time.Second / 41_930_000
+	if elapsed > budget {
+		t.Fatalf("transfer below 41.93 Mbit/s: %v exceeds %v", elapsed, budget)
+	}
+}
+
+func TestFVArtificialClockTransfer(t *testing.T) {
+	// Instrumentation distorts the throughput threshold by orders of magnitude.
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, setting := range info.Settings {
+			if setting.Key == "-race" && setting.Value == "true" {
+				t.Skip("Run the transfer budget check without race instrumentation")
+			}
+		}
+	}
+	observeClock(t)
+	t.Run("native", func(t *testing.T) { transfer(t, tcpip.NewStdClock()) })
+	t.Run("coarse", func(t *testing.T) {
+		transfer(t, quantizedClock{Clock: tcpip.NewStdClock(), tick: 15625 * time.Microsecond})
+	})
+}

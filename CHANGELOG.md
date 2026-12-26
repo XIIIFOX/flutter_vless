@@ -3,6 +3,7 @@
 * Use built-in Kotlin on Android with AGP 9.3.2 and JVM 17. Require Flutter 3.44 and Dart 3.12 or later for the plugin. The sample requires Flutter 3.47 and Dart 3.13 or later. This addresses [#36](https://github.com/XIIIFOX/flutter_vless/issues/36).
 * Update the runtime build tools to Xray 26.12.22 and test the new routing, session lifetime and diagnostics APIs. Published runtime selection is tracked in the [qualification table](doc/release/runtime-26.12.22.md).
 
+* Correct TCP loss detection in the Windows tun2socks helper when multiple packets share a timestamp. Upgrade existing managed copies on setup.
 * Require Android, macOS and Windows implementation packages `1.1.8+1` or newer so existing app lockfiles pick up the updated runtime integrations.
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
 * Use Example build 165 for the updated libraries and check that the macOS app and tunnel have the same build number.

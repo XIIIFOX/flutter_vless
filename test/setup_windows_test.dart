@@ -155,10 +155,11 @@ void main() {
     expect(calls, 0);
   });
 
-  test('only the two known managed helpers can migrate to the bundle', () {
+  test('only the known managed helpers can migrate to the bundle', () {
     expect(windowsTun2socksUpgradeHashes, {
       'a1f8ac84852ed9a9c7a50949cd0290b6f1594e118bf053416b9b55b7cd7ae414',
       '46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda',
+      '964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330',
     });
     final bundle = File('lib/src/setup/windows/tun2socks-windows-amd64.zip');
     final archive = ZipDecoder().decodeBytes(bundle.readAsBytesSync());

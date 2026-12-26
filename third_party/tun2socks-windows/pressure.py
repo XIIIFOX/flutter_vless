@@ -1,4 +1,4 @@
-"""Small Windows-only overlay for a transient Wintun send-ring stall."""
+"""Bound Windows Wintun backpressure and correct TCP loss ordering."""
 import argparse
 from pathlib import Path
 import shutil
@@ -15,6 +15,8 @@ SESSION = "wt.StartSession(0x1000000) // Ring capacity, 16 MiB"
 DEFAULT = "defaultOutQueueLen = 1 << 10"
 ALLOCATE = "packet, err := tun.session.AllocateSendPacket(packetSize)"
 DROP = "continue // Dropping when ring is full."
+RACK = "vendor/gvisor.dev/gvisor/pkg/tcpip/transport/tcp/rack.go"
+RACK_SHA256 = "f6d2ae8d6d2c2d4f16bc65a3be501f82138cda4f74de290f193585bfe05d7721"
 
 
 def replace(text, old, new):
@@ -102,6 +104,57 @@ def overlays(src, env):
     return files
 
 
+def rack_overlay(src, env, files):
+    """Keep the original vendor tree intact and prove the exact preimage fails."""
+    work = src.parent
+    base.check(base.sha(src / RACK) == RACK_SHA256, "Unexpected gVisor RACK source")
+    # RFC 8985 §7.2 step 5 compares the last delivery *against* the candidate.
+    # Step 2 uses the reverse order when advancing the most recent delivery.
+    # Do not change the tie break at that second site.
+    before = ("seg.xmitTime.Before(rc.XmitTime) || "
+              "(seg.xmitTime == rc.XmitTime && rc.EndSequence.LessThan(endSeq))")
+    after = before.replace("rc.EndSequence.LessThan(endSeq)", "endSeq.LessThan(rc.EndSequence)")
+    patched = replace((src / RACK).read_text(encoding="utf-8"), before, after)
+    # A clock may still read zero for the first flight. The sequence
+    # preceding the first payload then has to be in this connection's space.
+    patched = replace(patched, "rc.FACK = iss", "rc.FACK = iss\n\trc.EndSequence = iss")
+    (work / "rack.go").write_bytes(patched.encode())
+    fixture = (HERE / "rack_test.go.in").read_bytes()
+    (work / "rack_test.go").write_bytes(fixture)
+    test = {RACK.replace("rack.go", "fv_rack_test.go"): "../rack_test.go"}
+    command = ["go", "test", "-mod=vendor", "-vet=off", "-count=1", "-v",
+               "-run=^TestFVRACKOrdering$", "-overlay=../rack-test.json",
+               "gvisor.dev/gvisor/pkg/tcpip/transport/tcp"]
+    base.write_json(work / "rack-test.json", {"Replace": test})
+    old = subprocess.run(command, cwd=src, env=env, text=True, timeout=360,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    failed = [line.strip().split()[2] for line in old.stdout.splitlines()
+              if "--- FAIL: TestFVRACKOrdering/" in line]
+    base.check(old.returncode == 1 and len(failed) == 5 and set(failed) == {
+        "TestFVRACKOrdering/same_ts_" + side + "_ack" + suffix
+        for side in ("above", "below") for suffix in ("", "_wrap")
+    } | {"TestFVRACKOrdering/first_tick"}, "Missing unmodified RACK failure: " + old.stdout[-1000:])
+    files[RACK] = "../rack.go"
+    base.write_json(work / "rack-test.json", {"Replace": {**test, RACK: files[RACK]}})
+    fixed = base.run(command, src, env)
+    base.check(fixed.count("--- PASS: TestFVRACKOrdering/") == 8, "Incomplete RACK controls")
+    base.check(base.sha(src / RACK) == RACK_SHA256, "Vendor source changed")
+    base.write_json(work / "guard.json", {"Replace": files})
+    print("RACK: reproduced five sequence-order errors, passed eight controls.", flush=True)
+    folder = src / "fv-rack-transfer"
+    folder.mkdir()
+    shutil.copyfile(HERE / "rack_transfer_test.go.in", folder / "rack_transfer_test.go")
+    transfer = base.run(["go", "test", "-mod=vendor", "-overlay=../guard.json",
+                         "-count=1", "-timeout=40s", "-v",
+                         "-run=^TestFVArtificialClockTransfer$", "./fv-rack-transfer"], src, env)
+    base.check(transfer.count("verified=7500000 ") == 2 and all(
+        f"--- PASS: TestFVArtificialClockTransfer/{clock} " in transfer
+        for clock in ("native", "coarse")), "Incomplete RACK transfer checks: " + transfer[-1500:])
+    for line in transfer.splitlines():
+        if "verified=" in line or "FV_RACK_CLOCK" in line:
+            print(line.strip(), flush=True)
+
+
 def package_worker(src, output, env):
     """Include the upstream notices corresponding to this specific executable."""
     worker = output / "tun2socks.exe"
@@ -161,6 +214,7 @@ def produce(output, verify=None):
         work = src.parent
         diagnostic.check_source(src)
         files = overlays(src, env)
+        rack_overlay(src, env, files)
         applied = {key: base.sha(src / path) for key, path in files.items()}
         tests = base.run(["go", "test", "-mod=vendor", "-vet=off", "-overlay=../candidate-test.json",
                           "-count=1", "-v", "-run=^TestFVRead", "./proxy"], src, env)
@@ -173,7 +227,7 @@ def produce(output, verify=None):
         base.check(applied == {k: base.sha(src / p) for k, p in files.items()}, "Changed overlay")
         manifest = dict(success=True, published=False, module=base.MODULE, go_version=GO,
                         source_version=base.VERSION, source_commit=base.COMMIT, module_sum=base.SUM,
-                        go_mod_sum=base.MOD_SUM, pins=diagnostic.PINS, overlays=applied,
+                        go_mod_sum=base.MOD_SUM, pins={**diagnostic.PINS, RACK: RACK_SHA256}, overlays=applied,
                         flags=diagnostic.FLAGS, ring_bytes=16 << 20, queue_slots=QUEUE, sha256=base.sha(worker))
         output.mkdir(parents=True)
         shutil.copyfile(worker, output / worker.name)

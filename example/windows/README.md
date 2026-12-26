@@ -24,7 +24,7 @@ Core, the previous pinned helper and its license.
 
 The managed helper at `windows/.flutter_vless/runtime/x64/tun2socks.exe`
 and the copy in the built app's `xray` directory have SHA-256
-`964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330`.
+`751fe98cc544fb0db5501533240f376e4b0a38304ed195f7d78f3968a646a4a7`.
 The older standalone file in the source `windows/xray` folder is used by
 the release comparison. Its presence alone does not select a custom build.
 

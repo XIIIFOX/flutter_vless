@@ -5,6 +5,22 @@ candidate, the instrumented copies and the read comparison use separate
 producers. Running them does not install a driver, start a VPN or publish a
 package. The released Xray executable and Wintun DLL stay pinned.
 
+## TCP recovery under mixed load
+
+The overlay follows [RFC 8985 section 7.2](https://www.rfc-editor.org/rfc/rfc8985.html#section-7.2)
+for segments sent on the same clock tick. Compare the segment end with
+the end of the last delivered segment using TCP sequence arithmetic. Seed
+the latter from the initial sequence so tick zero also works across wrap.
+The inverted comparison could mark newer data lost and consume the shared
+Wintun ring with retransmissions.
+
+The producer first reproduces five failures on the pinned source, then
+requires all eight ordering controls to pass. Two in-memory TCP transfers
+check each byte of a 7.5 MB payload, with native and coarse clocks. The
+test reserves space for 1.45 seconds of concurrent UDP and checks the TCP
+byte budget and retransmissions. Only a separate Windows mixed run measures
+how NDIS actually releases packets and whether UDP arrives on time.
+
 ## Rebuild the helper used by setup
 
 Use Python 3.11+ and Go 1.27.5. Run from the repository root with a fresh

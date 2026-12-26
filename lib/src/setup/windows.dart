@@ -449,12 +449,12 @@ const _publishedTun2socksSha256 =
 const _bundledTun2socks = _RuntimeSource(
   'tun2socks 2.6.0 with Wintun queue recovery (Windows x64)',
   'package:flutter_vless/src/setup/windows/tun2socks-windows-amd64.zip',
-  'b560206d87aa85b18e02906a543f1a70644833189eb4b7690b81ad445b8c3ead',
+  '21d4a7013e0f1f8734e480c3162e9b6fbb61b47657810665e82dbcf7869b2d98',
   8 * 1024 * 1024,
   {
     'tun2socks.exe': _RuntimeFile(
       'tun2socks.exe',
-      '964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330',
+      '751fe98cc544fb0db5501533240f376e4b0a38304ed195f7d78f3968a646a4a7',
       previousSha256: windowsTun2socksUpgradeHashes,
     ),
     'LICENSE.tun2socks': _RuntimeFile(
@@ -469,6 +469,7 @@ const _bundledTun2socks = _RuntimeSource(
 const windowsTun2socksUpgradeHashes = <String>{
   _publishedTun2socksSha256,
   '46f876e9914ff6abb0d732a408ac11fa55e1206717ada04a34c0d86e4dfaeeda',
+  '964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330',
 };
 
 const _tun2socks = _RuntimeSource(

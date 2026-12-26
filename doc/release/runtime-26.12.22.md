@@ -49,6 +49,7 @@ as a full-hour comparison.
 
 | Check | Observation | Follow-up |
 | --- | --- | --- |
+| [Windows RACK](../../third_party/tun2socks-windows/README.md), isolated transfer | With coarse timestamps the old helper stack sent 53,981,400 B for 7,500,000 B of payload, including 31,292 retransmissions. After correction both native and coarse clocks produced 7,795,848 B with zero retransmissions. | Eight ordering checks passed, including wrap and tick zero. Confirm UDP delivery separately on Windows with Wintun. |
 | [Android producer](https://github.com/XIIIFOX/flutter_vless/actions/runs/51925046947) | Classic and Routing unsigned AAR builds passed on four ABIs each | Signing requires main. Verify published bytes in a clean consumer. |
 | [Apple producer](https://github.com/XIIIFOX/flutter_vless/actions/runs/51923820604) | Removed Core packages prevented module resolution | Ported constructor, mux and routing tests to the current Core. |
 | [Windows](https://github.com/XIIIFOX/flutter_vless/actions/runs/51925742531) | Both hosts reached a proxy readiness failure in domain routing | Preserve the failure until the traffic test passes. |

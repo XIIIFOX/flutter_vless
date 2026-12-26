@@ -23,13 +23,20 @@ compares both uncompressed files byte for byte with the setup archive.
 [Windows setup](../../lib/src/setup/windows.dart) separately checks the
 archive, both member digests and the PE architecture. The package URI
 resolves from the dependency. Only a managed x64 VPN can select this file.
-Setup can upgrade the previous pinned helper and notice. It preserves
-custom runtimes. The [package allowlist](../../.pubignore) keeps this
+Setup accepts the exact hashes of the published helper and the earlier
+8 MiB test build for migration. It rechecks the inspected image before
+replacement and preserves custom runtimes. The [package allowlist](../../.pubignore) keeps this
 specific archive in future packages. This checkout does not change any
 previously published version.
 
 The helper includes the read change below. It also handles pressure on
-the 8 MiB Wintun send ring. [The retry](wait.go.in) applies only to
+the 16 MiB Wintun send ring. The session size sets both rings, adding
+16 MiB of total ring capacity compared with the previous 8 MiB setting.
+This gives UDP room to advance when one TCP reader is stalled and a
+second download consumes space on the shared adapter. It does not impose
+a bandwidth limit or guarantee space for arbitrary bursts.
+
+[The retry](wait.go.in) applies only to
 `ERROR_BUFFER_OVERFLOW` before an allocation succeeds. The writer
 sleeps between attempts, checks shutdown and tries once after the final
 wake. The first refusal starts one 650 ms budget. A small TCP ACK can
@@ -133,6 +140,14 @@ Use `udp_scenario=steady` for ordinary load. A separate
 while the original UDP flow continues. The trace pilot runs one 180 s
 cycle. The helper also supports a full hour with twenty such cycles.
 
+Use `udp_worker=guard` and `udp_scenario=mixed` to repeat the same
+plan with an independent 7,500,000-byte TCP transfer during each 1,703,
+1,766 and 2,100 ms TCP hold. This adds three bursts per 180 seconds,
+or 60 per hour. The [fixture](../../tool/windows/udp_side_flow.py) checks
+every byte, requires progress before the slow read and records how much
+was verified at that point. The UDP delivery, speed, gap and CPU checks
+are unchanged. Both TCP connections use the same Wintun adapter.
+
 `udp_worker=trace`, `udp_scenario=deadline-probe` and `udp_seconds=180`
 select a [separate diagnostic](probe.py) built with Go 1.27.5. It
 combines the production changes with a 1 MiB ring, timed retry counters
@@ -153,5 +168,9 @@ control omits this archive to reproduce the previous public installer.
 
 After extracting a measurement artifact, replay the receipt offline with
 `python -B tool/windows/report_udp_events.py path/to/udp-r2-results.json`.
-The [measurement notes](../../doc/release/windows-release-ipv6-udp.md)
+The [measurement notes](../../doc/release/windows-udp-native.md)
 explain the counter boundaries and the limits of the comparison.
+At `423a826d` with Xray 26.11.9-r2, the 16 MiB rings passed all four
+steady hours. The [mixed workload](../../doc/release/windows-udp-native.md#mixed-traffic-with-16-mib-wintun-rings)
+interrupted three runs and lost 282,633 datagrams on the fourth.
+Repeat both workloads when qualifying another Core or helper.

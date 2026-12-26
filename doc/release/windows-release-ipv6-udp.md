@@ -1,5 +1,12 @@
 # Windows IPv6 UDP on the published release
 
+This is the historical comparison with the original receiver and
+published workers. See the [native receiver and Windows UDP update](windows-udp-native.md)
+for the Wintun failure reproduction and subsequent hours. With 16 MiB
+rings at `423a826d`, four steady hours passed and all four
+[mixed TCP and UDP trials](windows-udp-native.md#mixed-traffic-with-16-mib-wintun-rings)
+failed. The failures below remain part of the release record.
+
 **Release assessment on 20 December 2026.** Both one-hour tests with
 an 8 MiB receiver delivered all 14,745,600 packets on both Windows
 versions. Windows Server 2022 still needs CPU investigation. Server 2025

@@ -18,6 +18,31 @@ spec.loader.exec_module(runner)
 
 
 class PreservationRunnerGuards(unittest.TestCase):
+    def test_module_selection_without_cached_source_and_changed_download(self):
+        manifest = dict(module='example.org/core', module_version='v1.2.3', module_sum='h1:pinned')
+        selected = dict(Path=manifest['module'], Version='v1.2.3', Sum='h1:pinned')
+        with tempfile.TemporaryDirectory() as work, mock.patch.object(runner, 'EVIDENCE', Path(work)):
+            downloaded = dict(selected, Dir=work)
+
+            def checked(phase, command, seconds, cwd):
+                self.assertEqual(cwd, runner.MOBILE)
+                if phase == 'core-pin':
+                    self.assertIn('-mod=readonly', command)
+                    result = selected
+                else:
+                    self.assertEqual(command, ['go', 'mod', 'download', '-json', 'example.org/core@v1.2.3'])
+                    result = downloaded
+                (Path(work) / (phase + '.log')).write_text(json.dumps(result))
+
+            self.assertEqual(runner.fetch_pinned_source(checked, 'go', manifest), Path(work).resolve())
+            for record in (selected, downloaded):
+                for change in (dict(Version='v1.0.0'), dict(Sum='wrong'), dict(Replace={'Path': '/other'})):
+                    with mock.patch.dict(record, change), self.assertRaisesRegex(RuntimeError, 'pin/checksum'):
+                        runner.fetch_pinned_source(checked, 'go', manifest)
+            del downloaded['Dir']
+            with self.assertRaisesRegex(RuntimeError, 'source directory missing'):
+                runner.fetch_pinned_source(checked, 'go', manifest)
+
     def test_dns_carriers_hold_independent_control_and_advertised_udp_ports(self):
         fixtures = [('dns_ipv6_servers_test.go', 'ipv6DNSCarrier'),
                     ('fakedns_runtime_test.go', 'fakeDNSSOCKSUpstream')]
@@ -666,9 +691,9 @@ class PreservationRunnerGuards(unittest.TestCase):
                     'timed_out': False, 'output_closed': True, 'output_eof': True, 'output_errors': []})
                 if '-o' in command:
                     Path(command[command.index('-o') + 1]).write_text('compiled')
-                if name == 'core-pin':
-                    (evidence / 'core-pin.log').write_text(json.dumps(
-                        {'Version': 'v1.0.0', 'Sum': 'synthetic', 'Dir': str(source)}))
+                if name in ('core-pin', 'core-source'):
+                    (evidence / (name + '.log')).write_text(json.dumps(
+                        {'Path': manifest['module'], 'Version': 'v1.0.0', 'Sum': 'synthetic', 'Dir': str(source)}))
                 if name == 'protocol-preparation-pure':
                     selection = command[command.index('-test.run') + 1][2:-2]
                     (evidence / 'protocol-preparation-pure.log').write_text(''.join(
@@ -778,8 +803,8 @@ class PreservationRunnerGuards(unittest.TestCase):
                 kwargs['results'].append({'name': name, 'exit_code': 0})
                 if '-o' in command:
                     Path(command[command.index('-o') + 1]).write_text('synthetic compiled output')
-                if name == 'core-pin':
-                    (evidence / 'core-pin.log').write_text(json.dumps({'Version': 'v1.0.0', 'Sum': 'synthetic', 'Dir': str(core)}))
+                if name in ('core-pin', 'core-source'):
+                    (evidence / (name + '.log')).write_text(json.dumps({'Path': manifest['module'], 'Version': 'v1.0.0', 'Sum': 'synthetic', 'Dir': str(core)}))
                 if name == 'protocol-preparation-pure':
                     (evidence / 'protocol-preparation-pure.log').write_text(
                         '--- PASS: TestNativeProtocolPreparation (0.01s)\n--- PASS: TestProtocolCorpusBuilds (0.01s)\n--- PASS: TestNativeDoHMaterialOnly (0.01s)\n--- PASS: TestNativeSelectorPrefixAllocation (0.01s)\n'

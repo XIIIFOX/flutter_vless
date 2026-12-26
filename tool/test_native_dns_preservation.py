@@ -380,6 +380,26 @@ def apple_commands(directory):
     return binary, commands
 
 
+def fetch_pinned_source(checked, go, manifest):
+    """Verify module selection independently of the state of the Go cache."""
+    for phase, command in (
+        ('core-pin', ['list', '-mod=readonly', '-m', '-json', manifest['module']]),
+        ('core-source', ['mod', 'download', '-json', manifest['module'] + '@' + manifest['module_version']]),
+    ):
+        checked(phase, [go, *command], 180, MOBILE)
+        metadata = json.loads((EVIDENCE / (phase + '.log')).read_text(encoding='utf-8'))
+        if (metadata.get('Error') or metadata.get('Replace') or
+                metadata.get('Path') != manifest['module'] or
+                metadata.get('Version') != manifest['module_version'] or
+                metadata.get('Sum') != manifest['module_sum']):
+            raise RuntimeError('Ordinary Core module pin/checksum mismatch')
+    # go list -m can return just the cached metadata on a clean runner.
+    # Require an extracted directory from the explicit download above.
+    if not metadata.get('Dir') or not Path(metadata['Dir']).is_dir():
+        raise RuntimeError('Pinned Core source directory missing after download')
+    return Path(metadata['Dir']).resolve()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-runtime', action='store_true')
@@ -430,13 +450,9 @@ def main():
                 checked(name, command, 180)
             runtime_environment['NATIVE_DNS_PREPARER_APPLE'] = str(apple.resolve())
             report['apple_preparer_sha256'] = digest(apple)
-        checked('core-pin', [arguments.go, 'list', '-m', '-json', manifest['module']], 60, MOBILE)
-        metadata = json.loads((EVIDENCE / 'core-pin.log').read_text(encoding='utf-8'))
-        if metadata.get('Version') != manifest['module_version'] or metadata.get('Sum') != manifest['module_sum']:
-            raise RuntimeError('Ordinary Core module pin/checksum mismatch')
-        core_source = Path(metadata['Dir']).resolve()
-        report['core_module_version'] = metadata['Version']
-        report['core_module_sum'] = metadata['Sum']
+        core_source = fetch_pinned_source(checked, arguments.go, manifest)
+        report['core_module_version'] = manifest['module_version']
+        report['core_module_sum'] = manifest['module_sum']
         if any(digest(core_source / path) != expected for path, expected in manifest['upstream_sha256'].items()):
             raise RuntimeError('Ordinary Core source cache does not match pin')
         module_flags = []

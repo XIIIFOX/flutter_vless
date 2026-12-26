@@ -93,6 +93,43 @@ class EventReports(unittest.TestCase):
         self.assertTrue(data["success"])
         self.assertEqual(summary["cpu_5s_p99"], 52.5)
         self.assertEqual(summary["cpu_5s_p99_verdict"], "blocked")
+        data.update(tun_build="guard", live_sha256=udp.worker_hashes("guard"))
+        with self.assertRaisesRegex(AssertionError, "Five-second"):
+            events.check_hour(data, events.inspect(data), "steady")
+
+    def test_strict_hour_checks_actual_workload_and_keeps_review_flags(self):
+        data = fixture(seconds=3600)
+        data.update(tun_build="guard", live_sha256=udp.worker_hashes("guard"))
+        report = events.inspect(data)
+        events.check_hour(data, report, "steady")
+        self.assertIn("peak", data["review"])
+        with self.assertRaisesRegex(AssertionError, "Wrong hourly"):
+            events.check_hour(data, report, "mixed")
+        data["phase_ms"][:2] = [0, 0]
+        data["timing"] = udp.timing(data)
+        data["review"] = udp.review(data)
+        with self.assertRaisesRegex(AssertionError, "unconfirmed"):
+            events.check_hour(data, events.inspect(data), "steady")
+
+    def test_mixed_hour_distinguishes_overlap_from_final_tcp_totals(self):
+        data = fixture(seconds=3600)
+        data.update(tun_build="guard", live_sha256=udp.worker_hashes("guard"),
+                    delayed_reads=True, mixed=True, side_replies=[])
+        for t, protocol, ms in udp.udp_side_flow.schedule(3600):
+            row = dict(protocol=protocol, delay_ms=ms, sent_s=t, read_s=t + ms / 1000,
+                       done_s=t + ms / 1000 + .01, verified=31 if protocol == "tcp" else 43)
+            if protocol == "tcp" and ms in udp.udp_side_flow.BURST_HOLDS_MS:
+                row["burst"] = dict(verified=7_500_000, before_read=7_500_000,
+                                    sent_s=t+.01, first_s=t+.02, sent_done_s=t+.06, done_s=t+.1)
+            data["side_replies"].append(row)
+        data["side_replies"][6]["burst"].update(before_read=1, done_s=91)
+        report = events.inspect(data)
+        events.check_hour(data, report, "mixed")
+        self.assertEqual([r["completed_before_read"] for r in report["overlap"]], [20, 19, 20])
+        self.assertEqual(report["overlap"][1]["min_before_read"], 1)
+        self.assertEqual(sum(r["verified_bytes"] for r in report["overlap"]), 450_000_000)
+        with self.assertRaisesRegex(AssertionError, "Wrong hourly"):
+            events.check_hour(data, report, "delayed-peer")
 
     def test_rolling_peak_is_reviewed_separately_from_aligned_blocks(self):
         data = fixture()

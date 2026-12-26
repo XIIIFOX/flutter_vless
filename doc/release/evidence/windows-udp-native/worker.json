@@ -1,0 +1,38 @@
+{
+  "archive_sha256": "b560206d87aa85b18e02906a543f1a70644833189eb4b7690b81ad445b8c3ead",
+  "flags": [
+    "-mod=vendor",
+    "-trimpath",
+    "-buildvcs=false",
+    "-ldflags=-s -w -buildid="
+  ],
+  "go_mod_sum": "h1:35AwqxIxnMkfBfT0UJ1Lku7PZm2ZiZJ8sxHyp0gt1yw=",
+  "go_version": "go1.27.5",
+  "module": "github.com/xjasonlyu/tun2socks/v2",
+  "module_sum": "h1:gI9saJT3XgH4e6v9jBuHRLwK7l3aN9YFWec/SsDTDx4=",
+  "notices_sha256": "58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab",
+  "overlays": {
+    "core/device/iobased/endpoint.go": "52694e4055a909807d5424f75c14fa593b46935c67962bf8a904fa67e21b8f4f",
+    "proxy/socks5.go": "43c6d09482c77f06983b387db6944c5c255f577a93c4c8dceb1d4f0334839939",
+    "vendor/golang.zx2c4.com/wireguard/tun/tun_windows.go": "07395c868ea00980a36273367eddd447168334c2de9a431d0d32118bf6736a1d"
+  },
+  "pins": {
+    "buffer/pool.go": "b355e66370ca1e7e8055a2bdf516c1dddb489092d2eb87727fbcdbd2c9e8fa8b",
+    "core/device/iobased/endpoint.go": "21073093b46b5638dc23bbab6448d541e478151f7d6de655c6ea8576c87a42e0",
+    "go.mod": "f119727bf29ad9d76204a7e781a9f23ef7b9734a91f031feb638dcfc3ebf39b7",
+    "go.sum": "8d69c51330c8f1a740704e9ea5c651014237891849929f61f44e7588cefbb879",
+    "proxy/socks5.go": "f97317b1493819bf36dfdbb83fa425e10cae389898595bf217c72ce453382d9c",
+    "transport/socks5/socks5.go": "1db500e8d535127e193cb902078574fd22cb294a5957e211a511fe895a3deb32",
+    "tunnel/udp.go": "5e495cba1261ed99d100abae356edbfa4971e077521e83ce2829327c98b143a3",
+    "vendor/golang.zx2c4.com/wireguard/tun/tun_windows.go": "17bf249a5438f1850ec2aced69b5d1af745129d5194f161373420df19df6e199",
+    "vendor/gvisor.dev/gvisor/pkg/tcpip/link/channel/channel.go": "8c1ae6b1da82c3e69cefaad66eeb4c60cb11a2162cdce50bec7e7c4d29dd2b20",
+    "vendor/gvisor.dev/gvisor/pkg/tcpip/stack/nic.go": "7d6ca65e1075ce7fa0594978db5feac841fc197ba99a7b49e2d8d9e307a049c7"
+  },
+  "published": false,
+  "queue_slots": 4096,
+  "ring_bytes": 16777216,
+  "sha256": "964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330",
+  "source_commit": "4127937ea7c450a5230b273f406c9410acec2be7",
+  "source_version": "v2.6.0",
+  "success": true
+}

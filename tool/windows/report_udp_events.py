@@ -155,6 +155,21 @@ def peer_windows(data):
     return result
 
 
+def overlap(peers):
+    """Keep actual TCP overlap separate from a successful eventual transfer."""
+    groups = []
+    for delay in udp.udp_side_flow.BURST_HOLDS_MS:
+        bursts = [p["burst"] for p in peers if p["delay_ms"] == delay and p["protocol"] == "tcp"]
+        udp.require(bursts, "Missing mixed transfer")
+        before = [b["before_read"] for b in bursts]
+        groups.append(dict(delay_ms=delay, bursts=len(bursts),
+                           verified_bytes=sum(b["verified"] for b in bursts),
+                           completed_before_read=before.count(udp.udp_side_flow.BURST_BYTES),
+                           min_before_read=min(before), median_before_read=statistics.median(before),
+                           slowest_ms=1000 * max(b["done_s"] - b["sent_s"] for b in bursts)))
+    return groups
+
+
 def inspect(data):
     check_receipt(data)
     samples, seconds = data["samples"], data["seconds"]
@@ -211,13 +226,34 @@ def inspect(data):
     result = dict(summary=overall, minutes=minutes, events=events)
     if data.get("delayed_reads"):
         result["peers"] = peer_windows(data)
+        if data.get("mixed"):
+            result["overlap"] = overlap(result["peers"])
     if data.get("tun_build") in udp.tun_trace.HASHES:
         result["boundaries"] = udp.tun_trace.boundaries(data)
     return result
 
 
+def check_hour(data, report, scenario):
+    """Check hard gates on a complete worker hour without clearing manual review."""
+    udp.require(data["seconds"] == 3600 and data.get("tun_build") == "guard"
+                and data.get("delayed_reads", False) == (scenario != "steady")
+                and data.get("mixed", False) == (scenario == "mixed"), "Wrong hourly workload")
+    udp.require(data["delivery_success"] and data["success"], "Hourly delivery or one-second CPU failed")
+    udp.require(report["summary"]["cpu_5s_p99_verdict"] == "below_limit",
+                "Five-second CPU blocked or unconfirmed")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("receipt", type=Path)
+    parser.add_argument("--check-hour", choices=("steady", "delayed-peer", "mixed"),
+                        help="Require a complete guard hour and both CPU gates. Review peaks and overlap separately.")
     args = parser.parse_args()
-    print(json.dumps(inspect(json.loads(args.receipt.read_bytes())), indent=2, allow_nan=False))
+    data = json.loads(args.receipt.read_bytes())
+    report = inspect(data)
+    if args.check_hour:
+        print(json.dumps(dict(summary=report["summary"], review=data["review"], overlap=report.get("overlap")),
+                         indent=2, allow_nan=False), flush=True)
+        check_hour(data, report, args.check_hour)
+    else:
+        print(json.dumps(report, indent=2, allow_nan=False))

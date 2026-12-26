@@ -1,5 +1,8 @@
 ## 1.1.8+2
 
+* Use built-in Kotlin on Android with AGP 9.3.2 and JVM 17. Require Flutter 3.44 and Dart 3.12 or later for the plugin. The sample requires Flutter 3.47 and Dart 3.13 or later. This addresses [#36](https://github.com/XIIIFOX/flutter_vless/issues/36).
+* Update the runtime build tools to Xray 26.12.22 and test the new routing, session lifetime and diagnostics APIs. Published runtime selection is tracked in the [qualification table](doc/release/runtime-26.12.22.md).
+
 * Require Android, macOS and Windows implementation packages `1.1.8+1` or newer so existing app lockfiles pick up the updated runtime integrations.
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
 * Use Example build 165 for the updated libraries and check that the macOS app and tunnel have the same build number.
@@ -11,8 +14,9 @@
 * Move macOS HEV's TCP and UDP forwarding buffers off the session stack after an Intel tunnel-worker crash. Disable Nagle on the worker's accepted TCP connections to avoid holding small writes for an acknowledgement.
 * Keep the iOS download and Windows on Xray `26.11.9-r2`. All three r2 builds close one-shot leastPing probes and cancel pending WebSocket/TLS and routed TCP DNS work during shutdown.
 * In the source checkout, use the iOS packet tunnel UDP optimizations from build 161 together with queue recovery from 162. Batch verified loopback replies, resume after temporary pressure and isolate stale sessions. The bundled iOS candidate uses one Go scheduler worker in the extension. The downloaded r2 runtime retains the standard UDP path.
-* Keep the iOS Go soft limit at 30 MiB. Windows setup upgrades the known previous managed executable after verifying its checksum and preserves custom runtimes.
-* Stage the verified Xray and VPN helpers on the first Windows x64 Example build. Subsequent builds reuse matching files. The source checkout includes a candidate tun2socks helper that bounds SOCKS UDP reads and waits briefly for space in the Wintun send ring. Public downloads remain unchanged.
+* Keep the iOS Go soft limit at 30 MiB.
+* Stage the verified Xray and VPN helpers on the first Windows x64 Example build. Setup upgrades known managed versions after checking their hashes, reuses matching files and preserves custom runtimes.
+* Bundle a Windows x64 tun2socks helper that bounds SOCKS UDP reads and waits briefly for space in Wintun. Increasing each ring from 8 to 16 MiB gives UDP more room during concurrent TCP downloads and delayed reads. This adds 16 MiB of total ring capacity. Proxy mode does not start tun2socks.
 * Retry transient Windows file sharing failures during private runtime cleanup while retaining the protected directory handle.
 * Give a silent periodic Windows VPN health check one fresh TCP connection within its existing 2.25-second deadline. Explicit errors and failed challenges still trigger protected recovery.
 * Link Apple extensions directly to the released Core functions for routing and diagnostics. On macOS, verify that both the app and its extension call the real Go memory functions even when CocoaPods and SwiftPM link different parts of the app.

@@ -5,7 +5,11 @@ changes for release review. Follow the [performance criteria](performance-accept
 when interpreting a run. Keep the results for sustained traffic separate
 from deliberate queue exhaustion and recovery.
 
-## Release decision on 20 December 2026
+See [the 26.12.22 qualification table](runtime-26.12.22.md) for subsequent
+builds and performance checks. The [December mixed Windows test](windows-udp-native.md)
+failed on all four hosts even though the steady UDP runs below passed.
+
+## Release decision on 21 December 2026
 
 **Hold the combined release.** Android source changes reached main.
 The app still uses protect1 from Maven Central. Keep the signed protect3
@@ -13,8 +17,9 @@ test separate. On the [signed iPhone 165 hour](ios-signed-hour-165.md)
 mean CPU fell to 26.19% with one 51.20% interval under review.
 The [eight-flow check](ios-signed-hour-165.md#short-controls-on-165)
 exceeded the CPU limit in 30 of 60 samples and blocks qualification.
-The Windows small-receiver cases are still open. The installed Apple
-Silicon test is deferred to the owner.
+On Windows the [managed helper](windows-udp-native.md) passed delivery
+at both socket sizes. CPU timing and high samples remain under review.
+The installed Apple Silicon test is deferred to the owner.
 
 | Hour and workload | Mbit/s | Mean / p99 / peak CPU % | Peak memory MiB | Delivery |
 | --- | ---: | ---: | ---: | --- |
@@ -22,10 +27,10 @@ Silicon test is deferred to the owner.
 | [iPhone 13 Pro Max](ios-signed-hour-162.md), Release 162 UDP | 41.9430 | 76.045 / 88.61 / 93.62 | 48.39 | All 14,745,600 packets verified |
 | [iPhone 13 Pro Max](ios-signed-hour-165.md#release-164), Release 164 UDP | 41.9430 | 21.743 / 46.94 / 49.53 | 45.00 | All 14,745,600 packets verified |
 | [iPhone 13 Pro Max](ios-signed-hour-165.md#release-165), Release 165 UDP | 41.9430 | 26.187 / 46.42 / 51.20 | 44.48 | All 14,745,600 packets verified |
-| [Windows Server 2022](windows-release-ipv6-udp.md), IPv6 UDP, 2 MiB | 41.9426 | 29.30 / 53.13 / 142.18 | 68.82 | 152 unsent, every sent packet verified |
-| Windows Server 2022, IPv6 UDP, 8 MiB | 41.9430 | 13.87 / 31.24 / 145.33 | 68.95 | All 14,745,600 verified |
-| Windows Server 2025, IPv6 UDP, 2 MiB | 41.9382 | 22.77 / 42.18 / 51.57 | 72.37 | 1,686 missing after the Xray counter |
-| Windows Server 2025, IPv6 UDP, 8 MiB | 41.9430 | 19.40 / 40.63 / 51.58 | 73.58 | All 14,745,600 verified |
+| [Windows Server 2022](windows-udp-native.md) / 2 MiB | 41.9430 | 13.66 / 31.25 / 39.06 | 70.88 | 14,745,600 verified |
+| Windows Server 2022 / 8 MiB | 41.9430 | 7.66 / 20.31 / 31.24 | 74.24 | 14,745,600 verified |
+| Windows Server 2025 / 2 MiB | 41.9430 | 12.45 / 26.57 / 79.69 | 75.15 | 14,745,600 verified |
+| Windows Server 2025 / 8 MiB | 41.9430 | 21.75 / 39.06 / 84.44 | 74.78 | 14,745,600 verified |
 
 CPU is a percentage of one logical core. Data are from approximately
 one-second samples of the two forwarding processes on Windows and
@@ -39,11 +44,33 @@ hosts. They do not describe an adaptive buffer in the plugin.
 The [Intel Release build](https://github.com/XIIIFOX/flutter_vless/actions/runs/50662221979)
 verified the unsigned app and extension, both native libraries and the
 packet bridge. It did not measure an installed macOS VPN for an hour.
-The [final Windows workflow](https://github.com/XIIIFOX/flutter_vless/actions/runs/50625199931)
-passed both Release Example builds, proxy, routing, protection and
-recovery. Its two failed IPv6 jobs remain visible. Review the
-[separate Windows controls](windows-release-ipv6-udp.md) before attributing
-loss or CPU changes to the runtime.
+The [original Windows workflow](https://github.com/XIIIFOX/flutter_vless/actions/runs/50625199931)
+retains two failed IPv6 jobs. The [historical record](windows-release-ipv6-udp.md)
+covers the 152 unsent and 1,686 missing packets. A native receiver
+reproduced a separate loss under Wintun pressure. The new helper handles
+temporary allocation refusals. It can still drop datagrams if the
+bounded queue or wait budget is exhausted.
+
+The Windows rows show the [combined build](https://github.com/XIIIFOX/flutter_vless/actions/runs/50701055828)
+with 20 rounds of delayed reads per host. All 58,982,400 regular IPv6
+packets and 960 independent replies were verified. The maximum gap was
+473.32 ms. There were four one-second CPU intervals at or above 50%.
+One 2025 host missed the sender phase check in two five-second windows.
+Two 2022 hosts recorded intervals with no advance in the helper CPU-time
+counter. See the [steady hours and additional controls](windows-udp-native.md)
+for independent peaks up to 107.81%, attribution limits, memory accounting
+and deliberate overflows. Do not compare the absolute CPU levels as
+a speedup factor.
+
+The [two clean Windows consumers](https://github.com/XIIIFOX/flutter_vless/actions/runs/50701052246)
+verified the active processes. The Example and managed VPN setup now
+use the same bundled x64 worker. Ordinary proxy setup uses Xray by itself.
+The public runtime and packages are unchanged. [CI on decc3e62](https://github.com/XIIIFOX/flutter_vless/actions/runs/50701059616)
+passed all 11 jobs. The earlier interruptions in the [relay timing and
+emulator SDK jobs](https://github.com/XIIIFOX/flutter_vless/actions/runs/50697062855)
+and the [Apple child shutdown test](https://github.com/XIIIFOX/flutter_vless/actions/runs/50693905526)
+are separate from Windows data delivery. They passed on the combined
+commit without changing their thresholds.
 
 ### Windows loopback port selection in CI
 
@@ -284,9 +311,9 @@ This verifies packaging. The hour below used a different artifact.
 [Release 26.11.9-protect3](xray-android-v26.11.9-protect3.md) is available
 from the [GitHub release](https://github.com/XIIIFOX/flutter_vless/releases/tag/xray-android-v26.11.9-protect3)
 and [immutable Maven revision](https://github.com/XIIIFOX/flutter_vless/tree/f5c5004a7f947434e377aa93d79ad2874ede03c2).
-The distribution branch `fr/android-maven-protect3` holds only a README and
-40 signed repository files and checksums. Retain the branch to keep that
-commit available to Gradle. Code changes belong in the source branches.
+The archive tag `archive/android-maven-protect3` retains this commit and its
+40 signed repository files and checksums. The distribution branch was
+retired when the active branches were consolidated on 26 December.
 The [Central run](https://github.com/XIIIFOX/flutter_vless/actions/runs/50622328516)
 failed at publication after validation. The test checkout’s Gradle filter covers only the
 exact Maven coordinate, preserving the existing sources for other dependencies.

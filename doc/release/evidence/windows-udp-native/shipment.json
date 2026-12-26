@@ -1,0 +1,34 @@
+[
+  {
+    "server": "2022",
+    "commit": "423a826d07cce8779c5852983b1f0d59efcbc0e1",
+    "independent_build": 156503286733,
+    "artifact_id": 17403890483,
+    "artifact_digest": "sha256:3bcfdf77183898c42fba88d8d5ff8ff39ecc5abd65a18bac624464af58e6b67d",
+    "example": 156506095463,
+    "consumer": 156503277710,
+    "checks": {
+      "proxy": 2,
+      "vpn": 3
+    },
+    "archive_sha256": "b560206d87aa85b18e02906a543f1a70644833189eb4b7690b81ad445b8c3ead",
+    "tun_sha256": "964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330",
+    "license_sha256": "58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab"
+  },
+  {
+    "server": "2025",
+    "commit": "423a826d07cce8779c5852983b1f0d59efcbc0e1",
+    "independent_build": 156503286887,
+    "artifact_id": 17403163340,
+    "artifact_digest": "sha256:4f743bfbeb8a33762346b8b65f50b2521ab2d0516ad33466d5f925880d151434",
+    "example": 156506095522,
+    "consumer": 156503277984,
+    "checks": {
+      "proxy": 2,
+      "vpn": 3
+    },
+    "archive_sha256": "b560206d87aa85b18e02906a543f1a70644833189eb4b7690b81ad445b8c3ead",
+    "tun_sha256": "964c3899315147ee3cd653f426c898bf9beefce7888fbb328abb6d5a8c5d8330",
+    "license_sha256": "58d7021adf3b02ec2796d3942ac4aa85e432a67e91f9ea9c9e169a1d7a5e42ab"
+  }
+]

@@ -66,6 +66,7 @@ HEADER = r'''
 #endif
 #include "ipv6_tcp_scope.h"
 #include "native_options.h"
+#include "startup_waiter.h"
 #include "vpn_worker_candidate.h"
 #include "native_routing_spec.h"
 #include <atomic>
@@ -129,6 +130,7 @@ class VpnService { public:
   UINT64 v4_luid = 4, v6_luid = 6;
   std::vector<ADDRESS_FAMILY> queried;
   std::atomic<bool> requested_{true};
+  flutter_vless::native::StartupWaiter startup_waiter_;
   unsigned stopped = 0, admissions = 0;
   std::unique_ptr<WorkerCandidate> accepted_, worker_candidate_, pending_candidate_;
   std::unique_ptr<flutter_vless::native::ProtectedRuntime> private_runtime_ =
@@ -160,6 +162,7 @@ bool VpnService::Fresh(const std::string& base, const Provenance& provenance) {
   Root assets; std::optional<Intent> routing;
   const NativeOptions options;
   const std::string user = "inert-auth";
+  const std::chrono::steady_clock::time_point underlay_deadline{};
   preparation::Report changes;
   preparation::StartupOutcome failed;
   auto* outcome = &failed;
@@ -285,6 +288,7 @@ def load_sources(source_root):
 
 
 DEPENDENCIES = ("vpn_service.cpp", "vpn_service.h", "vpn_worker_candidate.h", "xray_config.h",
+                "startup_waiter.h",
                 "ipv6_tcp_scope.h", "preparation_report.h", "asset_location.h", "native_options.h", "native_routing_spec.h",
                 "third_party/nlohmann/json.hpp")
 

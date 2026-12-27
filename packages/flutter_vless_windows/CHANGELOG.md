@@ -1,4 +1,4 @@
-## 1.1.8+1
+## 1.1.9
 
 * Retry a silent TCP open or a missing first reply once during periodic VPN health checks. Recheck the interface, addresses, processes and traffic protection before the retry. Keep the 2.25-second deadline and the startup checks.
 * Retry temporary sharing violations when removing the protected runtime after worker shutdown. The manager keeps its directory handle during the bounded retry.

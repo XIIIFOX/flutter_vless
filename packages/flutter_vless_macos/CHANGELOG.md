@@ -1,4 +1,4 @@
-## 1.1.8+1
+## 1.1.9
 
 * Implement `clearQuickAccessProfile` for macOS and return `unsupported` for Android Quick Tile requests.
 * Bundle the macOS HEV 2.15.0 worker with the r2 session fixes and UDP recovery on Intel and Apple Silicon. The extension checks both the 4000-byte MTU capability and UDP recovery at startup.

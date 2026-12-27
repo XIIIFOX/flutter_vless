@@ -29,8 +29,10 @@ def fixture(source: str) -> str:
     end = source.index("        self.packetTunnelManager?.nativeOptions = parsed", start)
     end = source.index("\n", end)
     initialization = source[start:end].replace("    private func", "    func", 1) + "\n        result(nil)\n    }"
+    start = source.index("    private func requestPermission(")
+    permission = source[start:source.index("\n    }\n", start) + len("\n    }")]
     template = (ROOT / "tool/fixtures/apple_start_owner.swift").read_text()
-    return "import Foundation\n" + timer + "\n" + template.replace("// ACTUAL_START_TRANSACTION", transaction).replace("// ACTUAL_INITIALIZE_ADMISSION", initialization)
+    return "import Foundation\n" + timer + "\n" + template.replace("// ACTUAL_START_TRANSACTION", transaction).replace("// ACTUAL_INITIALIZE_ADMISSION", initialization).replace("// ACTUAL_PERMISSION", permission)
 
 
 def main() -> None:

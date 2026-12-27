@@ -1,5 +1,5 @@
 PODS:
-  - flutter_vless_macos (1.1.7):
+  - flutter_vless_macos (1.1.9):
     - FlutterMacOS
   - FlutterMacOS (1.0.0)
   - shared_preferences_foundation (0.0.1):
@@ -25,7 +25,7 @@ EXTERNAL SOURCES:
     :path: Flutter/ephemeral/.symlinks/plugins/url_launcher_macos/macos
 
 SPEC CHECKSUMS:
-  flutter_vless_macos: cbf95f727d46bd1f43c3192f3425f86323b89d1a
+  flutter_vless_macos: 4b8daa396908a42eaa0f15fc3a0606c7a1ece59a
   FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
   shared_preferences_foundation: a7c3904f2dedb3701dd1903cb152ef5e7df92422
   url_launcher_macos: f87a979182d112f911de6820aefddaf56ee9fbfd

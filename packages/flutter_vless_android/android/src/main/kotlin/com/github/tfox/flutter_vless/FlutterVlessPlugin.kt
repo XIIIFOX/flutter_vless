@@ -51,21 +51,27 @@ import java.util.concurrent.Executors
  * 3. Starting the [XrayVPNService] to run the VPN or Proxy.
  * 4. Sending status updates and traffic statistics back to Flutter via EventChannel.
  */
-class FlutterVlessPlugin : FlutterPlugin, ActivityAware, PluginRegistry.ActivityResultListener, MethodChannel.MethodCallHandler {
+class FlutterVlessPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
+    PluginRegistry.ActivityResultListener, PluginRegistry.RequestPermissionsResultListener {
 
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var vpnControlMethod: MethodChannel
     private lateinit var vpnStatusEvent: EventChannel
     private var vpnStatusSink: EventChannel.EventSink? = null
-    private var activity: Activity? = null
+    private var activityBinding: ActivityPluginBinding? = null
+    private val activity: Activity? get() = activityBinding?.activity
     private var xrayReceiver: BroadcastReceiver? = null
-    private var pendingResult: MethodChannel.Result? = null
+    private class PermissionRequest(val result: MethodChannel.Result, val code: Int) {
+        var awaitingNotifications = false
+    }
+    private var pendingPermission: PermissionRequest? = null
     private var optionsRequest = 0L
     private lateinit var context: Context
 
     companion object {
-        private const val REQUEST_CODE_VPN_PERMISSION = 24
-        private const val REQUEST_CODE_POST_NOTIFICATIONS = 1
+        // Activity callbacks run on the main thread. Rotate within the low 16 bits
+        // so a late result after Stop or detach cannot approve the next request.
+        private var nextPermissionCode = 0x5600
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -232,6 +238,7 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, PluginRegistry.Activity
                 }
             }
             "stopVless" -> {
+                finishPermission(false)
                 val intent = Intent(context, XrayVPNService::class.java)
                 intent.putExtra("COMMAND", AppConfigs.V2RAY_SERVICE_COMMANDS.STOP_SERVICE)
                 intent.putExtra("stop_receiver",object : ResultReceiver(Handler(Looper.getMainLooper())) {
@@ -373,21 +380,7 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, PluginRegistry.Activity
                         data?.getString("rows").orEmpty() else "")
                 }
             }
-            "requestPermission" -> {
-                // Requests VPN permission from the OS
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    if (ActivityCompat.checkSelfPermission(activity!!, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        ActivityCompat.requestPermissions(activity!!, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE_POST_NOTIFICATIONS)
-                    }
-                }
-                val request = VpnService.prepare(activity)
-                if (request != null) {
-                    pendingResult = result
-                    activity!!.startActivityForResult(request, REQUEST_CODE_VPN_PERMISSION)
-                } else {
-                    result.success(true)
-                }
-            }
+            "requestPermission" -> requestPermission(result)
             else -> result.notImplemented()
         }
     }
@@ -479,6 +472,7 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, PluginRegistry.Activity
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        onDetachedFromActivity()
         vpnControlMethod.setMethodCallHandler(null)
         vpnStatusEvent.setStreamHandler(null)
         // A detached engine has no consumer for queued probes. Interrupt active
@@ -487,38 +481,84 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, PluginRegistry.Activity
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
-        activity = binding.activity
+        activityBinding = binding
         binding.addActivityResultListener(this)
-        if (vpnStatusSink != null) {
-            registerReceiver()
-        }
+        binding.addRequestPermissionsResultListener(this)
+        if (vpnStatusSink != null) registerReceiver()
     }
 
-    override fun onDetachedFromActivityForConfigChanges() {}
+    override fun onDetachedFromActivityForConfigChanges() {
+        unregisterReceiver()
+        activityBinding?.removeActivityResultListener(this)
+        activityBinding?.removeRequestPermissionsResultListener(this)
+        activityBinding = null
+    }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
-        activity = binding.activity
-        binding.addActivityResultListener(this)
-        if (vpnStatusSink != null) {
-            registerReceiver()
-        }
+        onAttachedToActivity(binding)
     }
 
     override fun onDetachedFromActivity() {
-        unregisterReceiver()
-        activity = null
+        onDetachedFromActivityForConfigChanges()
+        finishPermission(false)
+    }
+
+    private fun finishPermission(allowed: Boolean) {
+        val request = pendingPermission ?: return
+        pendingPermission = null
+        request.result.success(allowed)
+    }
+
+    private fun requestPermission(result: MethodChannel.Result) {
+        if (pendingPermission != null) {
+            result.error("PERMISSION_IN_PROGRESS", "VPN permission is already being requested", null)
+            return
+        }
+        if (activity == null) {
+            result.error("NO_ACTIVITY", "VPN permission requires an attached Activity", null)
+            return
+        }
+        val request = PermissionRequest(result, nextPermissionCode)
+        nextPermissionCode = if (nextPermissionCode == 0x7fff) 0x5600 else nextPermissionCode + 1
+        pendingPermission = request
+        prepareVpn(request, askNotifications = true)
+    }
+
+    private fun prepareVpn(request: PermissionRequest, askNotifications: Boolean) {
+        val host = activity ?: return finishPermission(false)
+        try {
+            val consent = VpnService.prepare(host) ?: return finishPermission(true)
+            // Never stack system dialogs. Notification permission is optional
+            // and a prepared VPN must reconnect without asking for it again.
+            if (askNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ActivityCompat.checkSelfPermission(host, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                request.awaitingNotifications = true
+                ActivityCompat.requestPermissions(host, arrayOf(Manifest.permission.POST_NOTIFICATIONS), request.code)
+            } else {
+                host.startActivityForResult(consent, request.code)
+            }
+        } catch (_: Exception) {
+            pendingPermission = null
+            request.result.error("PERMISSION_UNAVAILABLE", "Cannot request VPN permission", null)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray): Boolean {
+        val request = pendingPermission ?: return false
+        if (request.code != requestCode || !request.awaitingNotifications) return false
+        if (permissions.isNotEmpty() && permissions.singleOrNull() != Manifest.permission.POST_NOTIFICATIONS) return false
+        request.awaitingNotifications = false
+        // Grant, denial and dismissal all continue with a fresh VPN check.
+        prepareVpn(request, askNotifications = false)
+        return true
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode == REQUEST_CODE_VPN_PERMISSION) {
-            if (resultCode == Activity.RESULT_OK) {
-                pendingResult?.success(true)
-            } else {
-                pendingResult?.success(false)
-            }
-            pendingResult = null
-            return true
-        }
-        return false
+        val request = pendingPermission ?: return false
+        if (request.code != requestCode || request.awaitingNotifications) return false
+        val host = activity
+        finishPermission(resultCode == Activity.RESULT_OK && host != null &&
+            runCatching { VpnService.prepare(host) == null }.getOrDefault(false))
+        return true
     }
 }

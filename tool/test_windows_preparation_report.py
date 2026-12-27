@@ -32,13 +32,14 @@ def extract(sources):
         "void CompleteStartup(",
     ))
     plugin = sources["flutter_vless_plugin.cpp"]
-    begin = "        operations_.Submit([this, config, proxy_only, assets, routing, shared_result, options, generation, preparation_changes]() {"
+    begin = "        const auto cancelled = [this, generation_at_start = stop_generation_.load()] {"
     if plugin.count(begin) != 1:
         raise ValueError("Windows startup submission boundary changed")
     first = plugin.index(begin)
     last = plugin.index("\n        });", first) + len("\n        });")
     submission = plugin[first:last]
-    if submission.count("CompleteStartup(*shared_result, ready, protecting, outcome);") != 1:
+    if submission.count("CompleteStartup(*shared_result, ready, protecting, outcome);") != 1 or \
+            plugin.count("    ++stop_generation_;") != 1:
         raise ValueError("Windows startup callback no longer owns its outcome")
     runtime = "".join(function("native_runtime.cpp", signature) for signature in (
         "static unsigned ManagedServiceBits(",
@@ -46,7 +47,7 @@ def extract(sources):
         "bool CheckPreparedConfig(",
     ))
     vpn = function("vpn_service.cpp", "bool VpnService::Start(")
-    before_bootstrap, separator, after_bootstrap = vpn.partition("  auto underlay = Underlay();")
+    before_bootstrap, separator, after_bootstrap = vpn.partition("  auto underlay = startup_waiter_.FindUnderlay(")
     authored = "  auto authored = xray_config::Parse(config);"
     authored_end = '  timing.Mark("authored_config");\n'
     if not separator or before_bootstrap.count(authored) != 1 or vpn.count("std::make_unique<native::ProtectedRuntime>()") != 1 \
@@ -57,7 +58,11 @@ def extract(sources):
     if before_bootstrap.count(protection) != 1 or before_bootstrap.index(protection) < before_bootstrap.index(authored_end):
         raise ValueError("Windows VPN traffic protection ownership acquired before authored validation")
     authored_body = before_bootstrap[before_bootstrap.index(authored):before_bootstrap.index(authored_end) + len(authored_end)]
-    return manager, codec, submission, runtime, authored_body
+    timers = "".join(function("flutter_vless_plugin.cpp", signature) for signature in (
+        "void FlutterVlessPlugin::StartStatusTimer(",
+        "void FlutterVlessPlugin::StopStatusTimer(",
+    ))
+    return manager, codec, submission, runtime, authored_body, timers
 
 
 HEADER = r'''
@@ -67,8 +72,10 @@ HEADER = r'''
 #include "managed_service_capabilities.h"
 #include "native_options.h"
 #include "native_routing_spec.h"
+#include "traffic_counters.h"
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <iostream>
@@ -76,6 +83,7 @@ HEADER = r'''
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 using Json = nlohmann::ordered_json;
 using Report = flutter_vless::preparation::Report;
@@ -176,7 +184,7 @@ struct EncodableValue {
 template<class T> struct MethodResult {
   Json success, details; std::string error;
   void Success(const T& value) { success = value.value; }
-  void Error(const std::string& code, const std::string&, const T& value) { error = code; details = value.value; }
+  void Error(const std::string& code, const std::string&, const T& value = {}) { error = code; details = value.value; }
 };
 }
 class FlutterVlessPlugin { public:
@@ -184,10 +192,30 @@ class FlutterVlessPlugin { public:
   struct QuickProfile { std::string config; Root assets; std::optional<Intent> routing; };
   std::optional<QuickProfile> quick_profile_;
   std::atomic<std::uint64_t> quick_profile_generation_{0};
-  std::atomic<unsigned> options_generation_{0}; std::mutex lifecycle_mutex_; bool is_running_ = false;
+  std::atomic<std::uint64_t> stop_generation_{0};
+  std::atomic<unsigned> options_generation_{0}; std::mutex lifecycle_mutex_; std::atomic<bool> is_running_{false};
   std::chrono::steady_clock::time_point start_time_;
+  std::mutex status_mutex_, tick_mutex_;
+  std::condition_variable status_changed_, tick_changed_;
+  bool should_stop_ = false;
+  unsigned ticks = 0;
+  std::thread status_thread_;
+  int64_t total_upload_ = 0, total_download_ = 0, upload_speed_ = 0, download_speed_ = 0;
+  flutter_vless::traffic::Baseline upload_baseline_, download_baseline_;
+  std::optional<std::chrono::steady_clock::time_point> last_traffic_sample_time_;
+  ~FlutterVlessPlugin() { StopStatusTimer(); }
+  void StartStatusTimer();
+  void StopStatusTimer();
+  void UpdateStatus() {
+    { std::lock_guard<std::mutex> lock(tick_mutex_); ++ticks; }
+    tick_changed_.notify_all();
+  }
+  bool WaitForTick(unsigned count) {
+    std::unique_lock<std::mutex> lock(tick_mutex_);
+    return tick_changed_.wait_for(lock, std::chrono::seconds(3), [&] { return ticks >= count; });
+  }
   std::vector<std::function<void()>> callbacks;
-  void LogMessage(const char*) {} void RefreshTray() {} void StartStatusTimer() {}
+  void LogMessage(const char*) {} void RefreshTray() {}
   void RunOnUIThread(const std::function<void()>& action) { callbacks.push_back(action); }
   void Submit(const std::string& config, bool proxy_only, Report preparation_changes,
       std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> shared_result);
@@ -203,7 +231,9 @@ int main() try {
   Report address; address.Add(flutter_vless::preparation::Change::address_environment_bound);
   auto first = std::make_shared<Result>(), second = std::make_shared<Result>();
   plugin.Submit("secret-first-host.invalid", false, certificate, first);
+  Require(plugin.WaitForTick(1), "first Start did not publish status");
   plugin.Submit("secret-second-token", false, address, second);
+  Require(plugin.WaitForTick(2), "replacement lost its status thread");
   Require(plugin.callbacks.size() == 2, "actual submission lost one UI callback");
   plugin.callbacks[1](); plugin.callbacks[0](); plugin.callbacks.clear();
   Require(first->success["preparationReport"]["changes"] == Json::array({"certificate_refs_bound"})
@@ -216,6 +246,22 @@ int main() try {
   auto rejected = std::make_shared<Result>(); plugin.Submit("rejected-private-canary", false, {}, rejected);
   plugin.callbacks.back()(); plugin.callbacks.clear();
   Require(manager.current_config_ == accepted && manager.is_running_, "preflight rejection published over old owner");
+  {
+    FlutterVlessPlugin recovering;
+    manager.vpn_service_->protecting = true;
+    recovering.Submit("first-worker-failure", false, {}, std::make_shared<Result>());
+    Require(recovering.WaitForTick(1), "first protected failure cannot publish recovery");
+    manager.vpn_service_->protecting = false;
+  }
+  auto late = std::make_shared<Result>();
+  manager.vpn_service_->accept = true;
+  plugin.Submit("stopped-before-reply", false, {}, late);
+  manager.vpn_service_->accept = false;
+  ++plugin.stop_generation_;
+  plugin.callbacks.back()(); plugin.callbacks.clear();
+  Require(late->error == "VPN_START_CANCELLED" && late->success.is_null(),
+          "late Start reply overrode Stop");
+  std::cout << "WINDOWS_STARTUP_STATUS_PASS=4\n";
   Require(rejected->error == "VPN_START_FAILED" && rejected->details == Json({{"stage","core-check"},{"version",1}})
       && rejected->success.is_null(), "preflight rejection leaked old successful report");
   manager.vpn_service_->failure = Stage::persist;
@@ -286,8 +332,8 @@ int main() try {
 
 
 def generated(sources):
-    manager, codec, submission, runtime, authored = extract(sources)
-    return HEADER + "\nnamespace flutter_vless::native {\n" + runtime + "\n}\n" + manager + codec + r'''
+    manager, codec, submission, runtime, authored, timers = extract(sources)
+    return HEADER + "\nnamespace flutter_vless::native {\n" + runtime + "\n}\n" + manager + codec + timers + r'''
 void FlutterVlessPlugin::Submit(const std::string& config, bool proxy_only, Report preparation_changes,
     std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> shared_result) {
   Root assets; std::optional<Intent> routing; flutter_vless::NativeOptions options;

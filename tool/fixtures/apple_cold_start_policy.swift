@@ -132,7 +132,15 @@ final class TunnelPhysicalPathObserver {
     var onChange: ((TunnelEndpointPath?) -> Void)?
     func start(onChange: @escaping (TunnelEndpointPath?) -> Void) { self.onChange = onChange }
     func initialSnapshot(deadline: TimeInterval,
-                         onTimeout: ((TimeoutEvidence) -> Void)? = nil) async throws -> TunnelEndpointPath { TunnelEndpointPath() }
+                         onTimeout: ((TimeoutEvidence) -> Void)? = nil) async throws -> TunnelEndpointPath {
+        if Kernel.failure == "late-physical-path" {
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            Kernel.record("path-wait")
+            // Replay the observed handover without sleeping in the provider fixture.
+            guard remaining >= 11.5, remaining <= 15.1 else { throw CancellationError() }
+        }
+        return TunnelEndpointPath()
+    }
     func cancel() {}
 }
 enum TunnelSecretProfile { static func load(_ data: [String: Any], providerBundleIdentifier: String) throws -> Data { Data("{}".utf8) } }
@@ -174,6 +182,12 @@ func FLVlessHasCorePreflight() -> Bool { true }
 func FLVlessCheckCorePrivate(_ value: Data) -> Int64 { Kernel.record("check"); Kernel.onCoreCheck?(); return Kernel.failure == "core" ? 3 : 0 }
 func FLVlessCheckCoreRoutingPrivate(_ data: Data, _ metadata: Data) -> Int64 { 0 }
 func XRaySetAssetLocation(_ value: String, _ error: inout NSError?) -> Bool { Kernel.record("assets"); return true }
+typealias NativeDiagnosticMessage = String
+struct InertTunnelLog {
+    func error(_ message: String) {}
+    func info(_ message: String) {}
+}
+let tunnelLog = InertTunnelLog()
 func rememberTunnelLog(_ message: String) {}
 func isIPv4Literal(_ value: String) -> Bool { true }
 enum TunnelDNSPolicy {
@@ -622,6 +636,17 @@ enum InitialDiscoveryCases {
         func stop(_ provider: Provider) async {
             await withCheckedContinuation { next in provider.stopTunnel(with: .providerFailed) { next.resume() } }
         }
+
+        Kernel.reset(failure: "late-physical-path"); disabledOptions()
+        let handover = Provider()
+        do {
+            try await handover.startTunnel()
+            try await startCore(handover)
+            record("one-tap-late-physical-path", ["path-wait", "runtime-admission", "Core-start", "HEV-start"].allSatisfy { name in
+                Kernel.events.filter { $0 == name }.count == 1
+            })
+        } catch { record("one-tap-late-physical-path", false) }
+        await stop(handover)
 
         // Actual provider code with inert NE/Core/HEV boundaries: the first
         // explicit Connect owns its bounded path correction until authenticated

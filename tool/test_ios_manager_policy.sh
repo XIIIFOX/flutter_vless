@@ -11,7 +11,10 @@ sed -n '/^final class PacketTunnelManager/,$p' \
 cat >> "$PROBE_DIR/Manager.swift" <<'SWIFT'
 extension PacketTunnelManager {
     func fixturePersist() async throws {
-        try await preferenceOperations.submit { try await self.saveConfiguration(activate: true) }.value
+        try await preferenceOperations.submit {
+            let loaded = try await self.loadTunnelProviderManager()
+            try await self.saveConfiguration(activate: true, manager: loaded ?? NETunnelProviderManager())
+        }.value
     }
 }
 SWIFT

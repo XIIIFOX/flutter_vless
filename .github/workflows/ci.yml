@@ -214,7 +214,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.validation == 'apple-host-policy'
     name: Apple host startup policy
     runs-on: ${{ inputs.apple_runner || 'macos-latest' }}
-    timeout-minutes: 12
+    # Intel compiles two independent SwiftPM packages after the host probes.
+    # Keep the runtime and individual test deadlines unchanged.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Test actual host managers and provider startup with inert boundaries
@@ -228,8 +230,8 @@ jobs:
           python3 tool/test_apple_cold_start_policy.py --receipts
           python3 tool/test_apple_readiness_polling.py 2>&1 | tee build/apple-host-policy/readiness.log
           bash tool/test_bounded_native_log_store.sh
-          bash tool/test_ios_tunnel_support.sh --filter 'NativePrivacyTests|TunnelEndpointCandidatesTests|TunnelEndpointResolverTests|TunnelEndpointCollectionScheduleTests|TunnelEndpointDiscoveryTests'
-          bash tool/test_macos_tunnel_support.sh --filter 'NativePrivacyTests|TunnelEndpointCandidatesTests|TunnelEndpointResolverTests|TunnelEndpointCollectionScheduleTests|TunnelEndpointDiscoveryTests'
+          bash tool/test_ios_tunnel_support.sh --filter 'NativePrivacyTests|TunnelEndpointCandidatesTests|TunnelEndpointResolverTests|TunnelEndpointCollectionScheduleTests|TunnelEndpointDiscoveryTests|TunnelUnderlayPathSelectionTests'
+          bash tool/test_macos_tunnel_support.sh --filter 'NativePrivacyTests|TunnelEndpointCandidatesTests|TunnelEndpointResolverTests|TunnelEndpointCollectionScheduleTests|TunnelEndpointDiscoveryTests|TunnelUnderlayPathSelectionTests'
       - name: Preserve synthetic host startup evidence
         if: always()
         uses: actions/upload-artifact@v4

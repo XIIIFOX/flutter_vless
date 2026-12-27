@@ -127,6 +127,7 @@ bool ProxyService::Start(const std::string& config, flutter_vless::asset_locatio
     std::function<void()> admitted) {
   using flutter_vless::preparation::Stage;
   if (outcome) outcome->Fail(Stage::prepare);
+  if (startup_waiter_.StopPending()) return false;
   if (!flutter_vless::asset_location::Valid(assets)) return false;
   std::string prepared = config;
   if (!flutter_vless::xray_config::PrepareProxy(prepared,
@@ -141,8 +142,10 @@ bool ProxyService::Start(const std::string& config, flutter_vless::asset_locatio
   // CheckConfig normalizes its private copy; the worker writes a separate file.
   changes.CheckedHost();
   const auto owned_api_port = flutter_vless::xray_config::OwnedApiPort(config, prepared);
+  if (startup_waiter_.StopPending()) return false;
   if (admitted) admitted();
   Stop();
+  if (startup_waiter_.StopPending()) return false;
   xray_executable_path_ = *executable;
   current_config_ = prepared;
   asset_directory_ = std::move(assets);
@@ -152,11 +155,7 @@ bool ProxyService::Start(const std::string& config, flutter_vless::asset_locatio
   startup->report = changes;
   if (outcome) outcome->Fail(Stage::start);
   v2ray_thread_ = std::thread(&ProxyService::RunV2ray, this, startup);
-  std::unique_lock<std::mutex> lock(start_mutex_);
-  start_changed_.wait_for(lock, std::chrono::seconds(10), [&] { return startup->finished; });
-  const bool ready = startup->finished && startup->ready && ready_.load();
-  if (outcome) { if (ready) outcome->Succeed(startup->report); else outcome->Fail(startup->stage); }
-  return ready;
+  return startup_waiter_.Wait(*startup, ready_, std::chrono::seconds(10), outcome);
 }
 
 void ProxyService::Stop() {
@@ -184,9 +183,8 @@ bool ProxyService::IsRunning() const {
 
 void ProxyService::RunV2ray(std::shared_ptr<flutter_vless::preparation::StartupCompletion> startup) try {
   auto finish = [this, startup](bool ready, flutter_vless::preparation::Stage stage = flutter_vless::preparation::Stage::start) {
-    ready_.store(ready);
-    { std::lock_guard<std::mutex> lock(start_mutex_); startup->ready = ready; startup->stage = stage; startup->finished = true; }
-    start_changed_.notify_all();
+    ready_.store(ready && !startup_waiter_.StopPending());
+    startup_waiter_.Finish(*startup, ready_.load(), stage);
   };
   if (!WriteConfigToFile(current_config_, temp_config_path_)) {
     is_running_.store(false); finish(false, flutter_vless::preparation::Stage::persist); CleanupTempFiles(); return;
@@ -234,8 +232,7 @@ void ProxyService::RunV2ray(std::shared_ptr<flutter_vless::preparation::StartupC
   StopXrayProcess();
 } catch (...) {
   ready_.store(false); is_running_.store(false);
-  { std::lock_guard<std::mutex> lock(start_mutex_); startup->ready = false; startup->stage = flutter_vless::preparation::Stage::start; startup->finished = true; }
-  start_changed_.notify_all();
+  startup_waiter_.Finish(*startup, false, flutter_vless::preparation::Stage::start);
   StopXrayProcess(); CleanupTempFiles();
   flutter_vless::DiagnosticsLog::Instance().Append("runtime", "Native proxy operation failed");
 }

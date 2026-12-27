@@ -22,6 +22,7 @@ class NEVPNConnection {
     var status = NEVPNStatus.disconnected
     var connectedDate: Date?
     func startVPNTunnel() throws {
+        SDK.events.append("start")
         SDK.startCalls += 1
         SDK.startWasDisarmed.append(SDK.profile?.isOnDemandEnabled == false && (SDK.profile?.onDemandRules ?? []).isEmpty)
         if SDK.failNextStart { SDK.failNextStart = false; throw SDKError.unavailable }
@@ -50,7 +51,7 @@ class NEOnDemandRuleConnect: NEOnDemandRule {
     enum Interface { case any }
     var interfaceTypeMatch = Interface.any
 }
-enum SDKError: Error { case unavailable }
+enum SDKError: Error { case unavailable, denied }
 enum SDK {
     enum CandidateRefreshMutation: String, CaseIterable {
         case onDemandEnabled, disabledManager, rulesWhileDisabled, normalizedEmptyRules
@@ -58,6 +59,9 @@ enum SDK {
     static var routingCapability: Int64 = 0
     static var udpRecoveryCapability: UInt32 = 1
     static var profile: NETunnelProviderManager?
+    static var events: [String] = []
+    static var onNextSave: (() throws -> Void)?
+    static var onNextRefresh: ((NETunnelProviderManager) -> Void)?
     static var failAllLoads = false
     static var failAfterNextSave = false
     static var failNextRefresh = false
@@ -89,6 +93,7 @@ enum SDK {
 
     static func reset() {
         profile = nil; routingCapability = 0; failAllLoads = false
+        events = []; onNextSave = nil; onNextRefresh = nil
         udpRecoveryCapability = 1
         failAfterNextSave = false; failNextRefresh = false; rearmOnNextRefresh = false
         failNextSave = false; loads = 0; notifyTemporaryConnections = false
@@ -108,6 +113,7 @@ class NETunnelProviderManager {
     var onDemandRules: [NEOnDemandRule]?
     let connection: NEVPNConnection = NETunnelProviderSession()
     static func loadAllFromPreferences() async throws -> [NETunnelProviderManager] {
+        SDK.events.append("list")
         SDK.loads += 1
         if SDK.notifyTemporaryConnections {
             NotificationCenter.default.post(name: .NEVPNStatusDidChange, object: NEVPNConnection())
@@ -116,7 +122,11 @@ class NETunnelProviderManager {
         return SDK.profile.map { [$0] } ?? []
     }
     func loadFromPreferences() async throws {
+        SDK.events.append("read")
         if SDK.failNextRefresh { SDK.failNextRefresh = false; throw SDKError.unavailable }
+        let refresh = SDK.onNextRefresh
+        SDK.onNextRefresh = nil
+        refresh?(self)
         if let pending = SDK.pendingCandidateRefreshMutation {
             SDK.pendingCandidateRefreshMutation = nil
             switch pending.mutation {
@@ -136,6 +146,10 @@ class NETunnelProviderManager {
         }
     }
     func saveToPreferences() async throws {
+        SDK.events.append("save")
+        let decision = SDK.onNextSave
+        SDK.onNextSave = nil
+        try decision?()
         if SDK.failNextSave { SDK.failNextSave = false; throw SDKError.unavailable }
         SDK.saves += 1; SDK.profile = self
         // Only the next saved candidate reference can inject this readback;

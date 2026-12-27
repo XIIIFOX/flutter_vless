@@ -31,7 +31,7 @@ Unavailable accounts, protocols or physical network conditions remain named
 external acceptance limits; they are never marked as successful live tests.
 
 The earlier baseline is recorded in
-[Xray 26.10.29 compatibility](xray-26.10.29-compatibility.md). Results below are
+[Xray 26.10.29 compatibility](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/xray-26.10.29-compatibility.md). Results below are
 updated as each boundary is reached.
 
 ## Corrections and their regression checks
@@ -182,7 +182,7 @@ readiness. The remaining work is explicit:
 * The later scope amendment upgrades native artifacts from withdrawn 26.10.29
   to the official [26.10.31 security release](https://github.com/XTLS/Xray-core/releases/tag/v26.10.31).
   Publication, exact consumer migration and fresh acceptance are tracked in
-  [the Core31 qualification](release/xray-v26.10.31-validation.md). The earlier
+  [the Core31 qualification](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/xray-v26.10.31-validation.md). The earlier
   version-specific device results above remain historical.
 * Repeat fresh public Android split routing with an independently healthy
   peer/reference; retest the original implicit-DNS iPhone case if its policy
@@ -222,8 +222,8 @@ example build **1.1.7+117**.
 | Review / cleanup | Independent critics and root audits check source pins, 42 iPhone evidence files, both split results, Android public-AAR packaging provenance and exact S3 bytes/origin observations. Owned test VPNs and all local task workers/emulators/ADB/USB forwards/guards/servers/build groups are stopped; ordinary device internet is restored. The Mac VPN/network settings and the two pre-existing YAML edits are preserved. |
 
 The detailed source/run identities, native release links, checksums and harness
-RED→GREEN history are in [Core31 qualification](release/xray-v26.10.31-validation.md).
-[Work after this goal](release/xray-v26.10.31-plugin-followups.md) separates
+RED→GREEN history are in [Core31 qualification](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/xray-v26.10.31-validation.md).
+[Work after this goal](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/xray-v26.10.31-plugin-followups.md) separates
 publication readiness from new-Core examples/tests and wider real-network
 acceptance. The explicit external limits above are not reported as live passes.
 

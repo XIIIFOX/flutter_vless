@@ -1,4 +1,4 @@
-## 1.1.8+1
+## 1.1.9
 
 * Migrate the plugin to Android Gradle Plugin 9 built-in Kotlin and JVM 17. Flutter 3.44 or later supplies compatibility for apps that disable built-in Kotlin.
 * Preserve the supplied VLESS settings when starting the Android worker. Flat profiles no longer gain a duplicate `vnext` entry that breaks newer Xray versions.

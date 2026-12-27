@@ -103,7 +103,10 @@ def main():
         if args.receipts:
             command.append("-DARM_RECEIPT_TESTS")
         with (output / (platform + "-compile.log")).open("wb") as log:
-            compile_result = subprocess.run([*command, *map(str, inputs), "-o", str(binary)], stdout=log, stderr=subprocess.STDOUT, timeout=100)
+            # Optimizing the full provider fixture can take over 100 s on
+            # shared Intel CI. Only swiftc gets this allowance. The executable
+            # and its per-scenario startup deadlines remain independently bounded.
+            compile_result = subprocess.run([*command, *map(str, inputs), "-o", str(binary)], stdout=log, stderr=subprocess.STDOUT, timeout=240)
         assert compile_result.returncode == 0, (output / (platform + "-compile.log")).read_text()[-5000:]
         run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=25)
         log = output / (platform + ".log")

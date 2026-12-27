@@ -85,7 +85,7 @@ per new connection.
 | `loopback-balancer` | `vision-tls-balancer` | 50 MiB on each distinct node |
 
 Record time to the last byte separately from time to EOF. The balancer
-reports timing for the last response. See the [165 measurements](../../../../doc/release/ios-signed-hour-165.md#short-controls-on-165)
+reports timing for the last response. See the [165 measurements](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/ios-signed-hour-165.md#short-controls-on-165)
 for the coverage and limitations of each recording.
 
 ## Export and replay

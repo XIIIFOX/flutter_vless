@@ -12,17 +12,15 @@ separate values.
 
 | Package | Version |
 | --- | --- |
-| `flutter_vless_platform_interface` | `1.1.8` |
-| `flutter_vless_android` | `1.1.8+1` |
-| `flutter_vless_macos` | `1.1.8+1` |
-| `flutter_vless_windows` | `1.1.8+1` |
-| `flutter_vless` | `1.1.8+2` |
+| `flutter_vless_platform_interface` | `1.1.9` |
+| `flutter_vless_android` | `1.1.9` |
+| `flutter_vless_macos` | `1.1.9` |
+| `flutter_vless_windows` | `1.1.9` |
+| `flutter_vless` | `1.1.9` |
 
-The root requires `^1.1.8+1` for the three implementations and `^1.1.8` for
-the platform interface. These minimums also apply when an application has
-locked an older implementation. Pub includes the build suffix in version
-ordering. Each published version is immutable. Native runtime revisions
-and application build numbers follow their own versioning.
+The root requires `^1.1.9` for all three implementations and the platform
+interface. Each implementation also requires `^1.1.9` of the interface.
+Native runtime revisions and application build numbers follow their own versioning.
 
 ## Native runtimes
 
@@ -46,9 +44,9 @@ consumer pins. Update Apple SwiftPM and CocoaPods references together. Keep
 Android device/emulator ABIs and 16 KiB alignment, Apple memory safeguards,
 private startup interfaces and managed-service ownership intact.
 
-See the [integration record](integration-1.1.8-2.md) for branch history,
+See the [integration record](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/integration-1.1.8-2.md) for branch history,
 [performance criteria](performance-acceptance.md) and device coverage.
-The [signed iPhone comparison](ios-signed-hour-165.md) includes the
+The [signed iPhone comparison](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/ios-signed-hour-165.md) includes the
 hourly CPU and delivery data, memory breakdown and separate UDP and
 TCP controls on the iOS candidate.
 

@@ -251,6 +251,7 @@ bool VpnService::Start(const std::string& config, const flutter_vless::NativeOpt
   StartupTiming timing;
   const auto prepare_started = StartupTiming::Clock::now();
   if (outcome) outcome->Fail(preparation::Stage::prepare);
+  if (startup_waiter_.StopPending()) return false;
   if (!asset_location::Valid(assets)) return false;
   // Validate before retiring an existing session. No setup failure is reported
   // as connected, and reconnect never releases the independent WFP barrier.
@@ -289,9 +290,14 @@ bool VpnService::Start(const std::string& config, const flutter_vless::NativeOpt
   }
   timing.Mark("authored_config");
   if (outcome) outcome->Fail(preparation::Stage::prepare);
+  if (startup_waiter_.StopPending()) return false;
   if (!protection_.Inspect()) { Event(("Windows traffic protection is unavailable, code=" + std::to_string(protection_.Error())).c_str()); return false; }
-  auto underlay = Underlay();
-  if (!underlay) underlay = Underlay(nullptr, AF_INET6); // preparation only; checked candidate chooses its required family
+  const auto underlay_deadline = StartupTiming::Clock::now() + std::chrono::seconds(3);
+  auto underlay = startup_waiter_.FindUnderlay(underlay_deadline, [] {
+    // Preparation only. The checked candidate must select its required family.
+    auto primary = Underlay();
+    return primary ? primary : Underlay(nullptr, AF_INET6);
+  });
   auto user = native::RandomHex(16), password = native::RandomHex(32);
   auto cache = bootstrap_cache_;
   auto resolve = [&](const std::string& name) {
@@ -323,7 +329,8 @@ bool VpnService::Start(const std::string& config, const flutter_vless::NativeOpt
   timing.Mark("prepare_config");
   const auto managed_port = xray_config::Port(xray_config::Parse(*prepared)["inbounds"][0]);
   auto failure = preparation::Stage::prepare;
-  auto candidate = managed_port ? PrepareWorkerCandidate(*prepared, *managed_port, *runtime, assets, routing, provenance, user, nullptr, changes, &failure) : nullptr;
+  auto candidate = managed_port ? PrepareWorkerCandidate(*prepared, *managed_port, *runtime, assets,
+      routing, provenance, user, nullptr, changes, &failure, underlay_deadline) : nullptr;
   if (!candidate) {
     if (outcome) outcome->Fail(failure);
     Event("Xray configuration check rejected final VPN document; active session preserved");
@@ -332,10 +339,12 @@ bool VpnService::Start(const std::string& config, const flutter_vless::NativeOpt
   const bool record_balancer = options.RecordsBalancerSelections() && !provenance.managed_tag.empty()
       && native::BalancerCapability(*runtime, assets);
   timing.Mark("validate_core");
+  if (startup_waiter_.StopPending()) return false;
   if (admitted) admitted();
   // Admission resets diagnostics only after the replacement is checked.
   timing.Publish();
   if (requested_.load()) StopSession(false);
+  if (startup_waiter_.StopPending()) return false;
   bootstrap_cache_ = std::move(cache);
   private_runtime_ = std::move(runtime);
   pending_candidate_ = std::move(candidate);
@@ -360,14 +369,11 @@ bool VpnService::Start(const std::string& config, const flutter_vless::NativeOpt
   }
   Event("Mandatory Windows traffic protection installed");
   timing.Mark("install_wfp");
+  if (startup_waiter_.StopPending()) return false;
   requested_.store(true); ready_.store(false);
   auto startup = std::make_shared<preparation::StartupCompletion>();
   vpn_thread_ = std::thread(&VpnService::RunVpn, this, startup);
-  std::unique_lock<std::mutex> lock(state_mutex_);
-  state_changed_.wait_for(lock, std::chrono::seconds(40), [&] { return startup->finished; });
-  const bool ready = startup->finished && startup->ready && ready_.load();
-  if (outcome) { if (ready) outcome->Succeed(startup->report); else outcome->Fail(startup->stage); }
-  return ready;
+  return startup_waiter_.Wait(*startup, ready_, std::chrono::seconds(40), outcome);
 }
 void VpnService::StopSession(bool release) {
   {
@@ -399,15 +405,9 @@ void VpnService::RunVpn(std::shared_ptr<flutter_vless::preparation::StartupCompl
     flutter_vless::preparation::Report report;
     auto failure = flutter_vless::preparation::Stage::start;
     try { started = StartWorkers(&report, &failure); } catch (...) { Event("Native VPN setup failed"); }
-    ready_.store(started && requested_.load());
-    {
-      std::lock_guard<std::mutex> lock(state_mutex_);
-      if (!startup->finished) {
-        startup->ready = ready_.load(); startup->report = report; startup->stage = failure; startup->finished = true;
-      }
-    }
-    state_changed_.notify_all();
-    if (started) { failures = 0; Event("Protected VPN forwarding ready"); }
+    ready_.store(started && requested_.load() && !startup_waiter_.StopPending());
+    startup_waiter_.Finish(*startup, ready_.load(), failure, &report);
+    if (ready_.load()) { failures = 0; Event("Protected VPN forwarding ready"); }
     unsigned ticks = 0;
     const auto path_ready = [this] {
       UINT64 identity = 0;
@@ -465,14 +465,17 @@ std::unique_ptr<VpnService::WorkerCandidate> VpnService::PrepareWorkerCandidate(
     const std::optional<flutter_vless::native_routing::NativeRoutingIntent>& routing,
     const flutter_vless::xray_config::VpnRoutingProvenance& provenance, const std::string& auth_user,
     const flutter_vless::Ipv6TcpScope* retained_scope,
-    flutter_vless::preparation::Report changes, flutter_vless::preparation::Stage* failure) {
+    flutter_vless::preparation::Report changes, flutter_vless::preparation::Stage* failure,
+    std::chrono::steady_clock::time_point underlay_deadline) {
   if (failure) *failure = flutter_vless::preparation::Stage::prepare;
   if (routing && !flutter_vless::native::RoutingCapability(runtime, assets)) {
     Event("Bundled runtime does not support native VPN routing"); return nullptr;
   }
   UINT64 identity = 0;
   const auto family = provenance.ipv6_tcp_endpoints.empty() ? AF_INET : AF_INET6;
-  const auto underlay = Underlay(&identity, static_cast<ADDRESS_FAMILY>(family));
+  const auto underlay = startup_waiter_.FindUnderlay(underlay_deadline, [&] {
+    return Underlay(&identity, static_cast<ADDRESS_FAMILY>(family));
+  });
   if (!underlay || (retained_scope && identity != retained_scope->interface_luid)) return nullptr; // no IPv6 handover in this increment
   const auto excluded = flutter_vless::xray_config::ListenerPortExclusions(flutter_vless::xray_config::Parse(base));
   if (!excluded) return nullptr;

@@ -1016,9 +1016,16 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     }
 
     private func requestPermission(result: @escaping FlutterResult) {
-        let operation = commands.submit { await self.packetTunnelManager?.testSaveAndLoadProfile() ?? false }
-        Task {
-            let isGranted = (try? await operation.value) ?? false
+        guard let permissionManager = packetTunnelManager else { result(false); return }
+        let operation = commands.submit {
+            guard self.packetTunnelManager === permissionManager else { return false }
+            return await permissionManager.testSaveAndLoadProfile()
+        }
+        Task { @MainActor in
+            // Consent belongs to the owner that requested it. Initialization
+            // can replace that owner while the system prompt is open.
+            let saved = (try? await operation.value) ?? false
+            let isGranted = saved && self.packetTunnelManager === permissionManager
             pluginLog.info("requestPermission result=\(isGranted, privacy: .public)")
             result(isGranted)
         }
@@ -1066,10 +1073,16 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         controlGroup = groupIdentifier; controlProvider = "\(providerBundleIdentifier).XrayTunnel"
         VlessSystemControl.configure(group: groupIdentifier, provider: controlProvider!, options: parsed)
         pluginLog.info("initializeVless providerBundleIdentifier=\(providerBundleIdentifier, privacy: .public) groupIdentifier=\(groupIdentifier, privacy: .public)")
+        #if targetEnvironment(simulator)
+        // The simulator has no Packet Tunnel service. A proxy-only launch
+        // must not depend on NE preferences IPC. VPN consent still fails closed.
+        self.packetTunnelManager = nil
+        #else
         let keychainAccessGroup = arguments["keychainAccessGroup"] as? String
             ?? Bundle.main.object(forInfoDictionaryKey: "FlutterVlessKeychainAccessGroup") as? String
         self.packetTunnelManager = PacketTunnelManager(providerBundleIdentifier: "\(providerBundleIdentifier).XrayTunnel",
             groupIdentifier: groupIdentifier, keychainAccessGroup: keychainAccessGroup)
+        #endif
         self.packetTunnelManager?.didSaveQuickProfile = { reference in
             VlessSystemControl.authorizeProfile(group: groupIdentifier, provider: "\(providerBundleIdentifier).XrayTunnel", reference: reference)
         }
@@ -1265,8 +1278,14 @@ final class PacketTunnelManager: ObservableObject {
         manager.isOnDemandEnabled = false
         manager.onDemandRules = nil
         try await manager.saveToPreferences()
-        self.manager = manager
         try await manager.loadFromPreferences()
+        // A successful read can also mean the configuration no longer exists.
+        guard let saved = manager.protocolConfiguration as? NETunnelProviderProtocol,
+              saved.providerBundleIdentifier == providerBundleIdentifier,
+              !manager.isEnabled, !manager.isOnDemandEnabled, (manager.onDemandRules ?? []).isEmpty else {
+            throw TunnelSecretError.profileVerificationFailed
+        }
+        self.manager = manager
     }
 
     /// Runs only on preferenceOperations, including notification-driven loads.
@@ -1284,8 +1303,9 @@ final class PacketTunnelManager: ObservableObject {
             safe["keychainAccessGroup"] = store.accessGroup
             try await persist(legacy, metadata: safe, manager: loaded, activate: loaded.isEnabled,
                               preserveRecoveryPolicy: true, store: store)
+        } else {
+            cleanupUnusedSecrets(for: loaded)
         }
-        try await cleanupUnusedSecrets()
     }
 
     private func launchMetadata(from old: [String: Any]? = nil) throws -> [String: Any] {
@@ -1337,12 +1357,15 @@ final class PacketTunnelManager: ObservableObject {
             manager.isOnDemandEnabled = false
             manager.onDemandRules = nil
         }
+        var saved = false
         do {
             try await manager.saveToPreferences()
+            saved = true
             self.manager = manager
             try await manager.loadFromPreferences()
-            let readback = (manager.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration ?? [:]
-            guard try TunnelSecretProfile.reference(in: readback) == reference,
+            guard let readback = manager.protocolConfiguration as? NETunnelProviderProtocol,
+                  readback.providerBundleIdentifier == providerBundleIdentifier,
+                  try TunnelSecretProfile.reference(in: readback.providerConfiguration ?? [:]) == reference,
                   try store.read(reference) == config else { throw TunnelSecretError.profileVerificationFailed }
             if !preserveRecoveryPolicy {
                 guard manager.isEnabled == activate, !manager.isOnDemandEnabled,
@@ -1351,6 +1374,16 @@ final class PacketTunnelManager: ObservableObject {
                 }
             }
         } catch {
+            // A different revision seen on readback belongs to another writer.
+            // Never compensate by overwriting or deleting its configuration.
+            if saved {
+                let current = manager.protocolConfiguration as? NETunnelProviderProtocol
+                guard current?.providerBundleIdentifier == providerBundleIdentifier,
+                      current?.providerConfiguration?["xrayConfigReference"] as? Data == reference else {
+                    self.manager = nil
+                    throw error
+                }
+            }
             // Roll back the prior reference and its policy together. A fresh
             // failed start stays disarmed; an established prior profile keeps
             // its exact recovery policy when this rollback is saved.
@@ -1359,14 +1392,25 @@ final class PacketTunnelManager: ObservableObject {
             manager.isEnabled = previousEnabled
             manager.isOnDemandEnabled = previousOnDemand
             manager.onDemandRules = previousRules
-            do { try await manager.saveToPreferences() }
-            catch {
-                // Even a failed save callback can have an uncertain outcome.
+            // A rejected write (including cancelled first consent) must never
+            // trigger a second save. Only undo a committed transaction.
+            guard saved else {
+                try? await cleanupUnusedSecrets()
+                throw error
+            }
+            do {
+                if previousProtocol == nil {
+                    try await manager.removeFromPreferences()
+                } else {
+                    try await manager.saveToPreferences()
+                }
+            } catch {
+                // The rollback may have an uncertain outcome.
                 // Keep both immutable revisions until a successful readback.
                 self.manager = manager
                 throw TunnelSecretError.profileVerificationFailed
             }
-            self.manager = manager
+            self.manager = previousProtocol == nil ? nil : manager
             // A provider may have launched while the new preferences existed.
             // Reconciliation after disconnect safely retires either revision.
             try? await cleanupUnusedSecrets()
@@ -1374,14 +1418,15 @@ final class PacketTunnelManager: ObservableObject {
         }
         self.manager = manager
         if activate && !preserveRecoveryPolicy { didSaveQuickProfile?(reference) }
-        try await cleanupUnusedSecrets()
+        // Use the verified revision. Another list operation could report an
+        // older profile and delete this reference before the provider reads it.
+        cleanupUnusedSecrets(for: manager)
         pluginLog.info("VPN preferences saved with Keychain reference active=\(activate, privacy: .public)")
     }
 
-    private func saveConfiguration(activate: Bool) async throws {
+    private func saveConfiguration(activate: Bool, manager: NETunnelProviderManager) async throws {
         try validateRouting()
         let store = try secretStore()
-        let manager = try await loadTunnelProviderManager() ?? NETunnelProviderManager()
         let existingGroup = (manager.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration?["keychainAccessGroup"] as? String
         guard existingGroup == nil || existingGroup == store.accessGroup else {
             // Moving a live profile between groups loses the durable inventory
@@ -1398,6 +1443,10 @@ final class PacketTunnelManager: ObservableObject {
             try? secretStore().reconcile(keeping: [])
             return
         }
+        cleanupUnusedSecrets(for: current)
+    }
+
+    private func cleanupUnusedSecrets(for current: NETunnelProviderManager) {
         guard current.connection.status == .disconnected || current.connection.status == .invalid else { return }
         // Armed on-demand can race an observed disconnected state. Keep every
         // revision until explicit stop has also persisted disarming.
@@ -1427,7 +1476,8 @@ final class PacketTunnelManager: ObservableObject {
         try await preferenceOperations.submit {
             if self.vpnRouting != nil { try NativeRoutingSpec.requireRuntime(FLVlessCoreRoutingCapability()) }
             try self.validateRouting()
-            if let active = try await self.loadTunnelProviderManager() {
+            let loaded = try await self.loadTunnelProviderManager()
+            if let active = loaded {
                 self.manager = active
                 if [.connecting, .connected, .reasserting].contains(active.connection.status) {
                     guard self.storedConfigurationMatches() else {
@@ -1441,7 +1491,7 @@ final class PacketTunnelManager: ObservableObject {
                 }
             }
             // Storage validation precedes changing the current readiness flag.
-            try await self.saveConfiguration(activate: true)
+            try await self.saveConfiguration(activate: true, manager: loaded ?? NETunnelProviderManager())
             self.forwardingReady = false
             guard let manager = self.manager else { throw TunnelSecretError.invalidProfile }
             switch manager.connection.status {
@@ -1651,6 +1701,9 @@ final class PacketTunnelManager: ObservableObject {
             }
 
             try await reval.loadFromPreferences()
+            guard (reval.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == providerBundleIdentifier else {
+                throw TunnelSecretError.profileVerificationFailed
+            }
             pluginLog.info("Loaded matching tunnel manager enabled=\(reval.isEnabled, privacy: .public) status=\(reval.connection.status.rawValue, privacy: .public)")
             return reval
         } catch {

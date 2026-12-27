@@ -269,6 +269,32 @@ class RuntimeVersionPinsTest(unittest.TestCase):
         self.assertRegex(version, r'^\d+\.\d+\.\d+(?:\+[1-9]\d*)?$', directory)
         return version
 
+    def test_readme_release_cover_is_included_in_pub_package(self):
+        release = self.pub_version('.').split('+')[0]
+        cover = f'doc/assets/flutter-vless-hero-{release}.png'
+        self.assertIn(f']({cover})', self.read('README.md').splitlines()[0])
+        self.assertIn(Path(cover).name, {p.name for p in (ROOT / 'doc/assets').iterdir()})
+        with (ROOT / cover).open('rb') as image:
+            self.assertEqual(image.read(8), b'\x89PNG\r\n\x1a\n')
+        rules = self.read('.pubignore').splitlines()
+        self.assertLess(rules.index('doc/assets/flutter-vless-hero*.png'), rules.index('!' + cover))
+
+    def test_pub_screenshot_paths(self):
+        manifest = self.read('pubspec.yaml')
+        paths = re.findall(r'^    path: (screenshots/\S+)$', manifest, re.M)
+        self.assertEqual(len(paths), len(re.findall(r'^  - description:', manifest, re.M)))
+        self.assertGreater(len(paths), 0)
+        self.assertEqual(len(paths), len(set(paths)))
+        self.assertEqual(set(paths), set(re.findall(
+            r'^!(screenshots/.*)$', self.read('.pubignore'), re.M)))
+        # Check actual spelling even on case-insensitive macOS volumes.
+        files = {f.name for f in (ROOT / 'screenshots').iterdir() if f.is_file()}
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertRegex(path, r'^screenshots/[a-z0-9]+(?:-[a-z0-9]+)*\.png$')
+                self.assertIn(Path(path).name, files)
+                self.assertLessEqual((ROOT / path).stat().st_size, 4_000_000)
+
     def test_selected_pub_versions_keep_plugin_and_native_build_numbers_separate(self):
         current = self.pub_version('.')
         release = current.partition('+')[0]

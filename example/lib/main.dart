@@ -291,7 +291,12 @@ class _HomePageState extends State<HomePage> {
     } on MissingPluginException {
       _showMissingPlugin();
       return;
-    } on PlatformException {
+    } catch (error) {
+      if (error is! PlatformException &&
+          error is! UnsupportedError &&
+          error is! ArgumentError) {
+        rethrow;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Unable to request VPN permission.')),

@@ -1073,10 +1073,16 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         controlGroup = groupIdentifier; controlProvider = "\(providerBundleIdentifier).XrayTunnel"
         VlessSystemControl.configure(group: groupIdentifier, provider: controlProvider!, options: parsed)
         pluginLog.info("initializeVless providerBundleIdentifier=\(providerBundleIdentifier, privacy: .public) groupIdentifier=\(groupIdentifier, privacy: .public)")
+        #if targetEnvironment(simulator)
+        // The simulator has no Packet Tunnel service. A proxy-only launch
+        // must not depend on NE preferences IPC. VPN consent still fails closed.
+        self.packetTunnelManager = nil
+        #else
         let keychainAccessGroup = arguments["keychainAccessGroup"] as? String
             ?? Bundle.main.object(forInfoDictionaryKey: "FlutterVlessKeychainAccessGroup") as? String
         self.packetTunnelManager = PacketTunnelManager(providerBundleIdentifier: "\(providerBundleIdentifier).XrayTunnel",
             groupIdentifier: groupIdentifier, keychainAccessGroup: keychainAccessGroup)
+        #endif
         self.packetTunnelManager?.didSaveQuickProfile = { reference in
             VlessSystemControl.authorizeProfile(group: groupIdentifier, provider: "\(providerBundleIdentifier).XrayTunnel", reference: reference)
         }

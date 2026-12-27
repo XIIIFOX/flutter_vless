@@ -153,6 +153,50 @@ void main() {
     });
   }
 
+  testWidgets('manual consent does not escape a rejected options check',
+      (tester) async {
+    var permissions = 0;
+    channels((call) async {
+      if (call.method == 'getCapabilities') return {'optionsVersion': 0};
+      if (call.method == 'requestPermission') permissions++;
+      return null;
+    });
+    await tester.pumpWidget(const MyApp(
+      options: VlessOptions(diagnostics: DiagnosticsOptions(enabled: false)),
+    ));
+    await tester.pumpAndSettle();
+    final button = find.text('Request Permission');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(permissions, 0);
+    expect(find.text('Unable to request VPN permission.'), findsOneWidget);
+  });
+
+  testWidgets('a slow version lookup cannot block the first Connect',
+      (tester) async {
+    final version = Completer<String>();
+    var starts = 0;
+    channels((call) async {
+      if (call.method == 'getCoreVersion') return version.future;
+      if (call.method == 'requestPermission') return true;
+      if (call.method == 'startVless') {
+        starts++;
+        return passed;
+      }
+      return null;
+    });
+    await tester.pumpWidget(const MyApp());
+    await tester.enterText(find.byType(TextField).first, profile);
+    await tester.tap(find.text('Connect'));
+    await tester.pump();
+    expect(starts, 1);
+    version.complete('26.12.22');
+    await tester.pumpAndSettle();
+    expect(starts, 1);
+  });
+
   for (final phase in ['permission', 'native start']) {
     testWidgets('pending startup $phase offers Disconnect instead of another Start',
         (tester) async {

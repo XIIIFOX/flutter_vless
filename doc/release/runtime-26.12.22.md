@@ -55,7 +55,7 @@ All eight [IPv6 UDP runs](evidence/26.12.22/windows-udp.csv) used the same live 
 
 [65 of 28,800 one-second observations](evidence/26.12.22/windows-udp-peaks.csv) reached 50%. The 70.29% maximum on Server 2025 included 46.86% in tun2socks and 23.43% in Xray. Even at that peak the receiver verified 4,104 datagrams during the interval. Five-second peaks stayed at or below 43.44%. The counters do not determine the reason for the short peaks.
 
-Each mixed test ran 120 auxiliary TCP and 120 UDP exchanges. The largest UDP gap in each trial overlapped a deliberate 2,100 ms TCP read hold. These gaps ranged from 226.09 to 341.25 ms. In the [previous 2022 mixed test with an 8 MiB receiver](windows-udp-native.md) 282,633 packets were missing and the maximum gap was 1,669.62 ms. The corresponding new test delivered every packet and measured 299.34 ms. Multiple components and hosts changed between these trials. The two results establish end-to-end behavior only.
+Each mixed test ran 120 auxiliary TCP and 120 UDP exchanges. The largest UDP gap in each trial overlapped a deliberate 2,100 ms TCP read hold. These gaps ranged from 226.09 to 341.25 ms. In the [previous 2022 mixed test with an 8 MiB receiver](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/windows-udp-native.md) 282,633 packets were missing and the maximum gap was 1,669.62 ms. The corresponding new test delivered every packet and measured 299.34 ms. Multiple components and hosts changed between these trials. The two results establish end-to-end behavior only.
 
 The six consecutive [ten-minute groups](evidence/26.12.22/windows-udp-trends.csv)
 contained 14, 10, 9, 11, 10 and 11 high samples across all eight hours.
@@ -96,7 +96,7 @@ Vision TLS, WebSocket TLS and XHTTP H2 each verified 50 MiB. Round-robin routing
 
 The [hour](evidence/26.12.22/ios-hour/receipt.json) passed packet integrity and the user target of CPU below 50%. The [strict check](../../tool/fixtures/ios-udp-channel/check-hour.py) returned **CPU outside target** because the mean exceeded the separate 35% review threshold. It found no empty 100 ms receive windows. The 3,511 complete [intervals](evidence/26.12.22/ios-hour/intervals.csv) covered 3,599.369 s. User and system CPU averaged 13.51% and 24.82%. The peak ended at 246.051 s. Mean CPU in the first and last ten minutes was 38.85% and 38.46%. Thermal state was nominal throughout. RSS medians in the first and last 60 samples were 41.55 and 41.03 MiB. Physical footprint rose 1.73 MiB. See [memory windows](evidence/26.12.22/ios-hour/memory.csv).
 
-The [prior hour on 165](ios-signed-hour-165.md) averaged 26.19%, with ten-minute windows ranging from 16.82% to 36.19%. In the [two hours](evidence/26.12.22/ios-comparison.csv), context switches averaged 8,301/s on 165 and 8,417/s on 166. Interrupt wakeups rose from 4,250/s to 5,087/s. This comparison alone cannot isolate a version effect.
+The [prior hour on 165](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/ios-signed-hour-165.md) averaged 26.19%, with ten-minute windows ranging from 16.82% to 36.19%. In the [two hours](evidence/26.12.22/ios-comparison.csv), context switches averaged 8,301/s on 165 and 8,417/s on 166. Interrupt wakeups rose from 4,250/s to 5,087/s. This comparison alone cannot isolate a version effect.
 
 To check the difference on the same day, the phone then ran [four more one-minute UDP trials](evidence/26.12.22/ios-paired.csv) in order 165 → 166 → 166 → 165. Mean CPU was 42.16%, 36.81%, 37.18% and 43.50%. The averages of the two trials per build were 42.83% and 36.99% respectively. Each verified 300 MiB with zero loss. The repeat did not reproduce a regression in the new build. It does not resolve the historical hour-to-hour variation or demonstrate a sustained mean below 35%. The device received the ordinary Release 166 without uninstalling the app. The final install location was verified and no test provider remained running.
 
@@ -202,15 +202,15 @@ UDP datagrams or failed TCP exchanges and the longest gap in milliseconds.
 
 | Platform / workload | CPU mean / p99 / max % | Samples ≥50% | Memory MiB | Mbit/s | Loss / gap ms |
 | --- | ---: | ---: | --- | ---: | ---: |
-| [Android protect3](android-protect3-hour.md), Xray + tun2socks | 9.53 / 20.79 / 50.48 | 1 / 3,576 | RSS 125.00 → 136.13 | 41.94237 | 0 / 616.78 |
-| [iPhone 165](ios-signed-hour-165.md), extension, UDP | 26.19 / 46.42 / 51.20 | 1 / 3,517 | Footprint 14.22 → 16.29 | 41.94304 | 0 / 46.17 |
-| [Windows 2022](windows-udp-native.md), steady IPv6 UDP, 2 MiB sink | 16.42 / 32.81 / 45.33 | 0 | Peak RSS 84.56 | 41.94304 | 0 / 16.06 |
+| [Android protect3](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/android-protect3-hour.md), Xray + tun2socks | 9.53 / 20.79 / 50.48 | 1 / 3,576 | RSS 125.00 → 136.13 | 41.94237 | 0 / 616.78 |
+| [iPhone 165](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/ios-signed-hour-165.md), extension, UDP | 26.19 / 46.42 / 51.20 | 1 / 3,517 | Footprint 14.22 → 16.29 | 41.94304 | 0 / 46.17 |
+| [Windows 2022](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/windows-udp-native.md), steady IPv6 UDP, 2 MiB sink | 16.42 / 32.81 / 45.33 | 0 | Peak RSS 84.56 | 41.94304 | 0 / 16.06 |
 | Windows 2022, steady, 8 MiB | 14.08 / 31.25 / 40.61 | 0 | Peak RSS 83.58 | 41.94304 | 0 / 13.95 |
 | Windows 2025, steady, 2 MiB | 24.15 / 45.30 / 95.37 | 12 | Peak RSS 89.70 | 41.94304 | 0 / 67.24 |
 | Windows 2025, steady, 8 MiB | 26.85 / 46.88 / 140.59 | 15 | Peak RSS 89.29 | 41.94304 | 0 / 71.06 |
 | Windows 2022, mixed, 8 MiB | 30.36 / 54.68 / 73.45 | 80 | Peak RSS 98.28 | 41.13911 | 282,633 / 1,669.62 |
 
-Three other [mixed Windows runs](windows-udp-native.md) stopped early.
+Three other [mixed Windows runs](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/windows-udp-native.md) stopped early.
 The iPhone 165 eight-flow trial recorded 30 samples at or above 50%
 in one minute. Android's partial daemon-inclusive series cannot be used
 as a full-hour comparison.

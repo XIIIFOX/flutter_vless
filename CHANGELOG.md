@@ -1,4 +1,6 @@
-## 1.1.8+2
+## 1.1.9
+
+**Performance Update**
 
 * Make the first Connect in Example wait for plugin initialization and VPN consent. Ignore cancelled and superseded requests. See the [first connection tests and timings](doc/release/first-connect-2026-12-27.md).
 * On iOS and macOS, keep the same startup request alive during network handover for up to 15 seconds within the existing 30-second preparation budget. Verify saved profiles and avoid prompting again after a rejected save.
@@ -9,7 +11,7 @@
 * Use built-in Kotlin on Android with AGP 9.3.2 and JVM 17. Require Flutter 3.44 and Dart 3.12 or later for the plugin. The sample requires Flutter 3.47 and Dart 3.13 or later. This addresses [#36](https://github.com/XIIIFOX/flutter_vless/issues/36).
 * Pin the managed Xray 26.12.22 builds from GitHub Releases for Android, iOS, macOS and Windows. Published runtime selection is tracked in the [qualification table](doc/release/runtime-26.12.22.md).
 * Correct TCP loss detection in the Windows tun2socks helper when multiple packets share a timestamp. Upgrade existing managed copies on setup.
-* Require Android, macOS and Windows implementation packages `1.1.8+1` or newer so existing app lockfiles pick up the updated runtime integrations.
+* Require the platform interface and the Android, macOS and Windows implementation packages `1.1.9` or newer so existing app lockfiles pick up the updated runtime integrations.
 * Restore the moving connected indicator in Example with a capped repaint rate and pause it when hidden or when reduced motion is enabled.
 * Use Example build 166 for the updated libraries and check that the macOS app and tunnel have the same build number.
 * On iOS and macOS, preserve DNS replies received before the collection deadline during VPN startup. Account for registration time in the caller’s deadline and measure TTL from receipt.

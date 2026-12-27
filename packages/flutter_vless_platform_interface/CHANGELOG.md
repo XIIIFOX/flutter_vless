@@ -1,6 +1,9 @@
-## 1.1.8
+## 1.1.9
 
 * Handle legacy plugins that expose options without quick-access methods. Clearing an unsupported profile throws `UnsupportedError` and an unavailable Quick Tile request returns `unsupported`.
+
+## 1.1.8
+
 * Add `getCoreCapabilities()` and standalone `validateProfile()` with typed `VlessCoreCapabilities` and `VlessProfileValidation` results. Older backends report conservative capabilities and return `unsupported` for validation.
 * Enable VPN balancer selection diagnostics through `DiagnosticsOptions.recordBalancerSelections` and read typed, session-local results with `getBalancerSelections()` when the backend reports support.
 

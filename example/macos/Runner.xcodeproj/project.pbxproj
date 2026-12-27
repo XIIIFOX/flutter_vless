@@ -995,7 +995,7 @@
 				DEVELOPMENT_TEAM = NY9Y536MJK;
 				INFOPLIST_FILE = VlessControls/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.8;
+				MARKETING_VERSION = 1.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.tfox.flutterXrayExample.VlessControls;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
@@ -1016,7 +1016,7 @@
 				DEVELOPMENT_TEAM = NY9Y536MJK;
 				INFOPLIST_FILE = VlessControls/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.8;
+				MARKETING_VERSION = 1.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.tfox.flutterXrayExample.VlessControls;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
@@ -1037,7 +1037,7 @@
 				DEVELOPMENT_TEAM = NY9Y536MJK;
 				INFOPLIST_FILE = VlessControls/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.8;
+				MARKETING_VERSION = 1.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.tfox.flutterXrayExample.VlessControls;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;

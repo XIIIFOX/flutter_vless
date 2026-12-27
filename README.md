@@ -1,4 +1,4 @@
-![flutter_vless 1.1.8 — Smart Routing Update](doc/assets/flutter-vless-hero-1.1.8.png)
+![flutter_vless 1.1.9 — Performance Update](doc/assets/flutter-vless-hero-1.1.9.png)
 
 # flutter_vless — Xray/V2Ray VPN plugin for Flutter
 [![Pub Publisher](https://img.shields.io/pub/publisher/flutter_vless)](https://pub.dev/publishers/tfox.dev/packages)
@@ -121,7 +121,7 @@ Add the dependency to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_vless: ^1.1.8+2
+  flutter_vless: ^1.1.9
 ```
 
 Then run `flutter pub get`.
@@ -138,7 +138,7 @@ For VPN mode or setup on Android, iOS, and Windows, see the
 
 ## Quick Start
 
-Follow the [flutter_vless 1.1.8 online guide](https://tfox.dev/flutter-vless/docs/)
+Follow the [flutter_vless 1.1.9 online guide](https://tfox.dev/flutter-vless/docs/)
 to run the bundled example in VPN or proxy-only mode on Android, iOS, macOS, or
 Windows.
 

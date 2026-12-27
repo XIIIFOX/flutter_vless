@@ -184,9 +184,9 @@ control omits this archive to reproduce the previous public installer.
 
 After extracting a measurement artifact, replay the receipt offline with
 `python -B tool/windows/report_udp_events.py path/to/udp-r2-results.json`.
-The [measurement notes](../../doc/release/windows-udp-native.md)
+The [measurement notes](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/windows-udp-native.md)
 explain the counter boundaries and the limits of the comparison.
 At `423a826d` with Xray 26.11.9-r2, the 16 MiB rings passed all four
-steady hours. The [mixed workload](../../doc/release/windows-udp-native.md#mixed-traffic-with-16-mib-wintun-rings)
+steady hours. The [mixed workload](https://github.com/XIIIFOX/flutter_vless/blob/67db3c94208babb405358e6b051b8a6709f1054a/doc/release/windows-udp-native.md#mixed-traffic-with-16-mib-wintun-rings)
 interrupted three runs and lost 282,633 datagrams on the fourth.
 Repeat both workloads when qualifying another Core or helper.

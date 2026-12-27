@@ -25,7 +25,8 @@ doc/release/*-validation.md
 doc/release/*-plugin-followups.md
 doc/release/evidence/
 tool/fixtures/ios-udp-channel/device/
-doc/assets/flutter-vless-hero-1.1.6.png
+doc/assets/flutter-vless-hero*.png
+!doc/assets/flutter-vless-hero-1.1.9.png
 doc/api/
 doc/video_assets/
 doc/video_storyboard_rezero_style.md
@@ -108,10 +109,10 @@ ios/XRay.xcframework.zip
 
 # screenshots / big media
 screenshots/*
-!screenshots/IMG_4652.PNG
-!screenshots/2026-05-25в01.03.20.png
-!screenshots/Screenshot_1762288388.png
-!screenshots/Screenshot_1762286345.png
+!screenshots/ios-connected.png
+!screenshots/macos-connected.png
+!screenshots/android-connected.png
+!screenshots/android-routing.png
 assets/images/big-*
 chrome_stdout.log
 tool/native_host/

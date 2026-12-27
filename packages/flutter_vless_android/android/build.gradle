@@ -1,5 +1,5 @@
 group 'com.github.tfox.flutter_vless'
-version '1.1.8+1'
+version '1.1.9'
 
 buildscript {
     // Flutter applies KGP on behalf of apps that opt out of built-in Kotlin.

@@ -98,9 +98,15 @@ The first native changes and the Android, Windows and Mac builds use
 [`2b8fe63f`](https://github.com/XIIIFOX/flutter_vless/commit/2b8fe63f9f8d5cdc9e8a26e990f944a3a96848b7)
 adds the simulator fix, test drivers and handling of an unsupported option
 on the separate permission button. The Connect path is unchanged in that follow-up.
-See [Apple startup policy](https://github.com/XIIIFOX/flutter_vless/actions/runs/52134792325),
-[platform checks](https://github.com/XIIIFOX/flutter_vless/actions/runs/52132256847)
+See the [platform checks](https://github.com/XIIIFOX/flutter_vless/actions/runs/52132256847)
 and [Intel Release](https://github.com/XIIIFOX/flutter_vless/actions/runs/52132231737).
+
+The controlled 11.5-second path return passed in 11.601 s for the iOS helper
+and 11.606 s for the macOS helper on the arm64 runner, and 11.609 s for the
+macOS helper on Intel. These times include the injected wait. The standalone
+Apple policy workflow allows 25 minutes for compilation and execution. Its
+previous 12-minute CI limit expired during compilation of the second SwiftPM
+package on Intel. Provider timeouts and test assertions are unchanged.
 
 * The provider fixture `one-tap-late-physical-path` failed against both old
   providers. It now verifies exactly one path wait, runtime admission, Core

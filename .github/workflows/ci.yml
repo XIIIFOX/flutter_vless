@@ -432,6 +432,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check method channel coverage on every platform
+        run: python3 tool/test_method_channel_contract.py
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

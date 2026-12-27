@@ -167,8 +167,12 @@ class VlessMethodChannelAdapter extends VlessPlatform {
     if (!(await getCapabilities()).requestAddQuickTile) {
       return QuickTileAddResult.unsupported;
     }
-    final name =
-        await methodChannel.invokeMethod<String>('requestAddQuickTile');
+    final String? name;
+    try {
+      name = await methodChannel.invokeMethod<String>('requestAddQuickTile');
+    } on MissingPluginException {
+      return QuickTileAddResult.unsupported;
+    }
     return QuickTileAddResult.values.firstWhere((value) => value.name == name,
         orElse: () => QuickTileAddResult.unsupported);
   }
@@ -179,7 +183,14 @@ class VlessMethodChannelAdapter extends VlessPlatform {
       throw UnsupportedError(
           'The native backend has no quick-access profile storage.');
     }
-    await methodChannel.invokeMethod<void>('clearQuickAccessProfile');
+    try {
+      await methodChannel.invokeMethod<void>('clearQuickAccessProfile');
+    } on MissingPluginException {
+      // Older backends could advertise options v1 without a clear handler.
+      // A caller clearing credentials must never get a false success.
+      throw UnsupportedError(
+          'This native plugin cannot clear quick-access profiles.');
+    }
   }
 
   @override

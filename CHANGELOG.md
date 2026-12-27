@@ -1,5 +1,7 @@
 ## 1.1.8+2
 
+* Fix “Forget quick-access profile” on macOS. Clearing permission leaves the active tunnel running. Example handles unavailable native actions and older plugin builds.
+* Refresh embedded CocoaPods frameworks on incremental Apple Example builds. Match the macOS control widget's signing identity to Runner when generating the target.
 * Use built-in Kotlin on Android with AGP 9.3.2 and JVM 17. Require Flutter 3.44 and Dart 3.12 or later for the plugin. The sample requires Flutter 3.47 and Dart 3.13 or later. This addresses [#36](https://github.com/XIIIFOX/flutter_vless/issues/36).
 * Pin the managed Xray 26.12.22 builds from GitHub Releases for Android, iOS, macOS and Windows. Published runtime selection is tracked in the [qualification table](doc/release/runtime-26.12.22.md).
 * Correct TCP loss detection in the Windows tun2socks helper when multiple packets share a timestamp. Upgrade existing managed copies on setup.

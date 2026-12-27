@@ -12,6 +12,42 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
+  test('legacy options v1 without quick actions cannot report a successful clear',
+      () async {
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'getCapabilities') {
+        return {'optionsVersion': 1, 'requestAddQuickTile': true};
+      }
+      throw MissingPluginException();
+    });
+    final adapter = VlessMethodChannelAdapter(methodChannel: channel);
+    await expectLater(adapter.clearQuickAccessProfile(), throwsUnsupportedError);
+    expect(await adapter.requestAddQuickTile(), QuickTileAddResult.unsupported);
+    expect(calls, [
+      'getCapabilities',
+      'clearQuickAccessProfile',
+      'getCapabilities',
+      'requestAddQuickTile',
+    ]);
+  });
+
+  test('quick-access storage failures remain visible to callers', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getCapabilities') return {'optionsVersion': 1};
+      throw PlatformException(code: 'QUICK_ACCESS_CLEAR_FAILED');
+    });
+    final adapter = VlessMethodChannelAdapter(methodChannel: channel);
+    await expectLater(
+      adapter.clearQuickAccessProfile(),
+      throwsA(isA<PlatformException>()
+          .having((error) => error.code, 'code', 'QUICK_ACCESS_CLEAR_FAILED')),
+    );
+  });
+
   test('diagnostics contract uses getProviderDebugSnapshot wire method',
       () async {
     MethodCall? received;

@@ -33,6 +33,14 @@ project.save
         (project / "VlessControls").mkdir()
         shutil.copy(source / "VlessControls/Info.plist", project / "VlessControls/Info.plist")
         subprocess.run(command, check=True, capture_output=True)
+        if platform == "macos":
+            subprocess.run(["ruby", "-rxcodeproj", "-e", """
+project = Xcodeproj::Project.open(ARGV[0])
+target = project.targets.find { |t| t.name == 'VlessControls' }
+target.build_configurations.each do |c|
+  abort "missing widget signing override for #{c.name}" unless c.build_settings['CODE_SIGN_IDENTITY[sdk=macosx*]'] == 'Apple Development'
+end
+""", str(project / "Runner.xcodeproj")], check=True)
         files = [project / "Runner.xcodeproj/project.pbxproj", *sorted((project / "VlessControls").iterdir())]
         original = {path: path.read_bytes() for path in files}
         subprocess.run(command, check=True, capture_output=True)

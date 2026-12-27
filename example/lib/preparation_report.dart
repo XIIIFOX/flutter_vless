@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_vless/flutter_vless.dart';
 
+const missingPluginMessage =
+    'This action is unavailable in the installed app. Update or rebuild the app.';
+
 /// Do not render native exception text: it may come from a legacy runtime.
 String configurationFailureMessage(PlatformException error) {
   final failure = VlessConfigurationFailure.fromDetails(error.details);

@@ -1,5 +1,6 @@
 ## 1.1.8+1
 
+* Implement `clearQuickAccessProfile` for macOS and return `unsupported` for Android Quick Tile requests.
 * Bundle the macOS HEV 2.15.0 worker with the r2 session fixes and UDP recovery on Intel and Apple Silicon. The extension checks both the 4000-byte MTU capability and UDP recovery at startup.
 * Link the app and extension directly to the desktop memory policy in Xray `26.12.22-r1`.
 * Allocate the TCP ring and UDP batch buffers per session on the heap. Disable Nagle on accepted lwIP TCP connections so small writes can proceed before the previous data is acknowledged.

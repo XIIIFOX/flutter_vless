@@ -1,6 +1,6 @@
 ## 1.1.8+2
 
-* Make the first Connect in Example wait for plugin initialization and VPN consent. Ignore cancelled and superseded requests.
+* Make the first Connect in Example wait for plugin initialization and VPN consent. Ignore cancelled and superseded requests. See the [first connection tests and timings](doc/release/first-connect-2026-12-27.md).
 * On iOS and macOS, keep the same startup request alive during network handover for up to 15 seconds within the existing 30-second preparation budget. Verify saved profiles and avoid prompting again after a rejected save.
 * On Android, handle notification and VPN permission prompts in sequence and keep the pending request through activity recreation.
 * On Windows, add a VPN launcher that requests administrator consent at launch, wait for a usable route and handle Stop and repeated starts without replacing a joinable status thread.

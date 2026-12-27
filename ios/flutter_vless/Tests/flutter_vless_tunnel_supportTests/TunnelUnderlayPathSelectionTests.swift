@@ -111,6 +111,48 @@ final class TunnelUnderlayPathSelectionTests: XCTestCase {
         target.cancel()
     }
 
+    func testPathReturningAfterElevenSecondsCompletesOriginalWaiterOnce() async throws {
+        let driver = Driver(), changes = Counter(), target = observer(driver)
+        target.start { _ in changes.add() }
+        defer { target.cancel() }
+        await fulfillment(of: [driver.installed], timeout: 1)
+        driver.send(.preference([]))
+        for kind in Selection.Kind.allCases {
+            driver.send(.scoped(kind, .init(satisfied: false, interfaces: [],
+                supportsIPv4: false, supportsIPv6: false, supportsDNS: false), changed: true))
+        }
+        // iPhone trace: +5.358 s failure, path update at +11.499 s.
+        let waiter = Task { try await target.initialSnapshot(deadline: ProcessInfo.processInfo.systemUptime + 15) }
+        try await Task.sleep(nanoseconds: 11_500_000_000)
+        XCTAssertEqual(changes.value, 0)
+        driver.send(.preference([8]))
+        driver.send(.scoped(.cellular, path(8, "pdp_ip0", v4: false, v6: true), changed: true))
+        let selected = try await waiter.value
+        XCTAssertEqual(selected.interfaceIndex, 8)
+        XCTAssertFalse(selected.supportsIPv4)
+        XCTAssertTrue(selected.supportsIPv6)
+        driver.send(.preference([8]))
+        _ = try await target.initialSnapshot(deadline: ProcessInfo.processInfo.systemUptime + 1)
+        XCTAssertEqual(changes.value, 1)
+    }
+
+    func testTransientOwnershipReadFailureNeedsNoSecondPathEvent() async throws {
+        let driver = Driver(), reads = Counter(), changes = Counter()
+        let target = TunnelPhysicalPathObserver(boundary: .init(install: driver.install, ownedIndexes: {
+            reads.add()
+            return reads.value == 1 ? nil : [99]
+        }))
+        target.start { _ in changes.add() }
+        defer { target.cancel() }
+        await fulfillment(of: [driver.installed], timeout: 1)
+        driver.initial()
+        let selected = try await target.initialSnapshot(deadline: ProcessInfo.processInfo.systemUptime + 1)
+        XCTAssertEqual(selected.interfaceIndex, 7)
+        XCTAssertEqual(reads.value, 2)
+        _ = try await target.initialSnapshot(deadline: ProcessInfo.processInfo.systemUptime + 1)
+        XCTAssertEqual(changes.value, 1)
+    }
+
     func testNoSnapshotTimesOutAndLateEventsCannotResumeItAgain() async {
         let driver = Driver()
         let value = observer(driver)

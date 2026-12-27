@@ -13,6 +13,8 @@
 /////////////////////////////////////////////////////////////////////////////
 #undef APSTUDIO_READONLY_SYMBOLS
 
+1 RT_MANIFEST RUNNER_MANIFEST
+
 /////////////////////////////////////////////////////////////////////////////
 // English (United States) resources
 
@@ -90,11 +92,11 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "dev.tfox" "\0"
-            VALUE "FileDescription", "flutter_vless_example" "\0"
+            VALUE "FileDescription", RUNNER_NAME "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "flutter_vless_example" "\0"
+            VALUE "InternalName", RUNNER_NAME "\0"
             VALUE "LegalCopyright", "Copyright (C) 2025 dev.tfox. All rights reserved." "\0"
-            VALUE "OriginalFilename", "flutter_vless_example.exe" "\0"
+            VALUE "OriginalFilename", RUNNER_NAME ".exe" "\0"
             VALUE "ProductName", "flutter_vless_example" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

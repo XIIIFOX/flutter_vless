@@ -220,6 +220,8 @@ jobs:
         run: |
           $log = Get-Content build/windows-runtime/native-tests.log -Raw
           if ($log -match 'SKIP') { throw 'A required native Windows test was skipped' }
+          if ($log -notmatch 'WINDOWS_STARTUP_WAITER_PASS=11') { throw 'Startup and cancellation checks are missing' }
+          if ($log -notmatch 'WINDOWS_STARTUP_STATUS_PASS=4') { throw 'First and repeat startup status checks are missing' }
           if ([regex]::Matches($log, '(?m)^WINDOWS_STATIC_DNS_ALIAS_PASS=4\r?$').Count -ne 1) { throw 'Static DNS alias preparation controls missing or duplicated' }
           if ([regex]::Matches($log, '(?m)^WINDOWS_TYPED_PROFILE_PREPARATION_PASS=1\r?$').Count -ne 1) { throw 'Typed profile preparation evidence missing or duplicated' }
           if ($log -notmatch 'deny filtered same-user') { throw 'Filtered-token boundary was not tested' }
@@ -395,6 +397,25 @@ jobs:
       - name: Build example Windows application with MSVC
         working-directory: example
         run: flutter build windows --release
+      - name: Verify embedded execution levels without launching the Example
+        shell: pwsh
+        run: |
+          $mt = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/mt.exe" -File |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$mt) { throw 'Windows SDK manifest tool unavailable' }
+          $levels = @{ 'flutter_vless_example' = 'asInvoker'; 'flutter_vless_example_vpn' = 'requireAdministrator' }
+          foreach ($name in $levels.Keys) {
+            $app = "example/build/windows/x64/runner/Release/$name.exe"
+            $output = "$env:RUNNER_TEMP/$name.manifest"
+            & $mt.FullName -nologo "-inputresource:$app;#1" "-out:$output"
+            if ($LASTEXITCODE) { throw "Could not extract the embedded manifest of $app" }
+            [xml]$manifest = Get-Content $output -Raw
+            $nodes = $manifest.SelectNodes("//*[local-name()='requestedExecutionLevel']")
+            if ($nodes.Count -ne 1 -or $nodes[0].level -cne $levels[$name] -or $nodes[0].uiAccess -cne 'false') {
+              throw "Unexpected execution level or UI access in $app"
+            }
+            Write-Host "$app requests $($nodes[0].level)"
+          }
       - name: Verify the runtime bundled by the Example build
         shell: pwsh
         env:
@@ -434,6 +455,39 @@ jobs:
           name: windows-example-${{ inputs.udp_worker == 'guard' && 'guard-' || '' }}${{ matrix.os }}
           path: example/build/windows/x64/runner/Release
           retention-days: 7
+      - uses: actions/setup-python@v5
+        if: inputs.runtime_source == 'published' && (inputs.validation == 'all' || inputs.validation == 'typed-profile')
+        with:
+          python-version: '3.12'
+      - name: Verify first and repeat Start through the Release VPN launcher
+        if: inputs.runtime_source == 'published' && (inputs.validation == 'all' || inputs.validation == 'typed-profile')
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: psutil==7.0.0
+          if ($LASTEXITCODE) { throw 'Cannot install the process verifier' }
+          auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /failure:enable
+          if ($LASTEXITCODE) { throw 'Cannot enable native WFP block evidence' }
+          # Keep the uploaded app free of automation. In an isolated copy, use
+          # its exact launcher, plugin and helpers with a test-only Dart entry point.
+          $bundle = 'example/build/windows/x64/runner/Release'
+          $copy = 'build/windows-launcher-probe'
+          Copy-Item $bundle $copy -Recurse -ErrorAction Stop
+          $original = (Get-FileHash "$copy/data/app.so").Hash
+          Copy-Item tool/windows/consumer_setup_smoke_test.dart example/lib/launcher_probe.dart -ErrorAction Stop
+          Push-Location example
+          flutter build windows --release --no-pub --target lib/launcher_probe.dart
+          if ($LASTEXITCODE) { throw 'Windows launcher test build failed' }
+          Pop-Location
+          Copy-Item "$bundle/data/app.so" "$copy/data/app.so" -Force -ErrorAction Stop
+          if ((Get-FileHash "$copy/data/app.so").Hash -eq $original) { throw 'Missing test entry point' }
+          @'
+          from pathlib import Path
+          from tool.windows.consumer_setup_smoke import exercise_consumer
+          root = Path('build').resolve()
+          exercise_consumer(root / 'windows-launcher-probe', 'vpn', root / 'windows-launcher-results',
+                            root / 'windows-runtime/runtime_probe.exe', example_vpn=True)
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Windows Release VPN launcher failed startup or cleanup' }
 
   vpn-routing:
     needs: build-and-proxy

@@ -17,6 +17,7 @@
 #include <functional>
 #include "asset_location.h"
 #include "preparation_report.h"
+#include "startup_waiter.h"
 #include "traffic_counters.h"
 
 namespace fs = std::filesystem;
@@ -57,6 +58,9 @@ class ProxyService {
    * @brief Stops the proxy service.
    */
   void Stop();
+  auto RequestStop() {
+    return std::make_shared<flutter_vless::native::StartupWaiter::StopRequest>(startup_waiter_);
+  }
 
   /**
    * @brief Checks if the service is running.
@@ -115,8 +119,7 @@ class ProxyService {
   // Thread synchronization and state
   std::atomic<bool> is_running_{false};
   std::atomic<bool> ready_{false};
-  std::mutex start_mutex_;
-  std::condition_variable start_changed_;
+  flutter_vless::native::StartupWaiter startup_waiter_;
   bool proxy_snapshot_ = false;
   unsigned long saved_proxy_flags_ = 0;
   std::wstring saved_proxy_server_, saved_proxy_bypass_, saved_proxy_pac_;

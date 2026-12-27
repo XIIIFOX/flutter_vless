@@ -337,16 +337,25 @@ open class FlutterVlessPacketTunnelProvider: NEPacketTunnelProvider {
         observer.start { [weak self] path in
             self?.watchdogQueue.async { [weak self] in self?.physicalPathChanged(path, epoch: epoch) }
         }
-        let snapshot = try await observer.initialSnapshot(deadline: ProcessInfo.processInfo.systemUptime + 5, onTimeout: { evidence in
-            rememberTunnelLog("Physical network path timed out before VPN routes: preference=\(evidence.preferenceObserved) scoped=\(evidence.scopedObservations) satisfied=\(evidence.satisfiedObservations) ownershipKnown=\(evidence.ownershipKnown) selectable=\(evidence.selectablePath)")
+        // Borrow from the existing 5 + 25 second budget during handover.
+        // A healthy path resumes immediately. Keep all scoped and ownership
+        // checks in the same observer and never submit a second VPN request.
+        let pathStart = ProcessInfo.processInfo.systemUptime
+        let snapshot = try await observer.initialSnapshot(deadline: pathStart + 15, onTimeout: { evidence in
+            let detail: NativeDiagnosticMessage = "Physical network path timed out before VPN routes: preference=\(evidence.preferenceObserved) scoped=\(evidence.scopedObservations) satisfied=\(evidence.satisfiedObservations) ownershipKnown=\(evidence.ownershipKnown) selectable=\(evidence.selectablePath)"
+            rememberTunnelLog(detail)
+            tunnelLog.error(detail)
         })
+        if physicalTiming.elapsedMilliseconds() >= 5000 {
+            tunnelLog.info("Physical network path recovered during startup elapsedMs=\(physicalTiming.elapsedMilliseconds())")
+        }
         rememberTunnelLog("Startup timing phase=physical-path elapsedMs=\(physicalTiming.elapsedMilliseconds())")
         guard sessionAdmission.isCurrent(epoch) else { throw CancellationError() }
         try watchdogQueue.sync {
             guard sessionAdmission.isCurrent(epoch), runtimeSource?.epoch == epoch else { throw CancellationError() }
             if !observedPhysicalPath { physicalPath = snapshot }
         }
-        let preparationDeadline = ProcessInfo.processInfo.systemUptime + 25
+        let preparationDeadline = min(pathStart + 30, ProcessInfo.processInfo.systemUptime + 25)
         var spec: RuntimeSpec
         do {
             let preparationTiming = NativeDiagnosticTimer()

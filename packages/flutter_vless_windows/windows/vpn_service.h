@@ -15,6 +15,7 @@
 #include "traffic_protection.h"
 #include "native_options.h"
 #include "protected_runtime.h"
+#include "startup_waiter.h"
 #include "packet_path_probe.h"
 #include "vpn_worker_candidate.h"
 #include "native_routing_spec.h"
@@ -72,6 +73,9 @@ class VpnService {
    * - Removes this session's capture routes before stopping Tun2Socks.
    */
   void Stop();
+  auto RequestStop() {
+    return std::make_shared<flutter_vless::native::StartupWaiter::StopRequest>(startup_waiter_);
+  }
   void Shutdown();
 
   /**
@@ -103,7 +107,8 @@ class VpnService {
       const std::optional<flutter_vless::native_routing::NativeRoutingIntent>& routing,
       const flutter_vless::xray_config::VpnRoutingProvenance& provenance, const std::string& auth_user,
       const flutter_vless::Ipv6TcpScope* retained_scope = nullptr,
-      flutter_vless::preparation::Report changes = {}, flutter_vless::preparation::Stage* failure = nullptr);
+      flutter_vless::preparation::Report changes = {}, flutter_vless::preparation::Stage* failure = nullptr,
+      std::chrono::steady_clock::time_point underlay_deadline = {});
   void StopWorkers();
   bool RetireIPv4Address();
   bool RetireIPv6Address();
@@ -113,6 +118,7 @@ class VpnService {
   std::atomic<bool> requested_{false};
   std::atomic<bool> ready_{false};
   std::thread vpn_thread_;
+  flutter_vless::native::StartupWaiter startup_waiter_;
   std::mutex state_mutex_;
   std::condition_variable state_changed_;
   std::unique_ptr<ProcessHandle> xray_process_;

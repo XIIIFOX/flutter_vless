@@ -111,6 +111,7 @@ class _HomePageState extends State<HomePage> {
   int? _importedBalancerNodes;
   bool _hasConnected = false;
   int? pendingConnectionRequest;
+  Future<void>? _initialization;
   late String reportEditorText;
   late FlutterVless flutterVless = FlutterVless(
     options: pluginOptions,
@@ -137,7 +138,7 @@ class _HomePageState extends State<HomePage> {
     config.addListener(_configurationEdited);
     certificateDirectory.addListener(_invalidatePreparation);
 
-    _initializePlugin(flutterVless);
+    unawaited(_loadVersion(flutterVless));
   }
 
   void _invalidatePreparation() {
@@ -192,17 +193,35 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _initializePlugin(FlutterVless plugin) async {
+  Future<void> _initialize(FlutterVless plugin) => plugin.initializeVless(
+        providerBundleIdentifier: 'dev.tfox.flutterXrayExample',
+        groupIdentifier: 'group.dev.tfox.flutterXray',
+      );
+
+  // A cold tap joins the in-flight initialization. Only a subsequent explicit
+  // action may retry a failed initialization. Version lookup never gates Start.
+  Future<void> _ensureReady() async {
+    final ready = _initialization ??= _initialize(flutterVless);
     try {
-      await plugin.initializeVless(
-          providerBundleIdentifier: 'dev.tfox.flutterXrayExample',
-          groupIdentifier: 'group.dev.tfox.flutterXray');
-      final version = await plugin.getCoreVersion();
-      if (mounted) setState(() => coreVersion = version);
-    } on MissingPluginException {
-      if (mounted) setState(() => coreVersion = missingPluginMessage);
+      await ready;
     } catch (_) {
-      if (mounted) setState(() => coreVersion = 'Unavailable');
+      if (identical(ready, _initialization)) _initialization = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _loadVersion(FlutterVless plugin) async {
+    String version;
+    try {
+      await _ensureReady();
+      version = await plugin.getCoreVersion();
+    } on MissingPluginException {
+      version = missingPluginMessage;
+    } catch (_) {
+      version = 'Unavailable';
+    }
+    if (mounted && identical(plugin, flutterVless)) {
+      setState(() => coreVersion = version);
     }
   }
 
@@ -221,9 +240,10 @@ class _HomePageState extends State<HomePage> {
                   final replacement = FlutterVless(
                       options: options,
                       onStatusChanged: _onStatusChanged);
-                  await replacement.initializeVless(
-                      providerBundleIdentifier: 'dev.tfox.flutterXrayExample',
-                      groupIdentifier: 'group.dev.tfox.flutterXray');
+                  final ready = _initialize(replacement);
+                  await ready;
+                  if (!mounted) return;
+                  _initialization = ready;
                   flutterVless = replacement;
                   pluginOptions = options;
                   await ExampleOptionsStorage.save(options);
@@ -256,9 +276,17 @@ class _HomePageState extends State<HomePage> {
         .showSnackBar(const SnackBar(content: Text(missingPluginMessage)));
   }
 
+  String get _permissionDenied =>
+      defaultTargetPlatform == TargetPlatform.windows
+          ? 'VPN needs administrator access. Open flutter_vless_example_vpn.exe '
+              'and approve the Windows prompt.'
+          : 'Permission denied';
+
   Future<void> _requestPermission() async {
     final bool ok;
     try {
+      await _ensureReady();
+      if (!mounted) return;
       ok = await flutterVless.requestPermission();
     } on MissingPluginException {
       _showMissingPlugin();
@@ -273,7 +301,7 @@ class _HomePageState extends State<HomePage> {
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? 'Permission granted' : 'Permission denied'),
+      content: Text(ok ? 'Permission granted' : _permissionDenied),
     ));
   }
 
@@ -283,11 +311,13 @@ class _HomePageState extends State<HomePage> {
     final request = preparationRequest;
     setState(() => pendingConnectionRequest = request);
     try {
+      await _ensureReady();
+      if (!mounted || request != preparationRequest) return;
       if (!proxyOnly && !await flutterVless.requestPermission()) {
         if (!mounted || request != preparationRequest) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Permission Denied'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_permissionDenied)),
+        );
         return;
       }
 

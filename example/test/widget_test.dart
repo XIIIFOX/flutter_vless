@@ -11,6 +11,13 @@ import 'package:flutter_vless_example/main.dart';
 import 'package:flutter_vless_example/routing.dart';
 
 void main() {
+  setUp(() {
+    // Event subscriptions belong to this test's fake clock and messenger.
+    final previous = VlessPlatform.instance;
+    VlessPlatform.instance = VlessMethodChannelAdapter();
+    addTearDown(() => VlessPlatform.instance = previous);
+  });
+
   void channels(Future<Object?> Function(MethodCall) handle) {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -27,6 +34,124 @@ void main() {
   const profile = '{"outbounds":[{"protocol":"freedom"}]}';
   const passed = {'preparationReport': {'version': 1, 'scope': 'host',
     'coreCheck': 'passed', 'changes': <String>[]}};
+
+  for (final platform in [
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+    TargetPlatform.android,
+    TargetPlatform.windows,
+  ]) {
+    testWidgets('cold Connect waits for initialization and $platform consent',
+        (tester) async {
+      final ready = Completer<void>(), consent = Completer<bool>();
+      final actions = <String>[];
+      channels((call) async {
+        switch (call.method) {
+          case 'initializeVless':
+            actions.add('initialize');
+            await ready.future;
+            return null;
+          case 'getCoreVersion':
+            return '26.10.21';
+          case 'requestPermission':
+            actions.add('permission');
+            return consent.future;
+          case 'startVless':
+            actions.add('start');
+            return passed;
+        }
+        return null;
+      });
+      await tester.pumpWidget(const MyApp());
+      await tester.enterText(find.byType(TextField).first, profile);
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(actions, ['initialize']);
+      expect(find.text('Disconnect'), findsOneWidget);
+      ready.complete();
+      await tester.pump();
+      expect(actions, ['initialize', 'permission']);
+      consent.complete(true);
+      await tester.pumpAndSettle();
+      expect(actions, ['initialize', 'permission', 'start']);
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.only(platform));
+
+    testWidgets('denied $platform consent requires a new explicit Connect',
+        (tester) async {
+      var permissions = 0, starts = 0;
+      channels((call) async {
+        if (call.method == 'getCoreVersion') return '26.10.21';
+        if (call.method == 'requestPermission') return ++permissions == 2;
+        if (call.method == 'startVless') {
+          starts++;
+          return passed;
+        }
+        return null;
+      });
+      await tester.pumpWidget(const MyApp());
+      await tester.enterText(find.byType(TextField).first, profile);
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(permissions, 1);
+      expect(starts, 0);
+      expect(find.textContaining('flutter_vless_example_vpn.exe'),
+          platform == TargetPlatform.windows ? findsOneWidget : findsNothing);
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(permissions, 2);
+      expect(starts, 1);
+    }, variant: TargetPlatformVariant.only(platform));
+  }
+
+  for (final action in ['stop', 'edit', 'failure', 'proxy']) {
+    testWidgets('cold Connect handles $action during initialization',
+        (tester) async {
+      final ready = Completer<void>();
+      var permissions = 0, starts = 0;
+      channels((call) async {
+        if (call.method == 'initializeVless') {
+          await ready.future;
+          if (action == 'failure') throw PlatformException(code: 'INIT');
+        }
+        if (call.method == 'getCoreVersion') return '26.10.21';
+        if (call.method == 'requestPermission') {
+          permissions++;
+          return true;
+        }
+        if (call.method == 'startVless') {
+          starts++;
+          return passed;
+        }
+        return null;
+      });
+      await tester.pumpWidget(const MyApp());
+      await tester.enterText(find.byType(TextField).first, profile);
+      if (action == 'proxy') {
+        await tester.ensureVisible(find.text('VPN Mode'));
+        await tester.tap(find.text('VPN Mode'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(starts, 0);
+      if (action == 'stop') await tester.tap(find.text('Disconnect'));
+      if (action == 'edit') {
+        await tester.enterText(find.byType(TextField).first, '{}');
+      }
+      ready.complete();
+      await tester.pump();
+      if (action == 'failure') {
+        // EventChannel cancels its stream outside the widget fake clock.
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      }
+      await tester.pumpAndSettle();
+      expect(permissions, 0);
+      expect(starts, action == 'proxy' ? 1 : 0);
+      expect(find.text('Connect'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final phase in ['permission', 'native start']) {
     testWidgets('pending startup $phase offers Disconnect instead of another Start',

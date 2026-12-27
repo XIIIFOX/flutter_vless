@@ -385,7 +385,7 @@ def ipv6_underlay_control(bundle, directory, probe):
 
 
 def test_case(bundle, mode, directory, probe, public_ip, underlay, baseline, reverse, ipv6_payload,
-              *, address_loss=None, ipv6_underlay=None, wintun_benchmark=None):
+              *, launcher, address_loss=None, ipv6_underlay=None, wintun_benchmark=None):
     receipt = directory / "final.json"
     active = directory / "live.json"
     proceed = directory / "continue"
@@ -425,7 +425,7 @@ def test_case(bundle, mode, directory, probe, public_ip, underlay, baseline, rev
             installation_baseline = setupapi_baseline() if measure_wintun_install else None
             runtime_before = private_runtime_directories() if confirm_private_runtime else None
             process = subprocess.Popen(
-                [str(bundle / "vless_setup_probe.exe")], cwd=bundle,
+                [str(bundle / launcher)], cwd=bundle,
                 env=dict(os.environ, FLUTTER_VLESS_CONSUMER_PLAN=str(plan_file)),
                 stdout=app_log, stderr=app_log,
             )
@@ -550,7 +550,7 @@ def test_case(bundle, mode, directory, probe, public_ip, underlay, baseline, rev
             finish.touch()
             assert process.wait(timeout=10) == 0, "Consumer exited with an error after Stop"
             normal_stop = True
-            result = dict(mode=mode, routing=direction, **times, routes=final["routes"],
+            result = dict(mode=mode, launcher=launcher, routing=direction, **times, routes=final["routes"],
                           active_https=200, restored_https=200)
             if owned_runtime is not None:
                 result["private_runtime"] = dict(bundle_bytes_match=True, distinct_file_identity=True,
@@ -629,11 +629,14 @@ def test_case(bundle, mode, directory, probe, public_ip, underlay, baseline, rev
                 assert guard.wait(timeout=10) == 0, "Runner network watchdog failed"
 
 
-def exercise_consumer(bundle, mode, directory, probe, *, wintun_benchmark=None):
+def exercise_consumer(bundle, mode, directory, probe, *, wintun_benchmark=None, example_vpn=False):
     assert os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true" \
         and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted", "Disposable Windows runner required"
     assert ctypes.windll.shell32.IsUserAnAdmin(), "Windows runner token is not elevated"
     assert probe.is_file(), "Native network observer missing"
+    assert not example_vpn or mode == "vpn"
+    launcher = "flutter_vless_example_vpn.exe" if example_vpn else "vless_setup_probe.exe"
+    assert (bundle / launcher).is_file(), f"Missing launcher {launcher}"
     # Reply synthetically only for the isolated DNS fixture. The runner needs
     # normal DNS while its own network traffic is captured by the VPN.
     fixtures.REAL_DNS = True
@@ -654,6 +657,7 @@ def exercise_consumer(bundle, mode, directory, probe, *, wintun_benchmark=None):
             case_directory = directory / ("reverse" if reverse else "original")
             case_directory.mkdir(parents=True)
             test_case(bundle, mode, case_directory, probe, public_ip, underlay, baseline, reverse, ipv6_payload,
+                      launcher=launcher,
                       address_loss="IPv4" if mode == "vpn" and reverse else None,
                       wintun_benchmark=wintun_benchmark)
         if mode == "vpn":
@@ -661,4 +665,4 @@ def exercise_consumer(bundle, mode, directory, probe, *, wintun_benchmark=None):
             case_directory.mkdir(parents=True)
             with ipv6_underlay_control(bundle, case_directory / "underlay", probe) as ipv6_underlay:
                 test_case(bundle, mode, case_directory, probe, public_ip, underlay, baseline, True, ipv6_payload,
-                          address_loss="IPv6", ipv6_underlay=ipv6_underlay)
+                          launcher=launcher, address_loss="IPv6", ipv6_underlay=ipv6_underlay)

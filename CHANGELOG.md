@@ -1,5 +1,9 @@
 ## 1.1.8+2
 
+* Make the first Connect in Example wait for plugin initialization and VPN consent. Ignore cancelled and superseded requests.
+* On iOS and macOS, keep the same startup request alive during network handover for up to 15 seconds within the existing 30-second preparation budget. Verify saved profiles and avoid prompting again after a rejected save.
+* On Android, handle notification and VPN permission prompts in sequence and keep the pending request through activity recreation.
+* On Windows, add a VPN launcher that requests administrator consent at launch, wait for a usable route and handle Stop and repeated starts without replacing a joinable status thread.
 * Fix “Forget quick-access profile” on macOS. Clearing permission leaves the active tunnel running. Example handles unavailable native actions and older plugin builds.
 * Refresh embedded CocoaPods frameworks on incremental Apple Example builds. Match the macOS control widget's signing identity to Runner when generating the target.
 * Use built-in Kotlin on Android with AGP 9.3.2 and JVM 17. Require Flutter 3.44 and Dart 3.12 or later for the plugin. The sample requires Flutter 3.47 and Dart 3.13 or later. This addresses [#36](https://github.com/XIIIFOX/flutter_vless/issues/36).

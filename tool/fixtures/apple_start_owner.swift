@@ -53,6 +53,12 @@ final class PacketTunnelManager {
     var proxyOnly = false, geoAssetsDirectory: String?, certificateAssetsDirectory: String?
     var vpnRouting: NativeRoutingIntent?
     var didSaveQuickProfile: ((Data) -> Void)?
+    var permissionBarrier: Barrier?
+    func testSaveAndLoadProfile() async -> Bool {
+        Kernel.events.append("permission:" + group)
+        if let permissionBarrier { await permissionBarrier.hold() }
+        return true
+    }
     init(providerBundleIdentifier: String, groupIdentifier: String, keychainAccessGroup: String?) { group = groupIdentifier }
     func start() async throws { Kernel.events.append("start:" + group + ":" + String(nativeOptions.initialDelayMs)) }
     func stop(waitForDisconnect: Bool) async throws {
@@ -93,6 +99,12 @@ final class Subject {
     var menuBarControl: VlessMenuBarControl?
     func refreshRuntimePolling(reason: String) {}
     // ACTUAL_INITIALIZE_ADMISSION
+    // ACTUAL_PERMISSION
+    func requestConsent() -> Reply {
+        let reply = Reply()
+        requestPermission(result: reply.resolve)
+        return reply
+    }
     func initialize(_ group: String, invalid: Bool = false, delay: Int = 100) -> FlutterError? {
         var options: [String: Any] = ["reconnect": ["initialDelayMs": delay, "maxDelayMs": 200, "maxAttempts": 1], "protection": ["onDemand": "disabled"]]
         if invalid { options["diagnostics"] = ["maxBytes": 4095] }
@@ -121,6 +133,26 @@ final class Subject {
             guard let error = result as? FlutterError else { return false }
             return error.code == "VPN_START_CANCELLED" && error.details as? [String: String] == ["stage": "prepare"] && !error.message.contains("private-")
         }
+        Kernel.reset()
+        let consent = Subject()
+        check("consent-before-init", await consent.requestConsent().value() as? Bool == false && Kernel.events.isEmpty)
+        precondition(consent.initialize("A") == nil)
+        let pending = Barrier()
+        let queue = consent.commands.submit { await pending.hold() }
+        await pending.waitUntilEntered()
+        let queued = consent.requestConsent()
+        precondition(consent.initialize("B") == nil)
+        await pending.release()
+        _ = try? await queue.value
+        check("queued-consent-owner-replaced", await queued.value() as? Bool == false && Kernel.events.isEmpty)
+        let prompt = Barrier()
+        consent.packetTunnelManager?.permissionBarrier = prompt
+        let requested = consent.requestConsent()
+        await prompt.waitUntilEntered()
+        precondition(consent.initialize("B", delay: 200) == nil)
+        await prompt.release()
+        check("in-flight-consent-owner-replaced", await requested.value() as? Bool == false && Kernel.events == ["permission:B"])
+        check("explicit-new-consent", await consent.requestConsent().value() as? Bool == true && Kernel.events == ["permission:B", "permission:B"])
         for proxy in [false, true] {
             Kernel.reset(); let subject = Subject(); precondition(subject.initialize("A") == nil)
             let barrier = Barrier(); let blocker = subject.commands.submit { await barrier.hold() }

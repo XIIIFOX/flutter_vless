@@ -392,7 +392,7 @@ class Boundaries(unittest.TestCase):
 
     def test_fresh_attempt_follows_no_tunnel_wfp_and_network_setup_follows_auth(self):
         service=sources()["vpn_service.cpp"]
-        startup=section(service,"  pending_candidate_ = std::move(candidate);","  const bool ready = startup->finished")
+        startup=section(service,"  pending_candidate_ = std::move(candidate);","  return startup_waiter_.Wait(")
         self.assertIn("protection_.Install(xray_executable_path_, nullptr,",startup)
         self.assertLess(startup.index("protection_.Install("),startup.index("&VpnService::RunVpn"))
         admission=section(service,"  const native::SocksReadinessBudget readiness_budget(","  bool adapter_ready = false;")

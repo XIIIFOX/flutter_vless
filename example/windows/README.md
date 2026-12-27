@@ -55,8 +55,11 @@ flutter run -d windows
 # Or: flutter build windows
 ```
 
-Run the application as Administrator for VPN mode. Proxy-only mode does not use
-Wintun or machine-wide VPN protection.
+For VPN mode, open `flutter_vless_example_vpn.exe` from the Release bundle and
+accept the Windows administrator prompt. Import your profile and press **Connect**
+once. Declining the prompt cancels launch. The standard `flutter_vless_example.exe`
+and `flutter run` inherit the caller's permissions. Use them for proxy-only mode
+or run them from an elevated terminal to test VPN mode.
 
 ## Notes
 

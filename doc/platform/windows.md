@@ -92,5 +92,19 @@ dart run flutter_vless:setup --platform windows --vpn
 flutter run -d windows
 ```
 
-Run the example from an elevated Windows terminal when testing VPN mode.
-The plugin does not download missing native binaries automatically.
+`flutter run` opens the standard launcher with the terminal's permissions.
+For VPN testing either use an elevated terminal or build the Release bundle
+with `flutter build windows --release`. On x64, open the appropriate launcher
+from `build/windows/x64/runner/Release` inside the Example project.
+
+- **VPN** — open `flutter_vless_example_vpn.exe`. Windows requests administrator
+  consent at launch when needed. After accepting, import the profile and press
+  **Connect** once. Cancelling the Windows prompt leaves the app closed.
+- **Proxy only** — open `flutter_vless_example.exe` and select proxy-only mode.
+  This launcher inherits the caller's permissions.
+
+Keep the complete trusted bundle together. The plugin's `requestPermission()`
+checks the current process token. It cannot elevate an already running process.
+The extra launcher belongs only to the Example. Consumer applications choose
+their own [Windows execution level](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests#trustinfo).
+The plugin does not download missing native binaries at runtime.

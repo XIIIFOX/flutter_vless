@@ -132,7 +132,7 @@ MANDATORY_SOURCES = (
     'tool/test_windows_numeric_ipv6_callers.py',
     'tool/windows/build_native_tests.cmd',
 ) + tuple('packages/flutter_vless_windows/windows/' + name for name in (
-    'vpn_service.cpp', 'vpn_service.h',
+    'vpn_service.cpp', 'vpn_service.h', 'startup_waiter.h',
     'traffic_protection.cpp', 'traffic_protection.h',
     'ipv6_tcp_scope.h', 'windows_underlay.h', 'xray_config.h',
     'vpn_worker_candidate.h', 'wfp_compat.h',

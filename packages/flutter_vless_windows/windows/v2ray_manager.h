@@ -28,6 +28,10 @@ class V2rayManager {
       flutter_vless::preparation::StartupOutcome* outcome = nullptr,
       flutter_vless::preparation::Report changes = {});
   void Stop();
+  auto RequestStop() {
+    // A Start can still be validating its candidate before its mode is known.
+    return std::make_pair(proxy_service_->RequestStop(), vpn_service_->RequestStop());
+  }
   void Shutdown();
   bool IsRunning() const;
   bool IsProtecting() const;

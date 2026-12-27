@@ -13,6 +13,7 @@
 #include <sstream>
 #include <thread>
 #include <chrono>
+#include <condition_variable>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -164,7 +165,8 @@ class FlutterVlessPlugin : public flutter::Plugin {
   // Status update thread
   std::thread status_thread_;  ///< Thread that periodically updates and sends status
   std::atomic<bool> is_running_{false};  ///< Flag indicating if Xray is running
-  std::atomic<bool> should_stop_{false};  ///< Flag to stop status update thread
+  bool should_stop_ = false;  // Protected by status_mutex_.
+  std::condition_variable status_changed_;
   
   // Thread synchronization
   std::mutex status_mutex_;  ///< Protects traffic statistics (total_upload_, total_download_, etc.)
@@ -200,6 +202,7 @@ class FlutterVlessPlugin : public flutter::Plugin {
   };
   std::optional<QuickProfile> quick_profile_; // Access only on operations_. Never persisted in plaintext.
   std::atomic<unsigned> options_generation_{0};
+  std::atomic<std::uint64_t> stop_generation_{0};
   std::atomic<std::uint64_t> quick_profile_generation_{0};
   std::atomic<int> last_tray_state_{-1};
   bool tray_pending_ = false;
@@ -237,7 +240,7 @@ class FlutterVlessPlugin : public flutter::Plugin {
       } else if (available && quick_profile_) {
         const bool ready = V2rayManager::GetInstance().Start(quick_profile_->config, false, options, quick_profile_->assets, quick_profile_->routing);
         is_running_ = ready || V2rayManager::GetInstance().IsProtecting();
-        if (is_running_) { start_time_ = std::chrono::steady_clock::now(); StartStatusTimer(); }
+        if (is_running_) StartStatusTimer();
         available = is_running_.load();
       } else { available = false; }
       const bool published_active = (manager.IsRunning() && !manager.IsProxyOnly()) || manager.IsProtecting();
@@ -309,14 +312,8 @@ FlutterVlessPlugin::FlutterVlessPlugin(flutter::PluginRegistrarWindows *registra
    * - The status_sink_ is protected by sink_mutex_ for thread-safe access
    * 
    * @details Initial Status:
-   * When Flutter first subscribes, we immediately send a DISCONNECTED status
-   * to ensure the UI has a known initial state. This happens synchronously
-   * on the UI thread, so it's safe to call EventSink directly.
-   * 
-   * @warning DO NOT MODIFY:
-   * The EventChannel handler logic is critical for UI communication. Changing
-   * the connection/disconnection logic or status format may break Flutter UI.
-   * The current implementation works correctly and should not be modified.
+   * A listener may attach after a successful Start or during protected
+   * recovery. Send the current state immediately on the platform thread.
    */
   auto status_handler = std::make_unique<
       flutter::StreamHandlerFunctions<flutter::EncodableValue>>(
@@ -329,11 +326,9 @@ FlutterVlessPlugin::FlutterVlessPlugin(flutter::PluginRegistrarWindows *registra
           status_sink_ = std::move(events);
         }
         
-        // Send initial DISCONNECTED status immediately (on UI thread)
-        // This callback is invoked on the Flutter platform (UI) thread,
-        // so it's safe to call EventSink->Success() directly without
-        // additional thread synchronization.
-        if (status_sink_) {
+        if (is_running_) {
+          UpdateStatus();
+        } else {
           flutter::EncodableList initial_status;
           initial_status.push_back(flutter::EncodableValue("0"));  // duration
           initial_status.push_back(flutter::EncodableValue("0"));  // upload speed
@@ -620,21 +615,33 @@ void FlutterVlessPlugin::HandleMethodCall(
         const auto options = native_options_;
         const auto generation = options_generation_.load();
         ++quick_profile_generation_; // Revoke a menu/queued action before admitting a new manual session.
-        operations_.Submit([this, config, proxy_only, assets, routing, shared_result, options, generation, preparation_changes]() {
+        const auto cancelled = [this, generation_at_start = stop_generation_.load()] {
+          return generation_at_start != stop_generation_.load();
+        };
+        operations_.Submit([this, config, proxy_only, assets, routing, shared_result, options, generation, preparation_changes, cancelled]() {
           std::lock_guard<std::mutex> lock(lifecycle_mutex_);
           LogMessage("Starting Xray...");
           flutter_vless::preparation::StartupOutcome outcome;
-          const bool ready = V2rayManager::GetInstance().Start(config, proxy_only, options, assets, routing, &outcome, preparation_changes);
+          const bool ready = !cancelled() && V2rayManager::GetInstance().Start(config, proxy_only, options, assets, routing, &outcome, preparation_changes);
+          const auto report_cancelled = [shared_result] {
+            shared_result->Error("VPN_START_CANCELLED", "Connection cancelled by Stop");
+          };
+          if (cancelled()) { RunOnUIThread(report_cancelled); return; }
           const bool protecting = V2rayManager::GetInstance().IsProtecting();
+          const bool was_running = is_running_;
           is_running_ = V2rayManager::GetInstance().IsRunning() || protecting;
           if (ready) ++quick_profile_generation_; // Invalidate menus opened while this Start was queued.
           if (ready && proxy_only) quick_profile_.reset();
           if (ready && !proxy_only && options.quick_enabled && generation == options_generation_.load()) quick_profile_ = QuickProfile{config, assets, routing};
           if (ready) {
-            start_time_ = std::chrono::steady_clock::now();
+            StartStatusTimer();
+          } else if (protecting && !was_running) {
+            // The first worker can fail while WFP stays active. Report its
+            // subsequent recovery without requiring a second Start.
             StartStatusTimer();
           }
-          RunOnUIThread([this, shared_result, ready, protecting, outcome]() {
+          RunOnUIThread([this, shared_result, ready, protecting, outcome, cancelled, report_cancelled]() {
+            if (cancelled()) { report_cancelled(); return; }
             RefreshTray();
             CompleteStartup(*shared_result, ready, protecting, outcome);
           });
@@ -654,17 +661,16 @@ void FlutterVlessPlugin::HandleMethodCall(
     std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> shared_result = std::move(result);
 
     ++quick_profile_generation_;
-    operations_.Submit([this, shared_result]() {
+    // Signal the wait before enqueueing Stop behind the Start it interrupts.
+    ++stop_generation_;
+    auto pending_stop = V2rayManager::GetInstance().RequestStop();
+    operations_.Submit([this, shared_result, pending_stop = std::move(pending_stop)]() {
       std::lock_guard<std::mutex> lock(lifecycle_mutex_);
       ++quick_profile_generation_;
       
       StopStatusTimer();
       V2rayManager::GetInstance().Stop();
       is_running_ = false;
-      total_upload_ = 0;
-      total_download_ = 0;
-      upload_speed_ = 0;
-      download_speed_ = 0;
       
       // Send DISCONNECTED status to Flutter UI
       flutter::EncodableList status;
@@ -756,22 +762,33 @@ void FlutterVlessPlugin::HandleMethodCall(
 }
 
 void FlutterVlessPlugin::StartStatusTimer() {
-  { std::lock_guard<std::mutex> lock(status_mutex_); upload_baseline_.Reset(); download_baseline_.Reset(); last_traffic_sample_time_.reset(); }
-  should_stop_ = false;
+  // A successful VPN replacement can occur without an intervening Stop.
+  // Assigning over a joinable std::thread would terminate the host process.
+  if (status_thread_.joinable()) StopStatusTimer();
+  {
+    std::lock_guard<std::mutex> lock(status_mutex_);
+    start_time_ = std::chrono::steady_clock::now();
+    upload_baseline_.Reset(); download_baseline_.Reset(); last_traffic_sample_time_.reset();
+    should_stop_ = false;
+  }
   status_thread_ = std::thread([this]() {
-    while (!should_stop_ && is_running_) {
+    while (is_running_) {
       UpdateStatus();
-      std::this_thread::sleep_for(std::chrono::seconds(1));
+      std::unique_lock<std::mutex> lock(status_mutex_);
+      if (status_changed_.wait_for(lock, std::chrono::seconds(1), [this] { return should_stop_; })) break;
     }
   });
 }
 
 void FlutterVlessPlugin::StopStatusTimer() {
-  should_stop_ = true;
+  { std::lock_guard<std::mutex> lock(status_mutex_); should_stop_ = true; }
+  status_changed_.notify_all();
   if (status_thread_.joinable()) {
     status_thread_.join();
   }
-  std::lock_guard<std::mutex> lock(status_mutex_); upload_baseline_.Reset(); download_baseline_.Reset(); last_traffic_sample_time_.reset();
+  std::lock_guard<std::mutex> lock(status_mutex_);
+  upload_baseline_.Reset(); download_baseline_.Reset(); last_traffic_sample_time_.reset();
+  total_upload_ = total_download_ = upload_speed_ = download_speed_ = 0;
 }
 
 

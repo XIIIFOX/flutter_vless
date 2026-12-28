@@ -65,6 +65,46 @@ def check_score(report, name, version):
     require(maximum >= 160 and total == maximum, "Full pana score required")
 
 
+def check_archive(name, version, listing):
+    # Pub suggests a patch bump for e.g. 1.1.9+1 -> 1.1.9+2. Only accept
+    # that single informational hint for the next build of the same version.
+    summary = listing.strip().splitlines()[-1] if listing.strip() else ""
+    if summary != "Package has 0 warnings.":
+        base, _, build = version.partition("+")
+        next_build = (
+            summary == "Package has 0 warnings and 1 hint."
+            and build.isdigit() and int(build) > 0
+            and f"The previous version is {base}+{int(build) - 1}." in listing
+            and "It seems you are not publishing an incremental update." in listing
+        )
+        if not next_build:
+            raise ValueError(listing[-1800:])
+    # A Flutter test cache can add tens of MB without changing the pana score.
+    forbidden = re.search(
+        r"── (build|test_cache|unit_test_assets|native_assets|\.dart_tool|[^\n]*\.dill)(?: \(|$)",
+        listing, re.MULTILINE,
+    )
+    require(not forbidden, f"{name}: generated files in the release archive")
+    size = re.search(r"Total compressed archive size: ([0-9.]+) (B|KB|MB)\.", listing)
+    require(size, f"{name}: missing or unexpected archive size")
+    kib = float(size[1]) * {"B": 1 / 1024, "KB": 1, "MB": 1024}[size[2]]
+    budget = 16384 if name == "flutter_vless" else 2048
+    require(0 < kib <= budget, f"{name}: archive exceeds {budget} KiB, inspect contents")
+    print(f"{name}: compressed size {size[1]} {size[2]}", flush=True)
+    if name == "flutter_vless":
+        cover = f"flutter-vless-hero-{version.split('+')[0]}.png"
+        require(cover in listing, f"Missing from archive: {cover}")
+    else:
+        require("main.dart" in listing, "Example missing from archive")
+
+
+def export_commit(commit, destination):
+    destination.mkdir()
+    with subprocess.Popen(["git", "archive", commit], cwd=ROOT, stdout=subprocess.PIPE) as archive:
+        subprocess.run(["tar", "-xf", "-", "-C", destination], stdin=archive.stdout, check=True)
+        require(archive.wait() == 0, "git archive failed")
+
+
 def check_package(directory, *, workspace):
     spec = (directory / "pubspec.yaml").read_text()
     name = re.search(r"^name: (\S+)$", spec, re.M)[1]
@@ -111,10 +151,7 @@ def release(name, publish):
     with tempfile.TemporaryDirectory(prefix="vless-pub-") as work:
         tmp = Path(work)
         source = tmp / "source"
-        source.mkdir()
-        with subprocess.Popen(["git", "archive", commit], cwd=ROOT, stdout=subprocess.PIPE) as archive:
-            subprocess.run(["tar", "-xf", "-", "-C", source], stdin=archive.stdout, check=True)
-            require(archive.wait() == 0, "git archive failed")
+        export_commit(commit, source)
         run(source, sys.executable, "-B", "tool/test_runtime_version_pins.py")
         package = source / PACKAGES[name]
         spec = (package / "pubspec.yaml").read_text()
@@ -127,16 +164,16 @@ def release(name, publish):
         paths = ["bin", "lib", "test"] if name == "flutter_vless" else ["lib", "example", "test"]
         run(package, "flutter", "analyze", "--no-pub", *paths)
         run(package, "flutter", "test", "--no-pub", "--reporter", "expanded")
+        # Never package a tree where Flutter has run tests or compiled code.
+        distribution = tmp / "distribution"
+        export_commit(commit, distribution)
+        package = distribution / PACKAGES[name]
+        run(package, "dart", "pub", "upgrade", "--no-example")
         listing = run(package, "dart", "pub", "publish", "--dry-run", capture=True)
-        if "Package has 0 warnings." not in listing:
-            raise ValueError(listing[-1800:])
+        check_archive(name, version, listing)
         if name == "flutter_vless":
-            cover = f"flutter-vless-hero-{version.split('+')[0]}.png"
-            images = [cover] + re.findall(r"^    path: screenshots/(\S+)$", spec, re.M)
-            for image in images:
+            for image in re.findall(r"^    path: screenshots/(\S+)$", spec, re.M):
                 require(image in listing, f"Missing from archive: {image}")
-        else:
-            require("main.dart" in listing, "Example missing from archive")
         # Use a separate tool project so pana cannot constrain the release.
         (tmp / "pubspec.yaml").write_text(
             "name: release_checker\npublish_to: none\nenvironment:\n"
@@ -147,6 +184,10 @@ def release(name, publish):
         check_score(json.loads(report), name, version)
         if publish:
             require_main(commit)
+            final = run(package, "dart", "pub", "publish", "--dry-run", capture=True)
+            check_archive(name, version, final)
+            require(final.split("Publishing ")[-1] == listing.split("Publishing ")[-1],
+                    "Archive listing changed during checks")
             run(package, "dart", "pub", "publish", "--force")
 
 

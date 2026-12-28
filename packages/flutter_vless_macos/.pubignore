@@ -1,3 +1,7 @@
+/build/
+**/build/
+*.dill
+coverage/
 pubspec_overrides.yaml
 pubspec.lock
 macos/XRay.xcframework.zip

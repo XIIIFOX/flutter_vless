@@ -14,12 +14,12 @@ separate values.
 | --- | --- |
 | `flutter_vless_platform_interface` | `1.1.9+1` |
 | `flutter_vless_android` | `1.1.9+1` |
-| `flutter_vless_macos` | `1.1.9+1` |
+| `flutter_vless_macos` | `1.1.9+2` |
 | `flutter_vless_windows` | `1.1.9+1` |
 | `flutter_vless` | `1.1.9+1` |
 
-The root requires `^1.1.9+1` for all three implementations and the platform
-interface. Each implementation also requires `^1.1.9+1` of the interface.
+The root requires `^1.1.9+2` for macOS to exclude the oversized archive, and
+`^1.1.9+1` for Android, Windows and the platform interface. Each implementation also requires `^1.1.9+1` of the interface.
 Native runtime revisions and application build numbers follow their own versioning.
 
 ## Native runtimes
@@ -99,14 +99,30 @@ python3 tool/pub_release.py flutter_vless_windows --publish
 python3 tool/pub_release.py flutter_vless --publish
 ```
 
-The release command takes a fresh Git archive, resolves hosted dependencies
+The release command exports **two** clean trees of the same Git commit. It resolves hosted dependencies
 without local overrides, runs analysis and tests, inspects the publication dry
 run and requires a full [pana](https://pub.dev/packages/pana) score with
 documentation enabled (currently 160/160). It checks the remote main commit
 again immediately before uploading. Stop on a failed or incomplete check.
+The dry run must report zero warnings. For a consecutive build suffix
+(`+1` to `+2`), pub may suggest a patch increment. Only that specific
+informational hint is accepted. Other hints require review.
 Never bypass the checks with a standalone forced upload.
 
 After indexing, verify each version and score on pub.dev. Install the root
 from an empty pub cache, confirm the resolved implementations, open the live
 README cover via the pub.dev image proxy and check all four screenshots.
 The registry may finish analyzing a version several minutes after upload.
+
+
+### Keep Flutter test output out of releases
+
+In macOS 1.1.9+1 a Flutter test kernel increased the compressed package from
+about 0.7 MB to 15 MB, despite a full pana score. Run tests only in the first
+tree. Use the second tree for packaging and check the file listing again
+immediately before upload. The checks reject build directories, compiled
+Dart kernels and unexpected archive growth. The current review limits are
+2 MiB per federated package and 16 MiB for the root, which includes the
+README artwork, screenshots and Example. Inspect any increase before
+changing those limits. A package-level `.pubignore` needs its own build
+exclusions even when Git ignores those paths.

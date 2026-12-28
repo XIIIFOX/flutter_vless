@@ -1,3 +1,7 @@
+## 1.1.9+2
+
+* Exclude the Flutter test kernel and generated assets from the package archive. The Xray `26.12.22-r1` and HEV `2.15.0` binaries and the tunnel implementation are unchanged.
+
 ## 1.1.9+1
 
 * Describe the macOS backend and show how to check whether the host has a Control Center extension.

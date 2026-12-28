@@ -41,7 +41,7 @@ dependencies:
     sdk: flutter
   flutter_vless_platform_interface: ^1.1.9+1
   flutter_vless_android: ^1.1.9+1
-  flutter_vless_macos: ^1.1.9+1
+  flutter_vless_macos: ^1.1.9+2
   flutter_vless_windows: ^1.1.9+1
   archive: ^4.8.0
   crypto: ^3.0.6

@@ -39,9 +39,11 @@ class TrojanURL extends FlutterVlessURL {
         publicKey: null,
         shortId: null,
         spiderX: null,
-        pinnedPeerCertSha256: uri.queryParameters["pcs"] ??
+        pinnedPeerCertSha256:
+            uri.queryParameters["pcs"] ??
             uri.queryParameters["pinnedPeerCertSha256"],
-        verifyPeerCertByName: uri.queryParameters["vcn"] ??
+        verifyPeerCertByName:
+            uri.queryParameters["vcn"] ??
             uri.queryParameters["verifyPeerCertByName"],
       );
       flow = uri.queryParameters["flow"] ?? "";
@@ -58,6 +60,7 @@ class TrojanURL extends FlutterVlessURL {
       );
     }
   }
+
   /// Trojan flow value from the link; empty when none was supplied.
   String flow = "";
 
@@ -77,33 +80,33 @@ class TrojanURL extends FlutterVlessURL {
 
   @override
   Map<String, dynamic> get outbound1 => buildProxyOutbound(
-        protocol: "trojan",
-        settings: {
-          "vnext": null,
-          "servers": [
-            {
-              "address": address,
-              "method": "chacha20-poly1305",
-              "ota": false,
-              "password": Uri.decodeComponent(uri.userInfo),
-              "port": port,
-              "level": level,
-              "email": null,
-              "flow": flow,
-              "ivCheck": null,
-              "users": null
-            }
-          ],
-          "response": null,
-          "network": null,
-          "address": null,
-          "port": null,
-          "domainStrategy": null,
-          "redirect": null,
-          "userLevel": null,
-          "inboundTag": null,
-          "secretKey": null,
-          "peers": null
+    protocol: "trojan",
+    settings: {
+      "vnext": null,
+      "servers": [
+        {
+          "address": address,
+          "method": "chacha20-poly1305",
+          "ota": false,
+          "password": Uri.decodeComponent(uri.userInfo),
+          "port": port,
+          "level": level,
+          "email": null,
+          "flow": flow,
+          "ivCheck": null,
+          "users": null,
         },
-      );
+      ],
+      "response": null,
+      "network": null,
+      "address": null,
+      "port": null,
+      "domainStrategy": null,
+      "redirect": null,
+      "userLevel": null,
+      "inboundTag": null,
+      "secretKey": null,
+      "peers": null,
+    },
+  );
 }

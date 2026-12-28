@@ -1,3 +1,8 @@
+## 1.1.9+1
+
+* Show how to check whether the backend can report the active balancer selections.
+* Keep Xray `26.12.22-r1` and the existing tunnel helper.
+
 ## 1.1.9
 
 * Retry a silent TCP open or a missing first reply once during periodic VPN health checks. Recheck the interface, addresses, processes and traffic protection before the retry. Keep the 2.25-second deadline and the startup checks.

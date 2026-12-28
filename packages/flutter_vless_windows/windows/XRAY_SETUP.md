@@ -1,6 +1,6 @@
 # Xray integration setup for Windows
 
-This guide describes Windows integration for flutter_vless 1.1.9.
+This guide describes Windows integration for flutter_vless 1.1.9+1.
 
 Use the [current Windows platform guide](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/windows.md)
 for runtime layout, administrator requirements, DNS/routing behavior and cleanup.

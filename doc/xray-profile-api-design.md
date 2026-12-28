@@ -5,7 +5,7 @@ atomic editing and exact JSON paths. Existing entry points and mutable models
 retain their contracts. Profiles launch through
 `startVless(remark: ..., config: profile.toCoreJson())`.
 
-`flutter_vless` 1.1.9 uses Xray-core 26.12.22 on Android, iOS, macOS and Windows.
+`flutter_vless` 1.1.9+1 uses Xray-core 26.12.22 on Android, iOS, macOS and Windows.
 The compatibility suite also covers Xray-core 26.10.31.
 
 ## Profile and editing

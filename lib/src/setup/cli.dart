@@ -41,7 +41,8 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
         .firstOrNull;
     if (platform == null) {
       throw const SetupException(
-          'Choose --platform macos, android, windows or ios.');
+        'Choose --platform macos, android, windows or ios.',
+      );
     }
     final mode = flags.containsKey('vpn') ? SetupMode.vpn : SetupMode.proxy;
     final isApple =
@@ -49,7 +50,8 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
     if ((!isApple || mode != SetupMode.vpn) &&
         ['bundle-id', 'group-id', 'team-id'].any(flags.containsKey)) {
       throw const SetupException(
-          'Apple signing identifiers apply to macOS or iOS with --vpn.');
+        'Apple signing identifiers apply to macOS or iOS with --vpn.',
+      );
     }
     if (platform != SetupPlatform.windows &&
         ['arch', 'runtime-dir'].any(flags.containsKey)) {
@@ -59,12 +61,14 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
     if (stageWintun &&
         (platform != SetupPlatform.windows || mode != SetupMode.vpn)) {
       throw const SetupException(
-          '--stage-wintun requires --platform windows --vpn.');
+        '--stage-wintun requires --platform windows --vpn.',
+      );
     }
     final directory = Directory(flags['project-dir'] ?? '.');
     if (!directory.existsSync()) {
       throw SetupException(
-          'Project directory does not exist: ${directory.path}.');
+        'Project directory does not exist: ${directory.path}.',
+      );
     }
     final request = SetupRequest(
       root: Directory(directory.resolveSymbolicLinksSync()),
@@ -77,7 +81,8 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
       runtimeDirectory: flags['runtime-dir'],
     );
     final dryRun = flags.containsKey('dry-run');
-    final clock = !doctor &&
+    final clock =
+        !doctor &&
             !dryRun &&
             Platform.environment['FLUTTER_VLESS_SETUP_TIMING'] == '1'
         ? (Stopwatch()..start())
@@ -86,7 +91,8 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
     final wintunPhases = <String, int>{};
     _checkProject(request, isApple: isApple);
     final plan = SetupPlan(request);
-    final interactive = !doctor &&
+    final interactive =
+        !doctor &&
         !dryRun &&
         !flags.containsKey('non-interactive') &&
         stdin.hasTerminal;
@@ -103,21 +109,27 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
     if (clock != null) timings['project_plan'] = clock.elapsedMilliseconds;
     WindowsWintunStaging? wintun;
     Future<void> inspectWintun() async {
-      wintun = await inspectWindowsWintun(request, run: (action, dll) async {
-        final start = clock?.elapsedMilliseconds;
-        final result = await runWindowsWintunCommand(action, dll,
+      wintun = await inspectWindowsWintun(
+        request,
+        run: (action, dll) async {
+          final start = clock?.elapsedMilliseconds;
+          final result = await runWindowsWintunCommand(
+            action,
+            dll,
             recordTiming: clock == null
                 ? null
                 : (phases) {
                     for (final entry in phases.entries) {
                       wintunPhases['${action}_${entry.key}'] = entry.value;
                     }
-                  });
-        if (clock != null) {
-          timings['wintun_$action'] = clock.elapsedMilliseconds - start!;
-        }
-        return result;
-      });
+                  },
+          );
+          if (clock != null) {
+            timings['wintun_$action'] = clock.elapsedMilliseconds - start!;
+          }
+          return result;
+        },
+      );
     }
 
     final projectReady =
@@ -145,12 +157,13 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
         stdout.writeln('  $action');
       }
       await plan.apply(
-          inspect: inspectDuringPreparation ? inspectWintun : null,
-          recordTiming: clock == null
-              ? null
-              : (stage, elapsed) {
-                  timings[stage] = elapsed;
-                });
+        inspect: inspectDuringPreparation ? inspectWintun : null,
+        recordTiming: clock == null
+            ? null
+            : (stage, elapsed) {
+                timings[stage] = elapsed;
+              },
+      );
       stdout.writeln('$title: project configured.');
       for (final path in plan.changedPaths) {
         stdout.writeln('  Updated $path');
@@ -159,7 +172,8 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
       if (pendingWintun != null && !pendingWintun.present) {
         final staged = await pendingWintun.stage();
         stdout.writeln(
-            staged ? 'Wintun driver staged.' : 'Wintun driver already staged.');
+          staged ? 'Wintun driver staged.' : 'Wintun driver already staged.',
+        );
       }
     }
     if (wintun?.present ?? false) {
@@ -169,11 +183,9 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
       stdout.writeln(note);
     }
     if (clock != null) {
-      stdout.writeln('WINDOWS_SETUP_TIMING ${jsonEncode({
-            ...timings,
-            'total': clock.elapsedMilliseconds,
-            if (stageWintun) 'wintun_phases': wintunPhases,
-          })}');
+      stdout.writeln(
+        'WINDOWS_SETUP_TIMING ${jsonEncode({...timings, 'total': clock.elapsedMilliseconds, if (stageWintun) 'wintun_phases': wintunPhases})}',
+      );
     }
   } on SetupException catch (error) {
     stderr.writeln('flutter_vless $command: ${error.message}');
@@ -182,8 +194,10 @@ Usage: dart run flutter_vless:$command --platform macos|android|windows|ios [--p
     stderr.writeln('flutter_vless $command: invalid pubspec.yaml.');
     exitCode = 65;
   } on FormatException {
-    stderr.writeln('flutter_vless $command: invalid project configuration. '
-        'Check pubspec.yaml and .dart_tool/package_config.json.');
+    stderr.writeln(
+      'flutter_vless $command: invalid project configuration. '
+      'Check pubspec.yaml and .dart_tool/package_config.json.',
+    );
     exitCode = 65;
   } on FileSystemException catch (error) {
     stderr.writeln('flutter_vless $command: ${error.message} (${error.path}).');
@@ -197,7 +211,7 @@ Map<String, String?> _parse(List<String> args) {
     'vpn',
     'dry-run',
     'non-interactive',
-    'stage-wintun'
+    'stage-wintun',
   };
   const options = {
     'platform',
@@ -241,29 +255,34 @@ void _checkProject(SetupRequest request, {required bool isApple}) {
   final pubspec = File(request.resolve('pubspec.yaml'));
   if (!pubspec.existsSync()) {
     throw const SetupException(
-        'Run this from a Flutter app or pass --project-dir.');
+      'Run this from a Flutter app or pass --project-dir.',
+    );
   }
   final yaml = loadYaml(pubspec.readAsStringSync());
   final dependencies = yaml is Map ? yaml['dependencies'] : null;
   if (dependencies is! Map || !dependencies.containsKey('flutter_vless')) {
     throw const SetupException(
-        'First add flutter_vless with flutter pub add flutter_vless.');
+      'First add flutter_vless with flutter pub add flutter_vless.',
+    );
   }
   final platform = request.platform.name;
   if (!Directory(request.resolve(platform)).existsSync()) {
     throw SetupException(
-        'Missing $platform folder. Run flutter create --platforms=$platform .');
+      'Missing $platform folder. Run flutter create --platforms=$platform .',
+    );
   }
   if (!isApple) return;
   final flutter = yaml['flutter'];
   final settings = flutter is Map ? flutter['config'] : null;
   if (settings is Map && settings['enable-swift-package-manager'] == false) {
     throw const SetupException(
-        'SwiftPM is disabled in this app. Enable SwiftPM in '
-        'pubspec.yaml or follow the manual CocoaPods setup guide.');
+      'SwiftPM is disabled in this app. Enable SwiftPM in '
+      'pubspec.yaml or follow the manual CocoaPods setup guide.',
+    );
   }
-  final config =
-      File(request.resolve(p.join('.dart_tool', 'package_config.json')));
+  final config = File(
+    request.resolve(p.join('.dart_tool', 'package_config.json')),
+  );
   if (config.existsSync()) {
     final decoded = jsonDecode(config.readAsStringSync());
     final version = decoded is Map ? decoded['flutterVersion'] : null;
@@ -274,8 +293,9 @@ void _checkProject(SetupRequest request, {required bool isApple}) {
           parts[1] != null &&
           (parts[0]! < 3 || (parts[0] == 3 && parts[1]! < 44))) {
         throw const SetupException(
-            'Apple setup requires Flutter 3.44+ with SwiftPM. '
-            'Update Flutter or use the platform setup guide.');
+          'Apple setup requires Flutter 3.44+ with SwiftPM. '
+          'Update Flutter or use the platform setup guide.',
+        );
       }
     }
   }

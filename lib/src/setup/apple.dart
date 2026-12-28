@@ -26,7 +26,9 @@ void planApple(SetupRequest request, SetupPlan plan, {SetupPrompt? prompt}) {
     preserveProject: true,
   )..raiseDeploymentFloor(minimum);
   void writeProject() => plan.writeText(
-      projectPath, crlf ? project.text.replaceAll('\n', '\r\n') : project.text);
+    projectPath,
+    crlf ? project.text.replaceAll('\n', '\r\n') : project.text,
+  );
 
   if (request.mode == SetupMode.proxy) {
     if (!ios) {
@@ -58,7 +60,8 @@ void planApple(SetupRequest request, SetupPlan plan, {SetupPrompt? prompt}) {
       : 'flutter_vless_macos_tunnel_support';
   final tunnel = '$platform/$tunnelTargetName';
   final providerPath = '$tunnel/PacketTunnelProvider.swift';
-  final provider = 'import $module\n\n'
+  final provider =
+      'import $module\n\n'
       'final class PacketTunnelProvider: FlutterVlessPacketTunnelProvider {}\n';
   final providerFile = File(request.resolve(providerPath));
   final providerExists = providerFile.existsSync();
@@ -74,64 +77,74 @@ void planApple(SetupRequest request, SetupPlan plan, {SetupPrompt? prompt}) {
   }
   final existingBundleIds = project.runnerSettings('PRODUCT_BUNDLE_IDENTIFIER');
   if (!ios && existingBundleIds.isEmpty) {
-    final appInfo =
-        File(request.resolve('macos/Runner/Configs/AppInfo.xcconfig'));
+    final appInfo = File(
+      request.resolve('macos/Runner/Configs/AppInfo.xcconfig'),
+    );
     if (appInfo.existsSync()) {
       final value = RegExp(
-              r'^\s*PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([A-Za-z0-9.-]+)',
-              multiLine: true)
-          .firstMatch(appInfo.readAsStringSync())
-          ?.group(1);
+        r'^\s*PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([A-Za-z0-9.-]+)',
+        multiLine: true,
+      ).firstMatch(appInfo.readAsStringSync())?.group(1);
       if (value != null) existingBundleIds.add(value);
     }
   }
   if (existingBundleIds.length > 1) {
     throw SetupException(
-        'Runner uses multiple bundle identifiers in $projectPath. '
-        'Set up each VPN scheme separately.');
+      'Runner uses multiple bundle identifiers in $projectPath. '
+      'Set up each VPN scheme separately.',
+    );
   }
-  final bundleId = request.bundleId ??
+  final bundleId =
+      request.bundleId ??
       existingBundleIds.firstOrNull ??
       prompt?.call('Bundle ID', null);
   if (bundleId == null || !_validIdentifier(bundleId)) {
     throw const SetupException(
-        'Provide a literal Apple bundle ID with --bundle-id.');
+      'Provide a literal Apple bundle ID with --bundle-id.',
+    );
   }
   final entitlementPath = '$tunnel/$tunnelTargetName.entitlements';
   final tunnelEntitlements = _Plist.read(request, entitlementPath);
   final existingGroups = tunnelEntitlements.strings(_appGroups);
   if (existingGroups.length > 1 && request.groupId == null) {
     throw const SetupException(
-        'The tunnel has multiple App Groups. Select one with --group-id.');
+      'The tunnel has multiple App Groups. Select one with --group-id.',
+    );
   }
   final suggestedGroup = existingGroups.firstOrNull ?? 'group.$bundleId';
-  final groupId = request.groupId ??
+  final groupId =
+      request.groupId ??
       existingGroups.firstOrNull ??
       prompt?.call('App Group', suggestedGroup) ??
       suggestedGroup;
   if (!groupId.startsWith('group.') || !_validIdentifier(groupId)) {
     throw const SetupException(
-        'Provide an Apple App Group starting with group. using --group-id.');
+      'Provide an Apple App Group starting with group. using --group-id.',
+    );
   }
   final teams = project.runnerSettings('DEVELOPMENT_TEAM')
     ..removeWhere((team) => team.isEmpty);
   if (teams.length > 1) {
     throw SetupException(
-        'Runner uses more than one signing team in $projectPath.');
+      'Runner uses more than one signing team in $projectPath.',
+    );
   }
-  final teamId = request.teamId ??
+  final teamId =
+      request.teamId ??
       teams.firstOrNull ??
       prompt?.call('Apple Team ID (Enter to defer signing)', null);
   if (teamId != null && !RegExp(r'^[A-Z0-9]{10}$').hasMatch(teamId)) {
     throw const SetupException(
-        'Provide a 10-character Apple Team ID with --team-id.');
+      'Provide a 10-character Apple Team ID with --team-id.',
+    );
   }
   if (request.teamId != null &&
       teams.isNotEmpty &&
       teams.single != request.teamId) {
     throw const SetupException(
-        'The requested Team ID differs from Runner’s signing team. '
-        'Choose the correct team in the project before configuring the tunnel.');
+      'The requested Team ID differs from Runner’s signing team. '
+      'Choose the correct team in the project before configuring the tunnel.',
+    );
   }
   final packagePath = _flutterPluginPath(request, ios: ios);
   project.configure(
@@ -141,11 +154,13 @@ void planApple(SetupRequest request, SetupPlan plan, {SetupPrompt? prompt}) {
     teamId: teamId,
   );
   project.setMissingRunnerEntitlements(
-      ios ? 'Runner/Runner.entitlements' : 'Runner/DebugProfile.entitlements');
+    ios ? 'Runner/Runner.entitlements' : 'Runner/DebugProfile.entitlements',
+  );
   final runnerEntitlements = <_Plist>[];
   for (final path in project.runnerSettings('CODE_SIGN_ENTITLEMENTS')) {
-    runnerEntitlements
-        .add(_Plist.read(request, _projectRelative(platform, path)));
+    runnerEntitlements.add(
+      _Plist.read(request, _projectRelative(platform, path)),
+    );
   }
   for (final entitlements in [tunnelEntitlements, ...runnerEntitlements]) {
     entitlements.addString(_appGroups, groupId);
@@ -157,7 +172,8 @@ void planApple(SetupRequest request, SetupPlan plan, {SetupPrompt? prompt}) {
     final infoPaths = project.runnerSettings('INFOPLIST_FILE');
     if (infoPaths.isEmpty) {
       throw SetupException(
-          'Runner has no explicit Info.plist in $projectPath.');
+        'Runner has no explicit Info.plist in $projectPath.',
+      );
     }
     for (final path in infoPaths) {
       final relative = _projectRelative(platform, path);
@@ -165,9 +181,11 @@ void planApple(SetupRequest request, SetupPlan plan, {SetupPrompt? prompt}) {
       final existing = info.string(_keychainSetting);
       if (existing != null && existing != groupId) {
         final entitlements = [tunnelEntitlements, ...runnerEntitlements];
-        if (!entitlements.every((item) =>
-            item.strings('keychain-access-groups').contains(existing) ||
-            item.strings(_appGroups).contains(existing))) {
+        if (!entitlements.every(
+          (item) =>
+              item.strings('keychain-access-groups').contains(existing) ||
+              item.strings(_appGroups).contains(existing),
+        )) {
           throw SetupException(
             '$relative sets a different $_keychainSetting. Confirm that '
             'Runner and $tunnelTargetName both have access to that group.',
@@ -190,9 +208,10 @@ void planApple(SetupRequest request, SetupPlan plan, {SetupPrompt? prompt}) {
   }
   plan.writeText(providerPath, provider);
   writeProject();
-  plan.notes
-      .add('Initialize FlutterVless with providerBundleIdentifier: $bundleId '
-          'and groupIdentifier: $groupId.');
+  plan.notes.add(
+    'Initialize FlutterVless with providerBundleIdentifier: $bundleId '
+    'and groupIdentifier: $groupId.',
+  );
   if (teamId == null) {
     plan.notes.add('Signing needs an Apple Team ID before deploying the VPN.');
   }
@@ -206,7 +225,8 @@ String _requiredText(SetupRequest request, String path) {
   final file = File(request.resolve(path));
   if (!file.existsSync()) {
     throw SetupException(
-        'Missing $path. Add the ${request.platform.name} Flutter platform first.');
+      'Missing $path. Add the ${request.platform.name} Flutter platform first.',
+    );
   }
   return file.readAsStringSync();
 }
@@ -216,13 +236,15 @@ String _flutterPluginPath(SetupRequest request, {required bool ios}) {
   final configFile = File(request.resolve(configPath));
   if (!configFile.existsSync()) {
     throw const SetupException(
-        'Run flutter pub get to resolve the Apple Swift package.');
+      'Run flutter pub get to resolve the Apple Swift package.',
+    );
   }
   final config = jsonDecode(configFile.readAsStringSync());
   final packages = config is Map ? config['packages'] : null;
   if (packages is! List) {
     throw const SetupException(
-        'Invalid .dart_tool/package_config.json. Run flutter pub get.');
+      'Invalid .dart_tool/package_config.json. Run flutter pub get.',
+    );
   }
   final packageName = ios ? 'flutter_vless' : 'flutter_vless_macos';
   final package = packages
@@ -232,18 +254,22 @@ String _flutterPluginPath(SetupRequest request, {required bool ios}) {
   final rootUri = package?['rootUri'];
   if (rootUri is! String) {
     throw SetupException(
-        '$packageName is missing from package_config.json. Run flutter pub get.');
+      '$packageName is missing from package_config.json. Run flutter pub get.',
+    );
   }
   final uri = configFile.parent.uri.resolve(rootUri);
   if (uri.scheme != 'file') {
     throw SetupException(
-        '$packageName has an invalid package path. Run flutter pub get.');
+      '$packageName has an invalid package path. Run flutter pub get.',
+    );
   }
   final root = Directory.fromUri(uri).path;
-  if (!File(p.join(root, request.platform.name, packageName, 'Package.swift'))
-      .existsSync()) {
+  if (!File(
+    p.join(root, request.platform.name, packageName, 'Package.swift'),
+  ).existsSync()) {
     throw SetupException(
-        'The resolved $packageName does not contain its Apple Swift package.');
+      'The resolved $packageName does not contain its Apple Swift package.',
+    );
   }
   final basename = p.basename(p.normalize(root));
   final name = basename == packageName || basename.startsWith('$packageName-')
@@ -256,8 +282,10 @@ bool _validIdentifier(String id) =>
     RegExp(r'^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$').hasMatch(id);
 
 String _projectRelative(String platform, String path) {
-  final relative =
-      path.replaceFirst(RegExp(r'^\$\((?:SRCROOT|PROJECT_DIR)\)/'), '');
+  final relative = path.replaceFirst(
+    RegExp(r'^\$\((?:SRCROOT|PROJECT_DIR)\)/'),
+    '',
+  );
   if (p.isAbsolute(relative) ||
       p.split(relative).contains('..') ||
       relative.contains(r'$')) {
@@ -291,8 +319,11 @@ ${ios ? '' : '\t<key>LSMinimumSystemVersion</key>\n\t<string>\$(MACOSX_DEPLOYMEN
 class _Plist {
   _Plist(this.path, this._document, this._contents, this._dictionary);
 
-  factory _Plist.read(SetupRequest request, String path,
-      {bool required = false}) {
+  factory _Plist.read(
+    SetupRequest request,
+    String path, {
+    bool required = false,
+  }) {
     final file = File(request.resolve(path));
     final content = required || file.existsSync()
         ? _requiredText(request, path)
@@ -326,7 +357,8 @@ class _Plist {
         _value('NSExtensionPrincipalClass', extension)?.innerText !=
             r'$(PRODUCT_MODULE_NAME).PacketTunnelProvider') {
       throw SetupException(
-          '$path does not declare the expected Packet Tunnel provider.');
+        '$path does not declare the expected Packet Tunnel provider.',
+      );
     }
   }
 
@@ -388,9 +420,12 @@ class _Plist {
     final old = _value(key);
     if (old == null) {
       _add(
-          key,
-          XmlElement.tag('array',
-              children: [XmlText('\n\t\t'), entry, XmlText('\n\t')]));
+        key,
+        XmlElement.tag(
+          'array',
+          children: [XmlText('\n\t\t'), entry, XmlText('\n\t')],
+        ),
+      );
     } else {
       old.children.addAll([XmlText('\t'), entry, XmlText('\n\t')]);
       _changed = true;

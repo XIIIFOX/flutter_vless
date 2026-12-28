@@ -27,31 +27,35 @@ class AppleProject {
       ios ? 'IPHONEOS_DEPLOYMENT_TARGET' : 'MACOSX_DEPLOYMENT_TARGET';
 
   String get _projectId => _requiredMatch(
-        RegExp(r'rootObject = ([A-Z0-9]{24})(?: /\*[^*]*\*/)?;'),
-        'project root',
-      );
+    RegExp(r'rootObject = ([A-Z0-9]{24})(?: /\*[^*]*\*/)?;'),
+    'project root',
+  );
 
   String get _runnerId =>
       _targetId('Runner') ?? _projectError('Runner target is missing.');
 
   List<String> _targetConfigs(String id) => _configurationIds(
-        _requiredMatchIn(
-          _objectBlock(id).text,
-          RegExp(r'buildConfigurationList = ([A-Z0-9]{24})(?: /\*)?'),
-          'build configuration list',
-        ),
-      );
+    _requiredMatchIn(
+      _objectBlock(id).text,
+      RegExp(r'buildConfigurationList = ([A-Z0-9]{24})(?: /\*)?'),
+      'build configuration list',
+    ),
+  );
 
   bool get hasTunnel => _targetId(tunnelTargetName) != null;
 
-  Set<String> runnerSettings(String key) => _targetConfigs(_runnerId)
-      .map((id) => _setting(id, key))
-      .whereType<String>()
-      .toSet();
+  Set<String> runnerSettings(String key) => _targetConfigs(
+    _runnerId,
+  ).map((id) => _setting(id, key)).whereType<String>().toSet();
 
   Set<String> get runnerConfigurationNames => _targetConfigs(_runnerId)
-      .map((id) => _requiredMatchIn(_objectBlock(id).text,
-          RegExp(r'\bname = "?(.*?)"?;'), 'build configuration name'))
+      .map(
+        (id) => _requiredMatchIn(
+          _objectBlock(id).text,
+          RegExp(r'\bname = "?(.*?)"?;'),
+          'build configuration name',
+        ),
+      )
       .toSet();
 
   void setMissingRunnerEntitlements(String path) {
@@ -72,11 +76,10 @@ class AppleProject {
   }
 
   String? _setting(String id, String key) {
-    final value =
-        RegExp('^\\s*${RegExp.escape(key)} = ([^;]+);', multiLine: true)
-            .firstMatch(_objectBlock(id).text)
-            ?.group(1)
-            ?.trim();
+    final value = RegExp(
+      '^\\s*${RegExp.escape(key)} = ([^;]+);',
+      multiLine: true,
+    ).firstMatch(_objectBlock(id).text)?.group(1)?.trim();
     if (value != null && value.startsWith('"') && value.endsWith('"')) {
       return value.substring(1, value.length - 1);
     }
@@ -120,12 +123,14 @@ class AppleProject {
       RegExp(r'productRefGroup = ([A-Z0-9]{24}) /\*'),
       'products group',
     );
-    final runnerTargetId = _targetId('Runner') ??
+    final runnerTargetId =
+        _targetId('Runner') ??
         (throw StateError('Could not find Runner target in project.pbxproj.'));
     final tunnelTargetId = _targetId(tunnelTargetName) ?? _id();
 
-    final supportPackageId =
-        _ensureLocalPackageReference(pluginPackageRelativePath);
+    final supportPackageId = _ensureLocalPackageReference(
+      pluginPackageRelativePath,
+    );
     final supportProductId = _ensurePackageProductDependency(
       productName: tunnelProductName,
       packageId: supportPackageId,
@@ -136,16 +141,18 @@ class AppleProject {
       productId: supportProductId,
     );
 
-    final networkFileId =
-        _ensureFrameworkFileReference('NetworkExtension.framework');
+    final networkFileId = _ensureFrameworkFileReference(
+      'NetworkExtension.framework',
+    );
     final networkBuildFileId = _ensureFrameworkBuildFile(
       name: 'NetworkExtension.framework',
       fileId: networkFileId,
     );
 
     final tunnelProductFileId = _ensureProductFileReference();
-    final tunnelEmbedBuildFileId =
-        _ensureExtensionEmbedBuildFile(tunnelProductFileId);
+    final tunnelEmbedBuildFileId = _ensureExtensionEmbedBuildFile(
+      tunnelProductFileId,
+    );
     final proxyId = _ensureContainerProxy(projectId, tunnelTargetId);
     final dependencyId = _ensureTargetDependency(proxyId, tunnelTargetId);
 
@@ -186,18 +193,16 @@ class AppleProject {
         'XrayTunnel.entitlements',
         'lastKnownFileType = text.plist.entitlements; path = XrayTunnel.entitlements; sourceTree = "<group>";',
       );
-      _addGroup(
-        tunnelGroupId,
-        tunnelTargetName,
-        [
-          '$providerFileId /* PacketTunnelProvider.swift */',
-          '$infoFileId /* Info.plist */',
-          '$entitlementsFileId /* XrayTunnel.entitlements */',
-        ],
-        path: tunnelTargetName,
-      );
+      _addGroup(tunnelGroupId, tunnelTargetName, [
+        '$providerFileId /* PacketTunnelProvider.swift */',
+        '$infoFileId /* Info.plist */',
+        '$entitlementsFileId /* XrayTunnel.entitlements */',
+      ], path: tunnelTargetName);
       _appendListEntry(
-          mainGroupId, 'children', '$tunnelGroupId /* $tunnelTargetName */');
+        mainGroupId,
+        'children',
+        '$tunnelGroupId /* $tunnelTargetName */',
+      );
 
       _addFrameworksPhase(tunnelFrameworksId, [
         '$supportBuildFileId /* $tunnelProductName in Frameworks */',
@@ -224,9 +229,15 @@ class AppleProject {
         teamId,
       );
       _appendListEntry(
-          projectId, 'targets', '$tunnelTargetId /* $tunnelTargetName */');
-      _appendListEntry(productGroupId, 'children',
-          '$tunnelProductFileId /* $tunnelTargetName.appex */');
+        projectId,
+        'targets',
+        '$tunnelTargetId /* $tunnelTargetName */',
+      );
+      _appendListEntry(
+        productGroupId,
+        'children',
+        '$tunnelProductFileId /* $tunnelTargetName.appex */',
+      );
       _ensureTargetAttributes(projectId, tunnelTargetId);
     }
 
@@ -297,14 +308,15 @@ class AppleProject {
 
   String _ensureLocalPackageReference(String pluginPackageRelativePath) {
     final packageName = ios ? 'flutter_vless' : 'flutter_vless_macos';
-    final existing = RegExp(
-      r'([A-Z0-9]{24}) /\* XCLocalSwiftPackageReference "[^"]*" \*/ = \{\s*isa = XCLocalSwiftPackageReference;\s*relativePath = ([^;]+);',
-      multiLine: true,
-    ).allMatches(text).where((reference) {
-      final path = reference.group(2)!.replaceAll('"', '');
-      final name = path.split('/').last;
-      return name == packageName || name.startsWith('$packageName-');
-    }).firstOrNull;
+    final existing =
+        RegExp(
+          r'([A-Z0-9]{24}) /\* XCLocalSwiftPackageReference "[^"]*" \*/ = \{\s*isa = XCLocalSwiftPackageReference;\s*relativePath = ([^;]+);',
+          multiLine: true,
+        ).allMatches(text).where((reference) {
+          final path = reference.group(2)!.replaceAll('"', '');
+          final name = path.split('/').last;
+          return name == packageName || name.startsWith('$packageName-');
+        }).firstOrNull;
     if (existing != null) {
       final id = existing.group(1)!;
       _patchLocalPackageReference(id, pluginPackageRelativePath);
@@ -312,15 +324,12 @@ class AppleProject {
     }
 
     final id = _id();
-    _insertObject(
-      'XCLocalSwiftPackageReference',
-      '''
+    _insertObject('XCLocalSwiftPackageReference', '''
 \t\t$id /* XCLocalSwiftPackageReference "$pluginPackageRelativePath" */ = {
 \t\t\tisa = XCLocalSwiftPackageReference;
 \t\t\trelativePath = ${_pbxStringLiteral(pluginPackageRelativePath)};
 \t\t};
-''',
-    );
+''');
     return id;
   }
 
@@ -342,9 +351,7 @@ class AppleProject {
     String pluginPackageRelativePath,
   ) {
     text = text.replaceAll(
-      RegExp(
-        '$id /\\* XCLocalSwiftPackageReference "[^"]*" \\*/',
-      ),
+      RegExp('$id /\\* XCLocalSwiftPackageReference "[^"]*" \\*/'),
       '$id /* XCLocalSwiftPackageReference "$pluginPackageRelativePath" */',
     );
   }
@@ -368,16 +375,13 @@ class AppleProject {
     }
 
     final id = _id();
-    _insertObject(
-      'XCSwiftPackageProductDependency',
-      '''
+    _insertObject('XCSwiftPackageProductDependency', '''
 \t\t$id /* $productName */ = {
 \t\t\tisa = XCSwiftPackageProductDependency;
 \t\t\tpackage = $packageId /* XCLocalSwiftPackageReference "$pluginPackageRelativePath" */;
 \t\t\tproductName = $productName;
 \t\t};
-''',
-    );
+''');
     return id;
   }
 
@@ -388,9 +392,7 @@ class AppleProject {
   }) {
     final block = _objectBlock(id);
     final updatedBlock = block.text.replaceFirst(
-      RegExp(
-        r'package = [A-Z0-9]{24}(?: /\*[^*]*\*/)?;',
-      ),
+      RegExp(r'package = [A-Z0-9]{24}(?: /\*[^*]*\*/)?;'),
       'package = $packageId /* XCLocalSwiftPackageReference "$pluginPackageRelativePath" */;',
     );
     text = text.replaceRange(block.start, block.end, updatedBlock);
@@ -485,9 +487,7 @@ class AppleProject {
     }
 
     final id = _id();
-    _insertObject(
-      'PBXContainerItemProxy',
-      '''
+    _insertObject('PBXContainerItemProxy', '''
 \t\t$id /* PBXContainerItemProxy */ = {
 \t\t\tisa = PBXContainerItemProxy;
 \t\t\tcontainerPortal = $projectId /* Project object */;
@@ -495,8 +495,7 @@ class AppleProject {
 \t\t\tremoteGlobalIDString = $tunnelTargetId;
 \t\t\tremoteInfo = $tunnelTargetName;
 \t\t};
-''',
-    );
+''');
     return id;
   }
 
@@ -507,42 +506,40 @@ class AppleProject {
       final body = match.group(2)!;
       if (body.contains('target = $tunnelTargetId /* $tunnelTargetName */;') &&
           body.contains(
-              'targetProxy = $proxyId /* PBXContainerItemProxy */;')) {
+            'targetProxy = $proxyId /* PBXContainerItemProxy */;',
+          )) {
         return match.group(1)!;
       }
     }
 
     final id = _id();
-    _insertObject(
-      'PBXTargetDependency',
-      '''
+    _insertObject('PBXTargetDependency', '''
 \t\t$id /* PBXTargetDependency */ = {
 \t\t\tisa = PBXTargetDependency;
 \t\t\ttarget = $tunnelTargetId /* $tunnelTargetName */;
 \t\t\ttargetProxy = $proxyId /* PBXContainerItemProxy */;
 \t\t};
-''',
-    );
+''');
     return id;
   }
 
   String _ensureEmbedExtensionsPhase(String runnerTargetId) {
     final runner = _objectBlock(runnerTargetId).text;
-    final existing = RegExp(
-      r'([A-Z0-9]{24}) /\* Embed Foundation Extensions \*/ = \{\s*isa = PBXCopyFilesBuildPhase;',
-      multiLine: true,
-    ).allMatches(text).where((candidate) {
-      return runner
-          .contains('${candidate.group(1)!} /* Embed Foundation Extensions */');
-    }).firstOrNull;
+    final existing =
+        RegExp(
+          r'([A-Z0-9]{24}) /\* Embed Foundation Extensions \*/ = \{\s*isa = PBXCopyFilesBuildPhase;',
+          multiLine: true,
+        ).allMatches(text).where((candidate) {
+          return runner.contains(
+            '${candidate.group(1)!} /* Embed Foundation Extensions */',
+          );
+        }).firstOrNull;
     if (existing != null) {
       return existing.group(1)!;
     }
 
     final id = _id();
-    _insertObject(
-      'PBXCopyFilesBuildPhase',
-      '''
+    _insertObject('PBXCopyFilesBuildPhase', '''
 \t\t$id /* Embed Foundation Extensions */ = {
 \t\t\tisa = PBXCopyFilesBuildPhase;
 \t\t\tbuildActionMask = 2147483647;
@@ -553,26 +550,30 @@ class AppleProject {
 \t\t\tname = "Embed Foundation Extensions";
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t};
-''',
-    );
+''');
     _appendListEntry(
-        runnerTargetId, 'buildPhases', '$id /* Embed Foundation Extensions */');
+      runnerTargetId,
+      'buildPhases',
+      '$id /* Embed Foundation Extensions */',
+    );
     return id;
   }
 
   void _orderIosEmbedPhase(String runnerTargetId, String embedPhaseId) {
     final runner = _objectBlock(runnerTargetId);
-    final phases =
-        RegExp(r'buildPhases = \(([\s\S]*?)\);').firstMatch(runner.text);
+    final phases = RegExp(
+      r'buildPhases = \(([\s\S]*?)\);',
+    ).firstMatch(runner.text);
     final entries = phases?.group(1);
     if (entries == null) _projectError('Could not read Runner build phases.');
     final embed = RegExp(
-            '^\\t+$embedPhaseId /\\* Embed Foundation Extensions \\*/,\\n',
-            multiLine: true)
-        .firstMatch(entries);
-    final thinBinary =
-        RegExp(r'^\t+[A-Z0-9]{24} /\* Thin Binary \*/,', multiLine: true)
-            .firstMatch(entries);
+      '^\\t+$embedPhaseId /\\* Embed Foundation Extensions \\*/,\\n',
+      multiLine: true,
+    ).firstMatch(entries);
+    final thinBinary = RegExp(
+      r'^\t+[A-Z0-9]{24} /\* Thin Binary \*/,',
+      multiLine: true,
+    ).firstMatch(entries);
     if (embed == null || thinBinary == null || embed.start < thinBinary.start) {
       return;
     }
@@ -599,11 +600,13 @@ class AppleProject {
     );
   }
 
-  void _addGroup(String id, String comment, List<String> children,
-      {String? path}) {
-    _insertObject(
-      'PBXGroup',
-      '''
+  void _addGroup(
+    String id,
+    String comment,
+    List<String> children, {
+    String? path,
+  }) {
+    _insertObject('PBXGroup', '''
 \t\t$id /* $comment */ = {
 \t\t\tisa = PBXGroup;
 \t\t\tchildren = (
@@ -611,14 +614,11 @@ ${children.map((child) => '\t\t\t\t$child,').join('\n')}
 \t\t\t);
 ${path == null ? '' : '\t\t\tpath = $path;\n'}\t\t\tsourceTree = "<group>";
 \t\t};
-''',
-    );
+''');
   }
 
   void _addFrameworksPhase(String id, List<String> files) {
-    _insertObject(
-      'PBXFrameworksBuildPhase',
-      '''
+    _insertObject('PBXFrameworksBuildPhase', '''
 \t\t$id /* Frameworks */ = {
 \t\t\tisa = PBXFrameworksBuildPhase;
 \t\t\tbuildActionMask = 2147483647;
@@ -627,14 +627,11 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
 \t\t\t);
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t};
-''',
-    );
+''');
   }
 
   void _addSourcesPhase(String id, List<String> files) {
-    _insertObject(
-      'PBXSourcesBuildPhase',
-      '''
+    _insertObject('PBXSourcesBuildPhase', '''
 \t\t$id /* Sources */ = {
 \t\t\tisa = PBXSourcesBuildPhase;
 \t\t\tbuildActionMask = 2147483647;
@@ -643,14 +640,11 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
 \t\t\t);
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t};
-''',
-    );
+''');
   }
 
   void _addResourcesPhase(String id) {
-    _insertObject(
-      'PBXResourcesBuildPhase',
-      '''
+    _insertObject('PBXResourcesBuildPhase', '''
 \t\t$id /* Resources */ = {
 \t\t\tisa = PBXResourcesBuildPhase;
 \t\t\tbuildActionMask = 2147483647;
@@ -658,8 +652,7 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
 \t\t\t);
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t};
-''',
-    );
+''');
   }
 
   void _addNativeTarget(
@@ -671,9 +664,7 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
     String productFileId,
     String supportProductId,
   ) {
-    _insertObject(
-      'PBXNativeTarget',
-      '''
+    _insertObject('PBXNativeTarget', '''
 \t\t$id /* $tunnelTargetName */ = {
 \t\t\tisa = PBXNativeTarget;
 \t\t\tbuildConfigurationList = $configListId /* Build configuration list for PBXNativeTarget "$tunnelTargetName" */;
@@ -694,8 +685,7 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
 \t\t\tproductReference = $productFileId /* $tunnelTargetName.appex */;
 \t\t\tproductType = "com.apple.product-type.app-extension";
 \t\t};
-''',
-    );
+''');
   }
 
   void _addBuildConfigurationList(
@@ -726,9 +716,7 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
         ),
       );
     }
-    _insertObject(
-      'XCConfigurationList',
-      '''
+    _insertObject('XCConfigurationList', '''
 \t\t$listId /* Build configuration list for $owner */ = {
 \t\t\tisa = XCConfigurationList;
 \t\t\tbuildConfigurations = (
@@ -739,8 +727,7 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
 \t\t\tdefaultConfigurationIsVisible = 0;
 \t\t\tdefaultConfigurationName = Release;
 \t\t};
-''',
-    );
+''');
   }
 
   String _flutterGeneratedConfig() {
@@ -748,8 +735,11 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
         ? 'Flutter/Generated.xcconfig'
         : 'Flutter/ephemeral/Flutter-Generated.xcconfig';
     final id = _id();
-    _addFileReference(id, 'Flutter generated settings',
-        'lastKnownFileType = text.xcconfig; path = "$path"; sourceTree = SOURCE_ROOT;');
+    _addFileReference(
+      id,
+      'Flutter generated settings',
+      'lastKnownFileType = text.xcconfig; path = "$path"; sourceTree = SOURCE_ROOT;',
+    );
     return id;
   }
 
@@ -764,12 +754,13 @@ ${files.map((file) => '\t\t\t\t$file,').join('\n')}
     final isDebug = name == 'Debug';
     final platformSettings = ios
         ? '\t\t\t\tAPPLICATION_EXTENSION_API_ONLY = YES;\n'
-            '\t\t\t\tTARGETED_DEVICE_FAMILY = "1,2";\n'
+              '\t\t\t\tTARGETED_DEVICE_FAMILY = "1,2";\n'
         : '\t\t\t\t"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";\n'
-            '\t\t\t\tENABLE_APP_SANDBOX = YES;\n'
-            '\t\t\t\tREGISTER_APP_GROUPS = YES;\n';
-    final executableFrameworkPath =
-        ios ? '@executable_path/Frameworks' : '@executable_path/../Frameworks';
+              '\t\t\t\tENABLE_APP_SANDBOX = YES;\n'
+              '\t\t\t\tREGISTER_APP_GROUPS = YES;\n';
+    final executableFrameworkPath = ios
+        ? '@executable_path/Frameworks'
+        : '@executable_path/../Frameworks';
     final hostFrameworkPath = ios
         ? '@executable_path/../../Frameworks'
         : '@executable_path/../../../../Frameworks';
@@ -858,12 +849,21 @@ ${isDebug ? '\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = "-Onone";\n' : ''}\t\t\t};
         '$tunnelTargetName/$tunnelTargetName.entitlements',
       );
       _setBuildSetting(
-          configId, 'PRODUCT_BUNDLE_IDENTIFIER', '$bundleId.$tunnelTargetName');
+        configId,
+        'PRODUCT_BUNDLE_IDENTIFIER',
+        '$bundleId.$tunnelTargetName',
+      );
       _raiseDeployment(configId, deploymentTarget);
       _setBuildSetting(
-          configId, 'CURRENT_PROJECT_VERSION', r'"$(FLUTTER_BUILD_NUMBER)"');
+        configId,
+        'CURRENT_PROJECT_VERSION',
+        r'"$(FLUTTER_BUILD_NUMBER)"',
+      );
       _setBuildSetting(
-          configId, 'MARKETING_VERSION', r'"$(FLUTTER_BUILD_NAME)"');
+        configId,
+        'MARKETING_VERSION',
+        r'"$(FLUTTER_BUILD_NAME)"',
+      );
       if (!ios) _setBuildSetting(configId, 'REGISTER_APP_GROUPS', 'YES');
       _setBuildSetting(configId, 'SKIP_INSTALL', 'YES');
       if (teamId != null) {
@@ -875,24 +875,29 @@ ${isDebug ? '\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = "-Onone";\n' : ''}\t\t\t};
   List<String> _configurationIds(String configListId) {
     final block = _objectBlock(configListId).text;
     final configurations = _requiredMatchIn(
-        block,
-        RegExp(r'buildConfigurations = \(([\s\S]*?)\);'),
-        'build configurations');
-    return RegExp(r'([A-Z0-9]{24})(?: /\*[^*]*\*/)?\s*,')
-        .allMatches(configurations)
-        .map((match) => match.group(1)!)
-        .toList();
+      block,
+      RegExp(r'buildConfigurations = \(([\s\S]*?)\);'),
+      'build configurations',
+    );
+    return RegExp(
+      r'([A-Z0-9]{24})(?: /\*[^*]*\*/)?\s*,',
+    ).allMatches(configurations).map((match) => match.group(1)!).toList();
   }
 
   void _setBuildSetting(String configId, String key, String value) {
     final block = _objectBlock(configId);
-    final keyPattern =
-        RegExp('(^\\s*)"?${RegExp.escape(key)}"? = [^;]+;', multiLine: true);
+    final keyPattern = RegExp(
+      '(^\\s*)"?${RegExp.escape(key)}"? = [^;]+;',
+      multiLine: true,
+    );
     final match = keyPattern.firstMatch(block.text);
     if (match != null) {
       final replacement = '${match.group(1)}$key = $value;';
       text = text.replaceRange(
-          block.start + match.start, block.start + match.end, replacement);
+        block.start + match.start,
+        block.start + match.end,
+        replacement,
+      );
       return;
     }
 
@@ -903,8 +908,9 @@ ${isDebug ? '\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = "-Onone";\n' : ''}\t\t\t};
 
   void _removeFrameworkFromTarget(String targetId, String frameworkName) {
     final targetBlock = _objectBlock(targetId).text;
-    final frameworksIdMatch =
-        RegExp(r'([A-Z0-9]{24}) /\* Frameworks \*/').firstMatch(targetBlock);
+    final frameworksIdMatch = RegExp(
+      r'([A-Z0-9]{24}) /\* Frameworks \*/',
+    ).firstMatch(targetBlock);
     if (frameworksIdMatch == null) return;
     final frameworksId = frameworksIdMatch.group(1)!;
     final frameworksBlock = _objectBlock(frameworksId);
@@ -929,8 +935,10 @@ ${isDebug ? '\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = "-Onone";\n' : ''}\t\t\t};
     }
     for (final id in ids) {
       text = text.replaceAll(
-        RegExp('^\\s*$id /\\* [^\\n]*? \\*/ = \\{[^\\n]*?;\\n',
-            multiLine: true),
+        RegExp(
+          '^\\s*$id /\\* [^\\n]*? \\*/ = \\{[^\\n]*?;\\n',
+          multiLine: true,
+        ),
         '',
       );
       text = text.replaceAll(
@@ -942,19 +950,26 @@ ${isDebug ? '\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = "-Onone";\n' : ''}\t\t\t};
 
   void _appendListEntry(String objectId, String listName, String entry) {
     final block = _objectBlock(objectId);
-    final list =
-        RegExp('$listName = \\(([\\s\\S]*?)\\);').firstMatch(block.text);
+    final list = RegExp(
+      '$listName = \\(([\\s\\S]*?)\\);',
+    ).firstMatch(block.text);
     if (list == null) {
       final insert = block.end - '\t\t};\n'.length;
       text = text.replaceRange(
-          insert, insert, '\t\t\t$listName = (\n\t\t\t\t$entry,\n\t\t\t);\n');
+        insert,
+        insert,
+        '\t\t\t$listName = (\n\t\t\t\t$entry,\n\t\t\t);\n',
+      );
       return;
     }
     if (list.group(1)!.contains(entry.split(' /* ').first)) return;
     final close = block.start + list.end - 2;
     final whitespace = RegExp(r'\s*$').firstMatch(list.group(1)!)!.group(0)!;
     text = text.replaceRange(
-        close - whitespace.length, close, '\n\t\t\t\t$entry,\n\t\t\t');
+      close - whitespace.length,
+      close,
+      '\n\t\t\t\t$entry,\n\t\t\t',
+    );
   }
 
   void _insertObject(String sectionName, String objectText) {
@@ -962,8 +977,11 @@ ${isDebug ? '\t\t\t\tSWIFT_OPTIMIZATION_LEVEL = "-Onone";\n' : ''}\t\t\t};
     if (end < 0) {
       final objectsStart = text.indexOf('objects = {');
       final insert = text.indexOf('\n', objectsStart) + 1;
-      text = text.replaceRange(insert, insert,
-          '\n/* Begin $sectionName section */\n$objectText/* End $sectionName section */\n');
+      text = text.replaceRange(
+        insert,
+        insert,
+        '\n/* Begin $sectionName section */\n$objectText/* End $sectionName section */\n',
+      );
       return;
     }
     text = text.replaceRange(end, end, objectText);
@@ -1040,7 +1058,8 @@ bool _versionLessThan(String actual, String minimum) {
   final floor = minimum.split('.').map(int.parse).toList();
   if (parts.contains(null)) {
     _projectError(
-        'Cannot resolve deployment target "$actual". Set it to at least $minimum.');
+      'Cannot resolve deployment target "$actual". Set it to at least $minimum.',
+    );
   }
   for (var index = 0; index < max(parts.length, floor.length); index++) {
     final value = index < parts.length ? parts[index]! : 0;

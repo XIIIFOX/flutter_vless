@@ -87,11 +87,14 @@ class SocksURL extends FlutterVlessURL {
   void _parseLegacyFullBase64() {
     final fragmentStart = url.indexOf('#');
     final queryStart = url.indexOf('?');
-    final end = [
-      if (fragmentStart > -1) fragmentStart,
-      if (queryStart > -1) queryStart,
-    ].fold<int>(
-        url.length, (current, index) => index < current ? index : current);
+    final end =
+        [
+          if (fragmentStart > -1) fragmentStart,
+          if (queryStart > -1) queryStart,
+        ].fold<int>(
+          url.length,
+          (current, index) => index < current ? index : current,
+        );
     final encoded = url.substring('socks://'.length, end);
     final decoded = _tryDecodeBase64(encoded);
     if (decoded == null) {
@@ -121,21 +124,21 @@ class SocksURL extends FlutterVlessURL {
 
   @override
   Map<String, dynamic> get outbound1 => buildProxyOutbound(
-        protocol: "socks",
-        settings: {
-          "servers": [
-            {
-              "address": address,
-              "level": level,
-              "method": "chacha20-poly1305",
-              "ota": false,
-              "password": "",
-              "port": port,
-              "users": [
-                {"level": level, "user": username, "pass": password}
-              ]
-            }
-          ]
+    protocol: "socks",
+    settings: {
+      "servers": [
+        {
+          "address": address,
+          "level": level,
+          "method": "chacha20-poly1305",
+          "ota": false,
+          "password": "",
+          "port": port,
+          "users": [
+            {"level": level, "user": username, "pass": password},
+          ],
         },
-      );
+      ],
+    },
+  );
 }

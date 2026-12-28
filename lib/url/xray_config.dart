@@ -33,8 +33,9 @@ class XrayJsonConfig extends FlutterVlessURL {
     }
 
     const XrayConfigValidator().validate(decodedConfig);
-    rawConfig = sanitizeXrayJson(decodedConfig, preserveStructure: true)
-        as Map<String, dynamic>;
+    rawConfig =
+        sanitizeXrayJson(decodedConfig, preserveStructure: true)
+            as Map<String, dynamic>;
   }
 
   /// Structurally checked configuration used by [fullConfiguration].

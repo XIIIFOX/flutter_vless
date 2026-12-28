@@ -39,10 +39,12 @@ final class CorePath {
 /// [toCoreJson] to the existing `startVless` API for runtime preparation.
 /// A profile can contain credentials. Keep it out of application logs.
 final class XrayProfile {
-  XrayProfile._(this._document,
-      {this._memberTags = const {},
-      this._blockingGroups = const {},
-      this._defaultRuleIndex});
+  XrayProfile._(
+    this._document, {
+    this._memberTags = const {},
+    this._blockingGroups = const {},
+    this._defaultRuleIndex,
+  });
 
   /// Imports one JSON or JSONC object, preserving its fields and array order.
   factory XrayProfile.fromJson(String source) {
@@ -76,10 +78,12 @@ final class XrayProfile {
   /// Edits a separate draft and snapshots its result once [configure] returns.
   /// References from another draft can be reacquired by index.
   XrayProfile edit(void Function(XrayProfileDraft) configure) {
-    final draft = XrayProfileDraft._(_copyMap(_document),
-        tags: _memberTags,
-        blockingGroups: _blockingGroups,
-        defaultRuleIndex: _defaultRuleIndex);
+    final draft = XrayProfileDraft._(
+      _copyMap(_document),
+      tags: _memberTags,
+      blockingGroups: _blockingGroups,
+      defaultRuleIndex: _defaultRuleIndex,
+    );
     configure(draft);
     return draft._finish();
   }
@@ -95,12 +99,13 @@ final class XrayProfile {
 
 /// Changes a single Xray profile snapshot within a build or edit callback.
 final class XrayProfileDraft {
-  XrayProfileDraft._(this._document,
-      {Map<String, Set<String>> tags = const {},
-      Set<String> blockingGroups = const {},
-      int? defaultRuleIndex})
-      : _memberTags = Map.of(tags),
-        _blockingGroups = Set.of(blockingGroups) {
+  XrayProfileDraft._(
+    this._document, {
+    Map<String, Set<String>> tags = const {},
+    Set<String> blockingGroups = const {},
+    int? defaultRuleIndex,
+  }) : _memberTags = Map.of(tags),
+       _blockingGroups = Set.of(blockingGroups) {
     if (defaultRuleIndex != null) {
       _previousDefault = _entryAt(_routingArray('rules'), defaultRuleIndex);
     }
@@ -132,9 +137,9 @@ final class XrayProfileDraft {
     final tag = suppliedTag == null || suppliedTag == ''
         ? _allocateTag('node', outbounds.$2)
         : _tag(outbound);
-    if (outbounds.$2
-        .whereType<JsonMap>()
-        .any((entry) => _maybeTag(entry) == tag)) {
+    if (outbounds.$2.whereType<JsonMap>().any(
+      (entry) => _maybeTag(entry) == tag,
+    )) {
       throw ArgumentError('An outbound with this tag already exists');
     }
     outbound[tagKey] = tag;
@@ -146,8 +151,10 @@ final class XrayProfileDraft {
 
   /// References an existing tagged outbound by its document index.
   NodeRef nodeAt(int index) {
-    final entry =
-        _entryAt(_array(CorePath.root, _document, 'outbounds'), index);
+    final entry = _entryAt(
+      _array(CorePath.root, _document, 'outbounds'),
+      index,
+    );
     return NodeRef._(_reference(entry), _tag(entry));
   }
 
@@ -259,13 +266,13 @@ final class XrayProfileDraft {
   /// Replaces the ordered final rules on an existing Freedom outbound.
   /// Other outbound settings stay intact. A rule with an explicit delay or
   /// log level also sets the minimum Core version to 26.11.9.
-  void setFreedomFinalRules(
-    NodeRef node,
-    List<XrayFreedomFinalRule> rules,
-  ) {
+  void setFreedomFinalRules(NodeRef node, List<XrayFreedomFinalRule> rules) {
     _nodeTag(node);
-    final (outboundPath, outbounds) =
-        _array(CorePath.root, _document, 'outbounds');
+    final (outboundPath, outbounds) = _array(
+      CorePath.root,
+      _document,
+      'outbounds',
+    );
     final outbound = _references[node._id]!;
     final protocol = readXraySchemaField(outbound, 'protocol');
     if (protocol is! String ||
@@ -295,18 +302,19 @@ final class XrayProfileDraft {
   void setGeoDataSchedule(XrayGeoDataSchedule schedule, {NodeRef? outbound}) {
     final (key, geodata) = _object('geodata');
     final assets = schedule._assets;
-    final outboundKey =
-        outbound == null ? null : _schemaKey(geodata, 'outbound');
+    final outboundKey = outbound == null
+        ? null
+        : _schemaKey(geodata, 'outbound');
     final changes = {
       _schemaKey(geodata, 'cron'): schedule._expression,
       if (assets != null)
         _schemaKey(geodata, 'assets'): [
-          for (final asset in assets) asset._toCore()
+          for (final asset in assets) asset._toCore(),
         ],
       if (outbound != null) outboundKey!: _nodeTag(outbound),
     };
     XrayGeodataUpdate.validate({
-      key: {...geodata, ...changes}
+      key: {...geodata, ...changes},
     });
     final path = CorePath.root.key(key);
     final writes = changes.keys.map(path.key).toList();
@@ -365,8 +373,10 @@ final class XrayProfileDraft {
     }
     if (last is int && parent is List<Object?> && last < parent.length) {
       // Removing an element shifts the positions of its following siblings.
-      _record(CorePath._(path._segments.sublist(0, path._segments.length - 1)),
-          replace: replace);
+      _record(
+        CorePath._(path._segments.sublist(0, path._segments.length - 1)),
+        replace: replace,
+      );
       parent.removeAt(last);
       return;
     }
@@ -407,10 +417,12 @@ final class XrayProfileDraft {
   }
 
   XrayProfile _finish() {
-    if (_geoDataOutbound
-        case (final key, final geodata, final field, final node)
-        when identical(_document[key], geodata) &&
-            geodata[field] == node._tag) {
+    if (_geoDataOutbound case (
+      final key,
+      final geodata,
+      final field,
+      final node,
+    ) when identical(_document[key], geodata) && geodata[field] == node._tag) {
       _nodeTag(node);
     }
     if (_typedRules.isNotEmpty) {
@@ -422,10 +434,12 @@ final class XrayProfileDraft {
     final defaultRuleIndex = _finishDefaultRoute();
     _validateGroups();
     _writeObserver();
-    return XrayProfile._(_freezeMap(_document),
-        memberTags: Map.unmodifiable(_memberTags),
-        blockingGroups: Set.unmodifiable(_blockingGroups),
-        defaultRuleIndex: defaultRuleIndex);
+    return XrayProfile._(
+      _freezeMap(_document),
+      memberTags: Map.unmodifiable(_memberTags),
+      blockingGroups: Set.unmodifiable(_blockingGroups),
+      defaultRuleIndex: defaultRuleIndex,
+    );
   }
 
   int? _finishDefaultRoute() {
@@ -433,8 +447,9 @@ final class XrayProfileDraft {
     final previous = _previousDefault;
     if (target == null && previous == null) return null;
     if (target == null && !_addedRule) {
-      final index = _routingEntries('rules')
-          .indexWhere((entry) => identical(entry, previous));
+      final index = _routingEntries(
+        'rules',
+      ).indexWhere((entry) => identical(entry, previous));
       return index < 0 ? null : index;
     }
     final array = _routingArray('rules');
@@ -446,7 +461,8 @@ final class XrayProfileDraft {
         index < 0 &&
         rules.whereType<JsonMap>().any(_isCatchAll)) {
       throw ArgumentError(
-          'Replace the existing catch-all explicitly before setting a default');
+        'Replace the existing catch-all explicitly before setting a default',
+      );
     }
     if (target == null && (index < 0 || !_addedRule)) {
       return index < 0 ? null : index;
@@ -456,11 +472,7 @@ final class XrayProfileDraft {
     }
     final entry = target == null
         ? previous!
-        : {
-            'type': 'field',
-            'network': 'tcp,udp',
-            ..._target(target),
-          };
+        : {'type': 'field', 'network': 'tcp,udp', ..._target(target)};
     _append(array, entry);
     if (index >= 0) rules.removeAt(index);
     return rules.length - 1;
@@ -484,7 +496,8 @@ final class XrayProfileDraft {
     final script = readXraySchemaField(routing, 'script');
     if (script != null && script != '') {
       throw ArgumentError(
-          'Typed routes cannot be combined with a routing script');
+        'Typed routes cannot be combined with a routing script',
+      );
     }
     return (key, routing);
   }
@@ -527,8 +540,9 @@ final class XrayProfileDraft {
 
   String _boundTag(Object id, String tag, List<Object?> entries) {
     final entry = _references[id];
-    final matches =
-        entries.whereType<JsonMap>().where((item) => _maybeTag(item) == tag);
+    final matches = entries.whereType<JsonMap>().where(
+      (item) => _maybeTag(item) == tag,
+    );
     if (entry == null ||
         matches.length != 1 ||
         !identical(matches.single, entry)) {
@@ -538,7 +552,10 @@ final class XrayProfileDraft {
   }
 
   String _nodeTag(NodeRef node) => _boundTag(
-      node._id, node._tag, _array(CorePath.root, _document, 'outbounds').$2);
+    node._id,
+    node._tag,
+    _array(CorePath.root, _document, 'outbounds').$2,
+  );
 
   JsonMap _target(RouteTarget target) {
     switch (target._kind) {
@@ -547,26 +564,34 @@ final class XrayProfileDraft {
       case _RouteTargetKind.group:
         final group = target._group!;
         return {
-          'balancerTag':
-              _boundTag(group._id, group._tag, _routingArray('balancers').$2)
+          'balancerTag': _boundTag(
+            group._id,
+            group._tag,
+            _routingArray('balancers').$2,
+          ),
         };
       case _RouteTargetKind.direct:
       case _RouteTargetKind.block:
         final node = _builtIn.putIfAbsent(
-            target._kind,
-            () => addNode(ProxyNode.fromMap({
-                  'protocol': target._kind == _RouteTargetKind.direct
-                      ? 'freedom'
-                      : 'blackhole',
-                })));
+          target._kind,
+          () => addNode(
+            ProxyNode.fromMap({
+              'protocol': target._kind == _RouteTargetKind.direct
+                  ? 'freedom'
+                  : 'blackhole',
+            }),
+          ),
+        );
         return {'outboundTag': _nodeTag(node)};
     }
   }
 
   String _allocateTag(String kind, List<Object?> entries) {
     final tags = _tagReferences(_document).toSet();
-    final existing =
-        entries.whereType<JsonMap>().map(_maybeTag).whereType<String>();
+    final existing = entries
+        .whereType<JsonMap>()
+        .map(_maybeTag)
+        .whereType<String>();
     final prefixes = kind == 'node' ? _selectorPrefixes().toSet() : <String>{};
     final stem = 'fv-profile-$kind-';
     bool unused(String tag) =>
@@ -615,9 +640,9 @@ final class XrayProfileDraft {
       final matches = groups.where((group) => _maybeTag(group) == tag).length;
       if (matches > 1) throw ArgumentError('A typed group tag is ambiguous');
       if (matches == 0) {
-        if (_routingEntries('rules')
-            .whereType<JsonMap>()
-            .any((rule) => readXraySchemaField(rule, 'balancerTag') == tag)) {
+        if (_routingEntries('rules').whereType<JsonMap>().any(
+          (rule) => readXraySchemaField(rule, 'balancerTag') == tag,
+        )) {
           throw ArgumentError('Remove rules that target the deleted group');
         }
         _memberTags.remove(tag);
@@ -625,12 +650,15 @@ final class XrayProfileDraft {
       }
     }
     if (_memberTags.isEmpty) return;
-    final outboundEntries = _array(CorePath.root, _document, 'outbounds')
-        .$2
-        .whereType<JsonMap>()
+    final outboundEntries = _array(
+      CorePath.root,
+      _document,
+      'outbounds',
+    ).$2.whereType<JsonMap>().toList();
+    final outbounds = outboundEntries
+        .map(_maybeTag)
+        .whereType<String>()
         .toList();
-    final outbounds =
-        outboundEntries.map(_maybeTag).whereType<String>().toList();
     for (final group in groups) {
       final tag = _maybeTag(group);
       final members = _memberTags[tag];
@@ -644,11 +672,13 @@ final class XrayProfileDraft {
           .toList();
       if (selected.length != members.length || !members.containsAll(selected)) {
         throw ArgumentError(
-            'Balancer selectors must match exactly the requested outbounds');
+          'Balancer selectors must match exactly the requested outbounds',
+        );
       }
       final strategy = readXraySchemaField(group, 'strategy');
-      final type =
-          strategy is JsonMap ? readXraySchemaField(strategy, 'type') : null;
+      final type = strategy is JsonMap
+          ? readXraySchemaField(strategy, 'type')
+          : null;
       final requiredProbe = switch (type is String ? type.toLowerCase() : '') {
         'leastping' => _HealthProbeKind.http,
         'leastload' => _HealthProbeKind.burst,
@@ -657,11 +687,14 @@ final class XrayProfileDraft {
       final fallback = readXraySchemaField(group, 'fallbackTag');
       if (_blockingGroups.contains(tag) &&
           (fallback == null ||
-              !outboundEntries.any((entry) =>
-                  _maybeTag(entry) == fallback &&
-                  readXraySchemaField(entry, 'protocol') == 'blackhole'))) {
+              !outboundEntries.any(
+                (entry) =>
+                    _maybeTag(entry) == fallback &&
+                    readXraySchemaField(entry, 'protocol') == 'blackhole',
+              ))) {
         throw ArgumentError(
-            'The balancer block fallback must remain a Blackhole outbound');
+          'The balancer block fallback must remain a Blackhole outbound',
+        );
       }
       if (requiredProbe != null || fallback != null && fallback != '') {
         if (fallback is! String ||
@@ -683,8 +716,9 @@ final class XrayProfileDraft {
       throw ArgumentError('Typed groups require one observation provider');
     }
     final existing = burst ?? http;
-    final existingKind =
-        burst != null ? _HealthProbeKind.burst : _HealthProbeKind.http;
+    final existingKind = burst != null
+        ? _HealthProbeKind.burst
+        : _HealthProbeKind.http;
     final kind = _probe?._kind ?? (existing == null ? null : existingKind);
     if (kind == null ||
         kind == _HealthProbeKind.http &&
@@ -701,14 +735,17 @@ final class XrayProfileDraft {
     }
     if (existing is! JsonMap || _probe != null) {
       throw ArgumentError(
-          'Preserve the imported observer or replace it explicitly before configuring a probe');
+        'Preserve the imported observer or replace it explicitly before configuring a probe',
+      );
     }
     final settings = kind == _HealthProbeKind.http
         ? existing
         : readXraySchemaField(existing, 'pingConfig');
     final url = settings is JsonMap
-        ? readXraySchemaField(settings,
-            kind == _HealthProbeKind.http ? 'probeURL' : 'destination')
+        ? readXraySchemaField(
+            settings,
+            kind == _HealthProbeKind.http ? 'probeURL' : 'destination',
+          )
         : null;
     final parsed = url is String ? Uri.tryParse(url) : null;
     if (parsed == null) {
@@ -719,7 +756,8 @@ final class XrayProfileDraft {
     final previous = existing[selector];
     if (previous is! List || previous.any((item) => item is! String)) {
       throw ArgumentError(
-          'The existing observer requires string subject selectors');
+        'The existing observer requires string subject selectors',
+      );
     }
     final additions = subjects.where((subject) => !previous.contains(subject));
     if (additions.isNotEmpty) {
@@ -749,8 +787,9 @@ final class XrayProfileDraft {
   }
 
   void _checkWrite(CorePath path, {CorePath? permittedWrite}) {
-    if (_writes.any((write) =>
-        !identical(write, permittedWrite) && _overlap(write, path))) {
+    if (_writes.any(
+      (write) => !identical(write, permittedWrite) && _overlap(write, path),
+    )) {
       throw StateError('An overlapping profile edit requires replace: true');
     }
   }
@@ -768,8 +807,9 @@ bool _overlap(CorePath first, CorePath second) {
 String _schemaKey(JsonMap object, String name) {
   readXraySchemaField(object, name);
   return object.keys.firstWhere(
-      (key) => foldXraySchemaField(key) == foldXraySchemaField(name),
-      orElse: () => name);
+    (key) => foldXraySchemaField(key) == foldXraySchemaField(name),
+    orElse: () => name,
+  );
 }
 
 String? _maybeTag(JsonMap entry) {

@@ -44,7 +44,7 @@ Add the dependency to your `pubspec.yaml` and run `flutter pub get`:
 
 ```yaml
 dependencies:
-  flutter_vless: ^1.1.9
+  flutter_vless: ^1.1.9+1
 ```
 
 Prepare the platform and connection mode your app uses:

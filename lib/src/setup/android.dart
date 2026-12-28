@@ -17,7 +17,8 @@ void planAndroid(SetupRequest request, SetupPlan plan) {
   final android = project.root.child('android', project);
   if (android == null) {
     throw SetupException(
-        '${project.path}: expected one top-level android block.');
+      '${project.path}: expected one top-level android block.',
+    );
   }
   final defaults = android.child('defaultConfig', project);
   final packaging = android.child('packaging|packagingOptions', project);
@@ -113,11 +114,14 @@ void _checkRepositories(SetupRequest request, SetupPlan plan) {
   final settings = _gradleFile(request, 'android/settings.gradle');
   if (settings == null) return;
   final project = _GradleProject(settings.$1, settings.$2);
-  final dependencies =
-      project.root.child('dependencyResolutionManagement', project);
+  final dependencies = project.root.child(
+    'dependencyResolutionManagement',
+    project,
+  );
   if (dependencies == null) return;
   final configuration = project.directText(dependencies);
-  const mode = r'\brepositoriesMode\s*(?:=|\.set\s*\()\s*'
+  const mode =
+      r'\brepositoriesMode\s*(?:=|\.set\s*\()\s*'
       r'(?:RepositoriesMode\.)?';
   if (RegExp('${mode}FAIL_ON_PROJECT_REPOS\\b').hasMatch(configuration)) {
     throw SetupException(
@@ -128,8 +132,9 @@ void _checkRepositories(SetupRequest request, SetupPlan plan) {
   if (RegExp('${mode}PREFER_SETTINGS\\b').hasMatch(configuration)) {
     final repos = dependencies.child('repositories', project);
     if (repos == null ||
-        !RegExp(r'\bmavenCentral[ \t]*\(')
-            .hasMatch(project.directText(repos))) {
+        !RegExp(
+          r'\bmavenCentral[ \t]*\(',
+        ).hasMatch(project.directText(repos))) {
       plan.notes.add(
         '${project.path}: PREFER_SETTINGS requires a Maven Central repository '
         'or an approved mirror that serves dev.tfox.fluttervless:xray-android.',
@@ -139,12 +144,14 @@ void _checkRepositories(SetupRequest request, SetupPlan plan) {
 }
 
 (String, String)? _gradleFile(SetupRequest request, String base) {
-  final paths = [base, '$base.kts']
-      .where((path) => File(request.resolve(path)).existsSync())
-      .toList();
+  final paths = [
+    base,
+    '$base.kts',
+  ].where((path) => File(request.resolve(path)).existsSync()).toList();
   if (paths.length > 1) {
     throw SetupException(
-        'Both $base and $base.kts exist. Select one Gradle file.');
+      'Both $base and $base.kts exist. Select one Gradle file.',
+    );
   }
   if (paths.isEmpty) return null;
   final path = paths.single;
@@ -189,9 +196,9 @@ class _GradleProject {
     for (final marker in RegExp(r'[{}]').allMatches(masked)) {
       if (marker.group(0) == '{') {
         final before = masked.substring(previousEnd, marker.start);
-        final name = RegExp(r'(?:^|[;\r\n])[ \t]*([a-zA-Z_]\w*)[ \t\r\n]*$')
-            .firstMatch(before)
-            ?.group(1);
+        final name = RegExp(
+          r'(?:^|[;\r\n])[ \t]*([a-zA-Z_]\w*)[ \t\r\n]*$',
+        ).firstMatch(before)?.group(1);
         final block = _GradleBlock(name, marker.start, source.length);
         stack.last.children.add(block);
         stack.add(block);
@@ -238,7 +245,8 @@ class _GradleProject {
     if (matches.isEmpty) return null;
     if (matches.length > 1) {
       throw SetupException(
-          '$path: multiple ${matches.first.group(1)} settings.');
+        '$path: multiple ${matches.first.group(1)} settings.',
+      );
     }
     final entry = matches.single;
     final raw = entry.group(2)!;
@@ -280,9 +288,10 @@ class _GradleProject {
     if ((!identical(jniLibs, block) &&
             setting(block, legacyPackaging) != null) ||
         setting(block, 'useLegacyPackagingFromBundle') != null ||
-        RegExp(r'\.\s*(?:minSdk(?:Version)?|useLegacyPackaging(?:FromBundle)?)'
-                r'[ \t]*(?:=(?!=)|\.set\s*\()')
-            .hasMatch(directText(block))) {
+        RegExp(
+          r'\.\s*(?:minSdk(?:Version)?|useLegacyPackaging(?:FromBundle)?)'
+          r'[ \t]*(?:=(?!=)|\.set\s*\()',
+        ).hasMatch(directText(block))) {
       throw SetupException(
         '$path: a custom Gradle override controls minSdk or JNI packaging. '
         'Verify every build variant has minSdk >= $_minSdk and '
@@ -316,13 +325,15 @@ class _GradleProject {
       final block = entry.key;
       final closeLine = source.lastIndexOf('\n', block.close - 1) + 1;
       final openingLine = source.lastIndexOf('\n', block.open - 1) + 1;
-      final openIndent = RegExp(r'^[ \t]*')
-          .stringMatch(source.substring(openingLine, block.open))!;
+      final openIndent = RegExp(
+        r'^[ \t]*',
+      ).stringMatch(source.substring(openingLine, block.open))!;
       final beforeClose = source.substring(closeLine, block.close);
       final ownLine = beforeClose.trim().isEmpty;
       final indent = ownLine ? beforeClose : openIndent;
-      final contents =
-          entry.value.map((line) => '$indent    $line').join(newline);
+      final contents = entry.value
+          .map((line) => '$indent    $line')
+          .join(newline);
       final offset = ownLine ? closeLine : block.close;
       final replacement = ownLine
           ? '$contents$newline'
@@ -340,11 +351,11 @@ class _GradleProject {
 
 // Preserve offsets and newlines while ignoring braces in comments and strings.
 String _maskGradle(String source) => source.replaceAllMapped(
-      RegExp(
-        r'/\*[\s\S]*?\*/|//[^\r\n]*|"""[\s\S]*?"""|'
-        r"'''[\s\S]*?'''|"
-        r'"(?:\\[\s\S]|[^"\\])*"|'
-        r"'(?:\\[\s\S]|[^'\\])*'",
-      ),
-      (match) => match.group(0)!.replaceAll(RegExp(r'[^\r\n]'), ' '),
-    );
+  RegExp(
+    r'/\*[\s\S]*?\*/|//[^\r\n]*|"""[\s\S]*?"""|'
+    r"'''[\s\S]*?'''|"
+    r'"(?:\\[\s\S]|[^"\\])*"|'
+    r"'(?:\\[\s\S]|[^'\\])*'",
+  ),
+  (match) => match.group(0)!.replaceAll(RegExp(r'[^\r\n]'), ' '),
+);

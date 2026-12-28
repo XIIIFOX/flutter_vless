@@ -25,7 +25,12 @@ final class XraySubscriptionNodeId {
 /// A source node and its current configuration, including any local edits.
 final class XraySubscriptionNode {
   XraySubscriptionNode._(
-      this.id, this.remark, this.sourceProfile, this.profile, this._identity);
+    this.id,
+    this.remark,
+    this.sourceProfile,
+    this.profile,
+    this._identity,
+  );
 
   /// Identity used for selections and local edits in this subscription.
   final XraySubscriptionNodeId id;
@@ -48,11 +53,11 @@ final class XraySubscriptionNode {
 /// The result of refreshing one immutable subscription snapshot.
 final class XraySubscriptionRefresh {
   XraySubscriptionRefresh._(
-      this.subscription,
-      Iterable<XraySubscriptionNode> removed,
-      Iterable<XraySubscriptionNodeId> conflicted)
-      : removedNodes = List.unmodifiable(removed),
-        conflictedNodeIds = Set.unmodifiable(conflicted);
+    this.subscription,
+    Iterable<XraySubscriptionNode> removed,
+    Iterable<XraySubscriptionNodeId> conflicted,
+  ) : removedNodes = List.unmodifiable(removed),
+      conflictedNodeIds = Set.unmodifiable(conflicted);
 
   /// The updated snapshot in the provider's latest order.
   final XraySubscription subscription;
@@ -73,14 +78,20 @@ final class XraySubscriptionRefresh {
 /// synchronous comparison of snapshots and has no network or disk effects.
 final class XraySubscription {
   XraySubscription._(
-      Iterable<XraySubscriptionNode> nodes, this.selectedNodeId, this._sourceId)
-      : nodes = List.unmodifiable(nodes);
+    Iterable<XraySubscriptionNode> nodes,
+    this.selectedNodeId,
+    this._sourceId,
+  ) : nodes = List.unmodifiable(nodes);
 
   /// Captures independent snapshots of the supplied profiles in source order.
-  factory XraySubscription.fromProfiles(Iterable<FlutterVlessURL> sources,
-          {XraySubscriptionSourceId? sourceId}) =>
-      XraySubscription._(sources.map((source) => _takeSource(source, sourceId)),
-          null, sourceId);
+  factory XraySubscription.fromProfiles(
+    Iterable<FlutterVlessURL> sources, {
+    XraySubscriptionSourceId? sourceId,
+  }) => XraySubscription._(
+    sources.map((source) => _takeSource(source, sourceId)),
+    null,
+    sourceId,
+  );
 
   /// All nodes in the order supplied by the latest source snapshot.
   final List<XraySubscriptionNode> nodes;
@@ -103,7 +114,9 @@ final class XraySubscription {
 
   /// Applies local edits to an independent draft of the current node profile.
   XraySubscription editProfile(
-      XraySubscriptionNodeId id, void Function(XrayProfileDraft) configure) {
+    XraySubscriptionNodeId id,
+    void Function(XrayProfileDraft) configure,
+  ) {
     final index = _indexOf(id);
     final node = nodes[index];
     return _replace(index, node._withProfile(node.profile.edit(configure)));
@@ -131,8 +144,9 @@ final class XraySubscription {
   /// reconciliation from the new source profile. The old snapshot stays usable
   /// if reading a source or resolving an ID throws.
   XraySubscriptionRefresh refresh(Iterable<FlutterVlessURL> sources) {
-    final incoming =
-        sources.map((source) => _takeSource(source, _sourceId)).toList();
+    final incoming = sources
+        .map((source) => _takeSource(source, _sourceId))
+        .toList();
     final matches = <int, int>{};
     final matchedPrevious = <int>{};
 
@@ -162,7 +176,12 @@ final class XraySubscription {
       final (profile, conflict) = _mergeProfile(old, next);
       if (conflict) conflicted.add(old.id);
       incoming[entry.key] = XraySubscriptionNode._(
-          old.id, next.remark, next.sourceProfile, profile, next._identity);
+        old.id,
+        next.remark,
+        next.sourceProfile,
+        profile,
+        next._identity,
+      );
     }
 
     final removed = [
@@ -173,7 +192,10 @@ final class XraySubscription {
         ? selectedNodeId
         : null;
     return XraySubscriptionRefresh._(
-        XraySubscription._(incoming, selected, _sourceId), removed, conflicted);
+      XraySubscription._(incoming, selected, _sourceId),
+      removed,
+      conflicted,
+    );
   }
 
   int _indexOf(XraySubscriptionNodeId id) {
@@ -184,12 +206,19 @@ final class XraySubscription {
 
   XraySubscription _replace(int index, XraySubscriptionNode replacement) =>
       XraySubscription._(
-          nodes.toList()..[index] = replacement, selectedNodeId, _sourceId);
+        nodes.toList()..[index] = replacement,
+        selectedNodeId,
+        _sourceId,
+      );
 }
 
 final class _SourceIdentity {
-  _SourceIdentity(
-      {required this.source, this.document, this.outbounds, this.endpoint});
+  _SourceIdentity({
+    required this.source,
+    this.document,
+    this.outbounds,
+    this.endpoint,
+  });
 
   final String? source;
   final String? document;
@@ -198,7 +227,9 @@ final class _SourceIdentity {
 }
 
 XraySubscriptionNode _takeSource(
-    FlutterVlessURL source, XraySubscriptionSourceId? identify) {
+  FlutterVlessURL source,
+  XraySubscriptionSourceId? identify,
+) {
   final sourceId = identify?.call(source);
   if (sourceId == '') {
     throw ArgumentError('A subscription source ID must be nonempty');
@@ -208,22 +239,32 @@ XraySubscriptionNode _takeSource(
       ? _automaticIdentity(profile.toCoreMap(), source)
       : _SourceIdentity(source: sourceId);
   return XraySubscriptionNode._(
-      XraySubscriptionNodeId._(), source.remark, profile, profile, identity);
+    XraySubscriptionNodeId._(),
+    source.remark,
+    profile,
+    profile,
+    identity,
+  );
 }
 
 _SourceIdentity _automaticIdentity(JsonMap document, FlutterVlessURL source) {
   const labels = {'remark', 'remarks', 'ps'};
   final outbounds = readXraySchemaField(document, 'outbounds');
-  final list =
-      outbounds is List<Object?> && outbounds.isNotEmpty ? outbounds : null;
+  final list = outbounds is List<Object?> && outbounds.isNotEmpty
+      ? outbounds
+      : null;
   final first = list?.first;
   String? endpoint;
   if (first is JsonMap && source.address.isNotEmpty) {
     final protocol = readXraySchemaField(first, 'protocol');
     final transport = readXraySchemaField(first, 'streamSettings');
     if (protocol is String && source.port >= 1 && source.port <= 65535) {
-      endpoint = _canonicalJson(
-          [protocol, source.address.toLowerCase(), source.port, transport]);
+      endpoint = _canonicalJson([
+        protocol,
+        source.address.toLowerCase(),
+        source.port,
+        transport,
+      ]);
     }
   }
   return _SourceIdentity(
@@ -241,16 +282,17 @@ _SourceIdentity _automaticIdentity(JsonMap document, FlutterVlessURL source) {
 String _canonicalJson(Object? value) => jsonEncode(_ordered(value));
 
 Object? _ordered(Object? value) => switch (value) {
-      JsonMap() => {
-          for (final key in value.keys.toList()..sort())
-            key: _ordered(value[key])
-        },
-      List<Object?>() => value.map(_ordered).toList(),
-      _ => value,
-    };
+  JsonMap() => {
+    for (final key in value.keys.toList()..sort()) key: _ordered(value[key]),
+  },
+  List<Object?>() => value.map(_ordered).toList(),
+  _ => value,
+};
 
 Map<String, int> _uniqueIndices(
-    List<XraySubscriptionNode> nodes, String? Function(_SourceIdentity) key) {
+  List<XraySubscriptionNode> nodes,
+  String? Function(_SourceIdentity) key,
+) {
   final indices = <String, int>{};
   final repeated = <String>{};
   for (var index = 0; index < nodes.length; index++) {
@@ -265,15 +307,23 @@ Map<String, int> _uniqueIndices(
 }
 
 (XrayProfile, bool) _mergeProfile(
-    XraySubscriptionNode previous, XraySubscriptionNode next) {
+  XraySubscriptionNode previous,
+  XraySubscriptionNode next,
+) {
   if (identical(previous.profile, previous.sourceProfile)) {
     return (next.sourceProfile, false);
   }
   final local = previous.profile.toCoreMap();
   final remote = next.sourceProfile.toCoreMap();
   var conflict = false;
-  final merged = _mergeValue(previous.sourceProfile.toCoreMap(), local, remote,
-      () => conflict = true) as JsonMap;
+  final merged =
+      _mergeValue(
+            previous.sourceProfile.toCoreMap(),
+            local,
+            remote,
+            () => conflict = true,
+          )
+          as JsonMap;
   if (_same(merged, local)) return (previous.profile, conflict);
   if (_same(merged, remote)) return (next.sourceProfile, conflict);
   return (XrayProfile.fromMap(merged), conflict);
@@ -285,7 +335,11 @@ Object? _value(JsonMap object, String key) =>
     object.containsKey(key) ? object[key] : _missing;
 
 Object? _mergeValue(
-    Object? base, Object? local, Object? remote, void Function() onConflict) {
+  Object? base,
+  Object? local,
+  Object? remote,
+  void Function() onConflict,
+) {
   if (_same(local, base)) return remote;
   if (_same(remote, base) || _same(local, remote)) return local;
   if (local is JsonMap &&
@@ -294,8 +348,12 @@ Object? _mergeValue(
     final old = base is JsonMap ? base : <String, dynamic>{};
     final merged = <String, dynamic>{};
     for (final key in {...remote.keys, ...local.keys}) {
-      final value = _mergeValue(_value(old, key), _value(local, key),
-          _value(remote, key), onConflict);
+      final value = _mergeValue(
+        _value(old, key),
+        _value(local, key),
+        _value(remote, key),
+        onConflict,
+      );
       if (!identical(value, _missing)) merged[key] = value;
     }
     return merged;
@@ -308,9 +366,11 @@ bool _same(Object? left, Object? right) {
   if (identical(left, right)) return true;
   if (left is JsonMap && right is JsonMap) {
     return left.length == right.length &&
-        left.entries.every((entry) =>
-            right.containsKey(entry.key) &&
-            _same(entry.value, right[entry.key]));
+        left.entries.every(
+          (entry) =>
+              right.containsKey(entry.key) &&
+              _same(entry.value, right[entry.key]),
+        );
   }
   if (left is List<Object?> && right is List<Object?>) {
     if (left.length != right.length) return false;

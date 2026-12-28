@@ -41,8 +41,9 @@ void main(List<String> args) async {
 
   if (!pbxprojFile.existsSync()) {
     _fail(
-        'Could not find ${pbxprojFile.path}. Run this from a Flutter app root '
-        'or pass --project-dir.');
+      'Could not find ${pbxprojFile.path}. Run this from a Flutter app root '
+      'or pass --project-dir.',
+    );
   }
   if (!options.prepareOnly &&
       (options.bundleId == null || options.groupId == null)) {
@@ -62,7 +63,8 @@ void main(List<String> args) async {
     stdout.writeln('macOS SwiftPM metadata prepared.');
     stdout.writeln('Deployment target: ${options.deploymentTarget}');
     stdout.writeln(
-        'Plugin package path: ${pluginPackagePaths.xcodeProjectRelativePath}');
+      'Plugin package path: ${pluginPackagePaths.xcodeProjectRelativePath}',
+    );
     return;
   }
 
@@ -81,8 +83,10 @@ void main(List<String> args) async {
   stdout.writeln('Runner bundle id: ${options.bundleId}');
   stdout.writeln('Tunnel bundle id: ${options.bundleId}.$tunnelTargetName');
   stdout.writeln('App Group: ${options.groupId}');
-  stdout.writeln('Next: open macos/Runner.xcworkspace and let Xcode resolve '
-      'Swift packages/signing if it asks.');
+  stdout.writeln(
+    'Next: open macos/Runner.xcworkspace and let Xcode resolve '
+    'Swift packages/signing if it asks.',
+  );
 }
 
 void _printUsage() {
@@ -118,8 +122,9 @@ Future<_FlutterSwiftPackagePaths> _resolveFlutterSwiftPackagePaths({
   final swiftPackageDir = await _resolveFlutterSwiftPackageDir(appRoot);
   _ensureGeneratedPackageLink(appRoot, swiftPackageDir);
 
-  final generatedPackageDir =
-      Directory('${macosDir.path}/$generatedPluginSwiftPackageRelativeDir');
+  final generatedPackageDir = Directory(
+    '${macosDir.path}/$generatedPluginSwiftPackageRelativeDir',
+  );
   return _FlutterSwiftPackagePaths(
     xcodeProjectRelativePath: _relativePosixPath(
       fromDirectory: macosDir,
@@ -160,11 +165,11 @@ Future<_FlutterSwiftPackagePaths> _prepareMacOSSwiftPMMetadata({
 
 Future<void> _runFlutterMacOSConfigOnly(Directory appRoot) async {
   stdout.writeln('Generating Flutter macOS SwiftPM metadata...');
-  final result = await Process.run(
-    'flutter',
-    ['build', 'macos', '--config-only'],
-    workingDirectory: appRoot.path,
-  );
+  final result = await Process.run('flutter', [
+    'build',
+    'macos',
+    '--config-only',
+  ], workingDirectory: appRoot.path);
   stdout.write(result.stdout);
   stderr.write(result.stderr);
   if (result.exitCode != 0) {
@@ -191,12 +196,12 @@ Future<Directory> _resolveFlutterSwiftPackageDir(Directory appRoot) async {
   if (existingPackageConfig != null) return existingPackageConfig;
 
   stdout.writeln(
-      'Flutter generated packages are missing; running flutter pub get...');
-  final result = await Process.run(
-    'flutter',
-    ['pub', 'get'],
-    workingDirectory: appRoot.path,
+    'Flutter generated packages are missing; running flutter pub get...',
   );
+  final result = await Process.run('flutter', [
+    'pub',
+    'get',
+  ], workingDirectory: appRoot.path);
   stdout.write(result.stdout);
   stderr.write(result.stderr);
   if (result.exitCode != 0) {
@@ -217,20 +222,22 @@ Future<Directory> _resolveFlutterSwiftPackageDir(Directory appRoot) async {
 }
 
 Directory? _findFlutterSwiftPackageDir(Directory appRoot) {
-  final packagesDir =
-      Directory('${appRoot.path}/macos/$pluginPackagesRelativeDir');
+  final packagesDir = Directory(
+    '${appRoot.path}/macos/$pluginPackagesRelativeDir',
+  );
   if (!packagesDir.existsSync()) return null;
 
-  final entries = packagesDir
-      .listSync(followLinks: false)
-      .where((entry) {
-        final name = _basename(entry.path);
-        return _isFlutterVlessMacOSPackageName(name) &&
-            File('${entry.path}/Package.swift').existsSync();
-      })
-      .map((entry) => Directory(entry.path))
-      .toList()
-    ..sort((a, b) => _basename(a.path).compareTo(_basename(b.path)));
+  final entries =
+      packagesDir
+          .listSync(followLinks: false)
+          .where((entry) {
+            final name = _basename(entry.path);
+            return _isFlutterVlessMacOSPackageName(name) &&
+                File('${entry.path}/Package.swift').existsSync();
+          })
+          .map((entry) => Directory(entry.path))
+          .toList()
+        ..sort((a, b) => _basename(a.path).compareTo(_basename(b.path)));
 
   for (final entry in entries) {
     if (_basename(entry.path) == pluginPackageName) {
@@ -245,8 +252,9 @@ Directory? _findFlutterSwiftPackageDir(Directory appRoot) {
 }
 
 Directory? _swiftPackageDirFromPackageConfig(Directory appRoot) {
-  final packageConfigFile =
-      File('${appRoot.path}/.dart_tool/package_config.json');
+  final packageConfigFile = File(
+    '${appRoot.path}/.dart_tool/package_config.json',
+  );
   if (!packageConfigFile.existsSync()) return null;
 
   Object? decoded;
@@ -272,8 +280,9 @@ Directory? _swiftPackageDirFromPackageConfig(Directory appRoot) {
     );
     if (packageRoot == null) return null;
 
-    final swiftPackageDir =
-        Directory('${packageRoot.path}/macos/$pluginPackageName');
+    final swiftPackageDir = Directory(
+      '${packageRoot.path}/macos/$pluginPackageName',
+    );
     if (!File('${swiftPackageDir.path}/Package.swift').existsSync()) {
       return null;
     }
@@ -284,13 +293,10 @@ Directory? _swiftPackageDirFromPackageConfig(Directory appRoot) {
   return null;
 }
 
-void _ensureGeneratedPackageLink(
-  Directory appRoot,
-  Directory swiftPackageDir,
-) {
-  final packagesDir =
-      Directory('${appRoot.path}/macos/$pluginPackagesRelativeDir')
-        ..createSync(recursive: true);
+void _ensureGeneratedPackageLink(Directory appRoot, Directory swiftPackageDir) {
+  final packagesDir = Directory(
+    '${appRoot.path}/macos/$pluginPackagesRelativeDir',
+  )..createSync(recursive: true);
   final link = Link('${packagesDir.path}/$pluginPackageName');
 
   switch (FileSystemEntity.typeSync(link.path, followLinks: false)) {
@@ -316,8 +322,9 @@ void _ensureGeneratedPackageLink(
 Directory? _packageRootFromConfigUri(File packageConfigFile, String rootUri) {
   final uri = Uri.tryParse(rootUri);
   if (uri == null) return null;
-  final resolved =
-      uri.hasScheme ? uri : packageConfigFile.parent.uri.resolveUri(uri);
+  final resolved = uri.hasScheme
+      ? uri
+      : packageConfigFile.parent.uri.resolveUri(uri);
   if (resolved.scheme != 'file') return null;
   return Directory.fromUri(resolved);
 }
@@ -342,10 +349,7 @@ void _patchGeneratedPluginSwiftPackage(
         ),
         '.package(name: "flutter_vless_macos", path: "$generatedRelativePath")',
       )
-      .replaceAll(
-        RegExp(r'\.macOS\("[^"]+"\)'),
-        '.macOS("$deploymentTarget")',
-      );
+      .replaceAll(RegExp(r'\.macOS\("[^"]+"\)'), '.macOS("$deploymentTarget")');
   if (updated != source) {
     packageFile.writeAsStringSync(updated);
   }

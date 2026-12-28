@@ -53,11 +53,11 @@ final class RouteTarget {
 
   /// Sends matching traffic to a specific outbound.
   const RouteTarget.node(NodeRef node)
-      : this._(_RouteTargetKind.node, node: node);
+    : this._(_RouteTargetKind.node, node: node);
 
   /// Sends matching traffic to a balancer.
   const RouteTarget.group(GroupRef group)
-      : this._(_RouteTargetKind.group, group: group);
+    : this._(_RouteTargetKind.group, group: group);
 
   /// Sends matching traffic directly.
   const RouteTarget.direct() : this._(_RouteTargetKind.direct);
@@ -110,7 +110,8 @@ final class XrayCidr {
     final address = parts[0];
     final bytes = _parseProfileIpLiteral(address);
     final prefix = int.tryParse(parts[1]);
-    final mapped = bytes.length == 16 &&
+    final mapped =
+        bytes.length == 16 &&
         bytes.take(10).every((byte) => byte == 0) &&
         bytes[10] == 255 &&
         bytes[11] == 255;
@@ -242,8 +243,10 @@ List<int> _parseProfileIpv4(String address) {
   return Uri.parseIPv4Address(address);
 }
 
-final _profileIpv4Pattern = RegExp(r'^(?:0|[1-9][0-9]{0,2})'
-    r'(?:\.(?:0|[1-9][0-9]{0,2})){3}$');
+final _profileIpv4Pattern = RegExp(
+  r'^(?:0|[1-9][0-9]{0,2})'
+  r'(?:\.(?:0|[1-9][0-9]{0,2})){3}$',
+);
 
 /// A concrete outbound used when Core cannot select a balancer member.
 final class GroupFallback {
@@ -313,17 +316,19 @@ final class BalanceStrategy {
       throw ArgumentError('A balancing strategy requires a type');
     }
     return BalanceStrategy._(
-        type, settings == null ? null : _freezeMap(settings));
+      type,
+      settings == null ? null : _freezeMap(settings),
+    );
   }
 
   final String _type;
   final JsonMap? _settings;
 
   _HealthProbeKind? get _requiredProbe => switch (_type.toLowerCase()) {
-        'leastping' => _HealthProbeKind.http,
-        'leastload' => _HealthProbeKind.burst,
-        _ => null,
-      };
+    'leastping' => _HealthProbeKind.http,
+    'leastload' => _HealthProbeKind.burst,
+    _ => null,
+  };
 }
 
 enum _HealthProbeKind { http, burst }
@@ -369,10 +374,10 @@ final class HealthProbe {
   final JsonMap _settings;
 
   JsonMap _toJson(List<String> subjectSelector) => {
-        'subjectSelector': subjectSelector,
-        if (_kind == _HealthProbeKind.http) ..._settings,
-        if (_kind == _HealthProbeKind.burst) 'pingConfig': _copyMap(_settings),
-      };
+    'subjectSelector': subjectSelector,
+    if (_kind == _HealthProbeKind.http) ..._settings,
+    if (_kind == _HealthProbeKind.burst) 'pingConfig': _copyMap(_settings),
+  };
 }
 
 String _profileDuration(Duration duration, {bool allowZero = false}) {

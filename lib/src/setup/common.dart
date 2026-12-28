@@ -116,7 +116,8 @@ class SetupPlan {
         final file = _projectFile(entry.key);
         if (!_sameBytes(_read(file), entry.value.before)) {
           throw SetupException(
-              '${entry.key} changed during setup. Rerun setup.');
+            '${entry.key} changed during setup. Rerun setup.',
+          );
         }
         Directory parent = file.parent;
         while (!parent.existsSync()) {
@@ -166,7 +167,8 @@ class SetupPlan {
     final full = request.resolve(path);
     if (p.isAbsolute(path) || !p.isWithin(root, full)) {
       throw SetupException(
-          'Expected a path inside the Flutter project: $path.');
+        'Expected a path inside the Flutter project: $path.',
+      );
     }
     var component = root;
     for (final part in p.split(path)) {

@@ -18,7 +18,7 @@ const _coreFiles = [
   'xray.exe',
   'geoip.dat',
   'geosite.dat',
-  'LICENSE.xray-core'
+  'LICENSE.xray-core',
 ];
 const _tunnelFiles = [
   'tun2socks.exe',
@@ -47,14 +47,14 @@ void planWindows(
   final marker = File(request.resolve('$stage/.custom-runtime'));
   final required = [
     'xray.exe',
-    if (vpn) ...['tun2socks.exe', 'wintun.dll']
+    if (vpn) ...['tun2socks.exe', 'wintun.dll'],
   ];
   final possible = [..._coreFiles, if (vpn) ..._tunnelFiles];
   final defaultSource = Directory(request.resolve('windows/xray'));
   final source = request.runtimeDirectory == null
       ? (_isRegularFile(File.fromUri(defaultSource.uri.resolve('xray.exe')))
-          ? defaultSource
-          : null)
+            ? defaultSource
+            : null)
       : Directory(request.resolve(request.runtimeDirectory!));
 
   final fragment = File(request.resolve(_fragmentPath));
@@ -66,8 +66,10 @@ void planWindows(
   }
 
   final cmake = cmakeFile.readAsStringSync();
-  final existingInclude =
-      cmake.split('\n').where((line) => line.trim() == _managedInclude).length;
+  final existingInclude = cmake
+      .split('\n')
+      .where((line) => line.trim() == _managedInclude)
+      .length;
   if (existingInclude > 1 ||
       (existingInclude == 0 && cmake.contains('flutter_vless_runtime.cmake'))) {
     throw const SetupException(
@@ -75,9 +77,11 @@ void planWindows(
     );
   }
   if (existingInclude == 0) {
-    if (!RegExp(r'^\s*install\s*\(\s*TARGETS\b',
-            multiLine: true, caseSensitive: false)
-        .hasMatch(cmake)) {
+    if (!RegExp(
+      r'^\s*install\s*\(\s*TARGETS\b',
+      multiLine: true,
+      caseSensitive: false,
+    ).hasMatch(cmake)) {
       throw const SetupException(
         'The Windows project uses custom installation rules. Add the Flutter Runner install target before running setup.',
       );
@@ -95,7 +99,14 @@ void planWindows(
 
   if (source != null || _isRegularFile(marker)) {
     _planCustomRuntime(
-        request, plan, source, architecture, stage, required, possible);
+      request,
+      plan,
+      source,
+      architecture,
+      stage,
+      required,
+      possible,
+    );
     plan.notes.add('Windows uses the supplied $architecture runtime.');
   } else {
     if (architecture != 'x64') {
@@ -134,32 +145,43 @@ void planWindows(
       if (pending.isEmpty) continue;
       final local = identical(pinned, _bundledTun2socks) ? bundle : null;
       final action = local == null ? 'Download and verify' : 'Verify bundled';
-      plan.defer('$action ${pinned.label}', () async {
-        if (local != null &&
-            (!_isRegularFile(local) || local.lengthSync() > pinned.maxBytes)) {
-          throw SetupException('Invalid bundled ${pinned.label} archive.');
-        }
-        final archive = local == null
-            ? await download(Uri.parse(pinned.url), pinned.maxBytes)
-            : await local.readAsBytes();
-        return _verifyRuntime(
-            pinned, archive, pending.keys.toList(), architecture);
-      }, (files) {
-        for (final entry in files.entries) {
-          final destination = File(request.resolve('$stage/${entry.key}'));
-          final previous = pending[entry.key];
-          if (_isRegularFile(destination)) {
-            final installed = _runtimeDigest(destination);
-            if (installed == _digest(entry.value)) continue;
-            if (previous == null || installed != previous) {
+      plan.defer(
+        '$action ${pinned.label}',
+        () async {
+          if (local != null &&
+              (!_isRegularFile(local) ||
+                  local.lengthSync() > pinned.maxBytes)) {
+            throw SetupException('Invalid bundled ${pinned.label} archive.');
+          }
+          final archive = local == null
+              ? await download(Uri.parse(pinned.url), pinned.maxBytes)
+              : await local.readAsBytes();
+          return _verifyRuntime(
+            pinned,
+            archive,
+            pending.keys.toList(),
+            architecture,
+          );
+        },
+        (files) {
+          for (final entry in files.entries) {
+            final destination = File(request.resolve('$stage/${entry.key}'));
+            final previous = pending[entry.key];
+            if (_isRegularFile(destination)) {
+              final installed = _runtimeDigest(destination);
+              if (installed == _digest(entry.value)) continue;
+              if (previous == null || installed != previous) {
+                throw SetupException(
+                  '${destination.path} changed during setup.',
+                );
+              }
+            } else if (previous != null) {
               throw SetupException('${destination.path} changed during setup.');
             }
-          } else if (previous != null) {
-            throw SetupException('${destination.path} changed during setup.');
+            plan.writeBytes('$stage/${entry.key}', entry.value);
           }
-          plan.writeBytes('$stage/${entry.key}', entry.value);
-        }
-      });
+        },
+      );
     }
     plan.notes.add('Windows uses pinned x64 Xray 26.12.22-r1.');
     if (bundle != null) {
@@ -168,7 +190,9 @@ void planWindows(
   }
 
   plan.writeText(
-      _fragmentPath, _cmakeFragment(architecture, required, possible));
+    _fragmentPath,
+    _cmakeFragment(architecture, required, possible),
+  );
   plan.notes.add(
     'Use flutter build windows on a Windows $architecture host with Visual Studio C++ tools.${vpn ? ' VPN mode requires an elevated app process.' : ''}',
   );
@@ -188,8 +212,7 @@ Future<Map<String, Uint8List>> _verifyRuntime(
   Uint8List archive,
   List<String> missing,
   String architecture,
-) =>
-    Isolate.run(() => source.verify(archive, missing, architecture));
+) => Isolate.run(() => source.verify(archive, missing, architecture));
 
 /// Inspect Driver Store without editing the project or creating an adapter.
 Future<WindowsWintunStaging> inspectWindowsWintun(
@@ -228,16 +251,22 @@ bool _installsRuntime(String cmake) {
     caseSensitive: false,
     multiLine: true,
   );
-  return statements.allMatches(cmake).any((entry) => RegExp(
-        r'\bxray(?:\.exe|[/\\]|\b)|\btun2socks\.exe\b|\bwintun\.dll\b',
-        caseSensitive: false,
-      ).hasMatch(entry.group(0)!));
+  return statements
+      .allMatches(cmake)
+      .any(
+        (entry) => RegExp(
+          r'\bxray(?:\.exe|[/\\]|\b)|\btun2socks\.exe\b|\bwintun\.dll\b',
+          caseSensitive: false,
+        ).hasMatch(entry.group(0)!),
+      );
 }
 
 String _architecture(String? requested) {
-  final windowsHost = Platform.environment['PROCESSOR_ARCHITEW6432'] ??
+  final windowsHost =
+      Platform.environment['PROCESSOR_ARCHITEW6432'] ??
       Platform.environment['PROCESSOR_ARCHITECTURE'];
-  final value = requested?.toLowerCase() ??
+  final value =
+      requested?.toLowerCase() ??
       (Platform.isWindows && windowsHost?.toLowerCase() == 'arm64'
           ? 'arm64'
           : 'x64');
@@ -261,14 +290,17 @@ void _planCustomRuntime(
       FileSystemEntity.typeSync(source.path) !=
           FileSystemEntityType.directory) {
     throw SetupException(
-        'Windows runtime directory not found: ${source.path}.');
+      'Windows runtime directory not found: ${source.path}.',
+    );
   }
 
   for (final name in possible) {
     final staged = File(request.resolve('$stage/$name'));
-    final provided =
-        source == null ? null : File.fromUri(source.uri.resolve(name));
-    final file = provided != null &&
+    final provided = source == null
+        ? null
+        : File.fromUri(source.uri.resolve(name));
+    final file =
+        provided != null &&
             (required.contains(name) || _isRegularFile(provided))
         ? provided
         : staged;
@@ -280,8 +312,9 @@ void _planCustomRuntime(
       }
       continue;
     }
-    final maxBytes =
-        name.startsWith('LICENSE') ? 1024 * 1024 : 128 * 1024 * 1024;
+    final maxBytes = name.startsWith('LICENSE')
+        ? 1024 * 1024
+        : 128 * 1024 * 1024;
     if (file.lengthSync() > maxBytes || file.lengthSync() == 0) {
       throw SetupException('Invalid Windows runtime file size: ${file.path}.');
     }
@@ -330,7 +363,8 @@ void _checkPe(Uint8List bytes, String architecture, String name) {
     }
   }
   throw SetupException(
-      '$name is not a Windows $architecture PE image of the expected type.');
+    '$name is not a Windows $architecture PE image of the expected type.',
+  );
 }
 
 String _cmakeFragment(
@@ -371,7 +405,12 @@ class _RuntimeFile {
 
 class _RuntimeSource {
   const _RuntimeSource(
-      this.label, this.url, this.sha256, this.maxBytes, this.members);
+    this.label,
+    this.url,
+    this.sha256,
+    this.maxBytes,
+    this.members,
+  );
 
   final String label;
   final String url;
@@ -557,12 +596,14 @@ Future<Uint8List> _readDownload(HttpClient client, Uri url, int limit) async {
     await for (final chunk in response) {
       if (bytes.length + chunk.length > limit) {
         throw SetupException(
-            'Download of ${url.pathSegments.last} exceeds its size limit.');
+          'Download of ${url.pathSegments.last} exceeds its size limit.',
+        );
       }
       bytes.add(chunk);
     }
     return bytes.takeBytes();
   }
   throw SetupException(
-      'Invalid HTTPS redirect while downloading ${url.pathSegments.last}.');
+    'Invalid HTTPS redirect while downloading ${url.pathSegments.last}.',
+  );
 }

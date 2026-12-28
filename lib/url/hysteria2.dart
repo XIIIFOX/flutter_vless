@@ -25,11 +25,13 @@ class Hysteria2URL extends FlutterVlessURL {
     };
     populateTlsSettings(
       streamSecurity: 'tls',
-      allowInsecure: _boolQuery('insecure') ??
+      allowInsecure:
+          _boolQuery('insecure') ??
           _boolQuery('allowInsecure') ??
           _boolQuery('skip-cert-verify') ??
           false,
-      sni: uri.queryParameters['sni'] ??
+      sni:
+          uri.queryParameters['sni'] ??
           uri.queryParameters['peer'] ??
           uri.queryParameters['serverName'] ??
           address,
@@ -38,9 +40,11 @@ class Hysteria2URL extends FlutterVlessURL {
       publicKey: null,
       shortId: null,
       spiderX: null,
-      pinnedPeerCertSha256: uri.queryParameters['pcs'] ??
+      pinnedPeerCertSha256:
+          uri.queryParameters['pcs'] ??
           uri.queryParameters['pinnedPeerCertSha256'],
-      verifyPeerCertByName: uri.queryParameters['vcn'] ??
+      verifyPeerCertByName:
+          uri.queryParameters['vcn'] ??
           uri.queryParameters['verifyPeerCertByName'],
     );
   }
@@ -62,25 +66,22 @@ class Hysteria2URL extends FlutterVlessURL {
   /// Optional integer UDP idle timeout from either supported query spelling.
   ///
   /// Returns null when the link omits the value or it is not an integer.
-  int? get udpIdleTimeout =>
-      int.tryParse(uri.queryParameters['udpIdleTimeout'] ??
-          uri.queryParameters['udp-idle-timeout'] ??
-          '');
+  int? get udpIdleTimeout => int.tryParse(
+    uri.queryParameters['udpIdleTimeout'] ??
+        uri.queryParameters['udp-idle-timeout'] ??
+        '',
+  );
 
   @override
   String get remark => Uri.decodeFull(uri.fragment.replaceAll('+', '%20'));
 
   @override
   Map<String, dynamic> get outbound1 => {
-        'tag': 'proxy',
-        'protocol': 'hysteria',
-        'settings': {
-          'version': 2,
-          'address': address,
-          'port': port,
-        },
-        'streamSettings': streamSettingsBuilder.build().toJson(),
-      };
+    'tag': 'proxy',
+    'protocol': 'hysteria',
+    'settings': {'version': 2, 'address': address, 'port': port},
+    'streamSettings': streamSettingsBuilder.build().toJson(),
+  };
 
   bool? _boolQuery(String key) {
     final value = uri.queryParameters[key];

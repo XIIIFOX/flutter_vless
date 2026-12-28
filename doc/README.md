@@ -1,6 +1,6 @@
 # Documentation
 
-Guides for flutter_vless 1.1.9. The root README has the package overview and
+Guides for flutter_vless 1.1.9+1. The root README has the package overview and
 quick start. Use the platform guide for your app's native setup.
 
 The [online guide](https://tfox.dev/flutter-vless/docs/) walks through the bundled

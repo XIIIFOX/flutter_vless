@@ -53,6 +53,7 @@ class VmessURL extends FlutterVlessURL {
           rawConfig['vcn'] ?? rawConfig['verifyPeerCertByName'],
     );
   }
+
   /// Decoded VMess share-link document, including its client credentials.
   ///
   /// This map is retained by the parser; editing it affects generated settings.
@@ -69,37 +70,37 @@ class VmessURL extends FlutterVlessURL {
 
   @override
   Map<String, dynamic> get outbound1 => buildProxyOutbound(
-        protocol: "vmess",
-        settings: {
-          "vnext": [
+    protocol: "vmess",
+    settings: {
+      "vnext": [
+        {
+          "address": address,
+          "port": port,
+          "users": [
             {
-              "address": address,
-              "port": port,
-              "users": [
-                {
-                  "id": rawConfig['id'] ?? '',
-                  "alterId": int.tryParse(rawConfig['aid'].toString()) ?? 0,
-                  "security": (rawConfig['scy']?.isEmpty ?? true)
-                      ? security
-                      : rawConfig['scy'],
-                  "level": level,
-                  "encryption": "",
-                  "flow": ""
-                }
-              ]
-            }
+              "id": rawConfig['id'] ?? '',
+              "alterId": int.tryParse(rawConfig['aid'].toString()) ?? 0,
+              "security": (rawConfig['scy']?.isEmpty ?? true)
+                  ? security
+                  : rawConfig['scy'],
+              "level": level,
+              "encryption": "",
+              "flow": "",
+            },
           ],
-          "servers": null,
-          "response": null,
-          "network": null,
-          "address": null,
-          "port": null,
-          "domainStrategy": null,
-          "redirect": null,
-          "userLevel": null,
-          "inboundTag": null,
-          "secretKey": null,
-          "peers": null
         },
-      );
+      ],
+      "servers": null,
+      "response": null,
+      "network": null,
+      "address": null,
+      "port": null,
+      "domainStrategy": null,
+      "redirect": null,
+      "userLevel": null,
+      "inboundTag": null,
+      "secretKey": null,
+      "peers": null,
+    },
+  );
 }

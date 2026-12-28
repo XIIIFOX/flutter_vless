@@ -456,7 +456,7 @@ jobs:
       - name: Install root dependencies
         run: flutter pub get
       - name: Analyze root package
-        run: flutter analyze lib test
+        run: flutter analyze bin lib test
       - name: Test root package
         run: |
           set -euo pipefail
@@ -525,10 +525,12 @@ jobs:
         run: |
           flutter pub get
           python3 ../tool/check_example_package_paths.py
-          # The existing sample uses the Material library on both Flutter
-          # versions before and after its 3.50 deprecation notice.
-          flutter analyze --no-fatal-infos lib test
+          flutter analyze lib test test_driver
           flutter test
+      - name: Check pub.dev release metadata, formatting and dependency freshness
+        run: |
+          python3 tool/test_pub_release.py
+          python3 tool/pub_release.py check
 
   android-native:
     if: github.event_name != 'workflow_dispatch' || inputs.validation == 'all' || inputs.validation == 'native-listeners' || inputs.validation == 'preparation-report' || inputs.validation == 'apple-android' || inputs.validation == 'native-config' || inputs.validation == 'platform-unit'

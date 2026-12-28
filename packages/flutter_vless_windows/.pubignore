@@ -1,1 +1,6 @@
+/build/
+**/build/
+*.dill
+coverage/
+pubspec.lock
 pubspec_overrides.yaml

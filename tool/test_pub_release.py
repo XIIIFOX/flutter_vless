@@ -4,7 +4,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 import unittest
 
-from pub_release import check_dependencies, check_score
+from pub_release import check_archive, check_dependencies, check_score
 
 
 def dependency(name="archive", current="4.8.3", available="4.8.3", latest="4.8.3",
@@ -34,6 +34,17 @@ class PubReleaseTests(unittest.TestCase):
         for args in [(150,), (0, 0), (160, 170), (160, 160, "1.1.9")]:
             with self.subTest(args=args), self.assertRaises(ValueError):
                 self.score(*args)
+
+    def test_generated_test_files_and_size_regressions_block_upload(self):
+        clean = ("├── example\n│   └── main.dart (<1 KB)\n"
+                 "Total compressed archive size: 709 KB.\nPackage has 0 warnings.")
+        with redirect_stdout(io.StringIO()):
+            check_archive("flutter_vless_macos", "1.1.9+1", clean)
+        for listing in (clean.replace("709 KB", "15 MB"), "├── build\n" + clean,
+                        "│ └── 123.cache.dill.track.dill (46 MB)\n" + clean,
+                        clean.replace("main.dart", "missing.txt")):
+            with self.subTest(listing=listing), self.assertRaises(ValueError):
+                check_archive("flutter_vless_macos", "1.1.9+1", listing)
 
     def test_example_must_refresh_its_transitive_archive_lock(self):
         with self.assertRaisesRegex(ValueError, "archive"):

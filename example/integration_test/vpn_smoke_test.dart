@@ -67,7 +67,7 @@ void main() {
     try {
       if (routing && original.isNotEmpty) {
         await vless.startVless(
-            remark: 'Routing baseline', config: original, proxyOnly: true);
+            remark: 'Routing baseline', config: original, mode: VlessMode.localProxy);
         await _waitFor(
             () => statuses.lastOrNull?.state.toUpperCase() == 'CONNECTED',
             timeout: const Duration(seconds: 60),
@@ -86,7 +86,7 @@ void main() {
       await vless.startVless(
         remark: parsed.remark,
         config: parsed.getFullConfiguration(),
-        proxyOnly: proxyOnly,
+        mode: proxyOnly ? VlessMode.localProxy : VlessMode.vpn,
       );
 
       await _waitFor(

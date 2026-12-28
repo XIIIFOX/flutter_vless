@@ -9,6 +9,7 @@ import 'android_dns_policy.dart';
 import 'balancer_selection.dart';
 import 'vpn_routing_options.dart';
 import 'vless_options.dart';
+import 'vless_mode.dart';
 import 'vless_preparation_report.dart';
 import 'vless_core_inspection.dart';
 
@@ -125,6 +126,16 @@ class VlessMethodChannelAdapter extends VlessPlatform {
   }
 
   @override
+  Future<VlessLocalProxy?> getLocalProxy() async {
+    try {
+      return VlessLocalProxy.fromNativeReply(
+          await methodChannel.invokeMethod<Object?>('getLocalProxy'));
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  @override
   Future<VlessCoreCapabilities> getCoreCapabilities() async {
     try {
       final reply =
@@ -200,6 +211,8 @@ class VlessMethodChannelAdapter extends VlessPlatform {
     required String notificationDisconnectButtonName,
     List<String>? blockedApps,
     List<String>? bypassSubnets,
+    VlessMode? mode,
+    @Deprecated('Use mode with VlessMode.vpn, localProxy or systemProxy.')
     bool proxyOnly = false,
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,
@@ -207,8 +220,12 @@ class VlessMethodChannelAdapter extends VlessPlatform {
     String? androidDnsProxyOutboundTag,
     VpnRoutingOptions? vpnRouting,
   }) async {
+    if (mode != null && proxyOnly) {
+      throw ArgumentError('Choose mode or proxyOnly: true, not both.');
+    }
+    final isProxy = mode == null ? proxyOnly : mode != VlessMode.vpn;
     vpnRouting?.validate();
-    if (vpnRouting != null && proxyOnly) {
+    if (vpnRouting != null && isProxy) {
       throw ArgumentError('VPN routing selections require a VPN session.');
     }
     if (androidDnsProxyOutboundTag != null &&
@@ -216,12 +233,24 @@ class VlessMethodChannelAdapter extends VlessPlatform {
             androidDnsProxyOutboundTag.trim().isEmpty)) {
       throw ArgumentError('A non-empty DNS outbound tag requires proxy DNS.');
     }
-    if (androidDnsPolicy == AndroidDnsPolicy.proxy && proxyOnly) {
+    if (androidDnsPolicy == AndroidDnsPolicy.proxy && isProxy) {
       throw ArgumentError('System DNS policy requires an Android VPN session.');
     }
     // Capability replies may arrive after Stop or a newer Start. They may not
     // turn that older request into a new native session afterward.
     final generation = ++_startGeneration;
+    if (mode != null && isProxy) {
+      // Old desktops interpret proxy_only as permission to edit OS settings.
+      // Never send an explicit proxy request to a backend without mode support.
+      try {
+        if (!(await getCapabilities()).supportedModes.contains(mode)) {
+          throw UnsupportedError(
+              'Native backend does not support ${mode.name}.');
+        }
+      } finally {
+        _checkStartGeneration(generation);
+      }
+    }
     if (androidDnsPolicy == AndroidDnsPolicy.proxy) {
       await _requireStartupCapability('androidProxyDns', generation);
     }
@@ -236,7 +265,8 @@ class VlessMethodChannelAdapter extends VlessPlatform {
       'config': config,
       'blocked_apps': blockedApps,
       'bypass_subnets': bypassSubnets,
-      'proxy_only': proxyOnly,
+      'proxy_only': isProxy,
+      if (mode != null) 'mode': mode.name,
       'notificationDisconnectButtonName': notificationDisconnectButtonName,
       if (androidDnsPolicy != AndroidDnsPolicy.config)
         'android_dns_policy': androidDnsPolicy.name,
@@ -265,6 +295,8 @@ class VlessMethodChannelAdapter extends VlessPlatform {
     required String notificationDisconnectButtonName,
     List<String>? blockedApps,
     List<String>? bypassSubnets,
+    VlessMode? mode,
+    @Deprecated('Use mode with VlessMode.vpn, localProxy or systemProxy.')
     bool proxyOnly = false,
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,
@@ -281,6 +313,7 @@ class VlessMethodChannelAdapter extends VlessPlatform {
                   notificationDisconnectButtonName,
               blockedApps: blockedApps,
               bypassSubnets: bypassSubnets,
+              mode: mode,
               proxyOnly: proxyOnly,
               geoAssetsDirectory: geoAssetsDirectory,
               certificateAssetsDirectory: certificateAssetsDirectory,

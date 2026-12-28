@@ -154,8 +154,11 @@ class FlutterVless {
   /// `direct` routing rules to bypass selected destinations while retaining
   /// mandatory traffic protection during connection and recovery.
   ///
-  /// Set [proxyOnly] to `true` when the app should start local Xray proxy
-  /// behavior without installing a system VPN or Packet Tunnel route.
+  /// [mode] defaults to [VlessMode.vpn]. [VlessMode.localProxy] leaves system
+  /// proxy settings alone. [VlessMode.systemProxy] configures them on supported
+  /// desktops. Check [VlessCapabilities.supportedModes] before offering modes.
+  /// [proxyOnly] set to true retains the old mobile local / desktop system
+  /// behavior and cannot be combined with [mode].
   ///
   /// [geoAssetsDirectory] selects an existing absolute data directory for this
   /// session. Core validates the files referenced by the config, including
@@ -200,6 +203,8 @@ class FlutterVless {
     required String config,
     List<String>? blockedApps,
     List<String>? bypassSubnets,
+    VlessMode? mode,
+    @Deprecated('Use mode with VlessMode.vpn, localProxy or systemProxy.')
     bool proxyOnly = false,
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,
@@ -213,6 +218,8 @@ class FlutterVless {
       remark: remark,
       config: normalizedConfig,
       blockedApps: blockedApps,
+      mode: mode,
+      // ignore: deprecated_member_use
       proxyOnly: proxyOnly,
       bypassSubnets: bypassSubnets,
       geoAssetsDirectory: geoAssetsDirectory,
@@ -239,6 +246,8 @@ class FlutterVless {
     required String config,
     List<String>? blockedApps,
     List<String>? bypassSubnets,
+    VlessMode? mode,
+    @Deprecated('Use mode with VlessMode.vpn, localProxy or systemProxy.')
     bool proxyOnly = false,
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,
@@ -268,6 +277,8 @@ class FlutterVless {
       remark: remark,
       config: normalizedConfig,
       blockedApps: blockedApps,
+      mode: mode,
+      // ignore: deprecated_member_use
       proxyOnly: proxyOnly,
       bypassSubnets: bypassSubnets,
       geoAssetsDirectory: geoAssetsDirectory,
@@ -288,6 +299,14 @@ class FlutterVless {
   /// alone does not prove that a particular managed capability is implemented.
   Future<VlessCapabilities> getCapabilities() =>
       VlessPlatform.instance.getCapabilities();
+
+  /// Returns the active proxy session's primary loopback listener, if available.
+  ///
+  /// Call after CONNECTED in local or system proxy mode. Returns null during
+  /// VPN sessions, after Stop, or when the backend has no reportable listener.
+  /// The app must configure its client to use this endpoint in local mode.
+  Future<VlessLocalProxy?> getLocalProxy() =>
+      VlessPlatform.instance.getLocalProxy();
 
   /// Reports features of the installed native Core, including its support for
   /// [validateProfile]. This can be called before initialization.

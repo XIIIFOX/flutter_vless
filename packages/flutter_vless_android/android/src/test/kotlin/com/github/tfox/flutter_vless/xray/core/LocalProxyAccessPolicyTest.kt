@@ -28,6 +28,25 @@ class LocalProxyAccessPolicyTest {
         val custom = JSONArray("""[{"tag":"custom","protocol":"http","listen":"127.0.0.1","port":8181}]""")
         assertThrows(IllegalArgumentException::class.java) { LocalProxyAccessPolicy.apply(custom, secret, 10807) }
     }
+    @Test fun exposesOnlyTheSelectedLoopbackProxyAfterPortAllocation() {
+        val config = XrayConfig(PROXY_ONLY = true, V2RAY_FULL_JSON_CONFIG =
+            """{"inbounds":[{"protocol":"http","port":10807}],"outbounds":[{"protocol":"freedom"}]}""")
+        val prepared = XrayCoreManager.buildRuntimeConfigJson(config, File("."))
+        assertNotEquals(10807, config.LOCAL_SOCKS5_PORT)
+        assertNull(LocalProxyAccessPolicy.proxyHost(prepared, 10807))
+        assertEquals("127.0.0.1", LocalProxyAccessPolicy.proxyHost(prepared, config.LOCAL_SOCKS5_PORT))
+        val inputs = prepared.getJSONArray("inbounds")
+        val socks = inputs.getJSONObject(1)
+        for ((listen, host) in mapOf("::1" to "::1", "::" to "::1", "localhost" to "localhost",
+            "0.0.0.0" to "127.0.0.1", "192.0.2.1" to null, "/tmp/test.sock" to null)) {
+            socks.put("listen", listen)
+            assertEquals(host, LocalProxyAccessPolicy.proxyHost(prepared, config.LOCAL_SOCKS5_PORT))
+        }
+        socks.put("listen", "::1")
+        inputs.put(JSONObject(socks.toString()).put("listen", "127.0.0.1"))
+        assertNull(LocalProxyAccessPolicy.proxyHost(prepared, config.LOCAL_SOCKS5_PORT))
+    }
+
     @Test fun proxyOnlyPreservesExplicitAccountsAndExplicitNoauth() {
         for (settings in listOf("{\"auth\":\"noauth\"}", "{\"auth\":\"password\",\"accounts\":[{\"user\":\"app\",\"pass\":\"secret\"}]}")) {
             val raw = """{"inbounds":[{"tag":"public","protocol":"socks","listen":"0.0.0.0","port":10807,"settings":$settings}],"outbounds":[{"protocol":"freedom"}]}"""

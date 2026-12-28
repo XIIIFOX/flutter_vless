@@ -64,7 +64,9 @@ The plugin appends `.XrayTunnel` internally for the tunnel extension.
 ## Runtime Notes
 
 - real-device testing is strongly preferred
-- `proxyOnly: true` avoids the tunnel path
+- `supportedModes` contains `VlessMode.vpn` and `VlessMode.localProxy`.
+  Local mode runs in the app process. Use `getLocalProxy()` after `CONNECTED`
+  to configure a SOCKS or HTTP client. iOS does not offer `systemProxy`.
 - VPN sessions require traffic protection; recovery reports
   `CONNECTING` until the provider's forwarding health checks pass
 - use Xray `direct` domain rules for split routing, including `domain:ru`
@@ -260,7 +262,7 @@ tag; its SOCKS and embedded HTTP handlers both require authentication. HEV and
 readiness clients use this adapter, while isolated delay probes create only
 their own authenticated HTTP input. Session credentials are never exported.
 
-`proxyOnly: true` preserves the explicitly configured local proxy access policy.
+`mode: VlessMode.localProxy` preserves the explicitly configured local proxy access policy.
 An intentional `auth: noauth` proxy can be used by other local applications;
 VPN listener-isolation guarantees do not apply. Explicit local accounts are
 supported by the configuration model. Standalone delay returns -1 while an

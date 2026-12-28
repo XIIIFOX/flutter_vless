@@ -28,12 +28,11 @@ import Darwin
 // NETunnelProviderManager persistence, status timers, and diagnostics that make
 // Packet Tunnel regressions visible from the app console.
 //
-// There are two distinct macOS networking modes:
+// macOS has two runtime paths for three connection modes:
 //
-// - Proxy-only mode:
-//   Runs Xray in the app process and configures macOS system proxy settings
-//   through SystemConfiguration. It cannot capture UDP/QUIC
-//   and cannot force apps that ignore system proxy settings.
+// - Local and system proxy modes:
+//   Both run Xray in the app process. Only systemProxy (and legacy proxy_only)
+//   configures SystemConfiguration for apps that honor system proxy settings.
 //
 // - Packet Tunnel mode:
 //   Starts `XrayTunnel.appex`, installs utun routes, and lets the extension run
@@ -520,16 +519,23 @@ private final class ProxyOnlyRunner {
     private let logger = PluginXRayLogger()
     private(set) var isRunning = false
     private(set) var connectedDate: Date?
-    private var delayEndpoint: (protocolName: String, port: Int, credentials: LocalProxyCredentials?)?
+    private var delayEndpoint: (protocolName: String, host: String, port: Int, credentials: LocalProxyCredentials?)?
+
+    var localProxy: [String: Any]? {
+        guard isRunning, let endpoint = delayEndpoint, (1...65535).contains(endpoint.port),
+              ["127.0.0.1", "::1", "localhost"].contains(endpoint.host) else { return nil }
+        return ["host": endpoint.host, "port": endpoint.port, "protocol": endpoint.protocolName]
+    }
 
     struct Prepared {
         let data: Data
         let changes: [NativePreparationReport.Change]
-        fileprivate let endpoint: (protocolName: String, port: Int, credentials: LocalProxyCredentials?)?
+        fileprivate let endpoint: (protocolName: String, host: String, port: Int, credentials: LocalProxyCredentials?)?
         fileprivate let counterTag: String?
+        fileprivate let useSystemProxy: Bool
     }
 
-    fileprivate static func prepare(configData: Data) throws -> Prepared {
+    fileprivate static func prepare(configData: Data, useSystemProxy: Bool = true) throws -> Prepared {
         var changes: [NativePreparationReport.Change] = []
         let data = try buildProxyOnlyConfigData(configData: configData, onChange: { changes.append($0) })
         let endpoint = try findDelayEndpoint(data)
@@ -543,7 +549,8 @@ private final class ProxyOnlyRunner {
                 counterTag = tag
             }
         }
-        return Prepared(data: data, changes: changes, endpoint: endpoint, counterTag: counterTag)
+        return Prepared(data: data, changes: changes, endpoint: endpoint, counterTag: counterTag,
+                        useSystemProxy: useSystemProxy)
     }
 
     // Direct callers share the host admission order: finalize and check before
@@ -578,8 +585,10 @@ private final class ProxyOnlyRunner {
                 throw startError ?? NSError(domain: "FlutterVless", code: 10, userInfo: [NSLocalizedDescriptionKey: "Failed to start XRay proxy-only mode"])
             }
 
-            do { try SystemProxyHelper.setSystemProxy(config: String(decoding: preparedConfig, as: UTF8.self)) }
-            catch { SystemProxyHelper.clearSystemProxy(); XRayStop(); throw error }
+            if prepared.useSystemProxy {
+                do { try SystemProxyHelper.setSystemProxy(config: String(decoding: preparedConfig, as: UTF8.self)) }
+                catch { SystemProxyHelper.clearSystemProxy(); XRayStop(); throw error }
+            }
             XRayRefreshDesktopMemoryLimit()
             adoptProxyCounterTag(prepared.counterTag)
             isRunning = true
@@ -618,7 +627,7 @@ private final class ProxyOnlyRunner {
         }
     }
 
-    private static func findDelayEndpoint(_ data: Data) throws -> (protocolName: String, port: Int, credentials: LocalProxyCredentials?)? {
+    private static func findDelayEndpoint(_ data: Data) throws -> (protocolName: String, host: String, port: Int, credentials: LocalProxyCredentials?)? {
         let json = try LocalProxyAccessPolicy.normalizedConfig(configData: data)
         for inbound in json["inbounds"] as? [[String: Any]] ?? [] {
             guard let proto = inbound["protocol"] as? String, ["socks", "http"].contains(proto),
@@ -635,7 +644,9 @@ private final class ProxyOnlyRunner {
                       let pass = account["pass"] as? String else { throw LocalProxyAccessError.invalidCredentials }
                 credentials = try LocalProxyCredentials(username: user, password: pass)
             }
-            return (proto, port, credentials)
+            let listen = inbound["listen"] as? String ?? "127.0.0.1"
+            let host = listen == "0.0.0.0" ? "127.0.0.1" : (listen == "::" ? "::1" : listen)
+            return (proto, host, port, credentials)
         }
         return nil
     }
@@ -760,7 +771,8 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     private func capabilities() -> [String: Any] {
         var surfaces: [String] = ["menuBar"]
         if controlCenterAvailable { surfaces.append("controlCenter") }
-        return ["optionsVersion": 1, "quickAccessSurfaces": surfaces, "requestAddQuickTile": false,
+        return ["optionsVersion": 1, "supportedModes": ["vpn", "localProxy", "systemProxy"],
+            "quickAccessSurfaces": surfaces, "requestAddQuickTile": false,
             "controlCenterExtensionConfigured": controlsConfigured, "customReconnectBackoff": true,
             "onDemand": true, "alwaysOn": false, "alwaysOnEnabled": false, "lockdownEnabled": false, "killSwitch": true, "certificateAssetsDirectory": true,
             "balancerSelections": FLVlessHasCoreBalancerDiagnostics()]
@@ -1168,6 +1180,9 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         switch call.method {
         case "getCapabilities":
             result(capabilities())
+        case "getLocalProxy":
+            let snapshot = commands.submit { self.proxyOnlyRunner.localProxy }
+            Task { result(try? await snapshot.value) }
         case "clearQuickAccessProfile":
             guard let group = controlGroup, !group.isEmpty else {
                 result(FlutterError(code: "NOT_INITIALIZED",
@@ -1372,6 +1387,13 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             return
         }
         let proxyOnly = arguments["proxy_only"] as? Bool ?? false
+        let mode = arguments["mode"] as? String
+        if arguments["mode"] != nil {
+            guard let mode, ["vpn", "localProxy", "systemProxy"].contains(mode), proxyOnly == (mode != "vpn") else {
+                result(FlutterError(code: "UNSUPPORTED_MODE", message: "Unsupported or inconsistent connection mode.", details: nil))
+                return
+            }
+        }
         // Absolute monotonic marks correlate this app process with provider
         // readiness without treating a submitted NE start as a ready tunnel.
         pluginDebug("Startup timing phase=host-start-request uptimeMs=\(DispatchTime.now().uptimeNanoseconds / 1_000_000) proxyOnly=\(proxyOnly)")
@@ -1415,7 +1437,7 @@ public class FlutterVlessPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             try DesktopBypassPolicy.validate(bypassSubnets ?? [])
             preparationStage = "prepare"
             if proxyOnly {
-                preparedProxyConfig = try ProxyOnlyRunner.prepare(configData: effectiveConfigData)
+                preparedProxyConfig = try ProxyOnlyRunner.prepare(configData: effectiveConfigData, useSystemProxy: mode != "localProxy")
             } else {
                 try LocalProxyAccessPolicy.validateVPN(configData: effectiveConfigData, tcpPortAvailable: tcpPortAvailable, environmentSnapshot: environment)
                 preparedProxyConfig = nil

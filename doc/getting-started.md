@@ -115,7 +115,10 @@ if (await flutterVless.requestPermission()) {
 }
 ```
 
-If you are running proxy-only mode, you can skip the VPN permission step on the paths that do not require a tunnel.
+For a [local proxy](examples.md#1-start-a-local-proxy), skip VPN permission
+and pass `mode: VlessMode.localProxy`. After `CONNECTED`, configure your client
+with the result of `getLocalProxy()`. On macOS and Windows, the optional
+`VlessMode.systemProxy` also changes the OS proxy preferences.
 
 ## 6. Stop The Connection
 

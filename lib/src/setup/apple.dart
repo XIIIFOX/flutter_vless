@@ -41,7 +41,7 @@ void planApple(SetupRequest request, SetupPlan plan, {SetupPrompt? prompt}) {
     }
     writeProject();
     plan.notes.add(
-      'Use proxyOnly: true at runtime. Building the $platform app requires Xcode '
+      'Use mode: VlessMode.localProxy at runtime. Building the $platform app requires Xcode '
       'on macOS. Flutter generates the SwiftPM integration during the build.',
     );
     return;

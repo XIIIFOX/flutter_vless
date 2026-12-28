@@ -110,6 +110,9 @@ void main() {
       final ready = Completer<void>();
       var permissions = 0, starts = 0;
       channels((call) async {
+        if (call.method == 'getCapabilities') {
+          return {'supportedModes': ['vpn', 'localProxy']};
+        }
         if (call.method == 'initializeVless') {
           await ready.future;
           if (action == 'failure') throw PlatformException(code: 'INIT');
@@ -130,6 +133,9 @@ void main() {
       if (action == 'proxy') {
         await tester.ensureVisible(find.text('VPN Mode'));
         await tester.tap(find.text('VPN Mode'));
+        await tester.pumpAndSettle();
+        expect(find.text('System Proxy'), findsNothing);
+        await tester.tap(find.text('Local Proxy'));
         await tester.pumpAndSettle();
       }
       await tester.tap(find.text('Connect'));
@@ -450,7 +456,10 @@ void main() {
         await tester.tap(find.text('VPN routing'));
       case 'mode':
         await tester.ensureVisible(find.text('VPN Mode'));
-        await tester.tap(find.text('VPN Mode'));
+        final button = tester.widget<ElevatedButton>(
+          find.widgetWithText(ElevatedButton, 'VPN Mode'),
+        );
+        expect(button.onPressed, isNull);
       case 'bypass':
         await tester.ensureVisible(find.text('Bypass Subnets'));
         await tester.tap(find.text('Bypass Subnets'));

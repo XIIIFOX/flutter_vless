@@ -13,10 +13,10 @@ the packaged revision.
 
 | Platform | Modes | Requirements | Runtime |
 | --- | --- | --- | --- |
-| Android | VPN, proxy-only | Android 6 / API 23+, VPN permission | GitHub Releases `26.12.22-protect1`, device and emulator ABIs |
-| iOS | VPN, proxy-only | iOS 15+, signed Packet Tunnel extension and App Group | `26.12.22-r1` [SDK with UDP recovery](platform/ios.md#using-the-prebuilt-xray-framework), bundled HEV 2.15.0 with UDP recovery |
-| macOS | VPN, proxy-only | macOS 13+, signed Packet Tunnel extension and App Group | `26.12.22-r1` SDK and bundled HEV 2.15.0 with UDP recovery |
-| Windows | VPN, proxy-only | Supported Flutter Windows toolchain, administrator privileges for VPN, local runtime/helpers | Managed `26.12.22-r1` companion |
+| Android | VPN, local proxy | Android 6 / API 23+, VPN permission | GitHub Releases `26.12.22-protect1`, device and emulator ABIs |
+| iOS | VPN, local proxy | iOS 15+, signed Packet Tunnel extension and App Group | `26.12.22-r1` [SDK with UDP recovery](platform/ios.md#using-the-prebuilt-xray-framework), bundled HEV 2.15.0 with UDP recovery |
+| macOS | VPN, local proxy, system proxy | macOS 13+, signed Packet Tunnel extension and App Group | `26.12.22-r1` SDK and bundled HEV 2.15.0 with UDP recovery |
+| Windows | VPN, local proxy, system proxy | Supported Flutter Windows toolchain, administrator privileges for VPN, local runtime/helpers | Managed `26.12.22-r1` companion |
 
 There is no Linux or web Flutter implementation. Linux CI validates shared Core
 behavior; it does not add a Linux platform backend. See the

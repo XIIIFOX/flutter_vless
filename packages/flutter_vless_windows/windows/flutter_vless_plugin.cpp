@@ -438,11 +438,20 @@ void FlutterVlessPlugin::HandleMethodCall(
     result->Success(flutter::EncodableValue(flutter::EncodableMap{
       {flutter::EncodableValue("certificateAssetsDirectory"), flutter::EncodableValue(true)},
       {flutter::EncodableValue("vpnRouting"), flutter::EncodableValue(true)}}));
+  } else if (method_call.method_name() == "getLocalProxy") {
+    const auto port = V2rayManager::GetInstance().LocalProxyPort();
+    if (!port) { result->Success(); return; }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+      {flutter::EncodableValue("host"), flutter::EncodableValue("127.0.0.1")},
+      {flutter::EncodableValue("port"), flutter::EncodableValue(static_cast<int32_t>(port))},
+      {flutter::EncodableValue("protocol"), flutter::EncodableValue("socks")}}));
   } else if (method_call.method_name() == "getCapabilities") {
     std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> reply = std::move(result);
     const auto report = [reply](bool balancer) {
       reply->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("optionsVersion"), flutter::EncodableValue(1)},
+        {flutter::EncodableValue("supportedModes"), flutter::EncodableValue(flutter::EncodableList{
+            flutter::EncodableValue("vpn"), flutter::EncodableValue("localProxy"), flutter::EncodableValue("systemProxy")})},
         {flutter::EncodableValue("quickAccessSurfaces"), flutter::EncodableValue(flutter::EncodableList{flutter::EncodableValue("systemTray")})},
         {flutter::EncodableValue("customReconnectBackoff"), flutter::EncodableValue(true)},
         {flutter::EncodableValue("killSwitch"), flutter::EncodableValue(true)},
@@ -570,6 +579,17 @@ void FlutterVlessPlugin::HandleMethodCall(
           }
         }
 
+        bool use_system_proxy = proxy_only;  // Legacy proxy_only changes WinINet settings.
+        const auto mode_it = arguments->find(flutter::EncodableValue("mode"));
+        if (mode_it != arguments->end()) {
+          const auto* mode = std::get_if<std::string>(&mode_it->second);
+          if (!mode || (proxy_only ? (*mode != "localProxy" && *mode != "systemProxy") : *mode != "vpn")) {
+            result->Error("UNSUPPORTED_MODE", "Unsupported or inconsistent connection mode");
+            return;
+          }
+          use_system_proxy = *mode == "systemProxy";
+        }
+
         std::optional<flutter_vless::native_routing::NativeRoutingIntent> routing;
         try {
           const auto found = arguments->find(flutter::EncodableValue("vpn_routing"));
@@ -618,11 +638,11 @@ void FlutterVlessPlugin::HandleMethodCall(
         const auto cancelled = [this, generation_at_start = stop_generation_.load()] {
           return generation_at_start != stop_generation_.load();
         };
-        operations_.Submit([this, config, proxy_only, assets, routing, shared_result, options, generation, preparation_changes, cancelled]() {
+        operations_.Submit([this, config, proxy_only, use_system_proxy, assets, routing, shared_result, options, generation, preparation_changes, cancelled]() {
           std::lock_guard<std::mutex> lock(lifecycle_mutex_);
           LogMessage("Starting Xray...");
           flutter_vless::preparation::StartupOutcome outcome;
-          const bool ready = !cancelled() && V2rayManager::GetInstance().Start(config, proxy_only, options, assets, routing, &outcome, preparation_changes);
+          const bool ready = !cancelled() && V2rayManager::GetInstance().Start(config, proxy_only, options, assets, routing, &outcome, preparation_changes, use_system_proxy);
           const auto report_cancelled = [shared_result] {
             shared_result->Error("VPN_START_CANCELLED", "Connection cancelled by Stop");
           };

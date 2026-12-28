@@ -14,7 +14,7 @@ directory name.
 - Clipboard import for share links, full JSON and HTTPS subscriptions
 - Configuration and domain-routing editors
 - Runnable [balancer example](xray_profile/README.md) for multiple share links
-- Proxy-only and VPN startup/Stop
+- A connection mode picker and the active local proxy address
 - Connection duration, upload/download totals, speed and Core version
 - Notification, quick access, reconnect, protection and diagnostics options
 - `Delay` for the active session and `Profile delay` for an isolated profile
@@ -23,6 +23,21 @@ directory name.
 For a normal connection, use **Import (clipboard)** and **Connect**. Leave
 **VPN routing** off and **Certificate files** empty unless the profile needs
 those advanced settings. A subscription imports its first supported profile.
+
+## Connection modes
+
+Tap **VPN Mode** while disconnected. The picker uses
+`(await flutterVless.getCapabilities()).supportedModes` from the native plugin.
+
+- **VPN Mode** requests VPN permission and uses the tunnel.
+- **Local Proxy** leaves OS settings unchanged. After connection, copy the
+  SOCKS5 or HTTP address from the status card into your client's proxy settings.
+- **System Proxy** also updates OS proxy preferences on macOS and Windows.
+  Applications that ignore them can connect directly.
+
+Disconnect before selecting another mode. Both proxy modes skip VPN permission
+and disable the VPN routing controls. The address comes from `getLocalProxy()`
+and can change on reconnect.
 
 ## Configuration examples
 

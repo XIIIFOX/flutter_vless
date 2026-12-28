@@ -33,6 +33,7 @@ internal object NativeQuickAccess {
     }.getOrNull()
     fun capabilities() = mapOf(
         "optionsVersion" to 1,
+        "supportedModes" to listOf("vpn", "localProxy"),
         "quickAccessSurfaces" to if (Build.VERSION.SDK_INT >= 24) listOf("quickTile") else emptyList<String>(),
         "requestAddQuickTile" to (Build.VERSION.SDK_INT >= 33),
         "controlCenterExtensionConfigured" to false,

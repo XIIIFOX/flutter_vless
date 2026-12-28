@@ -10,22 +10,30 @@ before VPN/tunnel mode can work.
 - [Build a typed profile](../example/xray_profile/README.md#compose-a-profile-in-dart)
   or [edit a copy using exact Core fields](../example/xray_profile/README.md#add-a-field-introduced-in-core-26119).
 
-## 1. Proxy-Only Start
+## 1. Start a local proxy
 
-Use proxy-only mode when you want local Xray proxy behavior without installing a
-system VPN route.
+Choose `localProxy` for a client that accepts a proxy address. This example
+reads the listener after connection. Configure the client separately with
+the reported protocol, address and port.
 
 ```dart
 import 'package:flutter/foundation.dart';
 import 'package:flutter_vless/flutter_vless.dart';
 
-final flutterVless = FlutterVless(
-  onStatusChanged: (status) {
-    debugPrint('state=${status.connectionState.name}');
-  },
-);
+bool connected = false;
+final FlutterVless flutterVless = FlutterVless(onStatusChanged: onStatus);
 
-Future<void> startProxyOnly(String link) async {
+Future<void> onStatus(VlessStatus status) async {
+  final wasConnected = connected;
+  connected = status.connectionState == VlessConnectionState.connected;
+  if (!connected || wasConnected) return;
+  final proxy = await flutterVless.getLocalProxy();
+  if (proxy != null) {
+    debugPrint('${proxy.protocol} on ${proxy.host} port ${proxy.port}');
+  }
+}
+
+Future<void> startLocalProxy(String link) async {
   final parsed = FlutterVless.parse(link);
 
   await flutterVless.initializeVless();
@@ -33,10 +41,15 @@ Future<void> startProxyOnly(String link) async {
   await flutterVless.startVless(
     remark: parsed.remark,
     config: parsed.getFullConfiguration(),
-    proxyOnly: true,
+    mode: VlessMode.localProxy,
   );
 }
 ```
+
+For a desktop system proxy, first check
+`(await flutterVless.getCapabilities()).supportedModes.contains(VlessMode.systemProxy)`
+and pass `mode: VlessMode.systemProxy`. Call `await flutterVless.stopVless()`
+to restore the saved settings. See [connection modes](api.md#connection-modes).
 
 ## 2. VPN Or Packet Tunnel Start
 
@@ -121,7 +134,7 @@ Future<void> startWithCustomRouting(String link) async {
   await flutterVless.startVless(
     remark: 'Domain routing',
     config: profile.toCoreJson(),
-    proxyOnly: true,
+    mode: VlessMode.localProxy,
   );
 }
 ```

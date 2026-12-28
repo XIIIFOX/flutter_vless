@@ -54,9 +54,10 @@ VPN/tunnel mode may request sensitive operating-system permissions:
 - iOS/macOS Network Extension profile and App Group access.
 - Windows system proxy or routing changes, depending on mode.
 
-Proxy-only mode is lighter because it starts local proxy behavior without
-installing a VPN route, but it can still affect system proxy settings on desktop
-platforms depending on the backend path.
+Both proxy modes run without VPN capture. `localProxy` leaves OS proxy
+settings alone. `systemProxy` and the deprecated `proxyOnly: true` on macOS
+and Windows change proxy settings for applications that use them. A local
+listener can be accessed by other apps if its authentication policy permits it.
 
 ## Config Handling
 

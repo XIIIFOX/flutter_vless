@@ -2,7 +2,8 @@
 
 ```text
 Flutter app -> FlutterVlessPlugin -> V2rayManager
-  proxy-only -> ProxyService -> owned Xray + system proxy preferences
+  localProxy  -> ProxyService -> owned Xray
+  systemProxy -> ProxyService -> owned Xray + system proxy preferences
   VPN        -> VpnService -> Wintun -> tun2socks
                         -> authenticated managed SOCKS -> Xray routing
 ```

@@ -158,6 +158,11 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCal
                 config.ANDROID_DNS_POLICY = call.argument("android_dns_policy") ?: "config"
                 config.ANDROID_DNS_PROXY_OUTBOUND_TAG = call.argument("android_dns_proxy_outbound_tag")
                 config.PROXY_ONLY = call.argument<Boolean>("proxy_only") == true
+                val mode = call.argument<Any>("mode")
+                if (mode != null && mode != (if (config.PROXY_ONLY) "localProxy" else "vpn")) {
+                    result.error("UNSUPPORTED_MODE", "Unsupported or inconsistent connection mode", null)
+                    return
+                }
                 try {
                     config.VPN_ROUTING_SELECTION_JSON = com.github.tfox.flutter_vless.xray.service.NativeRoutingSelection.encode(
                         call.argument<Any>("vpn_routing"), config.PROXY_ONLY)
@@ -185,7 +190,7 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCal
                 }
 
                 // 3. Determine connection mode (VPN vs Proxy Only)
-                if (call.argument<Boolean>("proxy_only") == true) {
+                if (config.PROXY_ONLY) {
                     AppConfigs.V2RAY_CONNECTION_MODE = AppConfigs.V2RAY_CONNECTION_MODES.PROXY_ONLY
                 } else {
                     AppConfigs.V2RAY_CONNECTION_MODE = AppConfigs.V2RAY_CONNECTION_MODES.VPN_TUN
@@ -286,7 +291,7 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCal
                     result.success(null)
                 }
                 if (previous.diagnostics.collectsBalancerSelections && !options.diagnostics.collectsBalancerSelections) {
-                    requestBalancerCommand(XrayVPNService.ACTION_DISABLE_BALANCER_SELECTIONS) { code, _ ->
+                    requestServiceCommand(XrayVPNService.ACTION_DISABLE_BALANCER_SELECTIONS) { code, _ ->
                         if (code == 0) commit()
                         else result.error("OPTIONS_SAVE_FAILED", "Could not clear active balancer diagnostics", null)
                     }
@@ -371,11 +376,17 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCal
             "getProviderDebugSnapshot" -> {
                 result.success(XrayCoreManager.getProviderDebugSnapshot(context))
             }
+            "getLocalProxy" -> requestServiceCommand(XrayVPNService.ACTION_LOCAL_PROXY) { code, data ->
+                val port = data?.getInt("port") ?: 0
+                val host = data?.getString("host")
+                result.success(if (code == 0 && host != null && port in 1..65535)
+                    mapOf("host" to host, "port" to port, "protocol" to "socks") else null)
+            }
             "getBalancerSelections" -> {
                 val store = NativeOptionsStore(context)
                 if (!store.read().diagnostics.collectsBalancerSelections) {
                     result.success("")
-                } else requestBalancerCommand(XrayVPNService.ACTION_BALANCER_SELECTIONS) { code, data ->
+                } else requestServiceCommand(XrayVPNService.ACTION_BALANCER_SELECTIONS) { code, data ->
                     result.success(if (code == 0 && store.read().diagnostics.collectsBalancerSelections)
                         data?.getString("rows").orEmpty() else "")
                 }
@@ -389,7 +400,7 @@ class FlutterVlessPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCal
      * Registers a BroadcastReceiver to listen for updates from XrayVPNService.
      * This allows us to receive state changes (Connected/Disconnected) and traffic stats.
      */
-    private fun requestBalancerCommand(action: String, respond: (Int, Bundle?) -> Unit) {
+    private fun requestServiceCommand(action: String, respond: (Int, Bundle?) -> Unit) {
         val handler = Handler(Looper.getMainLooper())
         var completed = false
         fun finish(code: Int, data: Bundle?) {

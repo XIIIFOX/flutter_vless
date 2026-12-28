@@ -21,7 +21,7 @@ void main() {
               builder: (context, setState) => VpnRoutingPanel(
                 config: config,
                 value: selection,
-                proxyOnly: false,
+                mode: VlessMode.vpn,
                 onChanged: (value) => setState(() => selection = value),
               ),
             ),
@@ -58,7 +58,7 @@ void main() {
         home: Scaffold(
           body: VpnRoutingPanel(
             config: config,
-            proxyOnly: true,
+            mode: VlessMode.localProxy,
             value: const VpnRoutingOptions(sourceInboundIndex: 0),
             onChanged: (_) => changed = true,
           ),
@@ -79,7 +79,7 @@ void main() {
           home: Scaffold(
             body: VpnRoutingPanel(
               config: '{"inbounds":[],"outbounds":[]}',
-              proxyOnly: false,
+              mode: VlessMode.vpn,
               value: const VpnRoutingOptions(
                 sourceInboundIndex: 5,
                 defaultOutboundTag: 'previous',
@@ -104,7 +104,7 @@ void main() {
           home: Scaffold(
             body: VpnRoutingPanel(
               config: source,
-              proxyOnly: false,
+              mode: VlessMode.vpn,
               value: const VpnRoutingOptions(),
               onChanged: (_) {},
             ),

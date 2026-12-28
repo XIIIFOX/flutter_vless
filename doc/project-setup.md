@@ -16,14 +16,15 @@ the app. It returns `0` for an up-to-date project, `1` for pending changes,
 and a different nonzero exit code for invalid input or an unsupported layout.
 Use `--project-dir` to select another app and `--non-interactive` for CI.
 
-Choose the matching mode in Dart. The app starts the VPN and follows the
-platform's normal permission flow.
+The `--proxy` flag prepares the project for proxy operation. Choose the
+[connection mode](api.md#connection-modes) at runtime. Both proxy modes skip
+the VPN permission step.
 
 ```dart
 await flutterVless.startVless(
   remark: profile.remark,
   config: profile.getFullConfiguration(),
-  proxyOnly: true,
+  mode: VlessMode.localProxy,
 );
 ```
 

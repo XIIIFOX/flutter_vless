@@ -61,7 +61,7 @@ void main() {
         await vless.startVless(
           remark: 'iOS dynamic geo baseline',
           config: _buildConfig(),
-          proxyOnly: true,
+          mode: VlessMode.localProxy,
         );
         final baselineResponse = await _httpGetThroughSocks(
           targetPort: server.port,
@@ -92,7 +92,7 @@ void main() {
         await vless.startVless(
           remark: 'iOS dynamic geosite',
           config: _buildConfig(useGeoSite: true),
-          proxyOnly: true,
+          mode: VlessMode.localProxy,
           geoAssetsDirectory: assetsDirectory.path,
         );
         final beforeGeoSite = requestCount;
@@ -111,7 +111,7 @@ void main() {
         await vless.startVless(
           remark: 'iOS dynamic geoip',
           config: _buildConfig(useGeoIp: true),
-          proxyOnly: true,
+          mode: VlessMode.localProxy,
           geoAssetsDirectory: assetsDirectory.path,
         );
         final beforeGeoIp = requestCount;
@@ -148,7 +148,7 @@ Future<void> _expectStartFailureWithoutCustomAssets(
     await vless.startVless(
       remark: 'iOS dynamic geo negative control',
       config: config,
-      proxyOnly: true,
+      mode: VlessMode.localProxy,
     );
   } catch (error) {
     caught = error;

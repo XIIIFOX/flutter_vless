@@ -52,6 +52,24 @@ internal object LocalProxyAccessPolicy {
             }
         }
     }
+    /** Use the same unambiguous SOCKS listener for counters and proxy discovery. */
+    fun proxyInput(inputs: JSONArray, port: Int): JSONObject? =
+        (0 until inputs.length()).asSequence().map(inputs::getJSONObject).singleOrNull {
+            !XrayPortSpec.isUnixListen(it.optString("listen")) &&
+                it.optString("protocol").lowercase() == "socks" && it.optInt("port") == port
+        }
+
+    fun proxyHost(json: JSONObject, port: Int): String? {
+        val inputs = json.optJSONArray("inbounds") ?: return null
+        val input = proxyInput(inputs, port) ?: return null
+        return when (val host = input.optString("listen")) {
+            "", "0.0.0.0" -> "127.0.0.1"
+            "::" -> "::1"
+            "127.0.0.1", "::1", "localhost" -> host
+            else -> null
+        }
+    }
+
     fun credentialsForProxyOnly(json: JSONObject, port: Int): LocalProxyCredentials? {
         val inputs = json.getJSONArray("inbounds")
         for (i in 0 until inputs.length()) {

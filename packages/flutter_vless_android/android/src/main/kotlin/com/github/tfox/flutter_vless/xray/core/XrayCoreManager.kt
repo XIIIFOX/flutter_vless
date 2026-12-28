@@ -305,10 +305,7 @@ object XrayCoreManager {
         // Match the already selected local SOCKS input. Imported duplicate or
         // untagged proxy listeners have no unambiguous counter identity.
         val selected = if (!config.PROXY_ONLY) managedInput else
-            (0 until inbounds.length()).map(inbounds::getJSONObject).filter {
-                !XrayPortSpec.isUnixListen(it.optString("listen")) &&
-                    it.optString("protocol").lowercase() == "socks" && it.optInt("port") == config.LOCAL_SOCKS5_PORT
-            }.singleOrNull()
+            LocalProxyAccessPolicy.proxyInput(inbounds, config.LOCAL_SOCKS5_PORT)
         val selectedTag = selected?.opt("tag") as? String
         config.runtimeTrafficInboundTag = selectedTag?.takeIf { tag ->
             tag.isNotEmpty() && (0 until inbounds.length()).count { inbounds.getJSONObject(it).opt("tag") == tag } == 1

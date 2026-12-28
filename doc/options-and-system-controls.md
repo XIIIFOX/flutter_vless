@@ -52,7 +52,7 @@ Bundle any referenced Android resource before using this sample. `NotificationOp
 | macOS 26+ | Control Center WidgetKit control | Optional `controlCenter` surface, host extension and Xcode 26+ required. The template opens the app. |
 | Windows | Notification area/system tray | Requires the app process. Last accepted VPN configuration remains in memory only. |
 
-`getCapabilities()` reports the loaded backend's implementation, available surfaces, extension setup, custom native retry support, On Demand, Kill Switch and Android's current Always-on/lockdown state. Proxy-only sessions do not become quick VPN profiles. Unsupported surfaces and required protection features fail initialization or connection explicitly instead of silently degrading.
+`getCapabilities()` reports [supportedModes](api.md#connection-modes), available surfaces, extension setup, custom native retry support, On Demand, Kill Switch and Android's current Always-on/lockdown state. Proxy-only sessions do not become quick VPN profiles. Unsupported surfaces and required protection features fail initialization or connection explicitly instead of silently degrading.
 
 `startVless()` and `startVlessWithReport()` can wait for native capability checks before dispatching startup. If `stopVless()` or a newer start supersedes that pending request, the older future throws `PlatformException` with code `VPN_START_CANCELLED` and no private details. This applies to the Android, iOS, macOS and Windows adapters. Treat it as an obsolete request; its completion should not reset a newer connection's UI. Once startup has been dispatched, native lifecycle handling owns cancellation; await `stopVless()` to confirm shutdown.
 

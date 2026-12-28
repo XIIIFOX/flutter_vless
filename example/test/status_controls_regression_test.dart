@@ -61,7 +61,11 @@ void main() {
       return switch (call.method) {
         'getCoreVersion' => '26.10.31',
         'requestPermission' => true,
-        'getCapabilities' => {'optionsVersion': 1},
+        'getCapabilities' => {
+          'optionsVersion': 1,
+          'supportedModes': ['vpn', 'localProxy', 'systemProxy'],
+        },
+        'getLocalProxy' => {'host': '127.0.0.1', 'port': 18087, 'protocol': 'socks'},
         'startVless' => _reply,
         'getServerDelay' => 42,
         'getConnectedServerDelay' => 17,
@@ -424,12 +428,14 @@ void main() {
           .length;
 
       await tap(tester, 'VPN Mode');
-      expect(find.text('Proxy Only'), findsOneWidget);
+      expect(find.text('System Proxy'), findsOneWidget);
+      await tap(tester, 'Local Proxy');
       await tap(tester, 'Connect');
       var start =
           calls.lastWhere((call) => call.method == 'startVless').arguments
               as Map;
       expect(start['proxy_only'], isTrue);
+      expect(start['mode'], 'localProxy');
       expect(start['remark'], 'UI profile');
       expect(jsonDecode(start['config'] as String), jsonDecode(clipboard));
       expect(
@@ -438,15 +444,30 @@ void main() {
       );
 
       await emit(tester, ['1', '12', '34', '56', '78', 'CONNECTED']);
+      await emit(tester, ['2', '12', '34', '56', '78', 'CONNECTED']);
+      expect(find.text('SOCKS5  127.0.0.1:18087'), findsOneWidget);
+      expect(calls.where((call) => call.method == 'getLocalProxy'), hasLength(1));
       await tap(tester, 'Disconnect');
       expect(calls.where((call) => call.method == 'stopVless'), hasLength(1));
       await emit(tester, ['0', '0', '0', '0', '0', 'DISCONNECTED']);
-      await tap(tester, 'Proxy Only');
+      expect(find.text('SOCKS5  127.0.0.1:18087'), findsNothing);
+      await tap(tester, 'Local Proxy');
+      await tap(tester, 'System Proxy');
+      await tap(tester, 'Connect');
+      start = calls.lastWhere((call) => call.method == 'startVless').arguments
+          as Map;
+      expect(start['mode'], 'systemProxy');
+      await emit(tester, ['1', '12', '34', '56', '78', 'CONNECTED']);
+      await tap(tester, 'Disconnect');
+      await emit(tester, ['0', '0', '0', '0', '0', 'DISCONNECTED']);
+      await tap(tester, 'System Proxy');
+      await tap(tester, 'VPN Mode');
       await tap(tester, 'Connect');
       start =
           calls.lastWhere((call) => call.method == 'startVless').arguments
               as Map;
       expect(start['proxy_only'], isFalse);
+      expect(start['mode'], 'vpn');
       expect(
         calls.where((call) => call.method == 'requestPermission'),
         hasLength(permissions + 1),

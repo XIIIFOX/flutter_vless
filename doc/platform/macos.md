@@ -1,6 +1,11 @@
 # macOS
 
-macOS uses a Packet Tunnel Network Extension path for VPN mode and a separate local proxy path for proxy-only mode.
+macOS supports all three [connection modes](../api.md#connection-modes).
+`VlessMode.vpn` uses a Packet Tunnel Network Extension. Both proxy modes run
+Xray in the app process and expose the primary SOCKS or HTTP endpoint through
+`getLocalProxy()`. `VlessMode.localProxy` leaves network preferences unchanged.
+`VlessMode.systemProxy` and legacy `proxyOnly: true` configure macOS proxy
+preferences and may require authorization. Apps can ignore these preferences.
 
 ## VPN protection
 

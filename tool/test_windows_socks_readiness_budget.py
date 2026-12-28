@@ -200,7 +200,8 @@ class ProxyConsumer {
   bool SetSystemProxy(const char*,uint16_t) { ++kernel.proxy_effects;if(kernel.during_proxy)kernel.during_proxy();return true; }
   void InitializeApiClient() {++kernel.api_effects;if(kernel.during_api)kernel.during_api();}
   void StopXrayProcess() {} void CleanupTempFiles() {} void finish(bool ready) { if(ready)++kernel.ready_effects; }
-  void Run() { auto port=std::optional<uint16_t>(uint16_t{10808});std::string user="u",password="p";
+  std::atomic<uint16_t> local_port_{0};
+  void Run(bool use_system_proxy=true) { auto port=std::optional<uint16_t>(uint16_t{10808});std::string user="u",password="p";
 PROXY
     finish(true);
   }
@@ -265,6 +266,8 @@ int main() {
   test("cancel-after-partial-reply",[&]{kernel.chunk=1;kernel.cancel_on_receive=true;Require(!call(),"cancelled_reply_accepted");Require(kernel.receives==1,"I/O_after_cancel");});
   test("same-budget-across-caller-retries",[&]{kernel.connect_result=SOCKET_ERROR;kernel.connect_delay=800;Require(!call(false,1000),"refused_connect_accepted");kernel.connect_result=0;kernel.connect_delay=300;Require(!call(false,1000),"retry_refreshed_shared_deadline");});
   test("deadline-boundary-rejects-success",[&]{kernel.connect_delay=1000;Require(!call(false,1000),"deadline_equal_accepted");});
+  test("local-proxy-publishes-port-without-changing-system-settings",[&]{ProxyConsumer service;service.Run(false);Require(kernel.proxy_effects==0&&kernel.ready_effects==1&&service.local_port_.load()==10808,"local_proxy_side_effect");});
+  test("system-proxy-publishes-same-port",[&]{ProxyConsumer service;service.Run();Require(kernel.proxy_effects==1&&kernel.ready_effects==1&&service.local_port_.load()==10808,"system_proxy_missing");});
   test("proxy-Stop-during-listener-cannot-install-system-proxy",[&]{ProxyConsumer service;kernel.after_ready=[&]{service.is_running_.store(false);};service.Run();Require(kernel.proxy_effects==0,"late_proxy_side_effect");});
   test("proxy-Stop-during-system-proxy-setup-cannot-publish-ready",[&]{ProxyConsumer service;kernel.during_proxy=[&]{service.is_running_.store(false);};service.Run();Require(kernel.proxy_effects==1,"expected_owned_setup");Require(kernel.api_effects==0&&kernel.ready_effects==0,"ready_after_Stop");});
   test("VPN-Stop-during-listener-cannot-admit-tun",[&]{VpnConsumer service;kernel.after_ready=[&]{service.requested_.store(false);};Require(!service.Run(),"late_tun_admitted");Require(kernel.tun_effects==0,"late_tun_side_effect");});
@@ -368,7 +371,7 @@ int main() {
     VpnConsumer service;service.pending_candidate_=std::make_unique<int>(0);service.tun.running=false;
     Require(!service.Run()&&kernel.tun_launches==1&&!kernel.ready_calls&&!kernel.adapter_observations&&!kernel.tun_effects,"dead_child_admitted_adapter_network");
   });
-  std::cout<<"WINDOWS_SOCKS_READINESS_BUDGET_PURE_PASS="<<(total-failed)<<" FAIL="<<failed<<"\n";if(total!=66)return 2;return failed?1:0;
+  std::cout<<"WINDOWS_SOCKS_READINESS_BUDGET_PURE_PASS="<<(total-failed)<<" FAIL="<<failed<<"\n";if(total!=68)return 2;return failed?1:0;
 }
 
 '''

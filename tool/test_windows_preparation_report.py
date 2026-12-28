@@ -148,7 +148,7 @@ struct FakeService {
     }
     return true;
   }
-  bool Start(const std::string& config, Root assets, Outcome* outcome, Report changes, std::function<void()> admitted) {
+  bool Start(const std::string& config, Root assets, Outcome* outcome, Report changes, std::function<void()> admitted, bool) {
     return Start(config, {}, assets, std::nullopt, std::move(admitted), outcome, changes);
   }
 };
@@ -159,7 +159,7 @@ class V2rayManager { public:
   std::unique_ptr<FakeService> proxy_service_ = std::make_unique<FakeService>();
   std::unique_ptr<FakeService> vpn_service_ = std::make_unique<FakeService>();
   bool Start(const std::string&, bool, const flutter_vless::NativeOptions& = {}, Root = {},
-      std::optional<Intent> = {}, Outcome* = nullptr, Report = {});
+      std::optional<Intent> = {}, Outcome* = nullptr, Report = {}, bool = true);
   bool ValidateConfig(const std::string&, const Root&, Stage* failure) { if (failure) *failure = Stage::core_check; return valid; }
   bool IsRunning() const { return is_running_.load(); }
   bool IsProtecting() const { return vpn_service_->protecting; }
@@ -337,6 +337,7 @@ def generated(sources):
 void FlutterVlessPlugin::Submit(const std::string& config, bool proxy_only, Report preparation_changes,
     std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> shared_result) {
   Root assets; std::optional<Intent> routing; flutter_vless::NativeOptions options;
+  const bool use_system_proxy = proxy_only;
   const auto generation = options_generation_.load();
 ''' + submission + "\n}\n" + r'''
 bool CheckVpnAuthoredThenEffective(const std::string& config, const std::string& effective, Outcome* outcome) {

@@ -26,7 +26,7 @@ class V2rayManager {
       flutter_vless::asset_location::Root assets = std::nullopt,
       std::optional<flutter_vless::native_routing::NativeRoutingIntent> routing = std::nullopt,
       flutter_vless::preparation::StartupOutcome* outcome = nullptr,
-      flutter_vless::preparation::Report changes = {});
+      flutter_vless::preparation::Report changes = {}, bool use_system_proxy = true);
   void Stop();
   auto RequestStop() {
     // A Start can still be validating its candidate before its mode is known.
@@ -36,6 +36,9 @@ class V2rayManager {
   bool IsRunning() const;
   bool IsProtecting() const;
   bool IsProxyOnly() const { return proxy_only_.load(); }
+  uint16_t LocalProxyPort() const {
+    return is_running_.load() && IsProxyOnly() && proxy_service_ ? proxy_service_->LocalPort() : 0;
+  }
 
   // Stats
   void GetTrafficStats(int64_t& upload, int64_t& download);

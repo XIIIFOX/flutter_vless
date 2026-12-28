@@ -1,6 +1,8 @@
 # Android
 
-Android supports both VPN mode and proxy-only mode.
+Android advertises `VlessMode.vpn` and `VlessMode.localProxy`. After
+`CONNECTED`, `getLocalProxy()` queries the service for its active SOCKS port.
+Configure clients explicitly. Android does not offer `systemProxy`.
 
 ## Quick Run The Example
 
@@ -97,7 +99,7 @@ The [Maven Central guide](../release/android-runtime-maven-central.md) covers se
 
 - `blockedApps` is supported on Android.
 - `requestPermission()` is relevant for VPN mode.
-- `proxyOnly: true` starts the local proxy path without installing the VPN route.
+- `mode: VlessMode.localProxy` starts the local proxy path without installing the VPN route.
 
 ## Suggested Setup Flow
 
@@ -167,7 +169,7 @@ await flutterVless.startVless(
 );
 ```
 
-The explicit proxy mode advertises `10.0.85.53` as system DNS and forwards its queries
+The explicit `AndroidDnsPolicy.proxy` VPN policy advertises `10.0.85.53` as system DNS and forwards its queries
 over TCP through the selected proxy. A suitable `proxy` tag or a unique supported
 outbound is selected; ambiguity and reserved-tag/virtual-address conflicts fail
 before changing a working session. Service DNS rules precede user `UDP -> direct`

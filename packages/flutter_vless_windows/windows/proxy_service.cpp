@@ -124,7 +124,7 @@ ProxyService::~ProxyService() {
 
 bool ProxyService::Start(const std::string& config, flutter_vless::asset_location::Root assets,
     flutter_vless::preparation::StartupOutcome* outcome, flutter_vless::preparation::Report changes,
-    std::function<void()> admitted) {
+    std::function<void()> admitted, bool use_system_proxy) {
   using flutter_vless::preparation::Stage;
   if (outcome) outcome->Fail(Stage::prepare);
   if (startup_waiter_.StopPending()) return false;
@@ -154,7 +154,7 @@ bool ProxyService::Start(const std::string& config, flutter_vless::asset_locatio
   auto startup = std::make_shared<flutter_vless::preparation::StartupCompletion>();
   startup->report = changes;
   if (outcome) outcome->Fail(Stage::start);
-  v2ray_thread_ = std::thread(&ProxyService::RunV2ray, this, startup);
+  v2ray_thread_ = std::thread(&ProxyService::RunV2ray, this, startup, use_system_proxy);
   return startup_waiter_.Wait(*startup, ready_, std::chrono::seconds(10), outcome);
 }
 
@@ -166,6 +166,7 @@ void ProxyService::Stop() {
   
   if (v2ray_thread_.joinable()) v2ray_thread_.join();
   if (stats_thread_.joinable()) stats_thread_.join();
+  local_port_.store(0);
   if (proxy_snapshot_) ClearSystemProxy();
   
   StopXrayProcess();
@@ -181,7 +182,7 @@ bool ProxyService::IsRunning() const {
   return ready_.load();
 }
 
-void ProxyService::RunV2ray(std::shared_ptr<flutter_vless::preparation::StartupCompletion> startup) try {
+void ProxyService::RunV2ray(std::shared_ptr<flutter_vless::preparation::StartupCompletion> startup, bool use_system_proxy) try {
   auto finish = [this, startup](bool ready, flutter_vless::preparation::Stage stage = flutter_vless::preparation::Stage::start) {
     ready_.store(ready && !startup_waiter_.StopPending());
     startup_waiter_.Finish(*startup, ready_.load(), stage);
@@ -212,12 +213,16 @@ void ProxyService::RunV2ray(std::shared_ptr<flutter_vless::preparation::StartupC
     if (port && flutter_vless::native::SocksReady(*port, user, password, &readiness_budget)) { listening = true; break; }
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
-  if (!listening || !readiness_budget.CanContinue() || !is_running_.load() || !SetSystemProxy("localhost", *port)) {
+  if (!listening || !readiness_budget.CanContinue() || !is_running_.load() ||
+      (use_system_proxy && !SetSystemProxy("localhost", *port))) {
     is_running_.store(false); finish(false); StopXrayProcess(); CleanupTempFiles(); return;
   }
   if (!is_running_.load()) { finish(false); StopXrayProcess(); CleanupTempFiles(); return; }
   InitializeApiClient();
   if (!is_running_.load()) { finish(false); StopXrayProcess(); CleanupTempFiles(); return; }
+  // Publish the port that passed SOCKS readiness, including any replacement
+  // chosen by PrepareProxy when the requested port was already occupied.
+  local_port_.store(*port);
   start_time_ = std::chrono::steady_clock::now();
   finish(true);
   CleanupTempFiles();

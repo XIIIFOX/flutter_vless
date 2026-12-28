@@ -7,6 +7,7 @@ import 'vless_status.dart';
 import 'android_dns_policy.dart';
 import 'vpn_routing_options.dart';
 import 'vless_options.dart';
+import 'vless_mode.dart';
 import 'vless_preparation_report.dart';
 import 'vless_core_inspection.dart';
 import 'method_channel_vless_platform.dart';
@@ -79,6 +80,9 @@ abstract class VlessPlatform extends PlatformInterface {
   Future<VlessCapabilities> getCapabilities() async =>
       const VlessCapabilities();
 
+  /// Returns the active proxy listener or null for VPN, idle or older backends.
+  Future<VlessLocalProxy?> getLocalProxy() async => null;
+
   /// Reports features of the installed Core independently of OS VPN options.
   Future<VlessCoreCapabilities> getCoreCapabilities() async =>
       const VlessCoreCapabilities();
@@ -119,7 +123,9 @@ abstract class VlessPlatform extends PlatformInterface {
   /// exclusions; desktop IPv4 bypass selections become protected Core rules.
   /// Prefer explicit Core routing for portable per-domain policy.
   ///
-  /// [proxyOnly] omits system VPN capture. [androidDnsPolicy] and optional
+  /// [mode] selects VPN (default), local proxy or system proxy. The deprecated
+  /// [proxyOnly] flag preserves platform-specific behavior when mode is omitted.
+  /// [androidDnsPolicy] and optional
   /// [androidDnsProxyOutboundTag] select Android virtual-system-DNS handling;
   /// proxy DNS requires VPN mode and a nonempty, unambiguous outbound selection.
   /// [vpnRouting] selects the original input context/default outbound and also
@@ -140,6 +146,8 @@ abstract class VlessPlatform extends PlatformInterface {
     required String notificationDisconnectButtonName,
     List<String>? blockedApps,
     List<String>? bypassSubnets,
+    VlessMode? mode,
+    @Deprecated('Use mode with VlessMode.vpn, localProxy or systemProxy.')
     bool proxyOnly = false,
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,
@@ -161,6 +169,8 @@ abstract class VlessPlatform extends PlatformInterface {
     required String notificationDisconnectButtonName,
     List<String>? blockedApps,
     List<String>? bypassSubnets,
+    VlessMode? mode,
+    @Deprecated('Use mode with VlessMode.vpn, localProxy or systemProxy.')
     bool proxyOnly = false,
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,
@@ -174,6 +184,7 @@ abstract class VlessPlatform extends PlatformInterface {
       notificationDisconnectButtonName: notificationDisconnectButtonName,
       blockedApps: blockedApps,
       bypassSubnets: bypassSubnets,
+      mode: mode,
       proxyOnly: proxyOnly,
       geoAssetsDirectory: geoAssetsDirectory,
       certificateAssetsDirectory: certificateAssetsDirectory,

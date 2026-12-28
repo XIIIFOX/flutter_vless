@@ -145,7 +145,7 @@ finds a candidate, and again when all candidates are unavailable. System
 protection and protected DNS retain their respective platform policies.
 
 For distribution without probing, use `BalanceStrategy.roundRobin()` and
-omit the probe and fallback. Use `proxyOnly: true` on the existing start call
+omit the probe and fallback. Use `mode: VlessMode.localProxy` on the existing start call
 to run with the local listener and without an OS VPN session.
 
 ## Add a field introduced in Core 26.11.9

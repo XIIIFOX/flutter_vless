@@ -84,7 +84,8 @@ V2rayManager& V2rayManager::GetInstance() {
 bool V2rayManager::Start(const std::string& config, bool proxy_only, const flutter_vless::NativeOptions& options,
     flutter_vless::asset_location::Root assets,
     std::optional<flutter_vless::native_routing::NativeRoutingIntent> routing,
-    flutter_vless::preparation::StartupOutcome* outcome, flutter_vless::preparation::Report changes) try {
+    flutter_vless::preparation::StartupOutcome* outcome, flutter_vless::preparation::Report changes,
+    bool use_system_proxy) try {
   using flutter_vless::preparation::Stage;
   if (outcome) outcome->Fail(Stage::prepare);
   if (proxy_only && routing) return false;
@@ -109,7 +110,7 @@ bool V2rayManager::Start(const std::string& config, bool proxy_only, const flutt
         ? "Starting Windows proxy-only session" : "Starting Windows VPN session");
     current_config_ = config; proxy_only_ = proxy_only; is_running_.store(true);
   };
-  if (proxy_only) return proxy_service_ && proxy_service_->Start(config, assets, outcome, changes, publish);
+  if (proxy_only) return proxy_service_ && proxy_service_->Start(config, assets, outcome, changes, publish, use_system_proxy);
   return vpn_service_ && vpn_service_->Start(config, options, assets, std::move(routing), publish, outcome, changes);
 } catch (...) {
   if (outcome) outcome->Fail(outcome->stage);

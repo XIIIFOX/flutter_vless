@@ -124,6 +124,7 @@ class _LegacyPlatform extends VlessPlatform {
     required String notificationDisconnectButtonName,
     List<String>? blockedApps,
     List<String>? bypassSubnets,
+    VlessMode? mode,
     bool proxyOnly = false,
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,

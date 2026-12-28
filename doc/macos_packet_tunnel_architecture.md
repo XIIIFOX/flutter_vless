@@ -1,8 +1,8 @@
 # macOS Packet Tunnel Architecture
 
 The macOS VPN uses a Network Extension containing Xray and HEV tun2socks.
-Proxy-only mode runs Xray in the application process and installs system proxy
-preferences. These modes have separate lifecycles and guarantees.
+Local and system proxies both run Xray in the application process. Only
+`systemProxy` and the legacy `proxyOnly: true` install system proxy preferences.
 
 ## Packet and control paths
 
@@ -122,6 +122,6 @@ Native diagnostics are bounded and omit imported log destinations, credentials
 and raw runtime output. Use `getProviderDebugSnapshot()` to inspect readiness and
 recovery state. The plugin does not use physical-interface reachability probes.
 
-Proxy-only stop restores system proxy dictionaries only while their current
+Stopping a system proxy restores saved proxy dictionaries only while their current
 values still match the settings installed by this session. Changes made by
 another application are preserved.

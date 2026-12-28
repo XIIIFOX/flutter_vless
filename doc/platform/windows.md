@@ -1,6 +1,6 @@
 # Windows
 
-The Windows backend supports a system proxy mode and a VPN using Xray,
+The Windows backend supports local and system proxies and a VPN using Xray,
 tun2socks and Wintun. VPN mode requires administrator privileges.
 
 ## Runtime files
@@ -78,10 +78,12 @@ because the previous session's endpoint cache existed only in memory.
 
 ## Proxy-only behavior
 
-`proxyOnly: true` starts local proxy service without Wintun or machine-wide
-traffic protection. Applications that ignore system proxy settings can still
-connect directly. The backend restores the proxy settings it captured when
-that session is explicitly stopped.
+Both proxy modes start Xray without Wintun or machine-wide traffic protection.
+Use `getLocalProxy()` after `CONNECTED` for the SOCKS port selected at startup.
+`VlessMode.localProxy` leaves Windows proxy preferences untouched.
+`VlessMode.systemProxy` and legacy `proxyOnly: true` also set the Windows user
+proxy. Applications that ignore system proxy settings can still connect
+directly. Explicit Stop restores the settings saved by the system proxy session.
 
 ## Run the example
 
@@ -100,7 +102,8 @@ from `build/windows/x64/runner/Release` inside the Example project.
 - **VPN** — open `flutter_vless_example_vpn.exe`. Windows requests administrator
   consent at launch when needed. After accepting, import the profile and press
   **Connect** once. Cancelling the Windows prompt leaves the app closed.
-- **Proxy only** — open `flutter_vless_example.exe` and select proxy-only mode.
+- **Local Proxy** or **System Proxy** — open `flutter_vless_example.exe`,
+  tap **VPN Mode** and select the desired proxy mode.
   This launcher inherits the caller's permissions.
 
 Keep the complete trusted bundle together. The plugin's `requestPermission()`

@@ -3,6 +3,9 @@
 The Windows implementation of the [`flutter_vless`](https://pub.dev/packages/flutter_vless) plugin.
 Use this package through the main `flutter_vless` dependency.
 
+Use `VlessMode.localProxy` for an application-managed SOCKS listener or
+`VlessMode.systemProxy` to also set Windows proxy preferences.
+
 Supply the managed `xray-windows-v26.12.22-r1` runtime for native routing and
 XDRIVE/GeoDAT services, plus compatible tunnel helpers. Ordinary compatible
 external Core builds support profiles that do not require those capabilities.

@@ -6,7 +6,7 @@
 
 Build cross-platform VPN and proxy apps for Android, iOS, macOS and Windows with VLESS Reality/XHTTP, VMess, Trojan, Shadowsocks, SOCKS5 and Hysteria2. Import share links, subscriptions, raw Xray JSON, Clash YAML, sing-box JSON and WireGuard profiles.
 
-`flutter_vless` provides a compact Dart API for parsing share links and subscriptions, importing raw Xray JSON, Clash YAML, and sing-box JSON, generating Xray configurations, and running proxy-only or VPN/tunnel modes through native platform backends. WireGuard profiles are supported through Clash YAML and sing-box JSON imports.
+`flutter_vless` provides a compact Dart API for parsing share links and subscriptions, importing raw Xray JSON, Clash YAML, and sing-box JSON, generating Xray configurations, and running local proxies, system proxies and VPN tunnels through native platform backends. WireGuard profiles are supported through Clash YAML and sing-box JSON imports.
 
 The package is open source and free to use. Platform-specific setup may be required for VPN/tunnel mode. See the [documentation](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/README.md), [platform guides](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/README.md), and [compatibility matrix](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/compatibility.md).
 
@@ -38,12 +38,12 @@ developers discover the package.
 
 ## At A Glance
 
-| Platform | VPN tunnel | Proxy only | Key setup requirements |
-| :--- | :---: | :---: | :--- |
-| **[Android](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/android.md)** | ✅ | ✅ | Uses `VpnService`; supports per-app bypass through `blockedApps`. |
-| **[iOS](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/ios.md)** | ✅ | ✅ | Requires Network Extension, App Group, and a signed physical device for tunnel testing. |
-| **[macOS](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/macos.md)** | ✅ | ✅ | Requires a Packet Tunnel extension, App Group, and application signing. |
-| **[Windows](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/windows.md)** | ✅ | ✅ | Requires local runtime/helper files; tunnel mode requires administrator privileges. |
+| Platform | VPN tunnel | Local proxy | System proxy | Key setup requirements |
+| :--- | :---: | :---: | :---: | :--- |
+| **[Android](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/android.md)** | ✅ | ✅ | — | Uses `VpnService`; supports per-app bypass through `blockedApps`. |
+| **[iOS](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/ios.md)** | ✅ | ✅ | — | Requires Network Extension, App Group, and a signed physical device for tunnel testing. |
+| **[macOS](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/macos.md)** | ✅ | ✅ | ✅ | VPN requires a Packet Tunnel extension, App Group and application signing. |
+| **[Windows](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/windows.md)** | ✅ | ✅ | ✅ | Requires local runtime/helper files; tunnel mode requires administrator privileges. |
 
 
 | Protocol/profile |  Clash YAML | sing-box JSON | Raw Xray JSON |
@@ -61,7 +61,7 @@ developers discover the package.
 - Swift Package Manager support for iOS and macOS integration.
 - Android device and emulator runtime binaries delivered through the main Maven runtime AAR.
 - Share-link, subscription, raw JSON, Clash YAML, and sing-box import paths.
-- Proxy-only mode and VPN/tunnel mode.
+- Explicit connection modes, native capability discovery and local proxy address lookup.
 - Connection status, traffic counters and delay measurements.
 - Full-profile VPN routing with caller DNS and IPv4/IPv6 payload support.
 - Immutable Xray profiles, typed routing and balancers, and exact JSON edits for Core fields.
@@ -173,7 +173,32 @@ Future<void> connect(String shareLink) async {
 }
 ```
 
-For proxy-only mode, set `proxyOnly: true` in `startVless()` and skip the VPN permission step on the paths that do not require a tunnel.
+### Choose a connection mode
+
+The default is `VlessMode.vpn`. For an embedded browser or another client with
+its own proxy configuration, start a local proxy after initialization.
+
+```dart
+final capabilities = await flutterVless.getCapabilities();
+if (capabilities.supportedModes.contains(VlessMode.localProxy)) {
+  await flutterVless.startVless(
+    remark: parsed.remark,
+    config: parsed.getFullConfiguration(),
+    mode: VlessMode.localProxy,
+  );
+}
+```
+
+After `CONNECTED`, call `await flutterVless.getLocalProxy()` and configure the
+client with the returned `host`, `port` and `protocol`. Local mode leaves OS
+proxy settings unchanged. On macOS and Windows, `VlessMode.systemProxy` also
+sets the OS proxy for applications that honor it. Both proxy modes skip VPN
+permission and leave traffic outside the proxy uncaptured. Stop the current
+session before switching modes.
+
+The deprecated `proxyOnly: true` keeps the original behavior of local proxy on
+Android and iOS, system proxy on macOS and Windows. See the [API guide](doc/api.md#connection-modes)
+for migration and listener selection.
 
 `startVless()` and `getServerDelay()` validate that the provided config is a
 well-formed Xray JSON object before the native layer sees it.
@@ -219,8 +244,8 @@ for how native startup prepares the resulting profile.
 
 ## Example App
 
-The bundled app demonstrates clipboard import, routing edits, proxy-only mode,
-VPN mode and status tracking. Its balancer entry point accepts multiple share
+The bundled app demonstrates clipboard import, routing edits, a mode picker,
+local proxy details and status tracking. Its balancer entry point accepts multiple share
 links or an HTTPS subscription and uses the same connection controls.
 
 - [Run the Example app](https://github.com/XIIIFOX/flutter_vless/blob/main/example/README.md)

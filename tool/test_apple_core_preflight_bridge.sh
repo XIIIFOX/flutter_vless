@@ -382,7 +382,7 @@ for index, path in enumerate(sources):
         if configData == Data(#"{"fixture":"new"}"#.utf8) { return Data(#"{"fixture":"prepared-new"}"#.utf8) }
         return try fixtureRealProxyPreparation(configData: configData, onChange: onChange)
     }
-    private static func findDelayEndpoint(_ data: Data) throws -> (protocolName: String, port: Int, credentials: LocalProxyCredentials?)? {
+    private static func findDelayEndpoint(_ data: Data) throws -> (protocolName: String, host: String, port: Int, credentials: LocalProxyCredentials?)? {
         if data == Data(#"{"fixture":"prepared-new"}"#.utf8) { return nil }
         return try fixtureRealDelayEndpoint(data)
     }
@@ -394,6 +394,7 @@ for PLATFORM in 0 1; do
     PRIVACY="$ROOT/ios/flutter_vless/Sources/flutter_vless_privacy"
     COUNTER_FLAGS=(-DAPPLE_PROXY_COUNTER_TEST)
     if [[ "$PLATFORM" == 1 ]]; then
+        COUNTER_FLAGS+=(-DMACOS_PROXY_TEST)
         PRIVACY="$ROOT/packages/flutter_vless_macos/macos/flutter_vless_macos/Sources/flutter_vless_macos_privacy"
     fi
     xcrun swiftc -O -parse-as-library "${COUNTER_FLAGS[@]}" "$IOS" \

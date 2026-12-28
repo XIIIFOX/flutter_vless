@@ -1,3 +1,5 @@
+import 'vless_mode.dart';
+
 /// Native actions remain available when the Flutter UI is not running.
 enum VlessSystemAction {
   /// Toggle the saved, authorized VPN profile; explicit Stop disarms recovery.
@@ -479,6 +481,7 @@ class VlessCapabilities {
   /// Creates a capability snapshot; defaults describe an older/unknown backend.
   const VlessCapabilities({
     this.optionsVersion = 0,
+    this.supportedModes = const [],
     this.quickAccessSurfaces = const [],
     this.requestAddQuickTile = false,
     this.controlCenterExtensionConfigured = false,
@@ -493,6 +496,10 @@ class VlessCapabilities {
 
   /// Supported typed-options schema; zero means unavailable, currently one is used.
   final int optionsVersion;
+
+  /// Explicit modes implemented by this native backend. Older plugins return
+  /// an empty list. VPN permission and host setup are still required separately.
+  final List<VlessMode> supportedModes;
 
   /// Control surfaces implemented by this backend and host integration.
   final List<QuickAccessSurface> quickAccessSurfaces;
@@ -531,10 +538,13 @@ class VlessCapabilities {
 
   /// Decodes known native fields, ignoring unknown surfaces and using safe defaults.
   factory VlessCapabilities.fromMap(Map<Object?, Object?> map) {
+    final rawModes = map['supportedModes'];
     final rawSurfaces = map['quickAccessSurfaces'];
     return VlessCapabilities(
       optionsVersion:
           map['optionsVersion'] is int ? map['optionsVersion'] as int : 0,
+      supportedModes: List.unmodifiable(VlessMode.values
+          .where((mode) => rawModes is List && rawModes.contains(mode.name))),
       quickAccessSurfaces: List.unmodifiable(QuickAccessSurface.values.where(
           (surface) =>
               rawSurfaces is List && rawSurfaces.contains(surface.name))),

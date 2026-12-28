@@ -75,12 +75,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(mode);
     await tester.pumpAndSettle();
-    expect(find.text('Proxy Only'), findsOneWidget);
+    expect(find.text('System Proxy'), findsNothing);
+    await tester.tap(find.text('Local Proxy'));
+    await tester.pumpAndSettle();
     for (var attempt = 1; attempt <= 2; attempt++) {
       final elapsed = Stopwatch()..start();
       await tester.tap(find.text('Connect'));
       await waitFor('CONNECTED');
       final connected = elapsed.elapsedMilliseconds;
+      await waitFor('HTTP  127.0.0.1:$port');
       final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:$port';
       try {
         final request = await client
@@ -102,6 +105,7 @@ void main() {
         client.close(force: true);
         await tester.tap(find.text('Disconnect'));
         await waitFor('DISCONNECTED');
+        expect(find.text('HTTP  127.0.0.1:$port'), findsNothing);
         await waitFor('Connect');
       }
     }

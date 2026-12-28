@@ -171,11 +171,25 @@ class XrayVPNService : VpnService() {
             }
             return if (recovery.authorized) START_STICKY else START_NOT_STICKY
         }
-        if (intent?.action == ACTION_BALANCER_SELECTIONS || intent?.action == ACTION_DISABLE_BALANCER_SELECTIONS) {
+        if (intent?.action == ACTION_LOCAL_PROXY || intent?.action == ACTION_BALANCER_SELECTIONS ||
+            intent?.action == ACTION_DISABLE_BALANCER_SELECTIONS) {
             @Suppress("DEPRECATION")
             val receiver = intent.getParcelableExtra<ResultReceiver>("receiver")
             worker.execute {
-                if (intent.action == ACTION_DISABLE_BALANCER_SELECTIONS) {
+                if (intent.action == ACTION_LOCAL_PROXY) {
+                    // Query the owning process. The Flutter process only knows the
+                    // requested profile, before native port allocation and recovery.
+                    val current = config
+                    val child = XrayCoreManager.currentCoreProcess()
+                    val port = if (current?.PROXY_ONLY == true && child != null &&
+                        AppConfigs.V2RAY_STATE == AppConfigs.V2RAY_STATES.V2RAY_CONNECTED &&
+                        recovery.authorized && XrayCoreManager.ownsCoreProcess(child))
+                        current.LOCAL_SOCKS5_PORT else 0
+                    val host = if (port > 0) prepared?.let { LocalProxyAccessPolicy.proxyHost(it, port) } else null
+                    receiver?.send(0, Bundle().apply {
+                        if (host != null) { putString("host", host); putInt("port", port) }
+                    })
+                } else if (intent.action == ACTION_DISABLE_BALANCER_SELECTIONS) {
                     val disabled = XrayCoreManager.disableBalancerSelections()
                     if (disabled) sessionOptions = sessionOptions.copy(diagnostics =
                         sessionOptions.diagnostics.copy(recordBalancerSelections = false))
@@ -831,6 +845,7 @@ class XrayVPNService : VpnService() {
         const val ACTION_CLEAR_QUICK_ACCESS = "com.github.tfox.flutter_vless.CLEAR_QUICK_ACCESS"
         const val ACTION_QUICK_ACCESS_TOGGLE = "com.github.tfox.flutter_vless.QUICK_ACCESS_TOGGLE"
         const val ACTION_MEASURE_DELAY = "com.github.tfox.flutter_vless.MEASURE_DELAY"
+        internal const val ACTION_LOCAL_PROXY = "com.github.tfox.flutter_vless.LOCAL_PROXY"
         internal const val ACTION_BALANCER_SELECTIONS = "com.github.tfox.flutter_vless.BALANCER_SELECTIONS"
         internal const val ACTION_DISABLE_BALANCER_SELECTIONS = "com.github.tfox.flutter_vless.DISABLE_BALANCER_SELECTIONS"
         private val HEALTH_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(30)

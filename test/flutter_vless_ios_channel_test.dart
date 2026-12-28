@@ -40,6 +40,7 @@ void main() {
       config: config,
       blockedApps: ['com.example.blocked'],
       bypassSubnets: ['10.0.0.0/8'],
+      // ignore: deprecated_member_use
       proxyOnly: true,
       notificationDisconnectButtonName: 'STOP',
     );

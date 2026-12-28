@@ -82,15 +82,50 @@ Platform notes:
 - Windows VPN requires administrator privileges. This call checks elevation;
   it does not elevate the application.
 
+## Connection modes
+
+`startVless()` and `startVlessWithReport()` accept the same optional `mode`.
+Use `(await flutterVless.getCapabilities()).supportedModes` to populate a picker.
+The list describes the loaded native plugin. VPN permission, platform setup
+and valid configuration are still required where applicable.
+
+| Mode | Platforms | How traffic reaches Xray |
+| --- | --- | --- |
+| `VlessMode.vpn` (default) | Android, iOS, macOS, Windows | The OS tunnel captures traffic according to the VPN and routing policy. |
+| `VlessMode.localProxy` | Android, iOS, macOS, Windows | Configure each client to use the local listener. OS proxy settings stay unchanged. |
+| `VlessMode.systemProxy` | macOS, Windows | The plugin also sets OS proxy preferences. Applications that ignore them can connect directly. |
+
+Request VPN permission only for VPN mode. Both proxy modes preserve the
+profile's listener access policy. A loopback listener without authentication
+can be used by other local applications. Use explicit credentials when needed.
+VPN routing selections and `AndroidDnsPolicy.proxy` require VPN mode.
+Await `stopVless()` before switching modes. Explicit Stop restores the system
+proxy settings saved by a system proxy session.
+
+### Migrating from proxyOnly
+
+Only the `proxyOnly` parameter is deprecated. Omitting both parameters or
+passing `proxyOnly: false` keeps VPN as the default. The old `proxyOnly: true`
+still starts a **local proxy on Android and iOS** and a **system proxy on macOS
+and Windows**. To retain this behavior with explicit modes, select
+`systemProxy` if advertised and `localProxy` otherwise when available. Choose
+`localProxy` explicitly on every platform for an application-managed proxy.
+
+Passing `mode` together with `proxyOnly: true` throws `ArgumentError`. An older
+plugin can return an empty `supportedModes` list. Explicit proxy requests
+throw `UnsupportedError` when the selected mode is unavailable. This prevents
+an older desktop plugin from applying OS settings for a local proxy request.
+Rebuild the host app with the matching native packages to enable the new API.
+
 ## `startVless()`
 
-Starts an Xray-backed proxy-only or VPN/tunnel session.
+Starts a native Xray session with the selected mode.
 
 ```dart
 await flutterVless.startVless(
   remark: parsed.remark,
   config: parsed.getFullConfiguration(),
-  proxyOnly: false,
+  mode: VlessMode.vpn,
   geoAssetsDirectory: appGroupGeoDirectory,
 );
 ```
@@ -108,7 +143,8 @@ Optional parameters:
   physical route exclusions. IPv6 bypass CIDRs are rejected. iOS VPN sessions
   reject non-empty values with `INCOMPATIBLE_ROUTING` before changing the
   current session. Use Xray `direct` rules on iOS; VPN protection is mandatory.
-- `proxyOnly`: starts local proxy behavior without installing a VPN route.
+- `mode` selects a [connection mode](#connection-modes).
+- `proxyOnly` is deprecated and retained for existing callers.
 - `geoAssetsDirectory`: existing absolute data directory on Android, iOS,
   macOS and Windows. Only files actually referenced by the profile are required;
   custom-only and asset-free directories need no unused standard datasets.
@@ -211,6 +247,33 @@ An Apple VPN report covers `host` preparation, not final provider-report
 delivery or a network guarantee. See [Apple readiness and DNS](apple-readiness-and-dns.md)
 for the distinction between forwarding readiness and remote reachability.
 
+## `getLocalProxy()`
+
+Returns a `Future<VlessLocalProxy?>`. Query it after the status changes to
+`CONNECTED` and refresh it after each reconnect. A startup acknowledgement
+alone does not establish that the listener is ready.
+
+```dart
+final proxy = await flutterVless.getLocalProxy();
+if (proxy != null) {
+  final protocol = proxy.protocol; // "socks" (SOCKS5) or "http"
+  final host = proxy.host;
+  final port = proxy.port;
+  // Pass protocol, host and port to your client's proxy configuration.
+}
+```
+
+The snapshot comes from the current native proxy session, including in system
+proxy mode. Android reports its selected SOCKS listener. Windows reports the
+SOCKS port that passed readiness checks, which may have changed if the profile
+port was busy. Apple platforms report the primary SOCKS or HTTP listener with
+a numeric port. For profiles with multiple listeners this is a single endpoint.
+
+The result is `null` when idle, in VPN mode, on a backend without this method,
+or when the session has no reportable loopback endpoint. No account data,
+internal API port or private VPN adapter is returned. Configure credentials
+separately according to the profile.
+
 ## `stopVless()`
 
 Stops the active proxy or VPN/tunnel session.
@@ -263,7 +326,7 @@ runtime. Delay failures do not prove that every route or the server is unusable.
 
 ## Capabilities and quick access
 
-`getCapabilities()` returns the typed options, system-control surfaces,
+`getCapabilities()` returns `supportedModes`, typed options, system-control surfaces,
 protection features and OS-managed Always-on/lockdown state of the loaded
 backend. Required native routing/asset/service capabilities are checked
 internally when their corresponding startup parameters are supplied; the

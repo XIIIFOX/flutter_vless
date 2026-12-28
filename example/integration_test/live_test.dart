@@ -53,7 +53,7 @@ void main() {
       await vless.startVless(
         remark: parsed.remark,
         config: configJson,
-        proxyOnly: true,
+        mode: VlessMode.localProxy,
       );
 
       await Future<void>.delayed(const Duration(seconds: 6));

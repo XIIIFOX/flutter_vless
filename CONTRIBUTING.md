@@ -82,6 +82,27 @@ Before requesting a review, ensure:
 
 ## Local development notes
 
+For unreleased API changes, use the local federated packages together.
+The example already overrides all four dependencies. To run the root tests
+in a fresh checkout, create an untracked `pubspec_overrides.yaml` in the
+repository root, matching CI.
+
+```yaml
+dependency_overrides:
+  flutter_vless_platform_interface:
+    path: packages/flutter_vless_platform_interface
+  flutter_vless_android:
+    path: packages/flutter_vless_android
+  flutter_vless_macos:
+    path: packages/flutter_vless_macos
+  flutter_vless_windows:
+    path: packages/flutter_vless_windows
+```
+
+Run `flutter pub get` after adding the overrides. When testing a platform
+package on its own, override the interface there with the relative path
+`../flutter_vless_platform_interface`.
+
 - To run the example app: `cd example && flutter run`.
 - For iOS extension development (Network Extension / PacketTunnel) use Xcode to open `example/ios/Runner.xcworkspace` and build the extension target.
 - Keep secrets (API keys, certificates) out of the repository; use environment variables or local config files ignored by git.

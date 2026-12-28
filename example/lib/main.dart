@@ -120,7 +120,8 @@ class _HomePageState extends State<HomePage> {
 
   final TextEditingController config = TextEditingController(text: '{}');
   final TextEditingController certificateDirectory = TextEditingController();
-  bool proxyOnly = false;
+  VlessMode mode = VlessMode.vpn;
+  Future<VlessLocalProxy?>? _localProxy;
   VpnRoutingOptions? vpnRouting;
   List<String> bypassSubnets = [];
   List<String> blockedApps = [];
@@ -164,6 +165,12 @@ class _HomePageState extends State<HomePage> {
           '$_pubDevUrl',
         );
       }
+    }
+    if (status.connectionState != VlessConnectionState.connected) {
+      _localProxy = null;
+    } else if (!_isConnected && mode != VlessMode.vpn) {
+      // Read once per connection, independent of the traffic refresh interval.
+      _localProxy = flutterVless.getLocalProxy();
     }
     vlessStatus.value = status;
   }
@@ -310,6 +317,62 @@ class _HomePageState extends State<HomePage> {
     ));
   }
 
+  static const _modeLabels = {
+    VlessMode.vpn: 'VPN Mode',
+    VlessMode.localProxy: 'Local Proxy',
+    VlessMode.systemProxy: 'System Proxy',
+  };
+
+  Future<void> _selectMode() async {
+    final List<VlessMode> modes;
+    try {
+      modes = (await flutterVless.getCapabilities()).supportedModes;
+    } on PlatformException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load connection modes.')),
+        );
+      }
+      return;
+    }
+    if (!mounted || _canStop(vlessStatus.value)) return;
+    if (modes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Update the native plugin to select a mode.'),
+        ),
+      );
+      return;
+    }
+    final selected = await showDialog<VlessMode>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Connection mode'),
+        children: [
+          for (final option in modes)
+            ListTile(
+              title: Text(_modeLabels[option]!),
+              subtitle: Text(switch (option) {
+                VlessMode.vpn => 'Route device traffic through the VPN tunnel.',
+                VlessMode.localProxy => 'Configure a client to use the local address.',
+                VlessMode.systemProxy => 'Set the OS proxy for apps that use it.',
+              }),
+              trailing: option == mode ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(context, option),
+            ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        selected == null ||
+        selected == mode ||
+        _canStop(vlessStatus.value)) {
+      return;
+    }
+    _invalidatePreparation();
+    setState(() => mode = selected);
+  }
+
   Future<void> _connect() async {
     if (pendingConnectionRequest != null) return;
     _invalidatePreparation();
@@ -318,7 +381,7 @@ class _HomePageState extends State<HomePage> {
     try {
       await _ensureReady();
       if (!mounted || request != preparationRequest) return;
-      if (!proxyOnly && !await flutterVless.requestPermission()) {
+      if (mode == VlessMode.vpn && !await flutterVless.requestPermission()) {
         if (!mounted || request != preparationRequest) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_permissionDenied)),
@@ -330,10 +393,10 @@ class _HomePageState extends State<HomePage> {
       await flutterVless.startVless(
         remark: remark,
         config: config.text,
-        proxyOnly: proxyOnly,
-        vpnRouting: proxyOnly ? null : vpnRouting,
-        bypassSubnets: bypassSubnets,
-        blockedApps: blockedApps,
+        mode: mode,
+        vpnRouting: mode == VlessMode.vpn ? vpnRouting : null,
+        bypassSubnets: mode == VlessMode.vpn ? bypassSubnets : null,
+        blockedApps: mode == VlessMode.vpn ? blockedApps : null,
         certificateAssetsDirectory: certificateDirectory.text.isEmpty
             ? null
             : certificateDirectory.text,
@@ -694,7 +757,7 @@ class _HomePageState extends State<HomePage> {
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
               content: Text(
-                'The installed backend does not support these VPN options.',
+                'The installed backend does not support this mode or configuration.',
               ),
             ));
           }
@@ -752,7 +815,7 @@ class _HomePageState extends State<HomePage> {
               valueListenable: config,
               builder: (context, draft, child) => VpnRoutingPanel(
                 config: draft.text,
-                proxyOnly: proxyOnly,
+                mode: mode,
                 value: vpnRouting,
                 onChanged: (value) {
                   _invalidatePreparation();
@@ -778,7 +841,7 @@ class _HomePageState extends State<HomePage> {
               spacing: 8,
               children: [
                 ElevatedButton.icon(
-                  onPressed: _requestPermission,
+                  onPressed: mode == VlessMode.vpn ? _requestPermission : null,
                   icon: const Icon(Icons.shield),
                   label: const Text('Request Permission'),
                 ),
@@ -846,6 +909,20 @@ class _HomePageState extends State<HomePage> {
                 else if (st.connectionState == VlessConnectionState.connected)
                   _ConnectedProgressIndicator(),
                 const SizedBox(height: 8),
+                if (_localProxy != null)
+                  FutureBuilder<VlessLocalProxy?>(
+                    future: _localProxy,
+                    builder: (context, snapshot) {
+                      final proxy = snapshot.data;
+                      if (proxy == null) return const SizedBox.shrink();
+                      final host = proxy.host.contains(':')
+                          ? '[${proxy.host}]'
+                          : proxy.host;
+                      final protocol =
+                          proxy.protocol == 'socks' ? 'SOCKS5' : 'HTTP';
+                      return SelectableText('$protocol  $host:${proxy.port}');
+                    },
+                  ),
                 Text('Core: ${coreVersion ?? '-'}',
                     style: const TextStyle(fontSize: 12)),
                 if (_hasConnected) ...[
@@ -874,17 +951,18 @@ class _HomePageState extends State<HomePage> {
           spacing: 8,
           children: [
             ElevatedButton.icon(
-              onPressed: _showBypassEditor,
+              onPressed: mode == VlessMode.vpn ? _showBypassEditor : null,
               icon: const Icon(Icons.wifi_off),
               label: const Text('Bypass Subnets'),
             ),
-            ElevatedButton.icon(
-              onPressed: () {
-                _invalidatePreparation();
-                setState(() => proxyOnly = !proxyOnly);
-              },
-              icon: const Icon(Icons.swap_horiz),
-              label: Text(proxyOnly ? 'Proxy Only' : 'VPN Mode'),
+            ValueListenableBuilder<VlessStatus>(
+              valueListenable: vlessStatus,
+              builder: (context, status, _) => ElevatedButton.icon(
+                key: ValueKey(_canStop(status)),
+                onPressed: _canStop(status) ? null : _selectMode,
+                icon: const Icon(Icons.swap_horiz),
+                label: Text(_modeLabels[mode]!),
+              ),
             ),
             ElevatedButton.icon(
               onPressed: _measureDelay,

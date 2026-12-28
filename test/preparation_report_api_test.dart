@@ -190,6 +190,7 @@ class _LegacyAdapter extends VlessMethodChannelAdapter {
     required String notificationDisconnectButtonName,
     List<String>? blockedApps,
     List<String>? bypassSubnets,
+    VlessMode? mode,
     bool proxyOnly = false,
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,
@@ -206,6 +207,8 @@ class _LegacyAdapter extends VlessMethodChannelAdapter {
           notificationDisconnectButtonName: notificationDisconnectButtonName,
           blockedApps: blockedApps,
           bypassSubnets: bypassSubnets,
+          mode: mode,
+          // ignore: deprecated_member_use
           proxyOnly: proxyOnly,
           geoAssetsDirectory: geoAssetsDirectory,
           certificateAssetsDirectory: certificateAssetsDirectory,

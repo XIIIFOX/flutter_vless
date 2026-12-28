@@ -7,18 +7,19 @@ class VpnRoutingPanel extends StatelessWidget {
   const VpnRoutingPanel({
     super.key,
     required this.config,
-    required this.proxyOnly,
+    required this.mode,
     required this.value,
     required this.onChanged,
   });
 
   final String config;
-  final bool proxyOnly;
+  final VlessMode mode;
   final VpnRoutingOptions? value;
   final ValueChanged<VpnRoutingOptions?> onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final isVpn = mode == VlessMode.vpn;
     Map<dynamic, dynamic> profile = const {};
     try {
       final decoded = decodeXrayJson(config);
@@ -60,18 +61,18 @@ class VpnRoutingPanel extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           title: const Text('VPN routing'),
           subtitle: Text(
-            proxyOnly
+            !isVpn
                 ? 'Available in VPN mode.'
                 : 'Use an input’s rules or choose the default outbound.',
           ),
-          value: !proxyOnly && value != null,
-          onChanged: proxyOnly
+          value: isVpn && value != null,
+          onChanged: !isVpn
               ? null
               : (enabled) => onChanged(
                   enabled ? value ?? const VpnRoutingOptions() : null,
                 ),
         ),
-        if (!proxyOnly && value != null) ...[
+        if (isVpn && value != null) ...[
           DropdownButtonFormField<int>(
             key: ValueKey(('vpn-routing-input', input)),
             initialValue: input,

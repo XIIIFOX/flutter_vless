@@ -52,7 +52,8 @@ class ProxyService {
    * @return true if started successfully, false otherwise.
    */
   bool Start(const std::string& config, flutter_vless::asset_location::Root assets = std::nullopt,
-      flutter_vless::preparation::StartupOutcome* outcome = nullptr, flutter_vless::preparation::Report changes = {}, std::function<void()> admitted = {});
+      flutter_vless::preparation::StartupOutcome* outcome = nullptr, flutter_vless::preparation::Report changes = {}, std::function<void()> admitted = {},
+      bool use_system_proxy = true);
 
   /**
    * @brief Stops the proxy service.
@@ -66,6 +67,9 @@ class ProxyService {
    * @brief Checks if the service is running.
    */
   bool IsRunning() const;
+  uint16_t LocalPort() const {
+    return IsRunning() && !startup_waiter_.StopPending() ? local_port_.load() : 0;
+  }
 
   /**
    * @brief Gets current traffic statistics.
@@ -91,7 +95,7 @@ class ProxyService {
  private:
   friend struct ApiClient;
 
-  void RunV2ray(std::shared_ptr<flutter_vless::preparation::StartupCompletion> startup);
+  void RunV2ray(std::shared_ptr<flutter_vless::preparation::StartupCompletion> startup, bool use_system_proxy);
   bool StartXrayProcess(const std::string& config_path);
   void StopXrayProcess();
   bool WriteConfigToFile(const std::string& config, fs::path& config_path);
@@ -119,6 +123,7 @@ class ProxyService {
   // Thread synchronization and state
   std::atomic<bool> is_running_{false};
   std::atomic<bool> ready_{false};
+  std::atomic<uint16_t> local_port_{0};
   flutter_vless::native::StartupWaiter startup_waiter_;
   bool proxy_snapshot_ = false;
   unsigned long saved_proxy_flags_ = 0;

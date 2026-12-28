@@ -223,6 +223,26 @@ private final class Manager {
     static func preparationReportChecks() throws {
         let safe: [String: Any] = ["log": ["access": "none", "error": "none", "loglevel": "warning", "dnsLog": false],
             "inbounds": [["listen": "127.0.0.1", "port": 18095, "protocol": "socks"]], "outbounds": [["protocol": "freedom"]]]
+        let runner = ActualProxyRunner()
+        precondition(runner.localProxy == nil)
+        let data = try JSONSerialization.data(withJSONObject: safe)
+        events = []
+#if MACOS_PROXY_TEST
+        try runner.start(prepared: ActualProxyRunner.prepare(configData: data, useSystemProxy: false), geoAssetsDirectory: nil)
+        precondition(!events.contains("system-proxy"))
+        runner.stop()
+        precondition(runner.localProxy == nil)
+        events = []
+#endif
+        try runner.start(configData: data, geoAssetsDirectory: nil)
+#if MACOS_PROXY_TEST
+        precondition(events.contains("system-proxy"))
+#endif
+        precondition(runner.localProxy?.count == 3 && runner.localProxy?["host"] as? String == "127.0.0.1")
+        precondition(runner.localProxy?["port"] as? Int == 18095 && runner.localProxy?["protocol"] as? String == "socks")
+        runner.stop()
+        precondition(runner.localProxy == nil)
+        print("PASS: active local proxy endpoint and system proxy policy")
         var opaque = safe
         opaque["custom"] = ["access": "secret-canary", "tlsSettings": ["masterKeyLog": "secret-canary"], "type": "xicmp"]
         let baseline = try ActualProxyRunner.prepare(configData: JSONSerialization.data(withJSONObject: safe))

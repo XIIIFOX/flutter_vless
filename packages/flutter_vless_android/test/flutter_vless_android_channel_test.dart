@@ -41,6 +41,7 @@ void main() {
       config: config,
       blockedApps: ['com.browser.blocked'],
       bypassSubnets: ['192.168.0.0/16'],
+      // ignore: deprecated_member_use
       proxyOnly: false,
       notificationDisconnectButtonName: 'DISCONNECT',
     );
@@ -64,6 +65,7 @@ void main() {
     await plugin.startVless(
       remark: 'Android proxy only',
       config: config,
+      // ignore: deprecated_member_use
       proxyOnly: true,
       notificationDisconnectButtonName: 'DISCONNECT',
     );

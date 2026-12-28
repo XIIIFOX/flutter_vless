@@ -1,12 +1,29 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, Socket, SocketException;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vless/flutter_vless.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:flutter_vless_example/options_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+Future<Socket> _connectToProxy(VlessLocalProxy proxy) async {
+  // The proxy process can still be binding its socket at the first event.
+  final elapsed = Stopwatch()..start();
+  while (true) {
+    try {
+      return await Socket.connect(
+        proxy.host,
+        proxy.port,
+        timeout: const Duration(seconds: 2),
+      );
+    } on SocketException {
+      if (elapsed.elapsed >= const Duration(seconds: 2)) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+}
 
 void main() {
   // ignore: avoid_print
@@ -102,12 +119,33 @@ void main() {
       await vless.startVless(
         remark: 'Android geo asset smoke',
         config: config,
-        proxyOnly: true,
+        mode: VlessMode.localProxy,
       );
 
       await connected.future.timeout(const Duration(seconds: 8));
+      expect((await vless.getCapabilities()).supportedModes,
+          [VlessMode.vpn, VlessMode.localProxy]);
+      final proxy = await vless.getLocalProxy();
+      expect(proxy?.host, '127.0.0.1');
+      expect(proxy?.protocol, 'socks');
+      expect(proxy?.port, inInclusiveRange(1, 65535));
+      final socket = await _connectToProxy(proxy!);
+      try {
+        // Ask the generated SOCKS5 listener to negotiate without authentication.
+        socket.add([5, 1, 0]);
+        await socket.flush();
+        final response = await socket
+            .expand<int>((bytes) => bytes)
+            .take(2)
+            .toList()
+            .timeout(const Duration(seconds: 2));
+        expect(response, [5, 0]);
+      } finally {
+        socket.destroy();
+      }
     } finally {
       await vless.stopVless();
     }
+    expect(await vless.getLocalProxy(), isNull);
   });
 }

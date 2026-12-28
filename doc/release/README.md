@@ -14,12 +14,12 @@ separate values.
 | --- | --- |
 | `flutter_vless_platform_interface` | `1.1.9+1` |
 | `flutter_vless_android` | `1.1.9+1` |
-| `flutter_vless_macos` | `1.1.9+1` |
+| `flutter_vless_macos` | `1.1.9+2` |
 | `flutter_vless_windows` | `1.1.9+1` |
 | `flutter_vless` | `1.1.9+1` |
 
-The root requires `^1.1.9+1` for all three implementations and the platform
-interface. Each implementation also requires `^1.1.9+1` of the interface.
+The root requires `^1.1.9+2` for macOS to exclude the oversized archive, and
+`^1.1.9+1` for Android, Windows and the platform interface. Each implementation also requires `^1.1.9+1` of the interface.
 Native runtime revisions and application build numbers follow their own versioning.
 
 ## Native runtimes

@@ -46,6 +46,19 @@ class PubReleaseTests(unittest.TestCase):
             with self.subTest(listing=listing), self.assertRaises(ValueError):
                 check_archive("flutter_vless_macos", "1.1.9+1", listing)
 
+    def test_only_the_expected_build_number_hint_is_accepted(self):
+        message = ("└── main.dart (1 KB)\nTotal compressed archive size: 709 KB.\n"
+                   "* The previous version is 1.1.9+1.\n"
+                   "  It seems you are not publishing an incremental update.\n"
+                   "Package has 0 warnings and 1 hint.")
+        with redirect_stdout(io.StringIO()):
+            check_archive("flutter_vless_macos", "1.1.9+2", message)
+        for bad in (message.replace("+1.", "+3."), message.replace("1 hint", "2 hints"),
+                    message.replace("0 warnings", "1 warning"),
+                    message.replace("incremental update", "unrelated hint")):
+            with self.subTest(message=bad), self.assertRaises(ValueError):
+                check_archive("flutter_vless_macos", "1.1.9+2", bad)
+
     def test_example_must_refresh_its_transitive_archive_lock(self):
         with self.assertRaisesRegex(ValueError, "archive"):
             check_dependencies(dependency(current="4.8.0", kind="transitive"), workspace=True)

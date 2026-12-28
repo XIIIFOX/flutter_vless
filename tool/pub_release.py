@@ -66,8 +66,19 @@ def check_score(report, name, version):
 
 
 def check_archive(name, version, listing):
-    if "Package has 0 warnings." not in listing:
-        raise ValueError(listing[-1800:])
+    # Pub suggests a patch bump for e.g. 1.1.9+1 -> 1.1.9+2. Only accept
+    # that single informational hint for the next build of the same version.
+    summary = listing.strip().splitlines()[-1] if listing.strip() else ""
+    if summary != "Package has 0 warnings.":
+        base, _, build = version.partition("+")
+        next_build = (
+            summary == "Package has 0 warnings and 1 hint."
+            and build.isdigit() and int(build) > 0
+            and f"The previous version is {base}+{int(build) - 1}." in listing
+            and "It seems you are not publishing an incremental update." in listing
+        )
+        if not next_build:
+            raise ValueError(listing[-1800:])
     # A Flutter test cache can add tens of MB without changing the pana score.
     forbidden = re.search(
         r"── (build|test_cache|unit_test_assets|native_assets|\.dart_tool|[^\n]*\.dill)(?: \(|$)",

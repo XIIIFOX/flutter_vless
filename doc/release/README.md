@@ -104,6 +104,9 @@ without local overrides, runs analysis and tests, inspects the publication dry
 run and requires a full [pana](https://pub.dev/packages/pana) score with
 documentation enabled (currently 160/160). It checks the remote main commit
 again immediately before uploading. Stop on a failed or incomplete check.
+The dry run must report zero warnings. For a consecutive build suffix
+(`+1` to `+2`), pub may suggest a patch increment. Only that specific
+informational hint is accepted. Other hints require review.
 Never bypass the checks with a standalone forced upload.
 
 After indexing, verify each version and score on pub.dev. Install the root

@@ -40,9 +40,11 @@ class VlessURL extends FlutterVlessURL {
       publicKey: uri.queryParameters["pbk"] ?? "",
       shortId: uri.queryParameters["sid"] ?? "",
       spiderX: uri.queryParameters["spx"] ?? "",
-      pinnedPeerCertSha256: uri.queryParameters["pcs"] ??
+      pinnedPeerCertSha256:
+          uri.queryParameters["pcs"] ??
           uri.queryParameters["pinnedPeerCertSha256"],
-      verifyPeerCertByName: uri.queryParameters["vcn"] ??
+      verifyPeerCertByName:
+          uri.queryParameters["vcn"] ??
           uri.queryParameters["verifyPeerCertByName"],
     );
   }
@@ -78,35 +80,35 @@ class VlessURL extends FlutterVlessURL {
 
   @override
   Map<String, dynamic> get outbound1 => buildProxyOutbound(
-        protocol: "vless",
-        settings: {
-          "vnext": [
+    protocol: "vless",
+    settings: {
+      "vnext": [
+        {
+          "address": address,
+          "port": port,
+          "users": [
             {
-              "address": address,
-              "port": port,
-              "users": [
-                {
-                  "id": Uri.decodeComponent(uri.userInfo),
-                  "alterId": null,
-                  "security": security,
-                  "level": level,
-                  "encryption": encryption,
-                  "flow": uri.queryParameters["flow"] ?? "",
-                }
-              ]
-            }
+              "id": Uri.decodeComponent(uri.userInfo),
+              "alterId": null,
+              "security": security,
+              "level": level,
+              "encryption": encryption,
+              "flow": uri.queryParameters["flow"] ?? "",
+            },
           ],
-          "servers": null,
-          "response": null,
-          "network": null,
-          "address": null,
-          "port": null,
-          "domainStrategy": null,
-          "redirect": null,
-          "userLevel": null,
-          "inboundTag": null,
-          "secretKey": null,
-          "peers": null
         },
-      );
+      ],
+      "servers": null,
+      "response": null,
+      "network": null,
+      "address": null,
+      "port": null,
+      "domainStrategy": null,
+      "redirect": null,
+      "userLevel": null,
+      "inboundTag": null,
+      "secretKey": null,
+      "peers": null,
+    },
+  );
 }

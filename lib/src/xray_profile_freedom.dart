@@ -64,29 +64,32 @@ final class XrayFreedomFinalRule {
     Set<XrayRouteNetwork> networks, {
     XrayFreedomBlockDelay? delay,
     XrayFreedomLogLevel? logLevel,
-  })  : _needsNewCore = delay != null || logLevel != null,
-        _definition = {
-          'action': action,
-          if (cidrs.isNotEmpty) 'ip': [for (final cidr in cidrs) cidr._wire],
-          if (ports.isNotEmpty)
-            'port': ports.map((port) => port._wire).join(','),
-          if (networks.isNotEmpty)
-            'network': XrayRouteNetwork.values
-                .where(networks.contains)
-                .map((network) => network.name)
-                .join(','),
-          if (delay != null) 'delay': delay._wire,
-          if (logLevel != null) 'logLevel': logLevel.name,
-        };
+  }) : _needsNewCore = delay != null || logLevel != null,
+       _definition = {
+         'action': action,
+         if (cidrs.isNotEmpty) 'ip': [for (final cidr in cidrs) cidr._wire],
+         if (ports.isNotEmpty)
+           'port': ports.map((port) => port._wire).join(','),
+         if (networks.isNotEmpty)
+           'network': XrayRouteNetwork.values
+               .where(networks.contains)
+               .map((network) => network.name)
+               .join(','),
+         if (delay != null) 'delay': delay._wire,
+         if (logLevel != null) 'logLevel': logLevel.name,
+       };
 
   /// Permits the first matching destination using this outbound.
   factory XrayFreedomFinalRule.allow({
     List<XrayCidr> destinationCidrs = const [],
     List<XrayPortRange> destinationPorts = const [],
     Set<XrayRouteNetwork> networks = const {},
-  }) =>
-      XrayFreedomFinalRule._(
-          'allow', destinationCidrs, destinationPorts, networks);
+  }) => XrayFreedomFinalRule._(
+    'allow',
+    destinationCidrs,
+    destinationPorts,
+    networks,
+  );
 
   /// Blocks the first matching destination using this outbound.
   ///
@@ -99,10 +102,14 @@ final class XrayFreedomFinalRule {
     Set<XrayRouteNetwork> networks = const {},
     XrayFreedomBlockDelay? delay,
     XrayFreedomLogLevel? logLevel,
-  }) =>
-      XrayFreedomFinalRule._(
-          'block', destinationCidrs, destinationPorts, networks,
-          delay: delay, logLevel: logLevel);
+  }) => XrayFreedomFinalRule._(
+    'block',
+    destinationCidrs,
+    destinationPorts,
+    networks,
+    delay: delay,
+    logLevel: logLevel,
+  );
 
   final bool _needsNewCore;
   final JsonMap _definition;

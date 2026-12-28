@@ -40,7 +40,7 @@ Future<String> _download(HttpClient client, Uri url, int maxBytes) async {
   };
   const maxRedirects = 5;
   var target = url.removeFragment();
-  for (var redirects = 0;; redirects++) {
+  for (var redirects = 0; ; redirects++) {
     final request = await client.getUrl(target);
     request.followRedirects = false;
     final response = await request.close();

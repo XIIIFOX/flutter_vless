@@ -82,10 +82,13 @@ class NotificationOptions {
 
   /// Android resource directory: `mipmap` (default) or `drawable`.
   final String iconResourceType;
+
   /// Android resource name without an extension; defaults to `ic_launcher`.
   final String iconResourceName;
+
   /// Nonempty button text, at most 80 UTF-16 code units; defaults to `DISCONNECT`.
   final String buttonLabel;
+
   /// Optional notification-button behavior; defaults to disconnecting.
   final VlessNotificationAction action;
 
@@ -117,19 +120,25 @@ class QuickAccessOptions {
 
   /// Whether native quick access is authorized; defaults to false.
   final bool enabled;
+
   /// Requested control surface; unsupported explicit choices fail initialization.
   final QuickAccessSurface surface;
+
   /// Nonempty control label, at most 80 UTF-16 code units; defaults to `VPN`.
   final String label;
+
   /// Action performed by the control; defaults to toggling the saved VPN.
   final VlessSystemAction action;
+
   /// Require Android unlock or Apple local authentication before the action.
   ///
   /// Defaults to true. Cancellation performs no action; desktop controls already
   /// require access to the active desktop session.
   final bool requireUnlock;
+
   /// Android drawable name for the tile; excludes a path or file extension.
   final String androidIconResourceName;
+
   /// Nonempty SF Symbols name, at most 128 UTF-16 code units; defaults to `network`.
   final String appleSymbol;
 
@@ -171,8 +180,10 @@ class ReconnectOptions {
 
   /// Allow native worker retries after failure; defaults to true.
   final bool enabled;
+
   /// Initial retry delay, at least 100 ms; defaults to one second.
   final Duration initialDelay;
+
   /// Backoff ceiling, from [initialDelay] to ten minutes; defaults to 60 seconds.
   final Duration maxDelay;
 
@@ -205,8 +216,10 @@ class ProtectionOptions {
 
   /// Required protection policy; neither value enables an unprotected fallback.
   final KillSwitchPolicy killSwitch;
+
   /// Apple OS relaunch policy; explicit enablement requires automatic reconnect.
   final OnDemandMode onDemand;
+
   /// Android OS Always-on requirement; the plugin never enables it itself.
   final AlwaysOnMode alwaysOn;
 
@@ -354,12 +367,16 @@ class VlessOptions {
 
   /// Android foreground-notification presentation and action.
   final NotificationOptions notification;
+
   /// Native quick-control presentation and authorization.
   final QuickAccessOptions quickAccess;
+
   /// Worker recovery policy for the next explicit connection.
   final ReconnectOptions reconnect;
+
   /// Protection and OS recovery policy for the next explicit connection.
   final ProtectionOptions protection;
+
   /// Privacy-filtered native diagnostic collection and limits.
   final DiagnosticsOptions diagnostics;
 
@@ -476,24 +493,33 @@ class VlessCapabilities {
 
   /// Supported typed-options schema; zero means unavailable, currently one is used.
   final int optionsVersion;
+
   /// Control surfaces implemented by this backend and host integration.
   final List<QuickAccessSurface> quickAccessSurfaces;
+
   /// Whether Android can show its foreground Add Quick Tile system dialog.
   final bool requestAddQuickTile;
+
   /// Whether the host Apple Control Center extension is configured.
   final bool controlCenterExtensionConfigured;
+
   /// Whether worker retry timing and attempt limits are configurable.
   ///
   /// Apple still owns relaunch scheduling after the whole extension terminates.
   final bool customReconnectBackoff;
+
   /// Whether Apple-style OS On Demand policy is implemented.
   final bool onDemand;
+
   /// Whether the backend can inspect/enforce Android Always-on requirements.
   final bool alwaysOn;
+
   /// Current Android OS Always-on state for this VPN application.
   final bool alwaysOnEnabled;
+
   /// Current Android OS setting to block traffic outside the VPN.
   final bool lockdownEnabled;
+
   /// Whether mandatory traffic protection is implemented by the backend.
   ///
   /// This is a feature report, not a guarantee that capture survives an entire

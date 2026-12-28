@@ -42,8 +42,10 @@ class FlutterVless {
   /// implementation can attach its method channel and status event stream.
   /// [options] is validated during initialization. To apply replacement options
   /// on Apple, await [stopVless] before initializing the replacement controller.
-  FlutterVless(
-      {required this.onStatusChanged, this.options = const VlessOptions()});
+  FlutterVless({
+    required this.onStatusChanged,
+    this.options = const VlessOptions(),
+  });
 
   /// Native presentation, quick controls, recovery and protection preferences.
   final VlessOptions options;
@@ -103,9 +105,11 @@ class FlutterVless {
     options.validate();
     final effectiveOptions = VlessOptions(
       notification: NotificationOptions(
-        iconResourceType: notificationIconResourceType ??
+        iconResourceType:
+            notificationIconResourceType ??
             options.notification.iconResourceType,
-        iconResourceName: notificationIconResourceName ??
+        iconResourceName:
+            notificationIconResourceName ??
             options.notification.iconResourceName,
         buttonLabel: options.notification.buttonLabel,
         action: options.notification.action,
@@ -246,14 +250,19 @@ class FlutterVless {
     final changes = <VlessPreparationChange>{};
     final decoded = _configValidator.validateJsonString(config);
     final normalizedConfig = jsonEncode(
-        sanitizeXrayJson(decoded, preserveStructure: true, onChange: (change) {
-      changes.add(switch (change) {
-        XrayJsonChange.tlsOverrideRemoved =>
-          VlessPreparationChange.tlsOverrideRemoved,
-        XrayJsonChange.streamAliasNormalized =>
-          VlessPreparationChange.streamAliasNormalized,
-      });
-    }));
+      sanitizeXrayJson(
+        decoded,
+        preserveStructure: true,
+        onChange: (change) {
+          changes.add(switch (change) {
+            XrayJsonChange.tlsOverrideRemoved =>
+              VlessPreparationChange.tlsOverrideRemoved,
+            XrayJsonChange.streamAliasNormalized =>
+              VlessPreparationChange.streamAliasNormalized,
+          });
+        },
+      ),
+    );
 
     final report = await VlessPlatform.instance.startVlessWithReport(
       remark: remark,
@@ -295,12 +304,11 @@ class FlutterVless {
     XrayProfile profile, {
     String? geoAssetsDirectory,
     String? certificateAssetsDirectory,
-  }) =>
-      validateProfileJson(
-        profile.toCoreJson(),
-        geoAssetsDirectory: geoAssetsDirectory,
-        certificateAssetsDirectory: certificateAssetsDirectory,
-      );
+  }) => validateProfileJson(
+    profile.toCoreJson(),
+    geoAssetsDirectory: geoAssetsDirectory,
+    certificateAssetsDirectory: certificateAssetsDirectory,
+  );
 
   /// Checks JSON or JSONC as in [validateProfile], including input that has
   /// yet to be imported. A malformed document returns an invalid result.
@@ -313,8 +321,10 @@ class FlutterVless {
     try {
       normalized = _normalizeConfigString(config);
     } on ArgumentError {
-      return const VlessProfileValidation(VlessProfileValidationStatus.invalid,
-          stage: VlessProfileValidationStage.prepare);
+      return const VlessProfileValidation(
+        VlessProfileValidationStatus.invalid,
+        stage: VlessProfileValidationStage.prepare,
+      );
     }
     return VlessPlatform.instance.validateProfile(
       config: normalized,
@@ -367,11 +377,12 @@ class FlutterVless {
   /// Apple preparation paths without a physical-interface snapshot reject
   /// local DNS modes that require that context. Prefer testing the active VPN
   /// with [getConnectedServerDelay] for those profiles.
-  Future<int> getServerDelay(
-      {required String config,
-      String url = 'https://google.com/generate_204',
-      String? geoAssetsDirectory,
-      String? certificateAssetsDirectory}) async {
+  Future<int> getServerDelay({
+    required String config,
+    String url = 'https://google.com/generate_204',
+    String? geoAssetsDirectory,
+    String? certificateAssetsDirectory,
+  }) async {
     final normalizedConfig = _normalizeConfigString(config);
     return await VlessPlatform.instance.getServerDelay(
       config: normalizedConfig,
@@ -392,8 +403,9 @@ class FlutterVless {
   /// Returns milliseconds on success or the backend's negative failure result.
   /// This uses the active profile and its routing; it does not validate every
   /// outbound. HTTPS certificate and hostname validation remain enabled.
-  Future<int> getConnectedServerDelay(
-      {String url = 'https://google.com/generate_204'}) async {
+  Future<int> getConnectedServerDelay({
+    String url = 'https://google.com/generate_204',
+  }) async {
     return await VlessPlatform.instance.getConnectedServerDelay(url);
   }
 
@@ -490,7 +502,8 @@ class FlutterVless {
       return List.unmodifiable(parseMany(payload));
     } catch (_) {
       throw const FormatException(
-          'The subscription contains no usable profiles.');
+        'The subscription contains no usable profiles.',
+      );
     }
   }
 
@@ -552,8 +565,15 @@ class FlutterVless {
     if (separator <= 0) {
       return false;
     }
-    return const {'vmess', 'vless', 'trojan', 'ss', 'socks', 'hysteria2', 'hy2'}
-        .contains(input.substring(0, separator).toLowerCase());
+    return const {
+      'vmess',
+      'vless',
+      'trojan',
+      'ss',
+      'socks',
+      'hysteria2',
+      'hy2',
+    }.contains(input.substring(0, separator).toLowerCase());
   }
 
   static String _normalizeConfigString(String config) {

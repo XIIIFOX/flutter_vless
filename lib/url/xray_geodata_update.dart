@@ -24,7 +24,8 @@ abstract final class XrayGeodataUpdate {
     }
     if (cron == '') {
       throw ArgumentError(
-          'Xray geodata cron must not be empty; omit it to disable scheduling');
+        'Xray geodata cron must not be empty; omit it to disable scheduling',
+      );
     }
     final outbound = readXraySchemaField(value, 'outbound');
     if (outbound != null && outbound is! String) {
@@ -43,14 +44,16 @@ abstract final class XrayGeodataUpdate {
       final delay = _constantDelayNanoseconds(cron);
       if (delay != null && delay < BigInt.from(60000000000)) {
         throw ArgumentError(
-            'Xray geodata interval must be at least one minute');
+          'Xray geodata interval must be at least one minute',
+        );
       }
     }
     for (var index = 0; index < assets.length; index++) {
       final asset = assets[index];
       if (asset is! Map<String, dynamic>) {
         throw ArgumentError(
-            'Xray geodata asset at index $index must be an object');
+          'Xray geodata asset at index $index must be an object',
+        );
       }
       final url = readXraySchemaField(asset, 'url');
       final uri = url is String ? Uri.tryParse(url) : null;
@@ -61,16 +64,19 @@ abstract final class XrayGeodataUpdate {
           !uri.hasAuthority ||
           uri.host.isEmpty) {
         throw ArgumentError(
-            'Xray geodata asset at index $index requires an HTTPS URL');
+          'Xray geodata asset at index $index requires an HTTPS URL',
+        );
       }
       final file = readXraySchemaField(asset, 'file');
       if (file != null && file is! String) {
         throw ArgumentError(
-            'Xray geodata asset at index $index has an invalid file type');
+          'Xray geodata asset at index $index has an invalid file type',
+        );
       }
       if (active && (file is! String || !file.toLowerCase().endsWith('.dat'))) {
         throw ArgumentError(
-            'Xray geodata asset at index $index requires a .dat file');
+          'Xray geodata asset at index $index requires a .dat file',
+        );
       }
     }
   }
@@ -90,8 +96,9 @@ abstract final class XrayGeodataUpdate {
       input = input.substring(1);
     }
     if (input == '0') return BigInt.zero;
-    final pattern =
-        RegExp(r'([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h)');
+    final pattern = RegExp(
+      r'([0-9]+(?:\.[0-9]*)?|\.[0-9]+)(ns|us|µs|μs|ms|s|m|h)',
+    );
     const scales = {
       'ns': 1,
       'us': 1000,
@@ -100,7 +107,7 @@ abstract final class XrayGeodataUpdate {
       'ms': 1000000,
       's': 1000000000,
       'm': 60000000000,
-      'h': 3600000000000
+      'h': 3600000000000,
     };
     var offset = 0;
     var total = BigInt.zero;
@@ -110,7 +117,8 @@ abstract final class XrayGeodataUpdate {
       final scale = BigInt.from(scales[match[2]]!);
       total += BigInt.parse(parts.first.isEmpty ? '0' : parts.first) * scale;
       if (parts.length == 2 && parts[1].isNotEmpty) {
-        total += BigInt.parse(parts[1]) *
+        total +=
+            BigInt.parse(parts[1]) *
             scale ~/
             BigInt.from(10).pow(parts[1].length);
       }

@@ -5,10 +5,10 @@ packages:
     dependency: transitive
     description:
       name: archive
-      sha256: "57670d6054bd89d25a1ad52c56ffb8e126e2bef28302e0d36c9a1368a7e74cce"
+      sha256: "391f231752160a87b9952569cbc03a4001a7bd8782fa9429ea6c4bde077af9b9"
       url: "https://pub.dev"
     source: hosted
-    version: "4.8.0"
+    version: "4.8.3"
   args:
     dependency: transitive
     description:
@@ -89,6 +89,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.0"
+  cupertino_ui:
+    dependency: transitive
+    description:
+      name: cupertino_ui
+      sha256: "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.8"
   fake_async:
     dependency: transitive
     description:
@@ -131,6 +139,11 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.0"
+  flutter_localizations:
+    dependency: transitive
+    description: flutter
+    source: sdk
+    version: "0.0.0"
   flutter_test:
     dependency: "direct dev"
     description: flutter
@@ -142,35 +155,35 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "1.1.9"
+    version: "1.1.9+1"
   flutter_vless_android:
     dependency: "direct overridden"
     description:
       path: "../packages/flutter_vless_android"
       relative: true
     source: path
-    version: "1.1.9"
+    version: "1.1.9+1"
   flutter_vless_macos:
     dependency: "direct overridden"
     description:
       path: "../packages/flutter_vless_macos"
       relative: true
     source: path
-    version: "1.1.9"
+    version: "1.1.9+1"
   flutter_vless_platform_interface:
     dependency: "direct overridden"
     description:
       path: "../packages/flutter_vless_platform_interface"
       relative: true
     source: path
-    version: "1.1.9"
+    version: "1.1.9+1"
   flutter_vless_windows:
     dependency: "direct overridden"
     description:
       path: "../packages/flutter_vless_windows"
       relative: true
     source: path
-    version: "1.1.9"
+    version: "1.1.9+1"
   flutter_web_plugins:
     dependency: transitive
     description: flutter
@@ -194,6 +207,14 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  intl:
+    dependency: transitive
+    description:
+      name: intl
+      sha256: "1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.20.3"
   jni:
     dependency: transitive
     description:
@@ -274,6 +295,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.13.0"
+  material_ui:
+    dependency: "direct main"
+    description:
+      name: material_ui
+      sha256: "78e38fa3f51c5210da9f4880a5ced6104286d03bec9852bc36339f204e80c626"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.14.0"
   meta:
     dependency: transitive
     description:

@@ -22,7 +22,7 @@ final class XrayGeoDataAsset {
 /// explicitly schedules a reload of the existing datasets without downloads.
 final class XrayGeoDataSchedule {
   XrayGeoDataSchedule._(this._expression, List<XrayGeoDataAsset>? assets)
-      : _assets = assets == null ? null : List.unmodifiable(assets);
+    : _assets = assets == null ? null : List.unmodifiable(assets);
 
   /// Reloads on a fixed [interval] of at least one minute.
   /// The interval must be representable in whole seconds as a Go duration.
@@ -34,7 +34,8 @@ final class XrayGeoDataSchedule {
         interval.inSeconds > 9223372036 ||
         interval.inMicroseconds % Duration.microsecondsPerSecond != 0) {
       throw ArgumentError(
-          'GeoDAT interval requires whole seconds of at least one minute');
+        'GeoDAT interval requires whole seconds of at least one minute',
+      );
     }
     return XrayGeoDataSchedule._('@every ${interval.inSeconds}s', assets);
   }

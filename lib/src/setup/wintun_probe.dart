@@ -1,11 +1,8 @@
 import 'dart:ffi';
 import 'dart:io';
 
-typedef _CreateAdapter = Pointer<Void> Function(
-  Pointer<Uint16>,
-  Pointer<Uint16>,
-  Pointer<Void>,
-);
+typedef _CreateAdapter =
+    Pointer<Void> Function(Pointer<Uint16>, Pointer<Uint16>, Pointer<Void>);
 
 /// Internal child process for the verified, private Wintun copy.
 void main(List<String> args) {
@@ -28,18 +25,26 @@ void main(List<String> args) {
 
 bool _stage(String dll, String name) {
   final kernel = DynamicLibrary.open('kernel32.dll');
-  final localAlloc = kernel.lookupFunction<
-      Pointer<Void> Function(Uint32, UintPtr),
-      Pointer<Void> Function(int, int)>('LocalAlloc');
-  final localFree = kernel.lookupFunction<Pointer<Void> Function(Pointer<Void>),
-      Pointer<Void> Function(Pointer<Void>)>('LocalFree');
-  final load = kernel.lookupFunction<
-      Pointer<Void> Function(Pointer<Uint16>, Pointer<Void>, Uint32),
-      Pointer<Void> Function(
-          Pointer<Uint16>, Pointer<Void>, int)>('LoadLibraryExW');
-  final getExport = kernel.lookupFunction<
-      Pointer<Void> Function(Pointer<Void>, Pointer<Uint8>),
-      Pointer<Void> Function(Pointer<Void>, Pointer<Uint8>)>('GetProcAddress');
+  final localAlloc = kernel
+      .lookupFunction<
+        Pointer<Void> Function(Uint32, UintPtr),
+        Pointer<Void> Function(int, int)
+      >('LocalAlloc');
+  final localFree = kernel
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Void>),
+        Pointer<Void> Function(Pointer<Void>)
+      >('LocalFree');
+  final load = kernel
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Uint16>, Pointer<Void>, Uint32),
+        Pointer<Void> Function(Pointer<Uint16>, Pointer<Void>, int)
+      >('LoadLibraryExW');
+  final getExport = kernel
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Void>, Pointer<Uint8>),
+        Pointer<Void> Function(Pointer<Void>, Pointer<Uint8>)
+      >('GetProcAddress');
   final buffers = <Pointer<Void>>[];
 
   Pointer<Void> allocate(int bytes) {
@@ -51,8 +56,9 @@ bool _stage(String dll, String name) {
   }
 
   Pointer<Uint16> wide(String value) {
-    final result =
-        allocate((value.length + 1) * sizeOf<Uint16>()).cast<Uint16>();
+    final result = allocate(
+      (value.length + 1) * sizeOf<Uint16>(),
+    ).cast<Uint16>();
     result.asTypedList(value.length).setAll(0, value.codeUnits);
     return result;
   }

@@ -129,13 +129,19 @@ class VlessSubscriptionParser {
     // document is identified as Xray, retaining other import formats' rules.
     return config.entries
         .where((entry) => foldXraySchemaField(entry.key) == 'outbounds')
-        .any((entry) =>
-            entry.value is List<dynamic> &&
-            (entry.value as List<dynamic>).any((outbound) =>
-                outbound is Map<String, dynamic> &&
-                outbound.entries.any((field) =>
-                    foldXraySchemaField(field.key) == 'protocol' &&
-                    field.value is String)));
+        .any(
+          (entry) =>
+              entry.value is List<dynamic> &&
+              (entry.value as List<dynamic>).any(
+                (outbound) =>
+                    outbound is Map<String, dynamic> &&
+                    outbound.entries.any(
+                      (field) =>
+                          foldXraySchemaField(field.key) == 'protocol' &&
+                          field.value is String,
+                    ),
+              ),
+        );
   }
 
   static bool _isSingBoxConfig(Map<String, dynamic> config) {
@@ -195,8 +201,15 @@ class VlessSubscriptionParser {
 
   static bool _hasSupportedScheme(String value) {
     final scheme = value.split('://').first.toLowerCase();
-    return const {'vmess', 'vless', 'trojan', 'ss', 'socks', 'hysteria2', 'hy2'}
-        .contains(scheme);
+    return const {
+      'vmess',
+      'vless',
+      'trojan',
+      'ss',
+      'socks',
+      'hysteria2',
+      'hy2',
+    }.contains(scheme);
   }
 
   static String? _decodeBase64Subscription(String input) {
@@ -257,7 +270,7 @@ class VlessSubscriptionParser {
     if (value is YamlMap) {
       return {
         for (final entry in value.entries)
-          entry.key.toString(): _normalizeYaml(entry.value)
+          entry.key.toString(): _normalizeYaml(entry.value),
       };
     }
     if (value is YamlList) {
@@ -349,7 +362,8 @@ class VlessSubscriptionParser {
       password: _string(proxy, 'password') ?? _string(proxy, 'pass'),
       headers: _httpProxyHeadersFromClash(proxy),
       path: _httpProxyPathFromClash(proxy),
-      useTls: (_string(proxy, 'type')?.toLowerCase() == 'https') ||
+      useTls:
+          (_string(proxy, 'type')?.toLowerCase() == 'https') ||
           _bool(proxy, 'tls') == true,
       sni: _string(proxy, 'sni') ?? _string(proxy, 'servername'),
       alpn: _stringOrList(proxy['alpn']),
@@ -443,10 +457,7 @@ class VlessSubscriptionParser {
       };
     }
 
-    return _fullXrayConfig(
-      remark: remark ?? server,
-      outbound: outbound,
-    );
+    return _fullXrayConfig(remark: remark ?? server, outbound: outbound);
   }
 
   static Map<String, dynamic>? _wireGuardConfigFromClash(
@@ -497,7 +508,8 @@ class VlessSubscriptionParser {
           'persistent-keepalive',
           'persistent_keepalive',
         ]),
-        allowedIPs: _listOfStrings(proxy['allowed-ips']) ??
+        allowedIPs:
+            _listOfStrings(proxy['allowed-ips']) ??
             _listOfStrings(proxy['allowed_ips']),
       ),
       mtu: _int(proxy, 'mtu'),
@@ -512,11 +524,7 @@ class VlessSubscriptionParser {
 
     return _fullXrayConfig(
       remark: _string(proxy, 'name') ?? server,
-      outbound: {
-        'tag': 'proxy',
-        'protocol': 'wireguard',
-        'settings': settings,
-      },
+      outbound: {'tag': 'proxy', 'protocol': 'wireguard', 'settings': settings},
     );
   }
 
@@ -536,7 +544,8 @@ class VlessSubscriptionParser {
 
     final settings = _wireGuardSettings(
       secretKey: secretKey,
-      addresses: _listOfStrings(outbound['local_address']) ??
+      addresses:
+          _listOfStrings(outbound['local_address']) ??
           _listOfStrings(outbound['address']),
       peer: _wireGuardPeer(
         endpoint: '$server:$port',
@@ -558,11 +567,7 @@ class VlessSubscriptionParser {
 
     return _fullXrayConfig(
       remark: _string(outbound, 'tag') ?? server,
-      outbound: {
-        'tag': 'proxy',
-        'protocol': 'wireguard',
-        'settings': settings,
-      },
+      outbound: {'tag': 'proxy', 'protocol': 'wireguard', 'settings': settings},
     );
   }
 
@@ -651,11 +656,7 @@ class VlessSubscriptionParser {
       outbound: {
         'tag': 'proxy',
         'protocol': 'hysteria',
-        'settings': {
-          'version': 2,
-          'address': server,
-          'port': port,
-        },
+        'settings': {'version': 2, 'address': server, 'port': port},
         'streamSettings': {
           'network': 'hysteria',
           'security': 'tls',
@@ -681,21 +682,33 @@ class VlessSubscriptionParser {
       'security': reality != null
           ? 'reality'
           : _bool(proxy, 'tls') == true
-              ? 'tls'
-              : _string(proxy, 'security') ?? 'none',
+          ? 'tls'
+          : _string(proxy, 'security') ?? 'none',
     };
     _addIfPresent(query, 'flow', _string(proxy, 'flow'));
     _addIfPresent(query, 'encryption', _string(proxy, 'encryption'));
     _addIfPresent(
-        query, 'sni', _string(proxy, 'servername') ?? _string(proxy, 'sni'));
+      query,
+      'sni',
+      _string(proxy, 'servername') ?? _string(proxy, 'sni'),
+    );
     _addIfPresent(query, 'fp', _string(proxy, 'client-fingerprint'));
     if (reality != null) {
-      _addIfPresent(query, 'pbk',
-          _string(reality, 'public-key') ?? _string(reality, 'public_key'));
-      _addIfPresent(query, 'sid',
-          _string(reality, 'short-id') ?? _string(reality, 'short_id'));
-      _addIfPresent(query, 'spx',
-          _string(reality, 'spider-x') ?? _string(reality, 'spider_x'));
+      _addIfPresent(
+        query,
+        'pbk',
+        _string(reality, 'public-key') ?? _string(reality, 'public_key'),
+      );
+      _addIfPresent(
+        query,
+        'sid',
+        _string(reality, 'short-id') ?? _string(reality, 'short_id'),
+      );
+      _addIfPresent(
+        query,
+        'spx',
+        _string(reality, 'spider-x') ?? _string(reality, 'spider_x'),
+      );
     }
     _addTransportOptions(query, network, proxy);
 
@@ -726,8 +739,8 @@ class VlessSubscriptionParser {
       'security': _bool(reality, 'enabled') == true
           ? 'reality'
           : _bool(tls, 'enabled') == true
-              ? 'tls'
-              : 'none',
+          ? 'tls'
+          : 'none',
     };
     _addIfPresent(query, 'flow', _string(outbound, 'flow'));
     _addIfPresent(query, 'encryption', _string(outbound, 'encryption'));
@@ -765,8 +778,8 @@ class VlessSubscriptionParser {
       'add': server,
       'port': port.toString(),
       'id': uuid,
-      'aid':
-          (_int(proxy, 'alterId') ?? _int(proxy, 'alter-id') ?? 0).toString(),
+      'aid': (_int(proxy, 'alterId') ?? _int(proxy, 'alter-id') ?? 0)
+          .toString(),
       'scy': _string(proxy, 'cipher') ?? 'auto',
       'net': network,
       'type': _string(proxy, 'headerType') ?? 'none',
@@ -863,10 +876,7 @@ class VlessSubscriptionParser {
       return null;
     }
 
-    final query = <String, String>{
-      'type': network,
-      'security': security,
-    };
+    final query = <String, String>{'type': network, 'security': security};
     _addIfPresent(query, 'sni', sni);
     _addIfPresent(query, 'alpn', alpn);
     _addIfPresent(query, 'host', host);
@@ -1006,18 +1016,14 @@ class VlessSubscriptionParser {
         _string(_map(proxy, 'grpc_opts'), 'service_name');
   }
 
-  static Map<String, dynamic>? _httpUpgradeOptions(
-    Map<String, dynamic> proxy,
-  ) {
+  static Map<String, dynamic>? _httpUpgradeOptions(Map<String, dynamic> proxy) {
     return _map(proxy, 'httpupgrade-opts') ??
         _map(proxy, 'httpupgrade_opts') ??
         _map(proxy, 'http-upgrade-opts') ??
         _map(proxy, 'http_upgrade_opts');
   }
 
-  static Map<String, dynamic>? _httpProxyOptions(
-    Map<String, dynamic> proxy,
-  ) {
+  static Map<String, dynamic>? _httpProxyOptions(Map<String, dynamic> proxy) {
     return _map(proxy, 'http-opts') ?? _map(proxy, 'http_opts');
   }
 
@@ -1036,7 +1042,8 @@ class VlessSubscriptionParser {
     Map<String, dynamic> proxy,
   ) {
     return _headersWithoutHost(
-        _stringMap(_map(_httpUpgradeOptions(proxy), 'headers')));
+      _stringMap(_map(_httpUpgradeOptions(proxy), 'headers')),
+    );
   }
 
   static Map<String, dynamic>? _httpUpgradeHeadersFromSingBox(
@@ -1111,17 +1118,13 @@ class VlessSubscriptionParser {
           'listen': '127.0.0.1',
           'port': 10807,
           'protocol': 'socks',
-          'settings': {
-            'auth': 'noauth',
-            'udp': true,
-            'userLevel': 8,
-          },
+          'settings': {'auth': 'noauth', 'udp': true, 'userLevel': 8},
           'sniffing': {
             'enabled': true,
             'destOverride': ['http', 'tls', 'quic'],
             'metadataOnly': false,
           },
-        }
+        },
       ],
       'outbounds': [
         outbound,
@@ -1187,11 +1190,7 @@ class VlessSubscriptionParser {
     required String? ipv4,
     required String? ipv6,
   }) {
-    final merged = <String>[
-      ...?addresses,
-      ?ipv4,
-      ?ipv6,
-    ];
+    final merged = <String>[...?addresses, ?ipv4, ?ipv6];
     return merged.isEmpty ? null : merged;
   }
 
@@ -1277,12 +1276,15 @@ class VlessSubscriptionParser {
     required Map<String, String> query,
     required String fragment,
   }) {
-    final encodedUserInfo =
-        userInfo.isEmpty ? '' : '${Uri.encodeComponent(userInfo)}@';
+    final encodedUserInfo = userInfo.isEmpty
+        ? ''
+        : '${Uri.encodeComponent(userInfo)}@';
     final queryString = query.entries
         .where((entry) => entry.value.isNotEmpty)
-        .map((entry) =>
-            '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value)}')
+        .map(
+          (entry) =>
+              '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value)}',
+        )
         .join('&');
     final encodedFragment = Uri.encodeComponent(fragment);
     return '$scheme://$encodedUserInfo$host:$port'
@@ -1315,10 +1317,7 @@ class VlessSubscriptionParser {
     return text.isEmpty ? null : text;
   }
 
-  static String? _firstString(
-    Map<String, dynamic> source,
-    List<String> keys,
-  ) {
+  static String? _firstString(Map<String, dynamic> source, List<String> keys) {
     for (final key in keys) {
       final value = _string(source, key);
       if (value != null) {

@@ -49,9 +49,11 @@ class ShadowSocksURL extends FlutterVlessURL {
         publicKey: null,
         shortId: null,
         spiderX: null,
-        pinnedPeerCertSha256: uri.queryParameters["pcs"] ??
+        pinnedPeerCertSha256:
+            uri.queryParameters["pcs"] ??
             uri.queryParameters["pinnedPeerCertSha256"],
-        verifyPeerCertByName: uri.queryParameters["vcn"] ??
+        verifyPeerCertByName:
+            uri.queryParameters["vcn"] ??
             uri.queryParameters["verifyPeerCertByName"],
       );
     }
@@ -115,11 +117,14 @@ class ShadowSocksURL extends FlutterVlessURL {
   void _parseLegacyFullBase64() {
     final fragmentStart = url.indexOf('#');
     final queryStart = url.indexOf('?');
-    final end = [
-      if (fragmentStart > -1) fragmentStart,
-      if (queryStart > -1) queryStart,
-    ].fold<int>(
-        url.length, (current, index) => index < current ? index : current);
+    final end =
+        [
+          if (fragmentStart > -1) fragmentStart,
+          if (queryStart > -1) queryStart,
+        ].fold<int>(
+          url.length,
+          (current, index) => index < current ? index : current,
+        );
     final encoded = url.substring('ss://'.length, end);
     final decoded = _tryDecodeBase64(encoded);
     if (decoded == null) {
@@ -146,33 +151,33 @@ class ShadowSocksURL extends FlutterVlessURL {
 
   @override
   Map<String, dynamic> get outbound1 => buildProxyOutbound(
-        protocol: "shadowsocks",
-        settings: {
-          "vnext": null,
-          "servers": [
-            {
-              "address": address,
-              "method": method,
-              "ota": false,
-              "password": password,
-              "port": port,
-              "level": level,
-              "email": null,
-              "flow": null,
-              "ivCheck": null,
-              "users": null
-            }
-          ],
-          "response": null,
-          "network": null,
-          "address": null,
-          "port": null,
-          "domainStrategy": null,
-          "redirect": null,
-          "userLevel": null,
-          "inboundTag": null,
-          "secretKey": null,
-          "peers": null
+    protocol: "shadowsocks",
+    settings: {
+      "vnext": null,
+      "servers": [
+        {
+          "address": address,
+          "method": method,
+          "ota": false,
+          "password": password,
+          "port": port,
+          "level": level,
+          "email": null,
+          "flow": null,
+          "ivCheck": null,
+          "users": null,
         },
-      );
+      ],
+      "response": null,
+      "network": null,
+      "address": null,
+      "port": null,
+      "domainStrategy": null,
+      "redirect": null,
+      "userLevel": null,
+      "inboundTag": null,
+      "secretKey": null,
+      "peers": null,
+    },
+  );
 }

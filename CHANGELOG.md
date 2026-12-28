@@ -1,3 +1,10 @@
+## 1.1.9+1
+
+**Performance Update**
+
+* Format the Dart API and command-line tools. Include usage examples in all four federated packages. VPN behavior and native runtime versions are unchanged.
+* Migrate Example to `material_ui` 1.14.0 and update its lockfile to `archive` 4.8.3. Keep Xray `26.12.22-protect1` on Android, `26.12.22-r1` on Apple platforms and Windows, and HEV `2.15.0` on Apple platforms.
+
 ## 1.1.9
 
 **Performance Update**

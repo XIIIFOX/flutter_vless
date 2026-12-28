@@ -1,3 +1,7 @@
+## 1.1.9+1
+
+* Add a capability decoding example for backend authors and format the public options API.
+
 ## 1.1.9
 
 * Handle legacy plugins that expose options without quick-access methods. Clearing an unsupported profile throws `UnsupportedError` and an unavailable Quick Tile request returns `unsupported`.

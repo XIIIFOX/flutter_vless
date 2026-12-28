@@ -1,6 +1,6 @@
 # Protocol and transport support
 
-`flutter_vless` 1.1.9 uses Xray-core **26.12.22**. Generated configurations must
+`flutter_vless` 1.1.9+1 uses Xray-core **26.12.22**. Generated configurations must
 match the loaded runtime and remote server. See [compatibility](compatibility.md)
 for platform protection, DNS and network limits.
 

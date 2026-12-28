@@ -32,10 +32,10 @@ final class XrayDnsOptions {
   final bool? disableFallbackIfMatch;
 
   JsonMap _toCore() => {
-        if (queryStrategy != null) 'queryStrategy': queryStrategy!._wire,
-        if (disableFallbackIfMatch != null)
-          'disableFallbackIfMatch': disableFallbackIfMatch,
-      };
+    if (queryStrategy != null) 'queryStrategy': queryStrategy!._wire,
+    if (disableFallbackIfMatch != null)
+      'disableFallbackIfMatch': disableFallbackIfMatch,
+  };
 }
 
 /// An immutable resolver definition for the built-in Xray DNS service.
@@ -49,14 +49,14 @@ final class XrayDnsServer {
     bool? skipFallback,
     bool? finalQuery,
   }) : _settings = _freezeMap({
-          'address': address,
-          'port': ?port,
-          if (domains.isNotEmpty) 'domains': domains,
-          'tag': ?tag,
-          if (queryStrategy != null) 'queryStrategy': queryStrategy._wire,
-          'skipFallback': ?skipFallback,
-          'finalQuery': ?finalQuery,
-        }) {
+         'address': address,
+         'port': ?port,
+         if (domains.isNotEmpty) 'domains': domains,
+         'tag': ?tag,
+         if (queryStrategy != null) 'queryStrategy': queryStrategy._wire,
+         'skipFallback': ?skipFallback,
+         'finalQuery': ?finalQuery,
+       }) {
     if (domains.any((expression) => expression.trim().isEmpty)) {
       throw ArgumentError('DNS domain expressions must be nonempty');
     }

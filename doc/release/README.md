@@ -12,14 +12,14 @@ separate values.
 
 | Package | Version |
 | --- | --- |
-| `flutter_vless_platform_interface` | `1.1.9` |
-| `flutter_vless_android` | `1.1.9` |
-| `flutter_vless_macos` | `1.1.9` |
-| `flutter_vless_windows` | `1.1.9` |
-| `flutter_vless` | `1.1.9` |
+| `flutter_vless_platform_interface` | `1.1.9+1` |
+| `flutter_vless_android` | `1.1.9+1` |
+| `flutter_vless_macos` | `1.1.9+1` |
+| `flutter_vless_windows` | `1.1.9+1` |
+| `flutter_vless` | `1.1.9+1` |
 
-The root requires `^1.1.9` for all three implementations and the platform
-interface. Each implementation also requires `^1.1.9` of the interface.
+The root requires `^1.1.9+1` for all three implementations and the platform
+interface. Each implementation also requires `^1.1.9+1` of the interface.
 Native runtime revisions and application build numbers follow their own versioning.
 
 ## Native runtimes
@@ -69,3 +69,44 @@ TCP controls on the iOS candidate.
 For Apple provider changes, update existing host extensions as described in the
 platform guides. A new package dependency does not replace an iOS provider file
 previously copied into an application.
+
+## Pre-publication checks
+
+Version 1.1.9 passed the tests and a dry run but lost ten pub points because
+30 files in `bin/` and `lib/` needed formatting. The platform packages also
+lacked standalone examples. The Android package uses a file allowlist, so a
+new example needs a matching entry in its `.pubignore`.
+
+1. Use stable Flutter. Update the five pubspecs, changelogs, usage constraints and
+   the Example lockfile. Keep the existing API and SDK range when it already
+   admits the latest stable dependency. Review breaking upgrades individually.
+2. With the local federated paths used by CI, run `flutter pub upgrade` in the
+   root, the four packages and Example. Run `python3 tool/pub_release.py check`
+   after resolution. CI checks the public Dart sources including CLI tools,
+   examples, metadata and dependency versions. Resolve stale locks, including
+   transitive upgrades available to Example. Keep the Flutter SDK pins intact.
+3. After successful CI and merge, check out the exact origin/main commit in a
+   clean worktree. Run each command below in order. **Without** `--publish` the
+   command checks a single package without uploading it. **With** `--publish`
+   it repeats those checks and publishes that package. Wait for pub.dev to
+   resolve each new dependency before checking its consumers.
+
+```sh
+python3 tool/pub_release.py flutter_vless_platform_interface --publish
+python3 tool/pub_release.py flutter_vless_android --publish
+python3 tool/pub_release.py flutter_vless_macos --publish
+python3 tool/pub_release.py flutter_vless_windows --publish
+python3 tool/pub_release.py flutter_vless --publish
+```
+
+The release command takes a fresh Git archive, resolves hosted dependencies
+without local overrides, runs analysis and tests, inspects the publication dry
+run and requires a full [pana](https://pub.dev/packages/pana) score with
+documentation enabled (currently 160/160). It checks the remote main commit
+again immediately before uploading. Stop on a failed or incomplete check.
+Never bypass the checks with a standalone forced upload.
+
+After indexing, verify each version and score on pub.dev. Install the root
+from an empty pub cache, confirm the resolved implementations, open the live
+README cover via the pub.dev image proxy and check all four screenshots.
+The registry may finish analyzing a version several minutes after upload.

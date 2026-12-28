@@ -90,11 +90,11 @@ class XrayLog implements XrayJsonModel {
 
   @override
   JsonMap toJson() => {
-        'access': access,
-        'error': error,
-        'loglevel': logLevel,
-        'dnsLog': dnsLog,
-      };
+    'access': access,
+    'error': error,
+    'loglevel': logLevel,
+    'dnsLog': dnsLog,
+  };
 }
 
 /// One typed Xray input for generated configurations.
@@ -141,8 +141,10 @@ class XrayInbound implements XrayJsonModel {
                 password.codeUnits.any((c) => c < 0x21 || c > 0x7e) ||
                 username.length > 255 ||
                 password.length > 255)) {
-      throw ArgumentError('Local SOCKS credentials require printable ASCII '
-          'username and password, each 1–255 bytes.');
+      throw ArgumentError(
+        'Local SOCKS credentials require printable ASCII '
+        'username and password, each 1–255 bytes.',
+      );
     }
     return XrayInbound(
       tag: tag,
@@ -153,7 +155,7 @@ class XrayInbound implements XrayJsonModel {
         'auth': username == null ? 'noauth' : 'password',
         if (username != null)
           'accounts': [
-            {'user': username, 'pass': password}
+            {'user': username, 'pass': password},
           ],
         'udp': true,
         'userLevel': userLevel,
@@ -238,10 +240,10 @@ class XraySniffing implements XrayJsonModel {
 
   @override
   JsonMap toJson() => {
-        'enabled': enabled,
-        'destOverride': destOverride,
-        'metadataOnly': metadataOnly,
-      };
+    'enabled': enabled,
+    'destOverride': destOverride,
+    'metadataOnly': metadataOnly,
+  };
 }
 
 /// One typed Xray output, with optional transport and protocol settings.
@@ -398,11 +400,11 @@ class XrayRouting implements XrayJsonModel {
 
   @override
   JsonMap toJson() => {
-        'domainStrategy': domainStrategy,
-        'domainMatcher': domainMatcher,
-        'rules': rules,
-        'balancers': balancers,
-      };
+    'domainStrategy': domainStrategy,
+    'domainMatcher': domainMatcher,
+    'rules': rules,
+    'balancers': balancers,
+  };
 }
 
 /// Typed transport settings used by share-link JSON generation.
@@ -624,7 +626,7 @@ enum XrayJsonChange {
   tlsOverrideRemoved,
 
   /// A known legacy transport setting alias or network spelling was normalized.
-  streamAliasNormalized
+  streamAliasNormalized,
 }
 
 /// Normalizes legacy fields while optionally retaining raw JSON structure.
@@ -664,8 +666,9 @@ void _normalizeRawTls(JsonMap? tls, void Function(XrayJsonChange)? onChange) {
   if (tls == null) return;
   // Match Core's field folding, but never treat nested user maps as TLS.
   readXraySchemaField(tls, 'allowInsecure');
-  final keys =
-      tls.keys.where((key) => _matchesXrayField(key, 'allowinsecure')).toList();
+  final keys = tls.keys
+      .where((key) => _matchesXrayField(key, 'allowinsecure'))
+      .toList();
   for (final key in keys) {
     tls.remove(key);
   }
@@ -673,7 +676,9 @@ void _normalizeRawTls(JsonMap? tls, void Function(XrayJsonChange)? onChange) {
 }
 
 void _normalizeRawStreamFields(
-    JsonMap config, void Function(XrayJsonChange)? onChange) {
+  JsonMap config,
+  void Function(XrayJsonChange)? onChange,
+) {
   for (final name in ['inbounds', 'outbounds']) {
     final handlers = readXraySchemaField(config, name);
     if (handlers is! Iterable) continue;
@@ -686,7 +691,9 @@ void _normalizeRawStreamFields(
 }
 
 void _normalizeRawStream(
-    JsonMap stream, void Function(XrayJsonChange)? onChange) {
+  JsonMap stream,
+  void Function(XrayJsonChange)? onChange,
+) {
   if (_normalizeStreamSettingsAliases(stream)) {
     onChange?.call(XrayJsonChange.streamAliasNormalized);
   }
@@ -711,7 +718,9 @@ void _normalizeRawStream(
             for (final resolver in resolvers) {
               if (resolver is JsonMap) {
                 _normalizeRawTls(
-                    _rawObjectField(resolver, 'tlsConfig'), onChange);
+                  _rawObjectField(resolver, 'tlsConfig'),
+                  onChange,
+                );
               }
             }
           }
@@ -721,7 +730,8 @@ void _normalizeRawStream(
 
   // StreamConfig Build consumes the preferred XHTTP alias even if another
   // network is selected. Extra replaces the outer object, including null.
-  final xhttp = _rawObjectField(stream, 'xhttpSettings') ??
+  final xhttp =
+      _rawObjectField(stream, 'xhttpSettings') ??
       _rawObjectField(stream, 'splithttpSettings');
   if (xhttp == null) return;
   final extra = readXraySchemaField(xhttp, 'extra');
@@ -804,8 +814,9 @@ dynamic _sanitizeXrayJson(
   }
   if (params is Map) {
     final source = Map<String, dynamic>.fromEntries(
-      params.entries
-          .map((entry) => MapEntry(entry.key.toString(), entry.value)),
+      params.entries.map(
+        (entry) => MapEntry(entry.key.toString(), entry.value),
+      ),
     );
     // Typed generators keep their legacy cleanup. Raw JSON is copied intact;
     // only the schema-owned objects visited above receive compatibility edits.
@@ -821,7 +832,8 @@ dynamic _sanitizeXrayJson(
         value,
         preserveStructure: preserveStructure,
         dnsFields: root && _matchesXrayField(key, 'dns'),
-        dictionaryData: dictionaryData ||
+        dictionaryData:
+            dictionaryData ||
             (dnsFields && _matchesXrayField(key, 'hosts')) ||
             _isTransportHeaders(childPath) ||
             _isRoutingAttrs(childPath),

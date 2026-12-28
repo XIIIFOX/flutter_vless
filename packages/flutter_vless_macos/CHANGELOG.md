@@ -1,3 +1,8 @@
+## 1.1.9+1
+
+* Describe the macOS backend and show how to check whether the host has a Control Center extension.
+* Keep HEV `2.15.0` and Xray `26.12.22-r1`.
+
 ## 1.1.9
 
 * Implement `clearQuickAccessProfile` for macOS and return `unsupported` for Android Quick Tile requests.

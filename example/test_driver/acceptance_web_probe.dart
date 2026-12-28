@@ -1,7 +1,7 @@
 // Opted-in physical-device QA only. The native view is unavailable in normal apps.
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 const acceptanceWebChannel = MethodChannel(

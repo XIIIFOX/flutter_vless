@@ -67,8 +67,8 @@ abstract class FlutterVlessURL {
           protocol: proxyOutbound['protocol'] as String? ?? '',
           settings: (proxyOutbound['settings'] as Map).cast<String, dynamic>(),
           streamSettings: _streamSettingsFromOutbound(proxyOutbound),
-          proxySettings:
-              (proxyOutbound['proxySettings'] as Map?)?.cast<String, dynamic>(),
+          proxySettings: (proxyOutbound['proxySettings'] as Map?)
+              ?.cast<String, dynamic>(),
           sendThrough: proxyOutbound['sendThrough'] as String?,
           mux: (proxyOutbound['mux'] as Map?)?.cast<String, dynamic>(),
         ),
@@ -88,9 +88,7 @@ abstract class FlutterVlessURL {
   /// This does not run native validation or start a connection. The result may
   /// contain server credentials and should not be logged.
   String getFullConfiguration({int indent = 2}) {
-    return JsonEncoder.withIndent(' ' * indent).convert(
-      fullConfiguration,
-    );
+    return JsonEncoder.withIndent(' ' * indent).convert(fullConfiguration);
   }
 
   /// Mutable transport builder used when generating the primary outbound.
@@ -130,7 +128,7 @@ abstract class FlutterVlessURL {
       final tcpHeader = <String, dynamic>{"type": "none", "request": null};
       final tcpSettings = <String, dynamic>{
         "header": tcpHeader,
-        "acceptProxyProtocol": null
+        "acceptProxyProtocol": null,
       };
       streamSettingsBuilder.tcpSettings = tcpSettings;
       if (headerType == 'http') {
@@ -144,12 +142,8 @@ abstract class FlutterVlessURL {
                 "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/53.0.2785.143 Safari/537.36",
                 "Mozilla/5.0 (iPhone; CPU iPhone OS 10_0_2 like Mac OS X) AppleWebKit/601.1 (KHTML, like Gecko) CriOS/53.0.2785.109 Mobile/14A456 Safari/601.1.46",
               ],
-              "Accept-Encoding": [
-                "gzip, deflate",
-              ],
-              "Connection": [
-                "keep-alive",
-              ],
+              "Accept-Encoding": ["gzip, deflate"],
+              "Connection": ["keep-alive"],
               "Pragma": "no-cache",
             },
             "version": "1.1",
@@ -181,9 +175,7 @@ abstract class FlutterVlessURL {
         "congestion": false,
         "readBufferSize": 1,
         "writeBufferSize": 1,
-        "header": {
-          "type": headerType ?? "none",
-        },
+        "header": {"type": headerType ?? "none"},
         "seed": (seed == null || seed == '') ? null : seed,
       };
     } else if (normalizedTransport == 'ws' ||
@@ -395,15 +387,15 @@ abstract class FlutterVlessURL {
         h2Settings: (value['h2Setting'] as Map?)?.cast<String, dynamic>(),
         tlsSettings: (value['tlsSettings'] as Map?)?.cast<String, dynamic>(),
         quicSettings: (value['quicSettings'] as Map?)?.cast<String, dynamic>(),
-        realitySettings:
-            (value['realitySettings'] as Map?)?.cast<String, dynamic>(),
+        realitySettings: (value['realitySettings'] as Map?)
+            ?.cast<String, dynamic>(),
         grpcSettings: (value['grpcSettings'] as Map?)?.cast<String, dynamic>(),
-        xhttpSettings:
-            (value['xhttpSettings'] as Map?)?.cast<String, dynamic>(),
-        httpupgradeSettings:
-            (value['httpupgradeSettings'] as Map?)?.cast<String, dynamic>(),
-        hysteriaSettings:
-            (value['hysteriaSettings'] as Map?)?.cast<String, dynamic>(),
+        xhttpSettings: (value['xhttpSettings'] as Map?)
+            ?.cast<String, dynamic>(),
+        httpupgradeSettings: (value['httpupgradeSettings'] as Map?)
+            ?.cast<String, dynamic>(),
+        hysteriaSettings: (value['hysteriaSettings'] as Map?)
+            ?.cast<String, dynamic>(),
         dsSettings: (value['dsSettings'] as Map?)?.cast<String, dynamic>(),
         sockopt: (value['sockopt'] as Map?)?.cast<String, dynamic>(),
       );

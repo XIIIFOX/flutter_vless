@@ -9,10 +9,8 @@ import 'common.dart';
 
 enum WindowsWintunResult { absent, present, staged }
 
-typedef WindowsWintunCommand = Future<WindowsWintunResult> Function(
-  String action,
-  File dll,
-);
+typedef WindowsWintunCommand =
+    Future<WindowsWintunResult> Function(String action, File dll);
 
 class WindowsWintunStaging {
   const WindowsWintunStaging(this.present, this._dll, this._run);
@@ -50,7 +48,8 @@ Future<WindowsWintunResult> runWindowsWintunCommand(
     );
     if (probe == null || p.basename(dart).toLowerCase() != 'dart.exe') {
       throw const SetupException(
-          'Wintun staging requires the Windows Dart CLI.');
+        'Wintun staging requires the Windows Dart CLI.',
+      );
     }
     probeSource = base64Encode(await File.fromUri(probe).readAsBytes());
   }
@@ -62,8 +61,13 @@ Future<WindowsWintunResult> runWindowsWintunCommand(
   final ProcessResult result;
   try {
     result = await Process.run(
-      p.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0',
-          'powershell.exe'),
+      p.join(
+        systemRoot,
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      ),
       [
         '-NoLogo',
         '-NoProfile',
@@ -81,14 +85,16 @@ Future<WindowsWintunResult> runWindowsWintunCommand(
     );
   } on ProcessException {
     throw const SetupException(
-        'Could not run the Windows Wintun setup helper.');
+      'Could not run the Windows Wintun setup helper.',
+    );
   }
   final lines = const LineSplitter().convert((result.stdout as String).trim());
   final status = lines.isEmpty ? '' : lines.first;
   if (recordTiming != null && result.exitCode == 0 && lines.length == 2) {
     final phases = jsonDecode(lines[1]) as Map<String, dynamic>;
-    recordTiming(
-        {for (final entry in phases.entries) entry.key: entry.value as int});
+    recordTiming({
+      for (final entry in phases.entries) entry.key: entry.value as int,
+    });
   }
   if (result.exitCode == 0) {
     if (status == 'present') return WindowsWintunResult.present;

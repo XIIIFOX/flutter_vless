@@ -82,10 +82,9 @@ Before requesting a review, ensure:
 
 ## Local development notes
 
-For unreleased API changes, use the local federated packages together.
-The example already overrides all four dependencies. To run the root tests
-in a fresh checkout, create an untracked `pubspec_overrides.yaml` in the
-repository root, matching CI.
+The example uses all four federated packages from this checkout. To run
+the root tests against the same code, create an untracked
+`pubspec_overrides.yaml` in the repository root with the same overrides as CI.
 
 ```yaml
 dependency_overrides:

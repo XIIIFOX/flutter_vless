@@ -1,9 +1,3 @@
-## Unreleased
-
-* Add `VlessMode.vpn`, `localProxy` and `systemProxy` to both startup methods. Local mode leaves desktop proxy settings unchanged.
-* Expose `VlessCapabilities.supportedModes` and `getLocalProxy()`. The example lists available modes and displays the connected proxy endpoint.
-* Deprecate only the `proxyOnly` parameter. Existing calls keep their platform-specific behavior.
-
 ## 1.1.9+1
 
 **Performance Update**

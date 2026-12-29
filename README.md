@@ -38,13 +38,16 @@ developers discover the package.
 
 ## At A Glance
 
-| Platform | VPN tunnel | Local proxy | System proxy | Key setup requirements |
-| :--- | :---: | :---: | :---: | :--- |
-| **[Android](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/android.md)** | ✅ | ✅ | — | Uses `VpnService`; supports per-app bypass through `blockedApps`. |
-| **[iOS](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/ios.md)** | ✅ | ✅ | — | Requires Network Extension, App Group, and a signed physical device for tunnel testing. |
-| **[macOS](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/macos.md)** | ✅ | ✅ | ✅ | VPN requires a Packet Tunnel extension, App Group and application signing. |
-| **[Windows](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/windows.md)** | ✅ | ✅ | ✅ | Requires local runtime/helper files; tunnel mode requires administrator privileges. |
+| Platform | VPN tunnel | Proxy only | Key setup requirements |
+| :--- | :---: | :---: | :--- |
+| **[Android](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/android.md)** | ✅ | ✅ | Uses `VpnService`; supports per-app bypass through `blockedApps`. |
+| **[iOS](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/ios.md)** | ✅ | ✅ | Requires Network Extension, App Group, and a signed physical device for tunnel testing. |
+| **[macOS](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/macos.md)** | ✅ | ✅ | Requires a Packet Tunnel extension, App Group, and application signing. |
+| **[Windows](https://github.com/XIIIFOX/flutter_vless/blob/main/doc/platform/windows.md)** | ✅ | ✅ | Requires local runtime/helper files; tunnel mode requires administrator privileges. |
 
+All four platforms support `VlessMode.localProxy` for clients you configure
+individually. macOS and Windows also support `VlessMode.systemProxy` for apps
+that use the system proxy settings.
 
 | Protocol/profile |  Clash YAML | sing-box JSON | Raw Xray JSON |
 |---|---:|---:|---:|
